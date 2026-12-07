@@ -498,6 +498,22 @@
       ],
       "slides": [],
       "refs": []
+    },
+    {
+      "id": "system-map",
+      "date": "2026-12-07",
+      "version": "2.52.0",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "System map",
+      "summary": "Settings → System map shows how the CRM page, its Worker, the Vercel functions and the outside services connect. Open it full size, download it as HTML or save it as a PDF, and copy a prompt that has an AI bring it up to date from the code.",
+      "details": [
+        "Super admins only. The map holds names, never secret values.",
+        "A test fails when a server function or outside address in the code is missing from the map."
+      ],
+      "slides": ["super-system-map"],
+      "refs": []
     }
   ]
 }

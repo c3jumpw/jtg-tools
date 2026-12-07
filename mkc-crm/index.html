@@ -1168,6 +1168,23 @@ body.guide-open{overflow:hidden}
             <div id="team-sync-status" style="margin-top:10px;font-size:12.5px;color:var(--text-secondary);white-space:pre-line"></div>
           </div>
         </div>
+        <!-- System map: super admins only (see renderSystemMap). The map
+             itself lives in system-map.js and is loaded on demand. -->
+        <div class="settings-section" id="system-map-section" hidden>
+          <h3>System map</h3>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px">How the CRM page, its Worker, the Vercel functions and the outside services connect. Super admins only. <span id="system-map-checked"></span></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button class="btn btn-secondary btn-sm" onclick="sysMapOpen()">Open full size ↗</button>
+            <button class="btn btn-secondary btn-sm" onclick="sysMapDownload()">Download HTML</button>
+            <button class="btn btn-secondary btn-sm" onclick="sysMapPrint()">Save as PDF</button>
+            <button class="btn btn-secondary btn-sm" onclick="sysMapCopyPrompt()">Copy update prompt</button>
+          </div>
+          <iframe id="system-map-frame" title="MKC CRM backend map" style="width:100%;height:420px;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>
+          <details style="margin-top:10px"><summary style="font-size:12.5px;cursor:pointer">Update the map with AI</summary>
+            <p style="font-size:12px;color:var(--text-muted);margin:8px 0">Paste this into Claude (or another AI that can read the GitHub repo) after a change to how the CRM is set up. It updates the map's data and runs the check that keeps the map honest.</p>
+            <textarea id="system-map-prompt" class="form-textarea" rows="8" readonly style="width:100%;font-size:12px"></textarea>
+          </details>
+        </div>
         <div class="settings-section">
           <h3>CRM Dictation Reader</h3>
           <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px">Paste a cleaned recap from your <em>CRM Dictation Cleaner</em> prompt (or any structured notes). The reader extracts distinct operations — new contacts, logged activities, tasks, comments — and shows you a preview to confirm, adjust, or skip each one before anything is written to the CRM.</p>
@@ -2719,7 +2736,7 @@ function switchView(view){
   // showing an error, since this is an appropriate-scope boundary, not
   // an attempted-breach scenario worth alarming someone over.
   if((view==='settings'||view==='changelog')&&!isAdmin())view='dashboard';
-  if(view==='settings')renderTemplateEditor();
+  if(view==='settings'){renderTemplateEditor();renderSystemMap();}
   if(view==='changelog')renderChangelog();
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.querySelector(`.nav-item[data-view="${view}"]`)?.classList.add('active');
@@ -9806,6 +9823,64 @@ function isAdmin(){return accessTier()==='super'||accessTier()==='admin';}
 // (Data Maintenance bulk tools, changing someone else's access level).
 function isSuperAdmin(){return accessTier()==='super';}
 
+// ── Settings → System map (super admins only) ───────────────────────
+// The backend map is data in system-map.js (next to this page), loaded the
+// first time a super admin opens Settings. The page is public like the rest
+// of the CRM, so the map holds no secrets, only names; the section is shown
+// to super admins only. tools/test/system-map.test.js fails when a server
+// function or an outside address in the code is missing from the map.
+let _sysMapLoading=null;
+function loadSystemMap(){
+  if(window.CRM_SYSTEM_MAP)return Promise.resolve(window.CRM_SYSTEM_MAP);
+  if(_sysMapLoading)return _sysMapLoading;
+  _sysMapLoading=new Promise((ok,fail)=>{
+    const sc=document.createElement('script');
+    sc.src='system-map.js';
+    sc.onload=()=>window.CRM_SYSTEM_MAP?ok(window.CRM_SYSTEM_MAP):fail(new Error('map missing'));
+    sc.onerror=()=>{_sysMapLoading=null;fail(new Error('Could not load system-map.js'));};
+    document.head.appendChild(sc);
+  });
+  return _sysMapLoading;
+}
+async function renderSystemMap(){
+  const sec=document.getElementById('system-map-section');
+  if(!sec)return;
+  const frame=document.getElementById('system-map-frame');
+  if(!isSuperAdmin()){sec.hidden=true;frame.removeAttribute('srcdoc');return;}
+  sec.hidden=false;
+  try{
+    const m=await loadSystemMap();
+    if(!isSuperAdmin())return;
+    if(!frame.getAttribute('srcdoc'))frame.srcdoc=m.renderMapPage();
+    document.getElementById('system-map-prompt').value=m.UPDATE_PROMPT;
+    const d=m.MAP.checked.split('-').map(Number);
+    document.getElementById('system-map-checked').textContent='Checked against the code on '+new Date(d[0],d[1]-1,d[2]).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'.';
+  }catch(e){showToast('Couldn’t load the system map: '+e.message,'error');}
+}
+async function sysMapHtml(){if(!isSuperAdmin())throw new Error('Super Admin access required.');return(await loadSystemMap()).renderMapPage();}
+async function sysMapOpen(){
+  const tab=window.open('','_blank');
+  try{const url=URL.createObjectURL(new Blob([await sysMapHtml()],{type:'text/html'}));if(tab){tab.opener=null;tab.location.href=url;}setTimeout(()=>URL.revokeObjectURL(url),60000);}
+  catch(e){if(tab)tab.close();showToast(e.message,'error');}
+}
+async function sysMapDownload(){
+  try{
+    const m=await loadSystemMap();
+    const url=URL.createObjectURL(new Blob([await sysMapHtml()],{type:'text/html'}));
+    const a=document.createElement('a');a.href=url;a.download=`mkc-crm-backend-map-${m.MAP.checked}.html`;
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  }catch(e){showToast(e.message,'error');}
+}
+function sysMapPrint(){
+  const f=document.getElementById('system-map-frame');
+  try{f.contentWindow.focus();f.contentWindow.print();}
+  catch(e){showToast('Download the HTML, open it, then print it to PDF.','error');}
+}
+async function sysMapCopyPrompt(){
+  try{const p=(await loadSystemMap()).UPDATE_PROMPT;await navigator.clipboard.writeText(p);showToast('Update prompt copied.','success');}
+  catch(e){showToast('Could not copy: open “Update the map with AI” and copy it from there.','error');}
+}
+
 // Lists every message-type CRM Action (internal/magnet/custom actions
 // have no template to edit, so they're excluded) grouped by entry type
 // and category -- this grouping is exactly the "where it propagates"
@@ -10046,6 +10121,9 @@ const GUIDE_STEPS=[
   {id:'super-access',deck:'super',since:'2026-11-18',covers:['team:access-level'],go:()=>switchView('settings'),
     title:'Access levels',
     body:'Staff see only what is assigned to them. Admins see everything and the admin settings. Super admins also edit templates, run the data tools, and are the only ones who can give someone Admin or Super Admin access when adding them.'},
+  {id:'super-system-map',deck:'super',since:'2026-12-07',covers:['settings:system-map'],go:()=>{switchView('settings');setTimeout(()=>document.getElementById('system-map-section')?.scrollIntoView({block:'start'}),300);},
+    title:'System map',
+    body:'Settings → System map shows how the CRM page, its Worker, the Vercel functions and the outside services connect. Open it full size, download it as HTML or save it as a PDF, and copy the prompt that has an AI bring it up to date from the code.'},
   {id:'super-data',deck:'super',since:'2026-11-18',covers:['settings:data-maintenance'],go:()=>switchView('settings'),
     title:'Data maintenance',
     body:'One-off repair tools, such as backfilling account links or checking the Team Directory for drift. They write straight to ClickUp and are not easy to undo, so read what a tool does before running it.'}

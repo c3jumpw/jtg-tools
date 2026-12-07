@@ -111,6 +111,7 @@ const STEPS = {
   }, target: "js:document.querySelector('#template-editor-list [onclick^=toggleTemplateEditor]').parentElement" },
   'super-access': { setup: async p => { await settings('Team Management')(p); await p.evaluate('openAddTeamMemberModal()'); await p.waitForTimeout(300); await p.evaluate("document.getElementById('atm-access').scrollIntoView({block:'center'})"); }, target: "js:document.getElementById('atm-access').closest('.form-group')" },
   'super-data': { setup: settings('Data Maintenance'), target: inSettings('Data Maintenance') },
+  'super-system-map': { setup: async p => { await settings('System map')(p); await p.waitForFunction(() => document.getElementById('system-map-frame').getAttribute('srcdoc')); await p.waitForTimeout(600); }, target: inSettings('System map') },
 };
 
 // Puts the app back to a neutral state between slides.
