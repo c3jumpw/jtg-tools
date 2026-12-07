@@ -36,7 +36,10 @@ const need = [
   ...(app.includes('function viewComposer(') ? ['view:compose'] : []),
   ...(app.includes('function openNews(') ? ['whats-new'] : []),
   ...(app.includes('function openTour(') ? ['tour'] : []),
-  ...(app.includes("class: 'preview-bar'") ? ['preview-bar'] : [])
+  ...(app.includes("class: 'preview-bar'") ? ['preview-bar'] : []),
+  ...(app.includes('function clientPanel(') ? ['client-panel'] : []),
+  ...(app.includes("action=sendback") ? ['review'] : []),
+  ...(app.includes("Note for the email") ? ['publish-dialog'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);

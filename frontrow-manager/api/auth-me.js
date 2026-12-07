@@ -3,6 +3,7 @@ import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, prev
 import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
 import { geminiConfig, levelModels } from '../lib/gemini.js';
+import { getSettings } from '../lib/settings.js';
 
 export default route(async (request) => {
   const action = (new URL(request.url).searchParams.get('action') || '').toLowerCase();
@@ -57,7 +58,8 @@ export default route(async (request) => {
     }
     throw e;
   }
-  const g = geminiConfig();
+  const teamSettings = await getSettings();
+  const g = geminiConfig(process.env, teamSettings.ai_level);
   let seen = { tour: '', changes: '' };
   if (session.personId) {
     try {
@@ -72,7 +74,8 @@ export default route(async (request) => {
     personId: session.personId,
     role: session.role,
     can: CAN[session.role],
-    gemini: { available: g.available, model: g.model, reason: g.reason, levels: levelModels() },
+    gemini: { available: g.available, level: g.level, model: g.model, reason: g.reason, levels: levelModels() },
+    defaults: { notifyOnPublish: teamSettings.notify_on_publish },
     frontrowUrl: (process.env.FRONTROW_URL || 'https://frontrow.mkcworkspace.com').replace(/\/$/, ''),
     realRole: session.realRole,
     previewing: session.previewing,

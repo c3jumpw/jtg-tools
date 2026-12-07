@@ -46,7 +46,7 @@ export async function visibleCompanyIds(session, db = { select }) {
   return ids;
 }
 
-export const COMPANY_FIELDS = 'id,name,organization_id,branch_id,clickup_account_id,clickup_status,branding,primary_owner_person_id,active,source,synced_at,demo';
+export const COMPANY_FIELDS = 'id,name,organization_id,branch_id,clickup_account_id,clickup_status,branding,primary_owner_person_id,active,source,synced_at,demo,cadence,requires_review,monthly_report';
 
 /** Loads one company the session may see, or throws 400/404.
  *  Not-visible and not-found both answer 404, so an id that exists but is not

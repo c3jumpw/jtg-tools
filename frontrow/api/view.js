@@ -1,4 +1,4 @@
-import { select, esc, UUID_RE, route } from '../lib/core.js';
+import { select, insert, patch, esc, UUID_RE, route } from '../lib/core.js';
 import { requireClient } from '../lib/client-auth.js';
 import { activeCompaniesFor } from '../lib/directory.js';
 import { asDocument, VIEW_HEADERS } from '../lib/sanitize.js';
@@ -32,6 +32,12 @@ export default route(async (request) => {
   if (!companies.some((c) => c.id === u.company_id)) return notFound();
 
   await auditClient(client, 'update.view', u.id, { company_id: u.company_id });
+  // Read receipt for the team: first and last time, and how often.
+  try {
+    const seen = await select('frontrow', 'update_reads', `select=views&update_id=eq.${u.id}&contact_id=eq.${client.contactId}`);
+    if (seen && seen[0]) await patch('frontrow', 'update_reads', `update_id=eq.${u.id}&contact_id=eq.${client.contactId}`, { views: (seen[0].views || 0) + 1, last_viewed_at: new Date().toISOString() });
+    else await insert('frontrow', 'update_reads', { update_id: u.id, contact_id: client.contactId });
+  } catch (e) { console.error('read receipt failed', e.message); }
   const body = String(u.body_html || '').trim()
     || `<h1 style="font-size:22px;color:#15161D">${esc(u.title)}</h1><p>${esc(u.summary || '')}</p>`;
   return new Response(asDocument(body, u.title), { status: 200, headers: VIEW_HEADERS });

@@ -500,7 +500,8 @@ async function listView() {
     h('h1', { class: 'page-title' }, company.name),
     h('p', { class: 'page-sub' }, `Updates, tasks and guides from your ${ORG ? ORG.name : ''} team.`.replace('  ', ' ')),
     switcher,
-    list
+    list,
+    emailPrefs()
   ]);
   try {
     const d = await api(`/api/updates?companyId=${encodeURIComponent(company.id)}`);
@@ -514,7 +515,12 @@ async function listView() {
     return put(list, h('div', { class: 'empty' }, [h('strong', {}, 'Nothing here yet'), 'Your team will post updates here as work progresses.']));
   }
   put(list, h('ul', { class: 'updates' }, state.updates.map((u) => h('li', {}, h('a', { class: 'card', href: `#/u/${u.id}` }, [
-    h('div', { class: 'card-meta' }, [h('span', { class: 'chip' }, TYPE_LABELS[u.type] || 'Update'), h('time', { datetime: u.publishedAt }, fmtDate(u.publishedAt))]),
+    h('div', { class: 'card-meta' }, [
+      h('span', { class: 'chip' }, TYPE_LABELS[u.type] || 'Update'),
+      u.type === 'task' ? h('span', { class: `chip ${u.taskDoneAt ? 'chip-done' : 'chip-todo'}` }, u.taskDoneAt ? 'Done' : 'To do') : null,
+      u.replies ? h('span', { class: 'chip chip-talk' }, `${u.replies} message${u.replies === 1 ? '' : 's'}`) : null,
+      h('time', { datetime: u.publishedAt }, fmtDate(u.publishedAt))
+    ]),
     h('h2', { class: 'card-title' }, u.title),
     u.summary ? h('p', { class: 'card-sum' }, u.summary) : null
   ])))));
@@ -523,12 +529,65 @@ async function listView() {
 function viewerView(id) {
   const known = (state.updates || []).find((u) => u.id === id);
   document.title = `${known ? known.title : 'Update'} · ${ORG ? ORG.name : 'Client portal'}`;
+  const talk = h('section', { class: 'talk', 'aria-labelledby': 'talk-h' }, h('p', { class: 'boot' }, 'Loading…'));
   shell([
     h('a', { class: 'back', href: '#/' }, '← All updates'),
     h('h1', { class: 'sr-only' }, known ? known.title : 'Update'),
     // Same sandbox as the server's CSP: no scripts or forms; links may open a new tab.
-    h('iframe', { class: 'viewer', src: `/api/view?id=${encodeURIComponent(id)}`, title: known ? known.title : 'Update', sandbox: 'allow-popups allow-popups-to-escape-sandbox', referrerpolicy: 'no-referrer' })
+    h('iframe', { class: 'viewer', src: `/api/view?id=${encodeURIComponent(id)}`, title: known ? known.title : 'Update', sandbox: 'allow-popups allow-popups-to-escape-sandbox', referrerpolicy: 'no-referrer' }),
+    talk
   ]);
+  conversation(talk, id, known);
+}
+
+/* Under each update: "I've done this" for tasks, and a conversation with the
+ * team. Messages reach the team by email and show in their CRM. */
+async function conversation(box, id, known) {
+  let d;
+  try { d = await api(`/api/replies?updateId=${encodeURIComponent(id)}`); }
+  catch (err) { if (err.status === 401) return signInView('Your session has ended. Sign in again to continue.'); return put(box, h('p', { class: 'error' }, err.message)); }
+  const isTask = known && known.type === 'task';
+  const msg = h('p', { class: 'form-msg', role: 'status', 'aria-live': 'polite' });
+  const area = h('textarea', { id: 'talk-text', rows: 3, maxlength: 5000, placeholder: 'Ask a question or reply to your team…' });
+  const send = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Send');
+  const list = h('ol', { class: 'talk-list' });
+  const draw = (thread) => put(list, thread.length ? thread.map((m) => h('li', { class: `msg msg-${m.from}` }, [
+    h('div', { class: 'msg-who' }, [h('b', {}, m.from === 'client' ? m.name : `${m.name}${ORG ? ` · ${ORG.name}` : ''}`), h('time', { datetime: m.at }, fmtDate(m.at))]),
+    h('p', {}, m.body)
+  ])) : [h('li', { class: 'msg-none' }, 'No messages yet. Questions about this update? Ask below and your team will reply.')]);
+  draw(d.thread || []);
+  const done = isTask ? h('div', { class: 'task-done' }, d.taskDoneAt
+    ? [h('span', { class: 'chip chip-done' }, 'Done'), ` You marked this done on ${fmtDate(d.taskDoneAt)}.`]
+    : [h('span', {}, 'Finished this task? Let your team know.'), h('button', { class: 'btn btn-primary', type: 'button', onclick: async (e) => {
+        e.target.disabled = true;
+        try { const r = await api('/api/replies?action=done', { method: 'POST', body: { updateId: id } }); put(e.target.parentElement, [h('span', { class: 'chip chip-done' }, 'Done'), ` Thanks. Your team has been told (${fmtDate(r.taskDoneAt)}).`]); if (known) known.taskDoneAt = r.taskDoneAt; }
+        catch (err) { e.target.disabled = false; msg.textContent = err.message; }
+      } }, 'Mark as done')]) : null;
+  put(box, [
+    done,
+    h('h2', { id: 'talk-h', class: 'talk-h' }, 'Messages'),
+    list,
+    h('form', { class: 'talk-form', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!area.value.trim()) { area.focus(); return; }
+      send.disabled = true; msg.textContent = '';
+      try { const r = await api('/api/replies', { method: 'POST', body: { updateId: id, body: area.value } }); area.value = ''; draw(r.thread || []); msg.textContent = 'Sent. Your team will reply here and by email.'; }
+      catch (err) { msg.textContent = err.message; }
+      finally { send.disabled = false; }
+    } }, [h('label', { class: 'sr-only', for: 'talk-text' }, 'Your message'), area, h('div', { class: 'talk-actions' }, [msg, send])])
+  ]);
+}
+
+/* Email me: an email for every update, a weekly summary, or none. */
+function emailPrefs() {
+  const sel = h('select', { 'aria-label': 'Email me', onchange: async (e) => {
+    const v = e.target.value; note.textContent = 'Saving…';
+    try { await api('/api/me', { method: 'PATCH', body: { emailMode: v } }); state.me.emailMode = v; note.textContent = 'Saved.'; }
+    catch (err) { note.textContent = err.message; }
+  } }, [h('option', { value: 'each' }, 'for every new update'), h('option', { value: 'weekly' }, 'a weekly summary'), h('option', { value: 'off' }, 'never')]);
+  sel.value = state.me.emailMode || 'each';
+  const note = h('span', { class: 'pref-note', role: 'status', 'aria-live': 'polite' });
+  return h('div', { class: 'prefs' }, [h('span', {}, 'Email me'), sel, note]);
 }
 
 function route() {

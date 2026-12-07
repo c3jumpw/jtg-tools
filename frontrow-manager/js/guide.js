@@ -26,6 +26,11 @@ export const GUIDE_STEPS = [
     body: 'This is where the MKC team writes and publishes the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guide in the menu.'
   },
   {
+    id: 'dashboard', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-07', covers: ['nav:dashboard'],
+    title: 'Your Dashboard',
+    body: 'Where to start each day: clients whose update is due or overdue, unread client messages, updates waiting for review, and tasks waiting on clients. Managers also see how each team member is doing.'
+  },
+  {
     id: 'clients', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: ['nav:clients'],
     title: 'Your clients',
     body: 'Clients come from ClickUp, grouped by organization and branch. Managers and super admins see every client; account managers and advisors see the clients assigned to them. Search, then open a client.'
@@ -33,12 +38,27 @@ export const GUIDE_STEPS = [
   {
     id: 'client-updates', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:updates'],
     title: 'A client’s updates',
-    body: 'Everything published to the client, plus drafts. Open one to see it exactly as the client will.'
+    body: 'Everything published to the client, plus drafts and updates in review. “With the client” shows how many people opened each one, whether a task is done, and new messages.'
   },
   {
     id: 'composer', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['view:compose'],
     title: 'Write an update',
-    body: 'Pick a type and paste your notes. Choose how visual and how detailed the page should be, add any extra requests, then Copy prompt into any AI, or Draft with Gemini at the Free, Standard or Premium level. Preview, then publish.'
+    body: 'Paste your notes, or Pull from ClickUp to start from the client’s recent calls, emails and tasks. Choose how visual and detailed the page should be, Copy prompt into Gemini, Claude or ChatGPT, and paste the page it writes. Gemini can suggest a title and write the summary.'
+  },
+  {
+    id: 'publish', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['publish-dialog'],
+    title: 'Publish, and tell the client',
+    body: 'Publishing can email the client’s people, with a short note from you (Gemini can write it). People who chose a weekly summary or no emails aren’t emailed. Clients that need review get “Submit for review” instead.'
+  },
+  {
+    id: 'conversation', deck: 'clients', min: 1, route: '#/dashboard', since: '2026-12-07', covers: ['client-panel'],
+    title: 'With the client',
+    body: 'On a published update: who opened it and when, whether a task was marked done, and the conversation. Clients ask questions under each update; reply here (Gemini can draft it) and they get it by email too.'
+  },
+  {
+    id: 'review', deck: 'admin', min: 3, route: '#/dashboard', since: '2026-12-07', covers: ['review'],
+    title: 'Review before publishing',
+    body: 'For clients set to need review, account managers submit updates instead of publishing. Managers approve and publish, or send them back with a note; everyone involved gets an email.'
   },
   {
     id: 'client-people', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:people'],
@@ -53,7 +73,7 @@ export const GUIDE_STEPS = [
   {
     id: 'client-settings', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-07', covers: ['tab:settings'],
     title: 'Client settings',
-    body: 'The client’s organization, branch and colours, and whether it is switched on.'
+    body: 'Organization, branch, colours and whether the client is on. Also its update rhythm (weekly, every two weeks or monthly), whether updates need review, and whether a monthly report draft is started for it.'
   },
   {
     id: 'portal-users', deck: 'clients', min: 1, route: '#/accounts', since: '2026-12-07', covers: ['nav:accounts'],
@@ -96,9 +116,14 @@ export const GUIDE_STEPS = [
     body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor; a bar at the top lets you stop.'
   },
   {
+    id: 'settings-notify', deck: 'settings', min: 4, route: '#/settings/notify', since: '2026-12-07', covers: ['settings:notify'],
+    title: 'Notifications',
+    body: 'Team-wide email settings: whether “email the client” starts ticked, which day weekly summaries go out, due-update reminders for the team, and the day monthly report drafts start.'
+  },
+  {
     id: 'settings-ai', deck: 'settings', min: 4, route: '#/settings/ai', since: '2026-12-07', covers: ['settings:ai'],
     title: 'AI drafting',
-    body: 'Which Gemini model sits behind each level (Free, Standard, Premium), and a button that checks whether Google accepts the key, with steps to fix it if not.'
+    body: 'Choose the Gemini level used for writing help (Free, Standard or Premium), see the model behind each, and check whether Google accepts the key, with steps to fix it if not.'
   },
   {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/settings/map', since: '2026-12-07', covers: ['settings:map'],
@@ -117,7 +142,7 @@ export const POWERS = [
   { id: 'seeAll', label: 'See every client', help: 'Without it, only the clients you are assigned to.' },
   { id: 'edit', label: 'Write drafts and manage people', help: 'Write and edit updates, add client contacts, send set-up links, switch portal access.' },
   { id: 'publish', label: 'Publish to clients', help: 'Publish, take down and archive what clients see.' },
-  { id: 'assist', label: 'Draft with Gemini', help: 'Ask Gemini for a first draft (when the key is set).' },
-  { id: 'manageClients', label: 'Manage clients', help: 'Add clients, assign staff, client settings, organizations and branches, access requests, ClickUp sync. Also opens the Change log.' },
+  { id: 'assist', label: 'Writing help from Gemini', help: 'Titles, summaries, email notes, reply drafts and tidied ClickUp notes (when the key is set). Pages come from Copy prompt.' },
+  { id: 'manageClients', label: 'Manage clients', help: 'Add clients, assign staff, client settings (rhythm and review), approve updates in review, organizations and branches, access requests, ClickUp sync. Also opens the Change log and the team on the Dashboard.' },
   { id: 'manageTeam', label: 'Manage the team', help: 'Add team members and change roles, add organizations, and Settings (roles, demo and testing, system map).' }
 ];

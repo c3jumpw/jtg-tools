@@ -104,6 +104,51 @@ Android (Chrome): open the link, tap the ⋮ menu, then Install app or Add to Ho
   return { subject, html: layout(org, inner, env), text };
 }
 
+const TYPE_WORDS = { update: 'update', task: 'task for you', guide: 'guide', report: 'report', meeting: 'meeting recap' };
+const quote = (t) => `<div style="margin:0 0 18px;padding:14px 16px;background:#F6F7F9;border-radius:10px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-wrap">${esc(t)}</div>`;
+
+/** "New from your team": sent when an update is published (each person who
+ *  chose an email for every update). `message` is the team's optional note. */
+export function updateEmail({ org, companyName, update, message, sender, portalUrl }, env) {
+  const kind = TYPE_WORDS[update.type] || 'update';
+  const subject = update.type === 'task' ? `Action needed: ${update.title}` : `New ${kind}: ${update.title}`;
+  const inner = h1(update.title) +
+    p(`${sender ? `${esc(sender)} has` : `Your ${esc(org.name)} team has`} shared a new ${esc(kind)}${companyName ? ` for ${esc(companyName)}` : ''}.`) +
+    (message ? quote(message) : '') +
+    (update.summary ? p(esc(update.summary)) : '') +
+    button(org, portalUrl, update.type === 'task' ? 'See what’s needed' : 'Open your portal') +
+    small('You get this email because you have a client portal. To get a weekly summary instead, or no emails, open your portal and choose under Email me.');
+  const text = `${update.title}
+
+${sender || `Your ${org.name} team`} shared a new ${kind}${companyName ? ` for ${companyName}` : ''}.
+${message ? `\n${message}\n` : ''}${update.summary ? `\n${update.summary}\n` : ''}
+Open your portal: ${portalUrl}
+
+To get a weekly summary instead, or no emails, open your portal and choose under Email me.`;
+  return { subject, html: layout(org, inner, env), text };
+}
+
+/** The weekly summary, for people who chose it. items: [{title, summary, type, companyName}] */
+export function digestEmail({ org, items, portalUrl }, env) {
+  const subject = `Your week with ${org.name}: ${items.length} new ${items.length === 1 ? 'item' : 'items'}`;
+  const rows = items.map((u) => `<tr><td style="padding:12px 0;border-top:1px solid #E5E7EB"><p style="margin:0 0 4px;font-size:12px;color:#6B7280;text-transform:uppercase;letter-spacing:.04em">${esc(TYPE_WORDS[u.type] || 'update')}${u.companyName ? ` · ${esc(u.companyName)}` : ''}</p><p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#111827">${esc(u.title)}</p>${u.summary ? `<p style="margin:0;font-size:14px;line-height:1.5;color:#374151">${esc(u.summary)}</p>` : ''}</td></tr>`).join('');
+  const inner = h1('This week from your team') +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${rows}</table>` +
+    button(org, portalUrl, 'Open your portal') +
+    small('You chose a weekly summary. To get an email for every update, or none, open your portal and choose under Email me.');
+  const text = `This week from your team:\n\n${items.map((u) => `- ${u.title}${u.summary ? `: ${u.summary}` : ''}`).join('\n')}\n\nOpen your portal: ${portalUrl}`;
+  return { subject, html: layout(org, inner, env), text };
+}
+
+/** Plain emails to the MKC team (replies, tasks done, reminders, reviews). */
+export function staffEmail({ title, intro, lines = [], url, label = 'Open Frontrow Manager' }, env) {
+  const team = { name: 'Frontrow Manager', branding: { ink: '#15161D', accent: '#15161D' } };
+  const list = lines.length ? `<ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.6;color:#374151">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
+  const inner = h1(title) + (intro ? p(esc(intro)) : '') + list + (url ? button(team, url, label) : '');
+  const text = `${title}\n\n${intro || ''}\n${lines.map((l) => `- ${l}`).join('\n')}\n\n${url || ''}`;
+  return { subject: title, html: layout(team, inner, env), text };
+}
+
 // Client emails come from the client app's address (Frontrow's FROM_EMAIL).
 // The Manager sends team sign-in links from its own FROM_EMAIL, so it sets
 // CLIENT_FROM_EMAIL for the setup and reset emails it sends to clients.
@@ -118,9 +163,10 @@ export function undeliverable(to) {
   return /(^|\.)(invalid|example)$/.test(domain) || /^example\.(com|net|org)$/.test(domain);
 }
 
-export async function sendEmail({ to, subject, html, text, key }, env = process.env, fetchImpl = fetch) {
+export async function sendEmail({ to, subject, html, text, key, from }, env = process.env, fetchImpl = fetch) {
   if (undeliverable(to)) return null;
-  if (!env.RESEND_API_KEY || !clientFrom(env)) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
+  const sender = from || clientFrom(env);
+  if (!env.RESEND_API_KEY || !sender) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
   try {
     const res = await fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
@@ -129,7 +175,7 @@ export async function sendEmail({ to, subject, html, text, key }, env = process.
         'Content-Type': 'application/json',
         ...(key ? { 'Idempotency-Key': key } : {})
       },
-      body: JSON.stringify({ from: clientFrom(env), to: [to], subject, html, text })
+      body: JSON.stringify({ from: sender, to: [to], subject, html, text })
     });
     if (!res.ok) return `Resend ${res.status}: ${(await res.text()).slice(0, 200)}`;
     return null;

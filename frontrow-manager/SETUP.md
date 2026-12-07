@@ -98,9 +98,15 @@ Enforced on the server (`lib/access.js`); the browser only hides buttons.
 | `FRONTROW_URL` | the client app's URL, e.g. `https://frontrow.mkcworkspace.com` |
 | `PORTAL_ADMIN_EMAILS` | comma-separated emails that are always super admin |
 | `CLICKUP_API_TOKEN` | a **new** ClickUp personal token (see Security) |
-| `CRON_SECRET` | a long random string; Vercel sends it to the nightly sync |
-| `GEMINI_API_KEY` | optional; leave empty while Gemini is paused |
-| `GEMINI_MODEL`, `GEMINI_PAUSED` | optional (`GEMINI_PAUSED=1` forces the paused state) |
+| `CRON_SECRET` | a long random string; Vercel sends it to the daily jobs (ClickUp sync, and reminders, weekly summaries and report drafts) |
+| `GEMINI_API_KEY` | optional; writing help (titles, summaries, email notes, reply drafts). Pages come from Copy prompt |
+| `GEMINI_MODEL_FREE`, `GEMINI_MODEL_STANDARD`, `GEMINI_MODEL_PREMIUM`, `GEMINI_PAUSED` | optional (`GEMINI_PAUSED=1` forces the paused state); the level is chosen in Settings → AI drafting |
+| `STAFF_FROM_EMAIL`, `MANAGER_URL` | optional; sender for team notices (default `FROM_EMAIL`) and the Manager address in them |
+
+Daily jobs (`vercel.json` crons): `/api/sync` at 07:17 UTC, and `/api/daily`
+at 12:41 UTC (due-update reminders, weekly summaries on the chosen weekday,
+monthly report drafts on the chosen day; switched in Settings →
+Notifications).
 
 ClickUp list and field ids default to the MKC workspace's
 (`lib/clickup.js`); override with `CLICKUP_LIST_ACCOUNTS`,

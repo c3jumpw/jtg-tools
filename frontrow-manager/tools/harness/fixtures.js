@@ -23,10 +23,15 @@ export const CO = {
   coffee: '30000000-0000-4000-8000-000000000007'
 };
 export const ORG_IDS = O;
+export const UP = {
+  results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
+  draft: '50000000-0000-4000-8000-000000000004', review: '50000000-0000-4000-8000-000000000006'
+};
 
-const company = (id, name, org, branch, status = 'active', acc = id.slice(-3)) => ({
+const company = (id, name, org, branch, status = 'active', extra = {}) => ({
   id, name, organization_id: org, branch_id: branch, active: status === 'active', branding: {}, source: 'clickup',
-  clickup_account_id: `86b${acc}`, clickup_status: status, demo: false, synced_at: day(0)
+  clickup_account_id: `86b${id.slice(-3)}`, clickup_status: status, demo: false, synced_at: day(0),
+  cadence: 'none', requires_review: false, monthly_report: false, reminded_at: null, ...extra
 });
 const contact = (n, email, full_name) => ({ id: `40000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, email, full_name, clickup_contact_id: `86c0${n}`, active: true });
 const K = [
@@ -58,8 +63,10 @@ export function seed() {
     // Tour finished and every change seen, so no pop-up covers a picture.
     'frontrow.staff_seen': Object.values(P).map((p) => ({ person_id: p.id, tour: 'super_admin,manager,account_manager,supervisor', changes: '9999-12-31|9999' })),
     'frontrow.companies': [
-      company(CO.bakery, 'Brightside Bakery', O.jtg, B.f5), company(CO.dental, 'Cedar Lane Dental', O.jtg, B.bms),
-      company(CO.fitness, 'Harbor Fitness', O.jtg, B.f5), company(CO.logistics, 'Northwind Logistics', O.mco, B.anvil),
+      company(CO.bakery, 'Brightside Bakery', O.jtg, B.f5, 'active', { cadence: 'monthly', monthly_report: true }),
+      company(CO.dental, 'Cedar Lane Dental', O.jtg, B.bms, 'active', { cadence: 'weekly', requires_review: true }),
+      company(CO.fitness, 'Harbor Fitness', O.jtg, B.f5, 'active', { cadence: 'biweekly' }),
+      company(CO.logistics, 'Northwind Logistics', O.mco, B.anvil, 'active', { cadence: 'monthly' }),
       company(CO.realty, 'Maple Street Realty', O.uny, null), company(CO.studio, 'Orchid Studio', O.mkc, null),
       company(CO.coffee, 'Quarry Coffee', O.jtg, null, 'pre-deal')
     ],
@@ -82,8 +89,28 @@ export function seed() {
       { company_id: CO.bakery, type: 'task', title: 'Approve the holiday hours post', summary: 'One click to approve before Friday.', status: 'published', published_at: day(5), body_html: page('Approve the holiday hours post', 'We drafted the post for your holiday hours.') },
       { company_id: CO.bakery, type: 'guide', title: 'Updating your menu photos', summary: 'Three steps, about five minutes.', status: 'published', published_at: day(12), body_html: page('Updating your menu photos', 'Here is how to swap a photo on your menu page.') },
       { company_id: CO.bakery, type: 'meeting', title: 'Kick-off call recap', summary: '', status: 'draft', published_at: null, notes: 'Talked about goals for Q1.', body_html: '' },
-      { company_id: CO.dental, type: 'update', title: 'New booking page is live', summary: 'Patients can now book cleanings online.', status: 'published', published_at: day(4), body_html: page('New booking page is live', 'Patients can now book cleanings online.') }
-    ].map((u, i) => ({ id: `50000000-0000-4000-8000-0000000000${String(i + 1).padStart(2, '0')}`, notes: '', created_by: P.am.id, published_by: u.status === 'published' ? P.am.id : null, ...u })),
+      { company_id: CO.dental, type: 'update', title: 'New booking page is live', summary: 'Patients can now book cleanings online.', status: 'published', published_at: day(4), body_html: page('New booking page is live', 'Patients can now book cleanings online.') },
+      { company_id: CO.dental, type: 'guide', title: 'How to confirm appointments by text', summary: 'Two steps to switch on text confirmations.', status: 'in_review', published_at: null, submitted_by: P.am.id, submitted_at: day(1), body_html: page('How to confirm appointments by text', 'Two steps to switch on text confirmations.') }
+    ].map((u, i) => ({
+      id: `50000000-0000-4000-8000-0000000000${String(i + 1).padStart(2, '0')}`, notes: 'Bookings up 20% after the new menu page. Need holiday hours by Friday.',
+      created_by: P.am.id, published_by: u.status === 'published' ? P.am.id : null,
+      review_note: '', client_message: '', notified_at: u.status === 'published' ? u.published_at : null, notified_count: u.status === 'published' ? 2 : 0,
+      task_done_at: null, task_done_by: null, auto_created: '', submitted_by: null, submitted_at: null, reviewed_by: null, reviewed_at: null, ...u
+    })),
+    'frontrow.update_reads': [
+      { update_id: UP.results, contact_id: K[0].id, first_viewed_at: day(2), last_viewed_at: day(1), views: 3 },
+      { update_id: UP.results, contact_id: K[1].id, first_viewed_at: day(1), last_viewed_at: day(1), views: 1 },
+      { update_id: UP.task, contact_id: K[0].id, first_viewed_at: day(4), last_viewed_at: day(4), views: 1 }
+    ],
+    'frontrow.update_replies': [
+      { id: '60000000-0000-4000-8000-000000000001', update_id: UP.results, company_id: CO.bakery, contact_id: K[0].id, person_id: null, body: 'This is great news! Could we see the same numbers for the weekend menu next month?', created_at: day(1), read_at: day(1) },
+      { id: '60000000-0000-4000-8000-000000000002', update_id: UP.results, company_id: CO.bakery, contact_id: null, person_id: P.am.id, body: 'Absolutely. We’ll add a weekend breakdown to the December report.', created_at: day(1), read_at: null },
+      { id: '60000000-0000-4000-8000-000000000003', update_id: UP.results, company_id: CO.bakery, contact_id: K[1].id, person_id: null, body: 'Thanks! Also, can we move our next call to Thursday?', created_at: day(0), read_at: null }
+    ],
+    'frontrow.notification_prefs': [
+      { contact_id: K[1].id, push_enabled: true, email_enabled: true, email_mode: 'weekly', last_digest_at: null, updated_at: day(3) }
+    ],
+    'frontrow.settings': [],
     'frontrow.access_requests': [
       { organization_id: O.jtg, email: 'sofia@sunrise.example.com', full_name: 'Sofia Grant', company_name: 'Sunrise Yoga', message: 'We just signed up with Fortune 5 and would like portal access.', status: 'confirmed', created_at: day(1), confirmed_at: day(1) },
       { organization_id: O.uny, email: 'tom@pinecrest.example.com', full_name: 'Tom Alvarez', company_name: 'Pinecrest HOA', message: '', status: 'approved', created_at: day(8), confirmed_at: day(8), handled_at: day(7), handled_by: P.manager.id }

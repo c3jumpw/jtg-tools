@@ -1,3 +1,4 @@
+import { CADENCES } from '../lib/rhythm.js';
 import { select, insert, patch, json, clean, readJson, originAllowed, UUID_RE, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { requirePower, visibleCompanyIds, loadVisibleCompany, companyFilter } from '../lib/access.js';
@@ -48,6 +49,12 @@ async function readCompany(body, { partial }) {
     else out.accent = a || null;
   }
   if ('active' in body) out.active = Boolean(body.active);
+  if ('cadence' in body) {
+    if (!CADENCES.some((c) => c.id === body.cadence)) errors.push('Choose how often this client hears from us.');
+    else out.cadence = body.cadence;
+  }
+  if ('requiresReview' in body) out.requires_review = Boolean(body.requiresReview);
+  if ('monthlyReport' in body) out.monthly_report = Boolean(body.monthlyReport);
   if (errors.length) throw json(400, { error: errors.join(' ') });
   // A branch must belong to the chosen organization.
   if (out.branch_id) {
@@ -63,7 +70,7 @@ async function listCompanies(session) {
   if (ids && ids.length === 0) return [];
   const filter = companyFilter(ids, 'id');
   const companies = await select('frontrow', 'companies',
-    `select=id,name,organization_id,branch_id,clickup_account_id,clickup_status,primary_owner_person_id,active,source,demo,updated_at&order=name.asc&limit=5000${filter ? '&' + filter : ''}`) || [];
+    `select=id,name,organization_id,branch_id,clickup_account_id,clickup_status,primary_owner_person_id,active,source,demo,cadence,requires_review,updated_at&order=name.asc&limit=5000${filter ? '&' + filter : ''}`) || [];
   if (companies.length === 0) return [];
 
   const ownerIds = [...new Set(companies.map((c) => c.primary_owner_person_id).filter(Boolean))];
@@ -76,7 +83,7 @@ async function listCompanies(session) {
   const ownerById = Object.fromEntries((owners || []).map((p) => [p.id, p]));
   return companies.map((c) => ({
     id: c.id, name: c.name, organizationId: c.organization_id, branchId: c.branch_id,
-    clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, active: c.active, source: c.source, demo: Boolean(c.demo),
+    clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, active: c.active, source: c.source, demo: Boolean(c.demo), cadence: c.cadence || 'none', requiresReview: Boolean(c.requires_review),
     owner: c.primary_owner_person_id && ownerById[c.primary_owner_person_id]
       ? { id: c.primary_owner_person_id, name: ownerById[c.primary_owner_person_id].full_name || ownerById[c.primary_owner_person_id].email }
       : null,
@@ -94,12 +101,15 @@ async function companyDetail(session, id) {
   const staffIds = assignments.map((a) => a.person_id);
   const people = staffIds.length ? await select('core', 'people', `select=id,full_name,email&id=in.(${staffIds.join(',')})`) : [];
   const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
+  const ov = await select('frontrow', 'company_overview', `select=last_published_at&company_id=eq.${c.id}`) || [];
   return {
     company: {
       id: c.id, name: c.name, organizationId: c.organization_id, branchId: c.branch_id,
       organization: org ? { id: org.id, name: org.name, slug: org.slug, clickupLabel: org.clickup_label } : null,
       clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, source: c.source, syncedAt: c.synced_at,
       primaryOwnerPersonId: c.primary_owner_person_id, active: c.active, demo: Boolean(c.demo),
+      cadence: c.cadence || 'none', requiresReview: Boolean(c.requires_review), monthlyReport: Boolean(c.monthly_report),
+      lastPublishedAt: (ov[0] && ov[0].last_published_at) || null,
       accent: (c.branding && c.branding.accent) || null,
       orgAccent: org && org.branding && /^#[0-9a-f]{6}$/i.test(org.branding.accent || '') ? org.branding.accent : null,
       portalUrl: org ? portalBase(org) : null

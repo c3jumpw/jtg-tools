@@ -1,6 +1,8 @@
 import { select, insert, patch, json, clean, cleanBlock, UUID_RE } from './core.js';
-import { requirePower, loadVisibleCompany } from './access.js';
+import { requirePower, loadVisibleCompany, can } from './access.js';
 import { sanitizeHtml } from './sanitize.js';
+import { emailClientsAboutUpdate, noteInClickUp, managerUrl } from './notify.js';
+import { sendEmail, staffEmail } from './mail.js';
 
 /* The one pipeline every update action goes through, as the explainer sets
  * out: (1) validate the actor's role and access to the client, (2) save,
@@ -117,21 +119,70 @@ export async function saveUpdate(session, id, input, db = DEFAULT_DB) {
   return updated;
 }
 
-/** publish | unpublish | archive | restore */
-export async function transition(session, id, action, db = DEFAULT_DB) {
+function readyToShow(u) {
+  if (!String(u.title || '').trim()) throw json(400, { error: 'Add a title first.' });
+  if (!String(u.body_html || '').trim() && !String(u.summary || '').trim()) {
+    throw json(400, { error: 'Add the page or at least a summary first: the client would see an empty update.' });
+  }
+}
+
+/** Everyone who can approve updates: managers and super admins. */
+async function reviewers(db, env = process.env) {
+  const access = await db.select('core', 'tool_access', 'select=person_id,role&tool=eq.frontrow&role=in.(manager,super_admin)') || [];
+  const ids = access.map((a) => a.person_id);
+  const people = ids.length ? await db.select('core', 'people', `select=id,email,full_name,active&id=in.(${ids.join(',')})`) || [] : [];
+  const emails = new Set(people.filter((p) => p.active !== false).map((p) => p.email.toLowerCase()));
+  for (const e of String(env.PORTAL_ADMIN_EMAILS || env.MKC_ADMIN_EMAILS || '').split(',')) if (e.trim()) emails.add(e.trim().toLowerCase());
+  return [...emails];
+}
+
+async function emailPeople(emails, mail, env = process.env) {
+  let n = 0;
+  for (const to of emails) if (!(await sendEmail({ to, ...mail, from: env.STAFF_FROM_EMAIL || env.FROM_EMAIL }, env))) n++;
+  return n;
+}
+
+async function personEmail(personId, db) {
+  if (!personId) return null;
+  const rows = await db.select('core', 'people', `select=email&id=eq.${personId}`);
+  return rows && rows[0] ? rows[0].email : null;
+}
+
+/** publish | unpublish | archive | restore | submit | approve | sendback
+ *  opts: { notify: boolean, message: string } for publish and approve
+ *        (email the client's people, with the team's note);
+ *        { note: string } for sendback. */
+export async function transition(session, id, action, db = DEFAULT_DB, opts = {}) {
   const current = await loadUpdate(id, db);
-  await loadVisibleCompany(session, current.company_id, db);
+  const company = await loadVisibleCompany(session, current.company_id, db);
   const now = new Date().toISOString();
+  const message = cleanBlock(opts.message || '', 1500).trim();
   let changes;
-  if (action === 'publish') {
+  if (action === 'publish' || action === 'approve') {
     requirePower(session, 'publish', 'Your role cannot publish to clients.');
     if (current.status === 'published') return current;
     if (current.status === 'archived') throw json(409, { error: 'Restore this update as a draft before publishing it.' });
-    if (!String(current.title || '').trim()) throw json(400, { error: 'Add a title before publishing.' });
-    if (!String(current.body_html || '').trim() && !String(current.summary || '').trim()) {
-      throw json(400, { error: 'Add the page or at least a summary before publishing — the client would see an empty update.' });
+    if (action === 'approve') {
+      requirePower(session, 'manageClients', 'Only managers and super admins approve updates.');
+      if (current.status !== 'in_review') throw json(409, { error: 'This update isn’t waiting for review.' });
+    } else if (company.requires_review && !can(session.role, 'manageClients')) {
+      throw json(409, { error: 'Updates for this client need a manager’s approval. Use Submit for review.' });
     }
-    changes = { status: 'published', published_at: now, published_by: session.personId || null };
+    readyToShow(current);
+    changes = { status: 'published', published_at: now, published_by: session.personId || null, client_message: message };
+    if (action === 'approve') Object.assign(changes, { reviewed_by: session.personId || null, reviewed_at: now });
+  } else if (action === 'submit') {
+    requirePower(session, 'edit', 'Your role cannot submit updates.');
+    if (current.status === 'in_review') return current;
+    if (current.status !== 'draft') throw json(409, { error: 'Only a draft can be submitted for review.' });
+    readyToShow(current);
+    changes = { status: 'in_review', submitted_by: session.personId || null, submitted_at: now, review_note: '', client_message: message };
+  } else if (action === 'sendback') {
+    requirePower(session, 'manageClients', 'Only managers and super admins review updates.');
+    if (current.status !== 'in_review') throw json(409, { error: 'This update isn’t waiting for review.' });
+    const note = cleanBlock(opts.note || '', 2000).trim();
+    if (!note) throw json(400, { error: 'Say what needs changing, so the writer knows.' });
+    changes = { status: 'draft', review_note: note, reviewed_by: session.personId || null, reviewed_at: now };
   } else if (action === 'unpublish') {
     requirePower(session, 'publish', 'Your role cannot change what clients see.');
     if (current.status !== 'published') return current;
@@ -144,6 +195,10 @@ export async function transition(session, id, action, db = DEFAULT_DB) {
     requirePower(session, 'edit', 'Your role cannot restore updates.');
     if (current.status !== 'archived') return current;
     changes = { status: 'draft', published_at: null, published_by: null };
+  } else if (action === 'withdraw') {
+    requirePower(session, 'edit', 'Your role cannot change this update.');
+    if (current.status !== 'in_review') return current;
+    changes = { status: 'draft' };
   } else {
     throw json(400, { error: 'Unknown action.' });
   }
@@ -154,7 +209,30 @@ export async function transition(session, id, action, db = DEFAULT_DB) {
   if (!updated) throw json(409, { error: 'This update changed while you were looking at it. Reload and try again.' });
   await audit(session, `update.${action}`, current.id,
     { company_id: current.company_id, title: current.title, from: current.status, to: changes.status }, db);
-  // Notification and CRM-timeline hooks attach here in their phases.
+
+  // After the change: tell the people who need to know. Best effort: a
+  // failed email never undoes the publish.
+  const env = opts.env || process.env;
+  const sender = session.fullName && !session.fullName.includes('@') ? session.fullName : '';
+  const path = `#/edit/${current.id}`;
+  if (changes.status === 'published') {
+    if (opts.notify) {
+      const r = await emailClientsAboutUpdate({ update: updated, company, message, sender }, { db, env });
+      updated.notified_count = r.sent;
+      updated._notify = r;
+    }
+    await noteInClickUp(company, `Published to the client portal: “${current.title}”${opts.notify && updated._notify && updated._notify.sent ? ` (emailed ${updated._notify.sent})` : ''}.`, { env });
+    if (action === 'approve') {
+      const to = await personEmail(current.submitted_by, db);
+      if (to) await emailPeople([to], staffEmail({ title: `Approved and published: ${current.title}`, intro: `${sender || 'A manager'} approved your update for ${company.name}. It’s now in the client’s portal.`, url: `${managerUrl(env)}/${path}` }, env), env);
+    }
+  } else if (action === 'submit') {
+    const emails = (await reviewers(db, env)).filter((e) => e !== String(session.email || '').toLowerCase());
+    await emailPeople(emails, staffEmail({ title: `Waiting for review: ${current.title}`, intro: `${sender || session.email} submitted an update for ${company.name}. Approve it, or send it back with a note.`, url: `${managerUrl(env)}/${path}`, label: 'Review it' }, env), env);
+  } else if (action === 'sendback') {
+    const to = await personEmail(current.submitted_by, db);
+    if (to) await emailPeople([to], staffEmail({ title: `Changes requested: ${current.title}`, intro: `${sender || 'A manager'} sent your update for ${company.name} back: ${changes.review_note}`, url: `${managerUrl(env)}/${path}`, label: 'Open the update' }, env), env);
+  }
   return updated;
 }
 
