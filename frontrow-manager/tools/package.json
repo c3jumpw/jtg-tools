@@ -1,0 +1,14 @@
+{
+  "name": "frontrow-tools",
+  "private": true,
+  "type": "module",
+  "description": "Tour pictures, the tour check and the change-log check for Frontrow, run on invented sample data.",
+  "scripts": {
+    "guide": "node guide/make.js",
+    "serve": "node harness/server.js",
+    "test": "node guide/check.js && node changelog/check.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
+}

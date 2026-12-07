@@ -63,7 +63,7 @@ async function listCompanies(session) {
   if (ids && ids.length === 0) return [];
   const filter = companyFilter(ids, 'id');
   const companies = await select('frontrow', 'companies',
-    `select=id,name,organization_id,branch_id,clickup_account_id,clickup_status,primary_owner_person_id,active,source,updated_at&order=name.asc&limit=5000${filter ? '&' + filter : ''}`) || [];
+    `select=id,name,organization_id,branch_id,clickup_account_id,clickup_status,primary_owner_person_id,active,source,demo,updated_at&order=name.asc&limit=5000${filter ? '&' + filter : ''}`) || [];
   if (companies.length === 0) return [];
 
   const ownerIds = [...new Set(companies.map((c) => c.primary_owner_person_id).filter(Boolean))];
@@ -76,7 +76,7 @@ async function listCompanies(session) {
   const ownerById = Object.fromEntries((owners || []).map((p) => [p.id, p]));
   return companies.map((c) => ({
     id: c.id, name: c.name, organizationId: c.organization_id, branchId: c.branch_id,
-    clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, active: c.active, source: c.source,
+    clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, active: c.active, source: c.source, demo: Boolean(c.demo),
     owner: c.primary_owner_person_id && ownerById[c.primary_owner_person_id]
       ? { id: c.primary_owner_person_id, name: ownerById[c.primary_owner_person_id].full_name || ownerById[c.primary_owner_person_id].email }
       : null,
@@ -99,7 +99,7 @@ async function companyDetail(session, id) {
       id: c.id, name: c.name, organizationId: c.organization_id, branchId: c.branch_id,
       organization: org ? { id: org.id, name: org.name, slug: org.slug, clickupLabel: org.clickup_label } : null,
       clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, source: c.source, syncedAt: c.synced_at,
-      primaryOwnerPersonId: c.primary_owner_person_id, active: c.active,
+      primaryOwnerPersonId: c.primary_owner_person_id, active: c.active, demo: Boolean(c.demo),
       accent: (c.branding && c.branding.accent) || null,
       orgAccent: org && org.branding && /^#[0-9a-f]{6}$/i.test(org.branding.accent || '') ? org.branding.accent : null,
       portalUrl: org ? portalBase(org) : null

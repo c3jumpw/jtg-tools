@@ -7,6 +7,7 @@
  * through /api/view in a sandboxed iframe.
  */
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION } from './prompts.js';
+import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -27,7 +28,7 @@ const ROLE_LABELS = {
   super_admin: 'Super admin',
   manager: 'Manager',
   account_manager: 'Account manager',
-  supervisor: 'Supervisor'
+  supervisor: 'Advisor'      // stored as 'supervisor'; shown as Advisor since Dec 2026
 };
 const ROLE_HELP = {
   super_admin: 'Everything, including who has access.',
@@ -278,6 +279,7 @@ async function boot() {
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
       if (next) { try { localStorage.removeItem('frm_next'); } catch { /* ignore */ } if (/^#\/add\/[a-z0-9]+$/i.test(next) && location.hash !== next) { location.hash = next; return; } }
       renderApp();
+      welcomeOrNews();
       return;
     }
     if (/^#\/add\/[a-z0-9]+$/i.test(location.hash)) { try { localStorage.setItem('frm_next', location.hash); } catch { /* ignore */ } }
@@ -338,11 +340,14 @@ async function signOut() {
 function navItems() {
   return [
     { id: 'clients', label: 'Clients', icon: '▤' },
-    { id: 'accounts', label: 'Client accounts', icon: '◉' },
+    { id: 'accounts', label: 'Portal users', icon: '◉' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉' } : null,
     { id: 'orgs', label: 'Organizations', icon: '◆' },
     { id: 'prompts', label: 'Prompt library', icon: '✎' },
-    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰' } : null
+    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰' } : null,
+    rank() >= RANK.manager ? { id: 'changelog', label: 'Change log', icon: '↻' } : null,
+    isSuper() ? { id: 'settings', label: 'Settings', icon: '⚙' } : null,
+    { id: 'guide', label: 'Guide', icon: '?' }
   ].filter(Boolean);
 }
 
@@ -363,7 +368,7 @@ function renderApp() {
     ]))),
     h('div', { class: 'foot' }, [
       h('div', { class: 'who' }, me.fullName || me.email),
-      h('div', {}, ROLE_LABELS[me.role] || me.role),
+      h('div', {}, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role)),
       h('button', { type: 'button', onclick: signOut }, 'Sign out')
     ])
   ]);
@@ -385,7 +390,11 @@ function renderApp() {
   ]);
 
   const main = h('main', { class: 'main', id: 'main', tabindex: '-1' }, h('div', { class: 'loading' }, 'Loading…'));
-  fill(app, h('div', { class: 'app-shell' }, [sidebar, h('div', {}, [mobilenav, main])]));
+  const previewBar = me.previewing ? h('div', { class: 'preview-bar', role: 'status' }, [
+    h('span', {}, ['Previewing as ', h('b', {}, ROLE_LABELS[me.role] || me.role), '. You see what they see, plus the demo client.']),
+    h('button', { class: 'btn btn-sm', type: 'button', onclick: () => setPreview('') }, 'Stop preview')
+  ]) : null;
+  fill(app, h('div', { class: 'app-shell' }, [sidebar, h('div', {}, [previewBar, mobilenav, main])]));
 
   const seq = ++state.renderSeq;
   const views = {
@@ -397,7 +406,10 @@ function renderApp() {
     accounts: () => viewAccounts(main, seq),
     requests: () => viewRequests(main, seq),
     orgs: () => viewOrgs(main, seq),
-    add: () => viewAdd(main, seq, current.a)
+    add: () => viewAdd(main, seq, current.a),
+    changelog: () => viewChangelog(main, seq),
+    settings: () => viewSettings(main, seq, current.a || 'roles'),
+    guide: () => viewGuide(main, seq)
   };
   (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
@@ -572,7 +584,7 @@ async function viewClients(main, seq) {
     const rows = list.map((c) => {
       const br = branchOf(orgId, c.branchId);
       const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button')) return; location.hash = `#/clients/${c.id}`; } }, [
-        h('td', { class: 'primary-cell' }, [h('a', { href: `#/clients/${c.id}` }, c.name), c.active ? null : [' ', badge(c.clickupStatus || 'Inactive', 'off')]].flat()),
+        h('td', { class: 'primary-cell' }, [h('a', { href: `#/clients/${c.id}` }, c.name), c.demo ? [' ', badge('Demo', 'gem')] : null, c.active ? null : [' ', badge(c.clickupStatus || 'Inactive', 'off')]].flat()),
         h('td', { 'data-label': 'Branch' }, br ? br.name : h('span', { class: 'muted' }, '—')),
         h('td', { 'data-label': 'People' }, c.contacts ? `${c.accounts} of ${c.contacts} signed up` : h('span', { class: 'muted' }, 'None yet')),
         h('td', { 'data-label': 'Drafts' }, c.drafts ? badge(`${c.drafts} draft${c.drafts === 1 ? '' : 's'}`, 'draft') : h('span', { class: 'muted' }, '—')),
@@ -704,10 +716,10 @@ async function viewClient(main, seq, companyId, tab) {
 
   const actions = can('edit') ? [h('a', { class: 'btn btn-primary', href: `#/compose/${c.id}` }, '+ New update')] : [];
   const head = pageHead(c.name, null, actions, [h('a', { href: '#/clients' }, 'Clients'), h('span', { 'aria-hidden': 'true' }, '›'), h('span', {}, c.name)]);
-  head.querySelector('h1').append(' ', orgBadge(org), c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '');
+  head.querySelector('h1').append(' ', orgBadge(org), c.demo ? badge('Demo', 'gem') : '', c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '');
   const meta = h('div', { class: 'client-meta' }, [
     br ? h('span', {}, `Branch: ${br.name}`) : null,
-    c.source === 'clickup' ? h('span', {}, ['From ClickUp', c.syncedAt ? ` · synced ${fmtDate(c.syncedAt)}` : '', ' · ', h('a', { href: `https://app.clickup.com/t/${encodeURIComponent(c.clickupAccountId)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗')]) : h('span', {}, 'Added by hand'),
+    c.demo ? h('span', {}, 'Sample client for testing: invented data, never emailed, not in ClickUp') : c.source === 'clickup' ? h('span', {}, ['From ClickUp', c.syncedAt ? ` · synced ${fmtDate(c.syncedAt)}` : '', ' · ', h('a', { href: `https://app.clickup.com/t/${encodeURIComponent(c.clickupAccountId)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗')]) : h('span', {}, 'Added by hand'),
     c.portalUrl ? h('span', { class: 'group-link' }, ['Portal: ', h('span', { class: 'muted' }, c.portalUrl.replace(/^https:\/\//, '')), copyButton(c.portalUrl, 'Copy portal link')]) : null
   ]);
   const inactiveNote = c.active === false ? h('div', { class: 'note warn', style: 'margin-bottom:14px' },
@@ -802,7 +814,7 @@ async function tabStaff(body, c, staff) {
 
   const parts = [h('div', { class: 'card' }, [
     h('h2', {}, 'Staff on this account'),
-    h('p', { class: 'sub' }, 'Account managers and supervisors only see clients they are assigned to here.'),
+    h('p', { class: 'sub' }, 'Account managers and advisors only see clients they are assigned to here.'),
     list
   ])];
   if (manage) {
@@ -1004,7 +1016,7 @@ async function viewAccounts(main, seq) {
   const results = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   let companies = [];
   fill(main,
-    pageHead('Client accounts', 'Everyone who can — or could — sign in, across the clients you can see.'),
+    pageHead('Portal users', 'The client people who can — or could — sign in to a portal, across the clients you can see.'),
     h('div', { class: 'toolbar' }, [search]),
     results);
   let timer;
@@ -1682,6 +1694,361 @@ async function viewTeam(main, seq) {
       h('table', { class: 'data' }, h('tbody', {}, Object.entries(ROLE_LABELS).map(([k, l]) => h('tr', {}, [h('td', { style: 'font-weight:700;white-space:nowrap' }, l), h('td', {}, ROLE_HELP[k])]))))
     ])
   );
+}
+
+
+/* ---------- roles, preview ---------- */
+
+function rank() { return RANK[state.me && state.me.role] || 0; }
+/** Super admin and not previewing: Settings, demo and the system map. */
+function isSuper() { return Boolean(state.me && state.me.realRole === 'super_admin' && !state.me.previewing); }
+
+async function setPreview(role) {
+  try {
+    await api('/api/auth-me?action=preview', { method: 'POST', body: { role } });
+    state.me = await api('/api/auth-me');
+    location.hash = role ? '#/clients' : '#/settings/demo';
+    renderApp();
+    toast(role ? `Previewing as ${ROLE_LABELS[role]}.` : 'Preview ended.');
+  } catch (e) { fail(e); }
+}
+
+/* ---------- change log and What's new ---------- */
+// changelog.json (next to index.html) lists every change to Frontrow, oldest
+// first. Managers and super admins read it all on the Change log page. Anyone
+// signing in after announced changes that apply to their role gets What's
+// new, once. The first sign-in in a role gets that role's tour instead, and
+// starts the What's new clock from there. Both are remembered per person on
+// the server (frontrow.staff_seen), so they follow people across devices.
+
+const CL = { entries: [], about: '', loaded: false };
+const CL_TYPES = { new: 'New', improved: 'Improved', fixed: 'Fixed', security: 'Security' };
+const CL_AUDIENCE = { everyone: 'Everyone', admin: 'Managers and super admins', super: 'Super admins' };
+const CL_RANK = { everyone: 1, admin: RANK.manager, super: RANK.super_admin };
+const CL_APP = { manager: 'Manager', portal: 'Client portal', both: 'Both apps' };
+
+async function loadChangelog() {
+  if (CL.loaded) return CL;
+  try {
+    const r = await fetch('changelog.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    CL.entries = (d.entries || []).map((e, i) => ({ ...e, key: `${e.date}|${String(i).padStart(4, '0')}` }));
+    CL.about = d.about || '';
+    CL.loaded = true;
+  } catch (e) { console.warn('change log', e.message); }
+  return CL;
+}
+const clForMe = (e) => rank() >= (CL_RANK[e.audience] || 1);
+const clLatest = () => CL.entries.reduce((m, e) => (e.key > m ? e.key : m), '');
+function clDate(d) { const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+async function markSeen(changes) { try { await api('/api/auth-me?action=seen', { method: 'POST', body: changes }); } catch { /* best effort */ } }
+
+let welcomed = false;
+/** After sign-in: this role's tour the first time, otherwise What's new. */
+async function welcomeOrNews() {
+  if (welcomed || !state.me || state.me.previewing) return;
+  welcomed = true;
+  await loadChangelog();
+  const seen = state.me.seen || { tour: '', changes: '' };
+  const toured = seen.tour.split(',').filter(Boolean);
+  if (!toured.includes(state.me.role)) {
+    openTour({ first: true, onDone: () => {
+      const tour = [...toured, state.me.role].join(',');
+      state.me.seen = { tour, changes: seen.changes || clLatest() };
+      markSeen({ tour, changes: state.me.seen.changes });
+    } });
+    return;
+  }
+  const mark = seen.changes || '';
+  const fresh = CL.entries.filter((e) => e.announce && clForMe(e) && e.key > mark);
+  if (fresh.length) openNews(fresh.slice(-6).reverse(), 'new');
+}
+
+function stepById(id) { return GUIDE_STEPS.find((s) => s.id === id); }
+const stepsForMe = () => GUIDE_STEPS.filter((s) => rank() >= s.min);
+const stepImg = (s) => `guide/${s.id}.jpg`;
+
+/** A dialog shell shared by the tour and What's new. */
+function sheet({ label, className, build, onClose }) {
+  const prevFocus = document.activeElement;
+  const box = h('div', { class: `sheet ${className || ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
+  const back = h('div', { class: 'modal-back sheet-back' }, box);
+  const close = () => {
+    back.remove(); document.removeEventListener('keydown', onKey);
+    if (onClose) onClose();
+    if (prevFocus && prevFocus.focus) prevFocus.focus();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button, a[href]')].filter((x) => x.offsetParent !== null);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  };
+  build(box, close);
+  document.body.appendChild(back);
+  document.addEventListener('keydown', onKey);
+  return close;
+}
+
+function openTour({ first = false, onDone } = {}) {
+  const steps = stepsForMe();
+  let i = 0;
+  sheet({
+    label: 'Frontrow Manager tour', className: 'tour', onClose: onDone,
+    build: (box, close) => {
+      const draw = () => {
+        const s = steps[i];
+        const last = i === steps.length - 1;
+        fill(box,
+          h('div', { class: 'tour-pic' }, h('img', { src: stepImg(s), alt: '', onerror: (e) => { e.target.parentElement.classList.add('nopic'); } })),
+          h('div', { class: 'tour-body' }, [
+            h('div', { class: 'tour-count' }, `${first && i === 0 ? `Hi ${(state.me.fullName || '').split(' ')[0] || 'there'} · ` : ''}${i + 1} of ${steps.length}`),
+            h('h2', {}, s.title),
+            h('p', {}, s.body),
+            h('div', { class: 'tour-actions' }, [
+              h('button', { class: 'btn btn-link', type: 'button', onclick: close }, last ? 'Close' : 'Skip tour'),
+              h('span', { class: 'grow' }),
+              i > 0 ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { i--; draw(); } }, 'Back') : null,
+              h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { if (last) close(); else { i++; draw(); } } }, last ? 'Done' : 'Next')
+            ])
+          ]));
+        const next = box.querySelector('.btn-primary');
+        if (next) next.focus({ preventScroll: true });
+      };
+      draw();
+    }
+  });
+}
+
+function openNews(items, mode) {
+  sheet({
+    label: 'What’s new', className: 'news',
+    onClose: () => { if (mode === 'new') { const changes = clLatest(); state.me.seen = { ...(state.me.seen || {}), changes }; markSeen({ changes }); } },
+    build: (box, close) => {
+      fill(box,
+        h('div', { class: 'news-head' }, [h('h2', {}, 'What’s new'), h('p', { class: 'muted' }, mode === 'new' ? `Since you last signed in · ${items.length} change${items.length === 1 ? '' : 's'} for you` : 'The latest changes that apply to you')]),
+        h('div', { class: 'news-list' }, items.map((e) => {
+          const s = (e.slides || []).map(stepById).find((x) => x && rank() >= x.min);
+          return h('article', { class: `news-card t-${e.type}` }, [
+            s ? h('div', { class: 'news-pic' }, h('img', { src: stepImg(s), alt: '', loading: 'lazy', onerror: (ev) => ev.target.parentElement.remove() })) : null,
+            h('div', {}, [
+              h('div', { class: 'news-meta' }, [badge(CL_TYPES[e.type] || e.type, e.type === 'fixed' ? 'published' : e.type === 'security' ? 'off' : 'gem'), h('span', {}, clDate(e.date)), e.app ? h('span', {}, CL_APP[e.app] || e.app) : null]),
+              h('h3', {}, e.title),
+              h('p', {}, e.summary),
+              s ? h('a', { class: 'news-show', href: s.route, onclick: () => close() }, 'Show me →') : null
+            ])
+          ]);
+        })),
+        h('div', { class: 'tour-actions' }, [
+          rank() >= RANK.manager ? h('a', { class: 'btn btn-link', href: '#/changelog', onclick: () => close() }, 'Full change log') : null,
+          h('span', { class: 'grow' }),
+          h('button', { class: 'btn btn-primary', type: 'button', onclick: close }, 'Got it')
+        ]));
+      setTimeout(() => { const b = box.querySelector('.btn-primary'); if (b) b.focus({ preventScroll: true }); }, 0);
+    }
+  });
+}
+
+async function viewChangelog(main, seq) {
+  document.title = 'Change log · Frontrow Manager';
+  await loadChangelog();
+  if (stale(seq)) return;
+  if (!CL.loaded) { showError(main, new Error('The change log couldn’t be loaded. Reload to try again.')); return; }
+  const q = h('input', { type: 'search', placeholder: 'Search changes', 'aria-label': 'Search changes' });
+  const type = h('select', { 'aria-label': 'Type' }, [h('option', { value: '' }, 'All types'), ...Object.entries(CL_TYPES).map(([v, l]) => h('option', { value: v }, l))]);
+  const aud = h('select', { 'aria-label': 'Who it applies to' }, [h('option', { value: '' }, 'Everyone it applies to'), ...Object.entries(CL_AUDIENCE).map(([v, l]) => h('option', { value: v }, l))]);
+  const order = h('select', { 'aria-label': 'Order' }, [h('option', { value: 'newest' }, 'Newest first'), h('option', { value: 'oldest' }, 'Oldest first')]);
+  const count = h('span', { class: 'muted' });
+  const list = h('div', { class: 'cl-list' });
+  const draw = () => {
+    const term = q.value.trim().toLowerCase();
+    let rows = CL.entries.filter((e) => (!type.value || e.type === type.value) && (!aud.value || e.audience === aud.value) &&
+      (!term || [e.title, e.summary, e.version, e.date, ...(e.details || [])].join(' ').toLowerCase().includes(term)));
+    if (order.value === 'newest') rows = rows.slice().reverse();
+    count.textContent = `${rows.length} of ${CL.entries.length} changes`;
+    fill(list, rows.length ? rows.map((e) => h('article', { class: 'card cl-entry' }, [
+      h('div', { class: 'news-meta' }, [badge(CL_TYPES[e.type] || e.type, e.type === 'fixed' ? 'published' : e.type === 'security' ? 'off' : 'gem'), h('span', {}, clDate(e.date)), e.version ? h('span', {}, `v${e.version}`) : null, e.app ? h('span', {}, CL_APP[e.app] || e.app) : null, h('span', {}, CL_AUDIENCE[e.audience] || e.audience), e.announce ? null : h('span', { class: 'muted' }, 'not announced')]),
+      h('h2', {}, e.title),
+      h('p', {}, e.summary),
+      (e.details || []).length ? h('ul', {}, e.details.map((d) => h('li', {}, d))) : null
+    ])) : h('div', { class: 'empty' }, 'No changes match.'));
+  };
+  [q, type, aud, order].forEach((el) => el.addEventListener('input', draw));
+  fill(main,
+    pageHead('Change log', CL.about || 'Every change to Frontrow, and who it applies to.', [h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => openNews(CL.entries.filter((e) => e.announce && clForMe(e)).slice(-6).reverse(), 'recent') }, 'What’s new')]),
+    h('div', { class: 'toolbar' }, [q, type, aud, order, count]),
+    list);
+  draw();
+}
+
+/* ---------- Guide ---------- */
+
+function viewGuide(main) {
+  document.title = 'Guide · Frontrow Manager';
+  const steps = stepsForMe();
+  fill(main,
+    pageHead('Guide', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}. Pictures are retaken from sample data whenever Frontrow changes.`, [
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openTour() }, 'Start the tour'),
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await loadChangelog(); const items = CL.entries.filter((e) => e.announce && clForMe(e)).slice(-6).reverse(); if (items.length) openNews(items, 'recent'); else toast('Nothing new for you right now.'); } }, 'What’s new')
+    ]),
+    GUIDE_DECKS.map((d) => {
+      const mine = steps.filter((s) => s.deck === d.id);
+      if (!mine.length) return null;
+      return h('section', { class: 'guide-deck' }, [
+        h('h2', {}, d.title),
+        h('div', { class: 'guide-grid' }, mine.map((s) => h('article', { class: 'card guide-card', id: `guide-${s.id}` }, [
+          h('a', { class: 'guide-pic', href: stepImg(s), target: '_blank', rel: 'noopener', 'aria-label': `${s.title}: open the picture full size` }, h('img', { src: stepImg(s), alt: '', loading: 'lazy' })),
+          h('h3', {}, s.title),
+          h('p', {}, s.body),
+          h('div', { class: 'guide-foot' }, [
+            h('span', { class: 'muted' }, s.min <= 1 ? 'Everyone' : `${ROLE_LABELS[Object.keys(RANK).find((k) => RANK[k] === s.min)]} and up`),
+            h('a', { href: s.route }, 'Show me →')
+          ])
+        ])))
+      ]);
+    }));
+}
+
+/* ---------- Settings (super admins) ---------- */
+
+async function viewSettings(main, seq, section) {
+  if (!isSuper()) { location.hash = '#/clients'; return; }
+  document.title = 'Settings · Frontrow Manager';
+  const sections = [
+    { id: 'roles', label: 'Roles and permissions' },
+    { id: 'demo', label: 'Demo and testing' },
+    { id: 'map', label: 'System map' }
+  ];
+  if (!sections.some((x) => x.id === section)) section = 'roles';
+  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  fill(main,
+    pageHead('Settings', 'Super admins only.'),
+    h('nav', { class: 'tabs', 'aria-label': 'Settings sections' }, sections.map((x) => h('a', { href: `#/settings/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, x.label))),
+    body);
+  if (section === 'roles') return settingsRoles(body, seq);
+  if (section === 'demo') return settingsDemo(body, seq);
+  return settingsMap(body, seq);
+}
+
+async function settingsRoles(body, seq) {
+  let team = [];
+  try { team = (await api('/api/team')).team || []; } catch (e) { if (!stale(seq)) fail(e); }
+  if (stale(seq)) return;
+  const table = state.me.roles || {};
+  const order = ['super_admin', 'manager', 'account_manager', 'supervisor'];
+  const yes = (v) => h('td', { class: v ? 'yes' : 'no', 'aria-label': v ? 'Yes' : 'No' }, v ? '✓' : '—');
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'What each role can do'),
+      h('p', { class: 'sub' }, 'The server checks every action against this table, so hiding a button is never the only lock.'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'data perm-table' }, [
+        h('thead', {}, h('tr', {}, [h('th', { scope: 'col' }, 'Can'), ...order.map((r) => h('th', { scope: 'col' }, ROLE_LABELS[r]))])),
+        h('tbody', {}, [
+          ...POWERS.map((p) => h('tr', {}, [h('th', { scope: 'row' }, [h('div', {}, p.label), h('div', { class: 'hint' }, p.help)]), ...order.map((r) => yes(table[r] && table[r][p.id]))])),
+          h('tr', {}, [h('th', { scope: 'row' }, [h('div', {}, 'Settings, demo client, system map'), h('div', { class: 'hint' }, 'This page.')]), ...order.map((r) => yes(r === 'super_admin'))])
+        ])
+      ])),
+      h('p', { class: 'hint', style: 'margin-top:10px' }, 'Advisor is stored as “supervisor”; only the name on screen changed.')
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Who has each role'),
+      h('div', { class: 'role-groups' }, order.map((r) => {
+        const people = team.filter((p) => p.role === r);
+        return h('div', { class: 'role-group' }, [
+          h('h3', {}, `${ROLE_LABELS[r]} (${people.length})`),
+          h('p', { class: 'hint' }, ROLE_HELP[r]),
+          people.length ? h('ul', {}, people.map((p) => h('li', {}, [p.fullName || p.email, p.bootstrap ? [' ', badge('Owner', 'blue')] : null].flat()))) : h('p', { class: 'muted' }, 'No one.')
+        ]);
+      })),
+      h('p', { style: 'margin-top:12px' }, h('a', { href: '#/team' }, 'Change roles on the Team page →'))
+    ]));
+}
+
+async function settingsDemo(body, seq) {
+  let d;
+  try { d = await api('/api/demo'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const orgSel = h('select', { 'aria-label': 'Organization for the demo client' }, ORGS.list.map((o) => h('option', { value: o.id }, o.name)));
+  if (d.demo) orgSel.value = d.demo.organizationId;
+  const busy = async (btn, label, fn) => { btn.disabled = true; const t = btn.textContent; btn.textContent = label; try { await fn(); } catch (e) { fail(e); } finally { btn.disabled = false; btn.textContent = t; } };
+  const setupBtn = h('button', { class: 'btn btn-primary', type: 'button' }, d.demo ? 'Reset demo client' : 'Set up demo client');
+  setupBtn.onclick = () => busy(setupBtn, 'Working…', async () => {
+    await api('/api/demo', { method: 'POST', body: { action: 'setup', organizationId: orgSel.value } });
+    toast('Demo client ready.'); settingsDemo(body, seq);
+  });
+  const openBtn = h('button', { class: 'btn btn-go', type: 'button', disabled: !d.demo }, 'Open the client portal as Sam Sample ↗');
+  openBtn.onclick = async () => {
+    // Open the tab inside the click, so pop-up blockers allow it.
+    const tab = window.open('', '_blank');
+    const label = openBtn.textContent;
+    openBtn.disabled = true; openBtn.textContent = 'Opening…';
+    try {
+      const r = await api('/api/demo', { method: 'POST', body: { action: 'open' } });
+      if (tab) { tab.opener = null; tab.location.href = r.url; }
+      else showLinkModal('Open this link', r.url, 'Your browser blocked the new tab. Copy this one-time link and open it (15 minutes, works once).');
+    } catch (e) { if (tab) tab.close(); fail(e); }
+    finally { openBtn.disabled = false; openBtn.textContent = label; }
+  };
+  const removeBtn = h('button', { class: 'btn btn-danger btn-sm', type: 'button', disabled: !d.demo }, 'Remove demo client');
+  removeBtn.onclick = () => { if (confirm('Remove the demo client and its sample updates?')) busy(removeBtn, 'Removing…', async () => { await api('/api/demo', { method: 'POST', body: { action: 'remove' } }); toast('Demo client removed.'); settingsDemo(body, seq); }); };
+
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Demo client'),
+      h('p', { class: 'sub' }, 'A sample client with four published updates, for seeing what clients see. Everything in it is invented. It isn’t in ClickUp (the sync never touches it), and its contact’s address can’t receive email, so nothing is sent to anyone.'),
+      d.demo ? h('p', {}, [badge('Ready', 'published'), ' ', h('a', { href: `#/clients/${d.demo.companyId}` }, d.demo.name), ` · ${d.demo.updates} published updates · contact ${d.demo.contactName || 'Sam Sample'} (${d.email})`])
+        : h('p', { class: 'muted' }, 'Not set up yet.'),
+      h('div', { class: 'btn-row start' }, [h('label', { class: 'inline-field' }, ['Show it in ', orgSel]), setupBtn]),
+      h('div', { class: 'btn-row start', style: 'margin-top:12px' }, [openBtn, removeBtn]),
+      h('p', { class: 'hint', style: 'margin-top:10px' }, 'Opening signs a new tab in to the client portal with a one-time link (15 minutes). The portal is a different site from the Manager, so your Manager session stays as it is. Reset puts the four sample updates back after testing.')
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Preview the Manager as another role'),
+      h('p', { class: 'sub' }, 'See exactly what a Manager, Account manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and Settings is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
+      h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r) }, `Preview as ${ROLE_LABELS[r]}`))),
+      d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account manager and Advisor previews have a client to show.')
+    ]));
+}
+
+async function settingsMap(body, seq) {
+  let d;
+  try { d = await api('/api/system-map'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const frame = h('iframe', { class: 'map-frame', title: 'Frontrow backend map' });
+  frame.srcdoc = d.html;
+  const prompt = h('textarea', { class: 'code', readonly: true, rows: 10, 'aria-label': 'Update prompt' });
+  prompt.value = d.prompt;
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([d.html], { type: 'text/html' }));
+    const a = h('a', { href: url, download: `frontrow-backend-map-${d.checked}.html` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  const print = () => {
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+    catch { toast('Download the HTML, open it, then print it to PDF.', 'err'); }
+  };
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('div', { class: 'map-head' }, [
+        h('div', {}, [h('h2', {}, 'Frontrow backend map'), h('p', { class: 'sub' }, `How the apps, database and outside services connect. Checked against the code on ${clDate(d.checked)}.`)]),
+        h('div', { class: 'btn-row' }, [
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: download }, 'Download HTML'),
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: print }, 'Save as PDF')
+        ])
+      ]),
+      frame
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Update the map with AI'),
+      h('p', { class: 'sub' }, 'Paste this into Claude (or another AI that can read the GitHub repo) after a change to Frontrow’s setup. It reads the code, updates the map’s data and runs the check that keeps the map honest.'),
+      prompt,
+      h('div', { class: 'btn-row start', style: 'margin-top:10px' }, [copyButton(d.prompt, 'Copy prompt')])
+    ]));
 }
 
 boot();

@@ -1,0 +1,106 @@
+{
+  "about": "Every change to Frontrow (the client portal and this Manager), oldest first in the file. What’s new shows each person the announced changes that apply to their role, once.",
+  "entries": [
+    {
+      "id": "launch",
+      "date": "2026-11-04",
+      "version": "1.0",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Frontrow launches",
+      "summary": "Client portals for every organization, and the Frontrow Manager for writing and publishing client updates.",
+      "details": [
+        "Clients and contacts come from ClickUp.",
+        "Four roles: super admin, manager, account manager and supervisor (now Advisor)."
+      ]
+    },
+    {
+      "id": "clickup-match",
+      "date": "2026-11-09",
+      "version": "1.1",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Adding people matches ClickUp",
+      "summary": "New contacts and links are made the way the real ClickUp workspace expects, and a portal that can’t load shows a plain “back shortly” page."
+    },
+    {
+      "id": "new-addresses",
+      "date": "2026-11-21",
+      "version": "1.2",
+      "app": "both",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "New addresses",
+      "summary": "Frontrow moved to frontrow.mkcworkspace.com and the Manager to frontrow-manager.mkcworkspace.com, each sending email from its own address."
+    },
+    {
+      "id": "email-sign-in",
+      "date": "2026-12-07",
+      "version": "1.3",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "One-click email sign-in for clients",
+      "summary": "Clients can ask for a sign-in link instead of typing a password, and the team has its own simpler sign-in page.",
+      "slides": ["orgs"]
+    },
+    {
+      "id": "portal-users-advisor",
+      "date": "2026-12-07",
+      "version": "1.4",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Portal users and Advisor",
+      "summary": "Client accounts is now called Portal users, so it’s easy to tell apart from Clients. The read-only Supervisor role is now called Advisor; nothing about what it can do changed.",
+      "slides": ["portal-users"]
+    },
+    {
+      "id": "guide-and-whats-new",
+      "date": "2026-12-07",
+      "version": "1.4",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Guide, tour and What’s new",
+      "summary": "A picture guide to every screen you can use, a short tour the first time you sign in, and this What’s new note when something changes for you.",
+      "slides": ["guide"]
+    },
+    {
+      "id": "change-log",
+      "date": "2026-12-07",
+      "version": "1.4",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Change log",
+      "summary": "Managers and super admins can read every change to Frontrow on the Change log page, and search or filter it.",
+      "slides": ["changelog"]
+    },
+    {
+      "id": "settings-demo-map",
+      "date": "2026-12-07",
+      "version": "1.4",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Settings: roles, demo client and system map",
+      "summary": "A Settings page for super admins: what each role can do and who has it; a sample client whose portal opens in one click; preview the Manager as any lower role; and a map of how Frontrow’s pieces connect, with an AI update prompt and HTML or PDF download.",
+      "details": [
+        "The demo client is walled off: not in ClickUp, never emailed, invented data only.",
+        "Previewing only ever removes powers, and ends from the bar at the top."
+      ],
+      "slides": ["settings-demo", "settings-roles", "settings-map"]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+# Keeps Frontrow's tour, guide and change log current: on every change to
+# the client portal or the Manager it runs both apps' tests, remakes the tour
+# pictures from invented sample data and commits them (main only), then runs
+# the tour check (fails when a screen, tab, Settings section or pop-up has no
+# step) and the change-log check (fails when Frontrow changed after the
+# newest change-log entry). See frontrow-manager/tools/README.md.
+name: Frontrow tour and tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontrow/**'
+      - 'frontrow-manager/**'
+      - '.github/workflows/frontrow-tour.yml'
+  pull_request:
+    paths:
+      - 'frontrow/**'
+      - 'frontrow-manager/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frontrow-tour-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    env:
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the change-log check reads when Frontrow last changed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Client portal tests
+        working-directory: frontrow
+        run: npm test
+      - name: Manager tests
+        working-directory: frontrow-manager
+        run: npm test
+      - name: Install the picture tools
+        working-directory: frontrow-manager/tools
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Remake the tour pictures
+        working-directory: frontrow-manager/tools
+        run: node guide/make.js
+      - name: Commit new pictures (main only)
+        if: github.event_name != 'pull_request'
+        run: |
+          git add frontrow-manager/guide
+          if git diff --cached --quiet; then echo "Pictures already current."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Frontrow tour: refresh screenshots [no changelog]"
+          git pull --rebase
+          git push
+      - name: Tour and change-log checks
+        working-directory: frontrow-manager/tools
+        run: npm test

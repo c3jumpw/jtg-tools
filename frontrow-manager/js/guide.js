@@ -1,0 +1,118 @@
+/* The Frontrow Manager tour and picture guide.
+ *
+ * Each step is one slide of the first-sign-in tour and one card on the Guide
+ * page. `min` is the lowest role that sees it (RANK below), `route` is where
+ * "Show me" goes, and the picture is guide/<id>.jpg, retaken from invented
+ * sample data by tools/guide/make.js on every change (see tools/README.md).
+ *
+ * Add a step when you add a screen, a client tab, a Settings section or a
+ * pop-up, with `since` set to the day it goes live. `covers` names what it
+ * explains; npm test fails when something in the app has no step.
+ */
+
+export const RANK = { supervisor: 1, account_manager: 2, manager: 3, super_admin: 4 };
+
+export const GUIDE_DECKS = [
+  { id: 'start', title: 'Getting started' },
+  { id: 'clients', title: 'Working with clients' },
+  { id: 'admin', title: 'Running Frontrow' },
+  { id: 'settings', title: 'Super admin settings' }
+];
+
+export const GUIDE_STEPS = [
+  {
+    id: 'welcome', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: [],
+    title: 'Welcome to Frontrow Manager',
+    body: 'This is where the MKC team writes and publishes the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guide in the menu.'
+  },
+  {
+    id: 'clients', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: ['nav:clients'],
+    title: 'Your clients',
+    body: 'Clients come from ClickUp, grouped by organization and branch. Managers and super admins see every client; account managers and advisors see the clients assigned to them. Search, then open a client.'
+  },
+  {
+    id: 'client-updates', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:updates'],
+    title: 'A client’s updates',
+    body: 'Everything published to the client, plus drafts. Open one to see it exactly as the client will.'
+  },
+  {
+    id: 'composer', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['view:compose'],
+    title: 'Write an update',
+    body: 'Pick a type (update, task, guide, report or meeting recap) and paste your notes. Turn them into a client-ready page with a prompt from the library, or Draft with Gemini where it’s set up. Preview, then publish.'
+  },
+  {
+    id: 'client-people', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:people'],
+    title: 'People',
+    body: 'The client’s contacts who can sign in to the portal. Account managers and up add people and send set-up links.'
+  },
+  {
+    id: 'client-staff', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:staff'],
+    title: 'Staff',
+    body: 'Who at MKC works on this client. Managers assign account managers and advisors here, which decides the clients they see.'
+  },
+  {
+    id: 'client-settings', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-07', covers: ['tab:settings'],
+    title: 'Client settings',
+    body: 'The client’s organization, branch and colours, and whether it is switched on.'
+  },
+  {
+    id: 'portal-users', deck: 'clients', min: 1, route: '#/accounts', since: '2026-12-07', covers: ['nav:accounts'],
+    title: 'Portal users',
+    body: 'Every client contact who can (or could) sign in to a portal, and when they last did. Formerly called Client accounts.'
+  },
+  {
+    id: 'prompts', deck: 'clients', min: 1, route: '#/prompts', since: '2026-12-07', covers: ['nav:prompts'],
+    title: 'Prompt library',
+    body: 'Ready-made prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
+  },
+  {
+    id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
+    title: 'Access requests',
+    body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'
+  },
+  {
+    id: 'orgs', deck: 'admin', min: 1, route: '#/orgs', since: '2026-12-07', covers: ['nav:orgs'],
+    title: 'Organizations',
+    body: 'Each organization has its own branded sign-in page. Copy its link to share with clients.'
+  },
+  {
+    id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
+    title: 'Team',
+    body: 'Who can use the Manager, and their role. Super admins add people and change roles; everyone signs in with an emailed link.'
+  },
+  {
+    id: 'changelog', deck: 'admin', min: 3, route: '#/changelog', since: '2026-12-07', covers: ['nav:changelog'],
+    title: 'Change log',
+    body: 'Every change to Frontrow, newest first. What’s new shows each person the changes that apply to them, once, the next time they sign in.'
+  },
+  {
+    id: 'settings-roles', deck: 'settings', min: 4, route: '#/settings/roles', since: '2026-12-07', covers: ['nav:settings', 'settings:roles'],
+    title: 'Roles and permissions',
+    body: 'What each role can do, and who has it. Advisor is the read-only role (stored as supervisor).'
+  },
+  {
+    id: 'settings-demo', deck: 'settings', min: 4, route: '#/settings/demo', since: '2026-12-07', covers: ['settings:demo', 'preview-bar'],
+    title: 'Demo and testing',
+    body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor; a bar at the top lets you stop.'
+  },
+  {
+    id: 'settings-map', deck: 'settings', min: 4, route: '#/settings/map', since: '2026-12-07', covers: ['settings:map'],
+    title: 'System map',
+    body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
+  },
+  {
+    id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],
+    title: 'Guide and What’s new',
+    body: 'Guide, in the menu, has this tour and a picture of every screen. When something changes that affects you, What’s new tells you once, the next time you sign in.'
+  }
+];
+
+/** What each power in lib/access.js lets a role do, for Settings → Roles. */
+export const POWERS = [
+  { id: 'seeAll', label: 'See every client', help: 'Without it, only the clients you are assigned to.' },
+  { id: 'edit', label: 'Write drafts and manage people', help: 'Write and edit updates, add client contacts, send set-up links, switch portal access.' },
+  { id: 'publish', label: 'Publish to clients', help: 'Publish, take down and archive what clients see.' },
+  { id: 'assist', label: 'Draft with Gemini', help: 'Ask Gemini for a first draft (when the key is set).' },
+  { id: 'manageClients', label: 'Manage clients', help: 'Add clients, assign staff, client settings, organizations and branches, access requests, ClickUp sync. Also opens the Change log.' },
+  { id: 'manageTeam', label: 'Manage the team', help: 'Add team members and change roles, add organizations, and Settings (roles, demo and testing, system map).' }
+];

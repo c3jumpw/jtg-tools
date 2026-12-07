@@ -1,0 +1,95 @@
+/* Invented sample data for the tour pictures. Every name, company and
+ * address here is made up; never put real records in this file. Emails use
+ * example.com, which can't receive mail. */
+
+const day = (n) => new Date(Date.UTC(2026, 11, 7) - n * 86400000).toISOString();
+
+export const PEOPLE = {
+  boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', role: 'super_admin' },
+  manager: { id: '10000000-0000-4000-8000-000000000002', email: 'morgan.lee@example.com', full_name: 'Morgan Lee', role: 'manager' },
+  am: { id: '10000000-0000-4000-8000-000000000003', email: 'avery.stone@example.com', full_name: 'Avery Stone', role: 'account_manager' },
+  advisor: { id: '10000000-0000-4000-8000-000000000004', email: 'sam.rivera@example.com', full_name: 'Sam Rivera', role: 'supervisor' }
+};
+
+const O = {
+  jtg: '20000000-0000-4000-8000-000000000001', mco: '20000000-0000-4000-8000-000000000002',
+  uny: '20000000-0000-4000-8000-000000000003', mkc: '20000000-0000-4000-8000-000000000004'
+};
+const B = { f5: '21000000-0000-4000-8000-000000000001', bms: '21000000-0000-4000-8000-000000000002', anvil: '21000000-0000-4000-8000-000000000003' };
+export const CO = {
+  bakery: '30000000-0000-4000-8000-000000000001', dental: '30000000-0000-4000-8000-000000000002',
+  fitness: '30000000-0000-4000-8000-000000000003', logistics: '30000000-0000-4000-8000-000000000004',
+  realty: '30000000-0000-4000-8000-000000000005', studio: '30000000-0000-4000-8000-000000000006',
+  coffee: '30000000-0000-4000-8000-000000000007'
+};
+export const ORG_IDS = O;
+
+const company = (id, name, org, branch, status = 'active', acc = id.slice(-3)) => ({
+  id, name, organization_id: org, branch_id: branch, active: status === 'active', branding: {}, source: 'clickup',
+  clickup_account_id: `86b${acc}`, clickup_status: status, demo: false, synced_at: day(0)
+});
+const contact = (n, email, full_name) => ({ id: `40000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, email, full_name, clickup_contact_id: `86c0${n}`, active: true });
+const K = [
+  contact(1, 'jamie@brightside.example.com', 'Jamie Brooks'), contact(2, 'priya@brightside.example.com', 'Priya Nair'),
+  contact(3, 'dr.ortiz@cedarlane.example.com', 'Elena Ortiz'), contact(4, 'coach@harborfit.example.com', 'Marcus Hale'),
+  contact(5, 'ops@northwind.example.com', 'Dana Whitfield'), contact(6, 'lee@maplestreet.example.com', 'Lee Kim'),
+  contact(7, 'hello@orchid.example.com', 'Ava Chen'), contact(8, 'owner@quarry.example.com', 'Rob Quinn')
+];
+
+const page = (h1, p) => `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:system-ui,sans-serif;padding:28px;color:#1f2937;line-height:1.5}h1{font-size:26px;margin:0 0 8px}.card{border:1px solid #e5e7eb;border-radius:12px;padding:16px;background:#f9fafb}</style></head><body><h1>${h1}</h1><p>${p}</p><div class="card"><b>Next steps</b><ol><li>Review the new menu photos.</li><li>Approve the holiday hours post.</li></ol></div></body></html>`;
+
+export function seed() {
+  const P = PEOPLE;
+  return {
+    'frontrow.organizations': [
+      { id: O.jtg, slug: 'jtg', name: 'Jump Tech Group', clickup_label: 'JTG', custom_domain: null, active: true, branding: { accent: '#2E3192', tagline: 'One group. Twelve specialist teams.' } },
+      { id: O.mco, slug: 'mco', name: 'MCO', clickup_label: 'MCO', custom_domain: null, active: true, branding: { accent: '#1F3A5F' } },
+      { id: O.uny, slug: 'uny', name: 'UNY', clickup_label: 'UNY', custom_domain: null, active: true, branding: { accent: '#0F766E' } },
+      { id: O.mkc, slug: 'mkc', name: 'MKC', clickup_label: 'MKC SA', custom_domain: null, active: true, branding: { accent: '#B5361A' } }
+    ],
+    'frontrow.branches': [
+      { id: B.f5, organization_id: O.jtg, name: 'Fortune 5 Agency', clickup_value: 'F5', logo: null, tile: 'light', sort: 10, active: true },
+      { id: B.bms, organization_id: O.jtg, name: 'Build My Start-Up', clickup_value: 'BMS', logo: null, tile: 'light', sort: 20, active: true },
+      { id: B.anvil, organization_id: O.mco, name: 'Anvil', clickup_value: 'Anvil', logo: null, tile: 'light', sort: 20, active: true }
+    ],
+    'core.people': Object.values(P).map(({ role, ...p }) => ({ ...p, active: true })),
+    'core.tool_access': Object.values(P).filter((p) => p.role !== 'super_admin').map((p) => ({ person_id: p.id, tool: 'frontrow', role: p.role })),
+    'core.sessions': Object.entries(P).map(([k, p]) => ({ token_hash: null, _raw: `${k}-token`, email: p.email, person_id: p.id, expires_at: '2099-01-01T00:00:00Z' })),
+    // Tour finished and every change seen, so no pop-up covers a picture.
+    'frontrow.staff_seen': Object.values(P).map((p) => ({ person_id: p.id, tour: 'super_admin,manager,account_manager,supervisor', changes: '9999-12-31|9999' })),
+    'frontrow.companies': [
+      company(CO.bakery, 'Brightside Bakery', O.jtg, B.f5), company(CO.dental, 'Cedar Lane Dental', O.jtg, B.bms),
+      company(CO.fitness, 'Harbor Fitness', O.jtg, B.f5), company(CO.logistics, 'Northwind Logistics', O.mco, B.anvil),
+      company(CO.realty, 'Maple Street Realty', O.uny, null), company(CO.studio, 'Orchid Studio', O.mkc, null),
+      company(CO.coffee, 'Quarry Coffee', O.jtg, null, 'pre-deal')
+    ],
+    'frontrow.contacts': K,
+    'frontrow.contact_companies': [
+      [0, CO.bakery, 'owner'], [1, CO.bakery, 'member'], [2, CO.dental, 'owner'], [3, CO.fitness, 'owner'],
+      [4, CO.logistics, 'owner'], [5, CO.realty, 'owner'], [6, CO.studio, 'owner'], [7, CO.coffee, 'owner']
+    ].map(([i, company_id, role]) => ({ contact_id: K[i].id, company_id, role, source: 'clickup' })),
+    'frontrow.accounts': [
+      { contact_id: K[0].id, status: 'active', password_hash: 'scrypt$x', activated_at: day(20), last_sign_in_at: day(1), failed_attempts: 0 },
+      { contact_id: K[2].id, status: 'active', password_hash: null, activated_at: day(9), last_sign_in_at: day(3), failed_attempts: 0 },
+      { contact_id: K[4].id, status: 'active', password_hash: 'scrypt$x', activated_at: day(14), last_sign_in_at: day(6), failed_attempts: 0 }
+    ],
+    'frontrow.staff_company_assignments': [
+      { person_id: P.am.id, company_id: CO.bakery, is_primary: true }, { person_id: P.am.id, company_id: CO.dental, is_primary: true },
+      { person_id: P.advisor.id, company_id: CO.bakery, is_primary: false }, { person_id: P.manager.id, company_id: CO.logistics, is_primary: true }
+    ],
+    'frontrow.updates': [
+      { company_id: CO.bakery, type: 'report', title: 'November results', summary: 'Orders up 18% after the new menu page.', status: 'published', published_at: day(2), body_html: page('November results', 'Online orders rose 18% after the new menu page went live.') },
+      { company_id: CO.bakery, type: 'task', title: 'Approve the holiday hours post', summary: 'One click to approve before Friday.', status: 'published', published_at: day(5), body_html: page('Approve the holiday hours post', 'We drafted the post for your holiday hours.') },
+      { company_id: CO.bakery, type: 'guide', title: 'Updating your menu photos', summary: 'Three steps, about five minutes.', status: 'published', published_at: day(12), body_html: page('Updating your menu photos', 'Here is how to swap a photo on your menu page.') },
+      { company_id: CO.bakery, type: 'meeting', title: 'Kick-off call recap', summary: '', status: 'draft', published_at: null, notes: 'Talked about goals for Q1.', body_html: '' },
+      { company_id: CO.dental, type: 'update', title: 'New booking page is live', summary: 'Patients can now book cleanings online.', status: 'published', published_at: day(4), body_html: page('New booking page is live', 'Patients can now book cleanings online.') }
+    ].map((u, i) => ({ id: `50000000-0000-4000-8000-0000000000${String(i + 1).padStart(2, '0')}`, notes: '', created_by: P.am.id, published_by: u.status === 'published' ? P.am.id : null, ...u })),
+    'frontrow.access_requests': [
+      { organization_id: O.jtg, email: 'sofia@sunrise.example.com', full_name: 'Sofia Grant', company_name: 'Sunrise Yoga', message: 'We just signed up with Fortune 5 and would like portal access.', status: 'confirmed', created_at: day(1), confirmed_at: day(1) },
+      { organization_id: O.uny, email: 'tom@pinecrest.example.com', full_name: 'Tom Alvarez', company_name: 'Pinecrest HOA', message: '', status: 'approved', created_at: day(8), confirmed_at: day(8), handled_at: day(7), handled_by: P.manager.id }
+    ],
+    'frontrow.sync_runs': [
+      { started_at: day(0), finished_at: day(0), status: 'ok', counts: { companies: 7, activeCompanies: 6, contacts: 8, contactsWithoutEmail: 0, accountsWithoutOrganization: 0 } }
+    ]
+  };
+}

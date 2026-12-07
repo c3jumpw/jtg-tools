@@ -1,5 +1,6 @@
-import { patch, json, route, originAllowed } from '../lib/core.js';
-import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession } from '../lib/auth.js';
+import { select, insert, patch, json, route, originAllowed, readJson } from '../lib/core.js';
+import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, previewCookie, PREVIEW_ROLES, PREVIEW_COOKIE } from '../lib/auth.js';
+import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
 import { geminiConfig } from '../lib/gemini.js';
 
@@ -18,6 +19,33 @@ export default route(async (request) => {
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie('', { clear: true }) });
   }
 
+  // Preview the Manager as a lower role (super admins only). An empty role
+  // ends the preview.
+  if (request.method === 'POST' && action === 'preview') {
+    if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+    const session = await requireSession(request);
+    if (session.realRole !== 'super_admin') return json(403, { error: 'Only super admins can preview roles.' });
+    const { body, error } = await readJson(request, 200);
+    if (error) return error;
+    const role = PREVIEW_ROLES.includes(body.role) ? body.role : '';
+    await audit(session, role ? 'staff.preview_start' : 'staff.preview_stop', session.personId, role ? { role } : {});
+    return json(200, { ok: true, role: role || null }, { 'Set-Cookie': previewCookie(role) });
+  }
+
+  // What's new and the tour: remember what this person has been shown.
+  if (request.method === 'POST' && action === 'seen') {
+    if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+    const session = await requireSession(request);
+    if (!session.personId) return json(200, { ok: true });
+    const { body, error } = await readJson(request, 500);
+    if (error) return error;
+    const row = { person_id: session.personId, updated_at: new Date().toISOString() };
+    if (typeof body.tour === 'string' && /^[a-z0-9_,.-]{0,200}$/.test(body.tour)) row.tour = body.tour;
+    if (typeof body.changes === 'string' && /^(\d{4}-\d{2}-\d{2}\|\d{4})?$/.test(body.changes)) row.changes = body.changes;
+    await insert('frontrow', 'staff_seen', row, { onConflict: 'person_id' });
+    return json(200, { ok: true });
+  }
+
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed.' });
 
   let session;
@@ -30,7 +58,14 @@ export default route(async (request) => {
     throw e;
   }
   const g = geminiConfig();
-  return json(200, {
+  let seen = { tour: '', changes: '' };
+  if (session.personId) {
+    try {
+      const rows = await select('frontrow', 'staff_seen', `select=tour,changes&person_id=eq.${session.personId}`);
+      if (rows && rows[0]) seen = { tour: rows[0].tour || '', changes: rows[0].changes || '' };
+    } catch (e) { console.error('staff_seen read failed', e.message); }
+  }
+  const res = json(200, {
     authenticated: true,
     email: session.email,
     fullName: session.fullName,
@@ -38,6 +73,15 @@ export default route(async (request) => {
     role: session.role,
     can: CAN[session.role],
     gemini: { available: g.available, model: g.model, reason: g.reason },
-    frontrowUrl: (process.env.FRONTROW_URL || 'https://frontrow.mkcworkspace.com').replace(/\/$/, '')
+    frontrowUrl: (process.env.FRONTROW_URL || 'https://frontrow.mkcworkspace.com').replace(/\/$/, ''),
+    realRole: session.realRole,
+    previewing: session.previewing,
+    seen,
+    // The whole role table, for Settings → Roles and permissions.
+    roles: session.realRole === 'super_admin' ? CAN : undefined
   });
+  // A preview cookie left from before someone lost super admin does nothing
+  // (lib/auth.js ignores it); clear it so it can't come back to life.
+  if (!session.previewing && readCookie(request, PREVIEW_COOKIE)) res.headers.append('Set-Cookie', previewCookie(''));
+  return res;
 });
