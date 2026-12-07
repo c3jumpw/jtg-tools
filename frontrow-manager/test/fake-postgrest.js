@@ -92,7 +92,10 @@ const UNIQUE = {
   'frontrow.client_sessions': [['token_hash']],
   'frontrow.access_requests': [['confirm_token_hash']],
   'frontrow.staff_company_assignments': [['person_id', 'company_id']],
-  'frontrow.staff_seen': [['person_id']]
+  'frontrow.staff_seen': [['person_id']],
+  'frontrow.update_reads': [['update_id', 'contact_id']],
+  'frontrow.settings': [['key']],
+  'frontrow.notification_prefs': [['contact_id']]
 };
 
 function splitTop(s) {
@@ -130,12 +133,16 @@ function test(value, op) {
   const [kind, ...rest] = op.split('.');
   const arg = rest.join('.');
   const v = value === undefined ? null : value;
+  if (kind === 'not') return !test(value, arg);
   if (kind === 'eq') return v !== null && String(v) === arg;
   if (kind === 'neq') return v === null || String(v) !== arg;
   if (kind === 'is') return arg === 'null' ? v === null : String(v) === arg;
   if (kind === 'in') return v !== null && arg.replace(/^\(|\)$/g, '').split(',').includes(String(v));
   if (kind === 'ilike') return v !== null && likeToRegex(arg).test(String(v));
   if (kind === 'gte') return v !== null && String(v) >= arg;
+  if (kind === 'gt') return v !== null && String(v) > arg;
+  if (kind === 'lte') return v !== null && String(v) <= arg;
+  if (kind === 'lt') return v !== null && String(v) < arg;
   throw new Error(`fake postgrest: unsupported operator ${kind}`);
 }
 
@@ -166,13 +173,22 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null } = {})
     }
     if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)\/task$/))) {
       const page = Number(u.searchParams.get('page') || 0);
-      const all = [...store.values()].filter((t) => t.list && String(t.list.id) === m[1]);
+      let all = [...store.values()].filter((t) => t.list && String(t.list.id) === m[1]);
+      // custom_fields=[{"field_id":…,"operator":"=","value":…}] (the CRM's task links)
+      const cf = u.searchParams.get('custom_fields');
+      if (cf) for (const f of JSON.parse(cf)) all = all.filter((t) => (t.custom_fields || []).some((x) => x.id === f.field_id && String(x.value) === String(f.value)));
       const slice = all.slice(page * 100, page * 100 + 100);
       return send(200, { tasks: slice, last_page: (page + 1) * 100 >= all.length });
     }
     if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)\/field$/))) {
       const ids = (listFields || CU.listFields)[m[1]];
       return ids ? send(200, { fields: ids.map((id) => ({ id, name: id, type: fields[id] || 'short_text' })) }) : send(404, { err: 'List not found' });
+    }
+    if (method === 'GET' && (m = path.match(/^\/task\/([^/]+)\/comment$/))) {
+      const t = store.get(decodeURIComponent(m[1]));
+      if (!t) return send(404, { err: 'Task not found', ECODE: 'ITEM_015' });
+      const posted = comments.filter((c) => c.taskId === t.id).map((c, i) => ({ id: `p${i}`, comment_text: c.text, date: String(Date.now()), user: { username: 'Frontrow' } }));
+      return send(200, { comments: [...posted.reverse(), ...(t._comments || [])] });
     }
     if (method === 'POST' && (m = path.match(/^\/task\/([^/]+)\/comment$/))) {
       comments.push({ taskId: decodeURIComponent(m[1]), text: JSON.parse(init.body).comment_text });
@@ -269,8 +285,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     for (const c of ['created_at', 'updated_at']) if (cols.includes(c)) d[c] = now;
     if (cols.includes('active')) d.active = true;
     if (table === 'core.magic_links') { d.expires_at = new Date(Date.now() + 15 * 60_000).toISOString(); d.used_at = null; }
-    if (table === 'frontrow.updates') Object.assign(d, { status: 'draft', summary: '', notes: '', body_html: '', published_at: null, published_by: null });
-    if (table === 'frontrow.companies') Object.assign(d, { branding: {}, clickup_account_id: null, primary_owner_person_id: null, branch_id: null, source: 'manual', clickup_status: null, demo: false });
+    if (table === 'frontrow.updates') Object.assign(d, { status: 'draft', summary: '', notes: '', body_html: '', published_at: null, published_by: null, review_note: '', client_message: '', notified_at: null, notified_count: 0, task_done_at: null, task_done_by: null, submitted_at: null, submitted_by: null, reviewed_at: null, reviewed_by: null, auto_created: '' });
+    if (table === 'frontrow.companies') Object.assign(d, { branding: {}, clickup_account_id: null, primary_owner_person_id: null, branch_id: null, source: 'manual', clickup_status: null, demo: false, cadence: 'none', requires_review: false, monthly_report: false, reminded_at: null });
+    if (table === 'frontrow.update_reads') Object.assign(d, { first_viewed_at: now, last_viewed_at: now, views: 1 });
+    if (table === 'frontrow.update_replies') Object.assign(d, { read_at: null, contact_id: null, person_id: null });
+    if (table === 'frontrow.notification_prefs') Object.assign(d, { push_enabled: true, email_enabled: true, email_mode: 'each', last_digest_at: null });
+    if (table === 'frontrow.settings') Object.assign(d, { updated_by: null });
     if (table === 'frontrow.staff_seen') Object.assign(d, { tour: '', changes: '' });
     if (table === 'frontrow.contacts') Object.assign(d, { full_name: '', clickup_contact_id: null });
     if (table === 'frontrow.contact_companies') Object.assign(d, { role: 'member', source: 'manual' });

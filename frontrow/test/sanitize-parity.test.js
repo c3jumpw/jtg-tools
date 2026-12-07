@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const here = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const there = (p) => readFileSync(new URL(`../../frontrow-manager/${p}`, import.meta.url), 'utf8');
 
-for (const file of ['lib/sanitize.js', 'lib/clickup.js', 'lib/directory.js', 'lib/tokens.js', 'lib/mail.js', 'test/fake-postgrest.js']) {
+for (const file of ['lib/sanitize.js', 'lib/clickup.js', 'lib/directory.js', 'lib/tokens.js', 'lib/mail.js', 'lib/notify.js', 'test/fake-postgrest.js']) {
   test(`${file} matches the Frontrow Manager copy`, () => {
     assert.equal(here(file), there(file));
   });

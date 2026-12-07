@@ -96,6 +96,23 @@ function fmtDate(iso, withTime = true) {
 }
 
 function badge(text, cls) { return h('span', { class: `badge ${cls || ''}` }, text); }
+const STATUS_WORDS = { draft: 'Draft', in_review: 'In review', published: 'Published', archived: 'Archived' };
+const CADENCES = [['none', 'No rhythm'], ['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['monthly', 'Monthly']];
+const CADENCE_DAYS = { weekly: 7, biweekly: 14, monthly: 30 };
+/** Same rule as lib/rhythm.js: overdue, soon (two days or less), ok. */
+function dueState(cadence, lastAt) {
+  const days = CADENCE_DAYS[cadence];
+  if (!days) return null;
+  if (!lastAt) return { state: 'overdue', label: 'No update yet' };
+  const due = new Date(lastAt).getTime() + days * 86400000;
+  const left = due < Date.now() ? -Math.max(1, Math.floor((Date.now() - due) / 86400000)) : Math.floor((due - Date.now()) / 86400000);
+  if (due < Date.now()) return { state: 'overdue', label: `Overdue by ${-left} day${left === -1 ? '' : 's'}`, due };
+  return { state: left <= 2 ? 'soon' : 'ok', label: left === 0 ? 'Due today' : `Due in ${left} day${left === 1 ? '' : 's'}`, due };
+}
+function dueBadge(cadence, lastAt) {
+  const d = dueState(cadence, lastAt);
+  return d ? badge(d.label, d.state === 'overdue' ? 'off' : d.state === 'soon' ? 'draft' : 'published') : null;
+}
 
 function field(labelText, input, hint, opt) {
   const id = input.id || `f-${Math.random().toString(36).slice(2, 9)}`;
@@ -172,7 +189,7 @@ function fail(err) {
 
 function parseHash() {
   const parts = (location.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
-  return { route: parts[0] || 'clients', a: parts[1] || null, b: parts[2] || null };
+  return { route: parts[0] || 'dashboard', a: parts[1] || null, b: parts[2] || null };
 }
 
 let current = parseHash();
@@ -339,6 +356,7 @@ async function signOut() {
 
 function navItems() {
   return [
+    { id: 'dashboard', label: 'Dashboard', icon: '◧' },
     { id: 'clients', label: 'Clients', icon: '▤' },
     { id: 'accounts', label: 'Portal users', icon: '◉' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉' } : null,
@@ -357,7 +375,7 @@ function activeNav() {
 
 function renderApp() {
   const items = navItems();
-  if (current.route !== 'add' && !items.some((i) => i.id === activeNav())) { current = { route: 'clients', a: null, b: null }; }
+  if (current.route !== 'add' && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
@@ -407,6 +425,7 @@ function renderApp() {
     requests: () => viewRequests(main, seq),
     orgs: () => viewOrgs(main, seq),
     add: () => viewAdd(main, seq, current.a),
+    dashboard: () => viewDashboard(main, seq),
     changelog: () => viewChangelog(main, seq),
     settings: () => viewSettings(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq)
@@ -588,7 +607,7 @@ async function viewClients(main, seq) {
         h('td', { 'data-label': 'Branch' }, br ? br.name : h('span', { class: 'muted' }, '—')),
         h('td', { 'data-label': 'People' }, c.contacts ? `${c.accounts} of ${c.contacts} signed up` : h('span', { class: 'muted' }, 'None yet')),
         h('td', { 'data-label': 'Drafts' }, c.drafts ? badge(`${c.drafts} draft${c.drafts === 1 ? '' : 's'}`, 'draft') : h('span', { class: 'muted' }, '—')),
-        h('td', { 'data-label': 'Last published' }, fmtDate(c.lastPublishedAt, false)),
+        h('td', { 'data-label': 'Last published' }, [fmtDate(c.lastPublishedAt, false), c.cadence && c.cadence !== 'none' ? [' ', dueBadge(c.cadence, c.lastPublishedAt)] : null].flat()),
         h('td', { 'data-label': 'Owner' }, c.owner ? c.owner.name : h('span', { class: 'muted' }, 'Unassigned'))
       ]);
       tr._match = `${c.name} ${c.clickupAccountId || ''} ${br ? br.name : ''}`.toLowerCase();
@@ -716,7 +735,7 @@ async function viewClient(main, seq, companyId, tab) {
 
   const actions = can('edit') ? [h('a', { class: 'btn btn-primary', href: `#/compose/${c.id}` }, '+ New update')] : [];
   const head = pageHead(c.name, null, actions, [h('a', { href: '#/clients' }, 'Clients'), h('span', { 'aria-hidden': 'true' }, '›'), h('span', {}, c.name)]);
-  head.querySelector('h1').append(' ', orgBadge(org), c.demo ? badge('Demo', 'gem') : '', c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '');
+  head.querySelector('h1').append(' ', orgBadge(org), c.demo ? badge('Demo', 'gem') : '', c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '', dueBadge(c.cadence, c.lastPublishedAt) || '');
   const meta = h('div', { class: 'client-meta' }, [
     br ? h('span', {}, `Branch: ${br.name}`) : null,
     c.demo ? h('span', {}, 'Sample client for testing: invented data, never emailed, not in ClickUp') : c.source === 'clickup' ? h('span', {}, ['From ClickUp', c.syncedAt ? ` · synced ${fmtDate(c.syncedAt)}` : '', ' · ', h('a', { href: `https://app.clickup.com/t/${encodeURIComponent(c.clickupAccountId)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗')]) : h('span', {}, 'Added by hand'),
@@ -749,7 +768,7 @@ async function tabUpdates(body, seq, c) {
     return;
   }
   let filter = 'all';
-  const counts = { draft: 0, published: 0, archived: 0 };
+  const counts = { draft: 0, in_review: 0, published: 0, archived: 0 };
   updates.forEach((u) => { counts[u.status] = (counts[u.status] || 0) + 1; });
   const rows = updates.map((u) => {
     const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a')) return; location.hash = `#/edit/${u.id}`; } }, [
@@ -758,8 +777,12 @@ async function tabUpdates(body, seq, c) {
         u.summary ? h('div', { class: 'muted' }, u.summary.length > 140 ? `${u.summary.slice(0, 140)}…` : u.summary) : null
       ]),
       h('td', { 'data-label': 'Type' }, TYPE_LABELS[u.type] || u.type),
-      h('td', { 'data-label': 'Status' }, badge(u.status, u.status)),
-      h('td', { 'data-label': 'Last edited' }, fmtDate(u.updatedAt)),
+      h('td', { 'data-label': 'Status' }, [badge(STATUS_WORDS[u.status] || u.status, u.status), u.reviewNote && u.status === 'draft' ? [' ', badge('Sent back', 'off')] : null].flat()),
+      h('td', { 'data-label': 'With the client' }, u.status !== 'published' ? h('span', { class: 'muted' }, '—') : h('div', { class: 'client-cell' }, [
+        h('span', {}, `Opened by ${u.reads} of ${data.people || 0}`),
+        u.type === 'task' ? badge(u.taskDoneAt ? 'Done' : 'To do', u.taskDoneAt ? 'published' : 'draft') : null,
+        u.replies ? badge(`${u.replies} message${u.replies === 1 ? '' : 's'}${u.unread ? `, ${u.unread} new` : ''}`, u.unread ? 'gem' : '') : null
+      ])),
       h('td', { 'data-label': 'Published' }, u.publishedAt ? fmtDate(u.publishedAt) : h('span', { class: 'muted' }, '—'))
     ]);
     tr._status = u.status;
@@ -767,7 +790,7 @@ async function tabUpdates(body, seq, c) {
   });
   const apply = () => rows.forEach((tr) => { tr.hidden = filter !== 'all' && tr._status !== filter; });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [
-    ['all', `All (${updates.length})`], ['draft', `Drafts (${counts.draft})`], ['published', `Published (${counts.published})`], ['archived', `Archived (${counts.archived})`]
+    ['all', `All (${updates.length})`], ['draft', `Drafts (${counts.draft})`], ...(counts.in_review ? [['in_review', `In review (${counts.in_review})`]] : []), ['published', `Published (${counts.published})`], ['archived', `Archived (${counts.archived})`]
   ].map(([id, label]) => h('button', {
     type: 'button', 'aria-pressed': id === filter ? 'true' : 'false',
     onclick: (e) => {
@@ -779,7 +802,7 @@ async function tabUpdates(body, seq, c) {
   fill(body, 
     h('div', { class: 'toolbar' }, seg),
     h('div', { class: 'card', style: 'padding:6px 8px' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Update', 'Type', 'Status', 'Last edited', 'Published'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Update', 'Type', 'Status', 'With the client', 'Published'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)
     ])))
   );
@@ -983,6 +1006,12 @@ function tabSettings(body, c) {
   accentText.value = c.accent || '';
   const active = h('input', { type: 'checkbox', id: 'set-active', disabled: fromClickUp });
   active.checked = c.active !== false;
+  const cadence = h('select', {}, CADENCES.map(([v, l]) => h('option', { value: v }, l)));
+  cadence.value = c.cadence || 'none';
+  const review = h('input', { type: 'checkbox', id: 'set-review' });
+  review.checked = Boolean(c.requiresReview);
+  const report = h('input', { type: 'checkbox', id: 'set-report' });
+  report.checked = Boolean(c.monthlyReport);
   const btn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save settings');
   fill(body, h('form', {
     class: 'card', novalidate: true,
@@ -990,7 +1019,7 @@ function tabSettings(body, c) {
       e.preventDefault();
       if (btn.disabled) return;
       btn.disabled = true;
-      const payload = { accent: accentText.value.trim() };
+      const payload = { accent: accentText.value.trim(), cadence: cadence.value, requiresReview: review.checked, monthlyReport: report.checked };
       if (!fromClickUp) Object.assign(payload, { name: name.value, organizationId: org.value, branchId: branch.value || null, active: active.checked });
       try { await api(`/api/companies?id=${c.id}`, { method: 'PATCH', body: payload }); toast('Settings saved.'); renderApp(); }
       catch (err) { btn.disabled = false; fail(err); }
@@ -1001,8 +1030,12 @@ function tabSettings(body, c) {
     h('div', { class: 'stack', style: 'margin-top:12px' }, [
       field('Client name', name),
       h('div', { class: 'row' }, [field('Organization', org), field('Branch', branch)]),
-      field('Accent colour', accentText, 'Used in prompts and AI drafts for this client. Leave empty to use the organization’s colour.', '(optional)'),
+      field('Accent colour', accentText, 'Used in prompts for this client. Leave empty to use the organization’s colour.', '(optional)'),
       h('label', { for: 'set-active', class: 'check' }, [active, ' Active — its people can sign in and see published updates']),
+      h('h3', { class: 'mini-h', style: 'margin-top:8px' }, 'Update rhythm and review'),
+      field('How often this client hears from us', cadence, 'Sets when the next update is due. The Dashboard shows who’s due, and the team gets an email reminder.'),
+      h('label', { for: 'set-review', class: 'check' }, [review, ' Account managers’ updates need a manager’s approval before they’re published']),
+      h('label', { for: 'set-report', class: 'check' }, [report, ' Start a monthly report draft, with last month’s ClickUp activity in its notes']),
       h('div', {}, btn)
     ])
   ]));
@@ -1257,9 +1290,12 @@ async function viewAdd(main, seq, clickupId) {
 async function viewComposer(main, seq, { companyId, updateId }) {
   let doc;
   let detail;
+  let activity = { reads: [], thread: [], taskDoneBy: null };
   try {
     if (updateId) {
-      doc = (await api(`/api/updates?id=${encodeURIComponent(updateId)}`)).update;
+      const got = await api(`/api/updates?id=${encodeURIComponent(updateId)}`);
+      doc = got.update;
+      activity = { reads: got.reads || [], thread: got.thread || [], taskDoneBy: got.taskDoneBy || null };
       companyId = doc.companyId;
     } else {
       doc = { id: null, status: 'draft', type: 'update', title: '', summary: '', notes: '', bodyHtml: '', updatedAt: null };
@@ -1319,21 +1355,13 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   const draftOpts = (() => {
     try { return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPT_KEY) || '{}') }; } catch { return { ...DEFAULT_OPTIONS }; }
   })();
-  const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ level: draftOpts.level, visuals: draftOpts.visuals, depth: draftOpts.depth })); } catch { /* private mode */ } };
-  const serverLevels = (state.me.gemini && state.me.gemini.levels) || MODEL_LEVELS;
-  const levelHint = h('div', { class: 'hint' });
-  const showLevelHint = () => {
-    const l = MODEL_LEVELS.find((x) => x.id === draftOpts.level) || MODEL_LEVELS[1];
-    const m = serverLevels.find((x) => x.id === l.id);
-    levelHint.textContent = `${l.blurb} Model: ${(m && m.model) || l.model}.`;
-  };
+  const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ visuals: draftOpts.visuals, depth: draftOpts.depth })); } catch { /* private mode */ } };
   const optGroup = (name, list, key) => {
     const row = h('div', { class: 'seg-opts', role: 'radiogroup', 'aria-label': name }, list.map((o) => h('button', {
       type: 'button', class: 'seg-opt', role: 'radio', 'aria-checked': draftOpts[key] === o.id ? 'true' : 'false', 'data-v': o.id, title: o.blurb,
       onclick: () => {
         draftOpts[key] = o.id; saveOpts();
         row.querySelectorAll('.seg-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === o.id ? 'true' : 'false'));
-        if (key === 'level') showLevelHint();
         if (peek.open) refreshPeek();
       }
     }, o.label)));
@@ -1341,12 +1369,10 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   };
   const requests = h('textarea', { rows: 3, maxlength: MAX_REQUESTS, disabled: readOnly, placeholder: 'Optional. For example: “Add a table comparing the three packages”, or “Keep it upbeat, this is a big win.”' });
   requests.addEventListener('input', () => { if (peek.open) refreshPeek(); });
-  showLevelHint();
   const draftOptions = h('div', { class: 'draft-options' }, [
     optGroup('Visuals', VISUALS, 'visuals'),
     optGroup('Detail', DEPTHS, 'depth'),
-    h('details', { class: 'requests-box' }, [h('summary', {}, 'Extra requests for this page'), requests]),
-    can('assist') ? h('div', { class: 'opt-gem' }, [optGroup('Gemini model', MODEL_LEVELS, 'level'), levelHint]) : null
+    h('details', { class: 'requests-box' }, [h('summary', {}, 'Extra requests for this page'), requests])
   ]);
 
   const copyBtn = h('button', {
@@ -1365,54 +1391,79 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     }
   }, 'Copy prompt');
 
-  const gemini = state.me.gemini || { available: false };
-  const gemBtn = h('button', {
-    class: 'btn btn-gem', type: 'button',
-    disabled: !gemini.available || !can('assist'),
-    title: gemini.available ? `Drafts with ${gemini.model}` : 'Gemini drafting is paused',
-    onclick: () => draftWithGemini()
-  }, '✦ Draft with Gemini');
-  const gemNote = h('div', { class: 'note gem', hidden: gemini.available });
-  function setGemPaused(message) {
-    gemBtn.disabled = true;
-    gemNote.hidden = false;
-    gemNote.textContent = message || 'Gemini drafting is paused until the subscription is renewed. Copy prompt does the same job: paste it into Gemini, Claude or ChatGPT, then paste the page it writes below.';
-  }
-  if (!gemini.available) setGemPaused(gemini.reason === 'switched_off' ? 'Gemini drafting is switched off for now. Copy prompt does the same job by hand.' : null);
-
-  const peek = h('details', { class: 'prompt-peek', ontoggle: () => { if (peek.open) refreshPeek(); } }, [h('summary', {}, 'See the full prompt'), promptPre]);
-
-  async function draftWithGemini() {
-    if (!notes.value.trim()) { toast('Add your notes first — Gemini only writes from what you give it.', 'err'); notes.focus(); return; }
-    if (bodyHtml.value.trim() && !confirm('Replace the current page HTML with a new Gemini draft?')) return;
-    gemBtn.disabled = true;
-    gemBtn.textContent = draftOpts.level === 'premium' ? 'Drafting… (up to three minutes)' : 'Drafting… (up to two minutes)';
-    announce('Drafting with Gemini');
+  // ----- Gemini writing help (short pieces only; pages come from Copy prompt) -----
+  const gem = state.me.gemini || { available: false };
+  const canWrite = can('assist') && gem.available && !readOnly;
+  async function writeHelp(task, extra, btn) {
+    const label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Writing…'; }
     try {
-      const d = await api('/api/assist', { method: 'POST', body: {
-        format, companyId: company.id, title: title.value, notes: notes.value,
-        level: draftOpts.level, visuals: draftOpts.visuals, depth: draftOpts.depth, requests: requests.value
+      return await api('/api/assist', { method: 'POST', body: {
+        task, companyId: company.id, type: type.value, title: title.value, summary: summary.value, notes: notes.value, ...extra
       } });
-      bodyHtml.value = d.html;
-      markDirty();
-      updateCounts();
-      if (doc.status === 'draft') {
-        // save() shows its own error (e.g. no title yet); only claim success if it saved.
-        if (await save({ quiet: true })) toast('Draft ready and saved. Check the preview, fix any [to confirm] gaps, then publish.');
-      } else {
-        // A live page is never overwritten by an unreviewed draft.
-        toast('Draft ready but NOT saved — this update is live. Review it, then save.', 'ok', 8000);
-      }
     } catch (err) {
-      if (err.data && err.data.paused) {
-        state.me.gemini = { ...gemini, available: false };
-        setGemPaused(err.message + ' Copy prompt still works.');
-      } else fail(err);
+      if (err.data && err.data.paused) state.me.gemini = { ...gem, available: false };
+      fail(err);
+      return null;
     } finally {
-      gemBtn.textContent = '✦ Draft with Gemini';
-      if (state.me.gemini && state.me.gemini.available !== false) gemBtn.disabled = !can('assist');
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
   }
+  const titleIdeas = h('div', { class: 'ideas', role: 'group', 'aria-label': 'Suggested titles' });
+  const suggestBtn = h('button', { class: 'btn btn-link btn-sm gem-link', type: 'button', hidden: !canWrite, onclick: async (e) => {
+    if (!notes.value.trim() && !title.value.trim()) { toast('Add some notes first: Gemini suggests a title from them.', 'err'); notes.focus(); return; }
+    const d = await writeHelp('title', {}, e.currentTarget);
+    if (!d) return;
+    fill(titleIdeas, (d.options || []).map((t) => h('button', { class: 'idea', type: 'button', onclick: () => { title.value = t; markDirty(); fill(titleIdeas); title.focus(); } }, t)));
+  } }, '✦ Suggest');
+  const summaryBtn = h('button', { class: 'btn btn-link btn-sm gem-link', type: 'button', hidden: !canWrite, onclick: async (e) => {
+    if (!notes.value.trim() && !title.value.trim()) { toast('Add some notes first: Gemini writes the summary from them.', 'err'); notes.focus(); return; }
+    if (summary.value.trim() && !confirm('Replace the current summary?')) return;
+    const d = await writeHelp('summary', {}, e.currentTarget);
+    if (d && d.text) { summary.value = d.text; markDirty(); }
+  } }, '✦ Write it');
+
+  // ----- Pull from ClickUp: recent CRM activity and tasks into the notes -----
+  function pullFromClickUp() {
+    let closeModal = null;
+    const days = h('select', { 'aria-label': 'Period' }, [[7, 'Last 7 days'], [30, 'Last 30 days'], [60, 'Last 60 days'], [90, 'Last 90 days']].map(([v, l]) => h('option', { value: v }, l)));
+    days.value = type.value === 'report' ? '30' : '30';
+    const box = h('div', { class: 'pull-box' }, h('p', { class: 'muted' }, 'Loading…'));
+    let found = null;
+    const load = async () => {
+      fill(box, h('p', { class: 'muted' }, 'Reading ClickUp…'));
+      try {
+        found = await api(`/api/activity?companyId=${company.id}&days=${days.value}`);
+        if (!found.notes) { fill(box, h('p', { class: 'muted' }, found.message || 'Nothing happened in ClickUp in this period.')); return; }
+        fill(box, [
+          h('p', { class: 'hint' }, `${found.done.length} task${found.done.length === 1 ? '' : 's'} done, ${found.activity.length} conversation${found.activity.length === 1 ? '' : 's'} and note${found.activity.length === 1 ? '' : 's'}, ${found.open.length} coming up.${(found.errors || []).length ? ` ${found.errors.join(' ')}` : ''}`),
+          h('pre', { class: 'pull-preview' }, found.notes)
+        ]);
+      } catch (err) { fill(box, h('p', { class: 'form-err' }, err.message)); }
+    };
+    days.addEventListener('change', load);
+    const add = (text) => { notes.value = notes.value.trim() ? `${notes.value.trim()}\n\n${text}` : text; markDirty(); updateCounts(); };
+    const tidyBtn = canWrite ? h('button', { class: 'btn btn-gem btn-sm', type: 'button', onclick: async (e) => {
+      if (!found || !found.notes) return;
+      const d = await writeHelp('notes', { activity: found.notes }, e.currentTarget);
+      if (d && d.text) { add(d.text); toast('Tidied notes added. Check them before you copy the prompt.'); if (closeModal) closeModal(); }
+    } }, '✦ Tidy with Gemini, then add') : null;
+    closeModal = modal({
+      title: 'Pull from ClickUp',
+      sub: `Calls, texts, emails and notes on ${company.name}’s ClickUp records, and its CRM tasks. Nothing changes in ClickUp.`,
+      body: [field('Period', days), box, tidyBtn ? h('div', { style: 'margin-top:10px' }, tidyBtn) : null],
+      submitLabel: 'Add to notes',
+      onSubmit: async () => {
+        if (!found || !found.notes) throw new Error('There’s nothing to add for this period.');
+        add(found.notes);
+        toast('Added to your notes.');
+      }
+    });
+    load();
+  }
+  const pullBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', hidden: readOnly || !company.clickupAccountId, onclick: pullFromClickUp }, 'Pull from ClickUp');
+
+  const peek = h('details', { class: 'prompt-peek', ontoggle: () => { if (peek.open) refreshPeek(); } }, [h('summary', {}, 'See the full prompt'), promptPre]);
 
   // ----- preview -----
   let previewMode = 'phone';
@@ -1438,19 +1489,26 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   const statusText = h('span', {});
   const statusBadge = h('span', {});
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => save() });
-  const publishBtn = h('button', { class: 'btn btn-go', type: 'button', onclick: () => publish() }, 'Publish…');
+  const needsReview = company.requiresReview && !can('manageClients');
+  const publishBtn = h('button', { class: 'btn btn-go', type: 'button', onclick: () => publish(needsReview ? 'submit' : 'publish') }, needsReview ? 'Submit for review…' : 'Publish…');
+  const approveBtn = h('button', { class: 'btn btn-go', type: 'button', onclick: () => publish('approve') }, 'Approve and publish…');
+  const sendBackBtn = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => sendBack() }, 'Send back…');
+  const withdrawBtn = h('button', { class: 'btn btn-link', type: 'button', onclick: () => doTransition('withdraw') }, 'Withdraw from review');
   const unpublishBtn = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => doTransition('unpublish') }, 'Unpublish');
   const archiveBtn = h('button', { class: 'btn btn-link', type: 'button', onclick: () => doTransition('archive') }, 'Archive');
   const restoreBtn = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => doTransition('restore') }, 'Restore as draft');
 
   function renderStatus() {
-    fill(statusBadge, badge(doc.id ? doc.status : 'new draft', doc.id ? doc.status : 'draft'));
+    fill(statusBadge, badge(doc.id ? (STATUS_WORDS[doc.status] || doc.status) : 'new draft', doc.id ? doc.status : 'draft'));
     if (state.dirty) statusText.textContent = doc.status === 'published' ? 'Unsaved — this update is live, saving changes what the client sees' : 'Unsaved changes';
     else if (doc.updatedAt) statusText.textContent = `Saved ${fmtDate(doc.updatedAt)}`;
     else statusText.textContent = '';
     saveBtn.textContent = doc.status === 'published' ? 'Save live changes' : 'Save draft';
     saveBtn.hidden = readOnly;
-    publishBtn.hidden = readOnly || !can('publish') || doc.status !== 'draft';
+    publishBtn.hidden = readOnly || !can(needsReview ? 'edit' : 'publish') || doc.status !== 'draft';
+    approveBtn.hidden = readOnly || !can('manageClients') || doc.status !== 'in_review';
+    sendBackBtn.hidden = approveBtn.hidden;
+    withdrawBtn.hidden = readOnly || doc.status !== 'in_review' || can('manageClients');
     unpublishBtn.hidden = !can('publish') || doc.status !== 'published';
     archiveBtn.hidden = !can('publish') || !doc.id || doc.status === 'archived';
     restoreBtn.hidden = !can('edit') || doc.status !== 'archived';
@@ -1502,34 +1560,70 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     if (state.dirty && action !== 'restore' && !(await save({ quiet: true }))) return;
     try {
       doc = { ...doc, ...(await api(`/api/updates?id=${doc.id}&action=${action}`, { method: 'POST' })).update };
-      toast({ unpublish: 'Unpublished — back to draft.', archive: 'Archived.', restore: 'Restored as a draft.' }[action]);
+      toast({ unpublish: 'Unpublished — back to draft.', archive: 'Archived.', restore: 'Restored as a draft.', withdraw: 'Withdrawn: back to draft.' }[action]);
       state.dirty = false;
       renderApp();
     } catch (err) { fail(err); }
   }
 
-  async function publish() {
+  // Publish, submit for review, or approve: one dialog. Publishing can email
+  // the client's people (those who chose every update), with a short note.
+  async function publish(action) {
     if (state.dirty || !doc.id) { if (!(await save({ quiet: true }))) return; }
     let people = [];
     try { people = (await api(`/api/contacts?companyId=${company.id}`)).contacts || []; } catch { people = []; }
-    const n = people.filter((p) => p.account && p.account.hasPassword && p.account.status === 'active').length;
-    const waiting = people.filter((p) => !(p.account && p.account.hasPassword)).length;
+    const active = people.filter((p) => p.active !== false);
+    const n = active.filter((p) => p.account && p.account.status === 'active').length;
+    const emailed = active.filter((p) => (p.emailMode || 'each') === 'each' && !/\.invalid$/i.test(p.email || '')).length;
+    const others = active.length - emailed;
+    const notify = h('input', { type: 'checkbox', checked: (state.me.defaults || {}).notifyOnPublish !== false && emailed > 0, disabled: !emailed });
+    const message = h('textarea', { rows: 4, maxlength: 1500, value: doc.clientMessage || '', placeholder: 'Optional. A short personal note at the top of the email.' });
+    const msgBtn = canWrite ? h('button', { class: 'btn btn-link btn-sm gem-link', type: 'button', onclick: async (e) => {
+      if (message.value.trim() && !confirm('Replace your note?')) return;
+      const d = await writeHelp('message', {}, e.currentTarget);
+      if (d && d.text) message.value = d.text;
+    } }, '✦ Write it with Gemini') : null;
+    const submit = action === 'submit';
     modal({
-      title: `Publish to ${company.name}?`,
-      sub: !company.active
-        ? `${company.name} isn’t active, so nobody can sign in to see this until it is.`
-        : n
-          ? `${n} ${n === 1 ? 'person' : 'people'} will see “${doc.title}” in their portal straight away${waiting ? `, and ${waiting} more once they set up their account` : ''}.`
-          : `Nobody at ${company.name} has set up their account yet${waiting ? ` (${waiting} can — send them a setup link from the People tab)` : ''}. They’ll see this once they do.`,
-      body: [h('p', { style: 'margin:0;font-size:14px;color:var(--steel)' }, 'Check the preview for any [to confirm] gaps first — that marker means the notes didn’t say.')],
-      submitLabel: 'Publish now',
+      title: submit ? `Submit “${doc.title}” for review?` : action === 'approve' ? `Approve and publish to ${company.name}?` : `Publish to ${company.name}?`,
+      sub: submit
+        ? `Updates for ${company.name} need a manager’s approval. Managers get an email; you’ll get one when it’s approved or sent back.`
+        : !company.active
+          ? `${company.name} isn’t active, so nobody can sign in to see this until it is.`
+          : `${n ? `${n} ${n === 1 ? 'person has' : 'people have'} portal access and will see “${doc.title}” straight away.` : `Nobody at ${company.name} has signed in yet; they’ll see this when they do.`}`,
+      body: [
+        h('label', { class: 'check-row' }, [notify, emailed
+          ? ` ${submit ? 'When it’s approved, email' : 'Email'} ${emailed === 1 ? 'the 1 person' : `the ${emailed} people`} at ${company.name} who get an email for each update.${others ? ` ${others === 1 ? '1 other' : `${others} others`} chose a weekly summary or no emails.` : ''}`
+          : ` Nobody at ${company.name} gets an email for each update${others ? ' (they chose a weekly summary or no emails)' : ''}.`]),
+        field('Note for the email', message, null, '(optional)'),
+        msgBtn ? h('div', { class: 'help-row' }, msgBtn) : null,
+        h('p', { style: 'margin:8px 0 0;font-size:14px;color:var(--steel)' }, 'Check the preview for any [to confirm] gaps first: that marker means the notes didn’t say.')
+      ],
+      submitLabel: submit ? 'Submit for review' : action === 'approve' ? 'Approve and publish' : 'Publish now',
       submitClass: 'btn-go',
       onSubmit: async () => {
-        doc = { ...doc, ...(await api(`/api/updates?id=${doc.id}&action=publish`, { method: 'POST' })).update };
-        toast(`Published to ${company.name}.`);
+        const r = await api(`/api/updates?id=${doc.id}&action=${action}`, { method: 'POST', body: { notify: notify.checked, message: message.value } });
+        doc = { ...doc, ...r.update };
+        doc._notifyWanted = notify.checked;
+        const emailed = r.notified ? ` Emailed ${r.notified.sent} ${r.notified.sent === 1 ? 'person' : 'people'}.` : '';
+        toast(submit ? 'Submitted for review.' : `Published to ${company.name}.${emailed}`);
         state.dirty = false;
-        renderStatus();
-        refreshPreview();
+        renderApp();
+      }
+    });
+  }
+
+  function sendBack() {
+    const note = h('textarea', { rows: 4, maxlength: 2000, placeholder: 'What needs changing?' });
+    modal({
+      title: 'Send back for changes',
+      sub: 'The writer gets an email with your note, and the update goes back to draft.',
+      body: [field('Note', note)],
+      submitLabel: 'Send back',
+      onSubmit: async () => {
+        doc = { ...doc, ...(await api(`/api/updates?id=${doc.id}&action=sendback`, { method: 'POST', body: { note: note.value } })).update };
+        toast('Sent back with your note.');
+        renderApp();
       }
     });
   }
@@ -1547,6 +1641,52 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !readOnly) { e.preventDefault(); save(); }
   });
 
+  // ----- the client's side: who opened it, task done, conversation -----
+  function clientPanel() {
+    if (!doc.id || (doc.status !== 'published' && !activity.thread.length && !activity.reads.length)) return null;
+    if (activity.thread.some((m) => m.unread)) {
+      api('/api/replies?action=read', { method: 'POST', body: { updateId: doc.id } }).catch(() => {});
+    }
+    const list = h('ol', { class: 'thread' });
+    const draw = () => fill(list, activity.thread.length
+      ? activity.thread.map((m) => h('li', { class: `tmsg tmsg-${m.from}` }, [
+        h('div', { class: 'tmsg-who' }, [h('b', {}, m.from === 'team' ? `${m.name} (team)` : m.name), h('span', {}, fmtDate(m.at)), m.unread ? badge('New', 'gem') : null]),
+        h('p', {}, m.body)
+      ]))
+      : h('li', { class: 'muted' }, 'No messages yet. Clients can ask questions under each update in their portal.'));
+    draw();
+    const reply = h('textarea', { rows: 3, maxlength: 5000, placeholder: 'Reply to the client. They get it by email and in their portal.', disabled: !can('edit') || doc.status !== 'published' });
+    const sendBtn = h('button', { class: 'btn btn-primary btn-sm', type: 'button', hidden: !can('edit') || doc.status !== 'published', onclick: async () => {
+      if (!reply.value.trim()) { reply.focus(); return; }
+      sendBtn.disabled = true;
+      try {
+        const r = await api('/api/replies', { method: 'POST', body: { updateId: doc.id, body: reply.value } });
+        activity.thread.push({ id: r.reply.id, from: 'team', name: state.me.fullName || 'You', body: r.reply.body, at: r.reply.at });
+        activity.thread.forEach((m) => { m.unread = false; });
+        reply.value = ''; draw();
+        toast(r.emailed ? `Reply sent and emailed to ${r.emailed}.` : 'Reply sent.');
+      } catch (err) { fail(err); } finally { sendBtn.disabled = false; }
+    } }, 'Send reply');
+    const lastClient = [...activity.thread].reverse().find((m) => m.from === 'client');
+    const draftBtn = canWrite && lastClient && doc.status === 'published' ? h('button', { class: 'btn btn-link btn-sm gem-link', type: 'button', onclick: async (e) => {
+      const d = await writeHelp('reply', { thread: activity.thread.map((m) => `${m.from === 'team' ? 'Team' : 'Client'} (${m.name}): ${m.body}`).join('\n\n') }, e.currentTarget);
+      if (d && d.text) { reply.value = d.text; reply.focus(); }
+    } }, '✦ Draft a reply') : null;
+    const seen = activity.reads.length
+      ? h('ul', { class: 'seen-list' }, activity.reads.map((r) => h('li', {}, [h('b', {}, r.name), ` opened it ${r.views === 1 ? 'once' : `${r.views} times`}, last ${fmtDate(r.lastViewedAt)}`])))
+      : h('p', { class: 'muted' }, doc.status === 'published' ? 'Nobody has opened it yet.' : 'Not published.');
+    return h('section', { class: 'card client-panel', 'aria-labelledby': 'c-client' }, [
+      h('h2', { id: 'c-client' }, 'With the client'),
+      doc.notifiedCount ? h('p', { class: 'hint' }, `Emailed to ${doc.notifiedCount} ${doc.notifiedCount === 1 ? 'person' : 'people'} when published.`) : null,
+      doc.type === 'task' ? h('p', {}, doc.taskDoneAt ? [badge('Done', 'published'), ` Marked done${activity.taskDoneBy ? ` by ${activity.taskDoneBy}` : ''} on ${fmtDate(doc.taskDoneAt)}.`] : [badge('To do', 'draft'), ' The client hasn’t marked this task done yet.']) : null,
+      h('h3', { class: 'mini-h' }, 'Opened by'),
+      seen,
+      h('h3', { class: 'mini-h' }, 'Messages'),
+      list,
+      doc.status === 'published' && can('edit') ? h('div', { class: 'reply-box' }, [reply, h('div', { class: 'help-row' }, [draftBtn, h('span', { class: 'grow' }), sendBtn])]) : null
+    ]);
+  }
+
   const crumbs = [
     h('a', { href: '#/clients' }, 'Clients'), h('span', { 'aria-hidden': 'true' }, '›'),
     h('a', { href: `#/clients/${company.id}` }, company.name), h('span', { 'aria-hidden': 'true' }, '›'),
@@ -1557,12 +1697,13 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     h('section', { class: 'card', 'aria-labelledby': 'c-details' }, [
       h('h2', { id: 'c-details' }, 'Details'),
       h('div', { class: 'stack', style: 'margin-top:10px' }, [
-        h('div', { class: 'row-3' }, [field('Type', type), field('Title', title)]),
-        field('Summary', summary, null, '(optional)')
+        h('div', { class: 'row-3' }, [field('Type', type), h('div', {}, [field('Title', title), h('div', { class: 'help-row' }, [suggestBtn]), titleIdeas])]),
+        field('Summary', summary, null, '(optional)'),
+        h('div', { class: 'help-row' }, [summaryBtn])
       ])
     ]),
     h('section', { class: 'card', 'aria-labelledby': 'c-notes' }, [
-      h('h2', { id: 'c-notes' }, 'Your notes'),
+      h('div', { class: 'card-head-row' }, [h('h2', { id: 'c-notes' }, 'Your notes'), pullBtn]),
       h('p', { class: 'sub' }, 'Internal — clients never see these. They’re what the prompt turns into a page.'),
       notes, notesCount
     ]),
@@ -1571,9 +1712,8 @@ async function viewComposer(main, seq, { companyId, updateId }) {
       h('p', { class: 'sub' }, 'Pick a format and how the page should look. Copy prompt fills in your notes, the client, their colours and these choices.'),
       formatCards,
       draftOptions,
-      h('div', { class: 'assist-actions' }, [copyBtn, can('assist') ? gemBtn : null]),
+      h('div', { class: 'assist-actions' }, [copyBtn]),
       h('div', { class: 'paste-into' }, ['Paste into:', ...AI_LINKS.map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.label} ↗`))]),
-      can('assist') ? gemNote : null,
       peek
     ]),
     h('section', { class: 'card', 'aria-labelledby': 'c-html' }, [
@@ -1595,15 +1735,19 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   ]);
 
   const archivedNote = doc.status === 'archived' ? h('div', { class: 'note warn', style: 'margin-bottom:14px' }, 'This update is archived and read-only. Restore it as a draft to edit or republish.') : null;
+  const reviewNote = doc.status === 'in_review'
+    ? h('div', { class: 'note info', style: 'margin-bottom:14px' }, can('manageClients') ? `Waiting for your review (submitted ${fmtDate(doc.submittedAt)}). Approve it to publish, or send it back with a note.` : `Waiting for a manager’s review (submitted ${fmtDate(doc.submittedAt)}).`)
+    : doc.status === 'draft' && doc.reviewNote ? h('div', { class: 'note warn', style: 'margin-bottom:14px' }, [h('strong', {}, 'Sent back: '), doc.reviewNote]) : null;
+  const autoNote = doc.autoCreated && doc.status === 'draft' ? h('div', { class: 'note info', style: 'margin-bottom:14px' }, 'Started automatically with last month’s ClickUp activity in the notes. Check them, copy the prompt to build the page, then publish.') : null;
   const roNote = !can('edit') ? h('div', { class: 'note', style: 'margin-bottom:14px' }, 'Your role can read updates but not change them.') : null;
 
   fill(main, 
     pageHead(doc.id ? (doc.title || 'Untitled') : 'New update', `For ${company.name}`, [], crumbs),
-    archivedNote, roNote,
-    h('div', { class: 'composer' }, [left, right]),
+    archivedNote, reviewNote, autoNote, roNote,
+    h('div', { class: 'composer' }, [left, h('div', { class: 'stack composer-side' }, [right, clientPanel()])]),
     h('div', { class: 'action-bar' }, [
       h('div', { class: 'status', role: 'status' }, [statusBadge, statusText]),
-      archiveBtn, restoreBtn, unpublishBtn, saveBtn, publishBtn
+      archiveBtn, restoreBtn, unpublishBtn, withdrawBtn, saveBtn, sendBackBtn, approveBtn, publishBtn
     ])
   );
   renderStatus();
@@ -1928,6 +2072,67 @@ async function viewChangelog(main, seq) {
   draw();
 }
 
+/* ---------- Dashboard ---------- */
+
+async function viewDashboard(main, seq) {
+  document.title = 'Dashboard · Frontrow Manager';
+  fill(main, pageHead('Dashboard', 'What needs doing across your clients.'), h('div', { class: 'loading' }, 'Loading…'));
+  let d;
+  try { d = await api('/api/dashboard'); } catch (e) { if (!stale(seq)) showError(main, e); return; }
+  if (stale(seq)) return;
+  const due = d.rhythm.filter((r) => r.state !== 'ok');
+  const tile = (n, label, tone) => h('div', { class: `stat-tile ${tone || ''}` }, [h('b', {}, String(n)), h('span', {}, label)]);
+  const empty = (t) => h('p', { class: 'muted', style: 'margin:0' }, t);
+  const panel = (id, title, sub, content) => h('section', { class: 'card dash-panel', 'aria-labelledby': id }, [h('h2', { id }, title), sub ? h('p', { class: 'sub' }, sub) : null, content]);
+  const table = (cols, rows) => h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+    h('thead', {}, h('tr', {}, cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows)
+  ]));
+  const cadenceWord = Object.fromEntries(CADENCES);
+  fill(main,
+    pageHead('Dashboard', 'What needs doing across your clients.'),
+    h('div', { class: 'stat-row' }, [
+      tile(d.rhythm.filter((r) => r.state === 'overdue').length, 'updates overdue', d.rhythm.some((r) => r.state === 'overdue') ? 'bad' : ''),
+      tile(d.rhythm.filter((r) => r.state === 'soon').length, 'due in two days'),
+      tile(d.review.length, 'waiting for review', d.review.length && can('manageClients') ? 'warn' : ''),
+      tile(d.replies.length, 'unread client messages', d.replies.length ? 'warn' : ''),
+      tile(d.waiting.length, 'tasks waiting on clients'),
+      tile(d.portal.people ? `${Math.round((d.portal.signedUp / d.portal.people) * 100)}%` : '—', `of client people use the portal (${d.portal.signedUp} of ${d.portal.people})`),
+      tile(d.portal.published30 ? `${d.portal.opened30}/${d.portal.published30}` : '—', 'updates opened, last 30 days')
+    ]),
+    h('div', { class: 'dash-grid' }, [
+      panel('d-due', 'Updates due', 'Clients on a rhythm whose next update is overdue or due within two days. Set a rhythm in each client’s Settings tab.',
+        due.length ? table(['Client', 'Rhythm', 'Next update', 'Team'], due.map((r) => h('tr', {}, [
+          h('td', { class: 'primary-cell' }, h('a', { href: `#/clients/${r.companyId}` }, r.name)),
+          h('td', { 'data-label': 'Rhythm' }, cadenceWord[r.cadence] || r.cadence),
+          h('td', { 'data-label': 'Next update' }, dueBadge(r.cadence, r.lastPublishedAt)),
+          h('td', { 'data-label': 'Team' }, r.team.join(', ') || h('span', { class: 'muted' }, 'Nobody assigned'))
+        ]))) : empty(d.rhythm.length ? 'Every client on a rhythm is up to date.' : 'No client has an update rhythm yet.')),
+      panel('d-replies', 'Client messages', 'Unread questions and replies from clients. Open the update to answer.',
+        d.replies.length ? h('ul', { class: 'dash-list' }, d.replies.map((r) => h('li', {}, [
+          h('a', { href: `#/edit/${r.updateId}` }, `${r.name} on “${r.title}”`), h('span', { class: 'muted' }, ` · ${r.companyName} · ${fmtDate(r.at)}`),
+          h('p', {}, r.excerpt)
+        ]))) : empty('No unread messages.')),
+      panel('d-review', 'Waiting for review', can('manageClients') ? 'Approve to publish, or send back with a note.' : 'Updates you or others submitted, waiting for a manager.',
+        d.review.length ? h('ul', { class: 'dash-list' }, d.review.map((r) => h('li', {}, [
+          h('a', { href: `#/edit/${r.updateId}` }, r.title), h('span', { class: 'muted' }, ` · ${r.companyName} · by ${r.submittedBy || 'someone'} · ${fmtDate(r.submittedAt)}`)
+        ]))) : empty('Nothing waiting.')),
+      panel('d-waiting', 'Tasks waiting on clients', 'Published tasks the client hasn’t marked done (last 90 days).',
+        d.waiting.length ? h('ul', { class: 'dash-list' }, d.waiting.map((t) => h('li', {}, [
+          h('a', { href: `#/edit/${t.updateId}` }, t.title), h('span', { class: 'muted' }, ` · ${t.companyName} · sent ${fmtDate(t.publishedAt)}`), ' ', t.opened ? badge('Opened', 'published') : badge('Not opened', 'draft')
+        ]))) : empty('No open client tasks.'))
+    ]),
+    d.canSeeTeam && d.team ? panel('d-team', 'Team', 'Each team member’s clients, last 30 days.',
+      d.team.length ? table(['Name', 'Role', 'Clients', 'Published', 'Overdue', 'Unread messages'], d.team.map((p) => h('tr', {}, [
+        h('td', { class: 'primary-cell' }, p.name),
+        h('td', { 'data-label': 'Role' }, ROLE_LABELS[p.role] || p.role || '—'),
+        h('td', { 'data-label': 'Clients' }, String(p.clients)),
+        h('td', { 'data-label': 'Published' }, String(p.published30)),
+        h('td', { 'data-label': 'Overdue' }, p.overdue ? badge(String(p.overdue), 'off') : '0'),
+        h('td', { 'data-label': 'Unread messages' }, p.unread ? badge(String(p.unread), 'gem') : '0')
+      ]))) : empty('No team members yet.')) : null
+  );
+}
+
 /* ---------- Guide ---------- */
 
 function viewGuide(main) {
@@ -1964,6 +2169,7 @@ async function viewSettings(main, seq, section) {
   const sections = [
     { id: 'roles', label: 'Roles and permissions' },
     { id: 'demo', label: 'Demo and testing' },
+    { id: 'notify', label: 'Notifications' },
     { id: 'ai', label: 'AI drafting' },
     { id: 'map', label: 'System map' }
   ];
@@ -1976,6 +2182,7 @@ async function viewSettings(main, seq, section) {
   if (section === 'roles') return settingsRoles(body, seq);
   if (section === 'demo') return settingsDemo(body, seq);
   if (section === 'ai') return settingsAi(body, seq);
+  if (section === 'notify') return settingsNotify(body, seq);
   return settingsMap(body, seq);
 }
 
@@ -2076,6 +2283,13 @@ async function settingsAi(body, seq) {
     ])))
   ]));
   const tableBox = h('div', {}, table(levels));
+  let teamLevel = g.level || 'standard';
+  const levelSel = h('select', { 'aria-label': 'Level used for writing help', onchange: async () => {
+    try { await api('/api/settings', { method: 'PATCH', body: { ai_level: levelSel.value } }); teamLevel = levelSel.value; toast(`Writing help now uses ${levelSel.options[levelSel.selectedIndex].text}.`); }
+    catch (err) { levelSel.value = teamLevel; fail(err); }
+  } }, levels.map((l) => h('option', { value: l.id }, `${l.label} (${l.model})`)));
+  levelSel.value = teamLevel;
+  const levelPick = h('div', { class: 'field', style: 'max-width:420px;margin:6px 0 14px' }, [h('label', {}, 'Level used for writing help'), levelSel]);
   const testBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Test the key');
   testBtn.onclick = async () => {
     testBtn.disabled = true; testBtn.textContent = 'Testing…';
@@ -2091,10 +2305,11 @@ async function settingsAi(body, seq) {
   };
   fill(body,
     h('section', { class: 'card' }, [
-      h('h2', {}, 'Draft with Gemini'),
+      h('h2', {}, 'Gemini writing help'),
       h('p', { class: 'sub' }, g.available
-        ? 'Drafting is on. Each person picks a level in the composer; these are the models behind each level.'
-        : g.reason === 'switched_off' ? 'Drafting is switched off (GEMINI_PAUSED is set on Vercel).' : 'Drafting is off: GEMINI_API_KEY isn’t set on the Manager’s Vercel project. Copy prompt still works.'),
+        ? 'On. Gemini helps with short pieces only: title ideas, summaries, the note in client emails, reply drafts, and tidying ClickUp activity into notes. Update pages are built outside the Manager from Copy prompt.'
+        : g.reason === 'switched_off' ? 'Switched off (GEMINI_PAUSED is set on Vercel).' : 'Off: GEMINI_API_KEY isn’t set on the Manager’s Vercel project. Copy prompt still works.'),
+      levelPick,
       tableBox,
       h('div', { class: 'btn-row start', style: 'margin-top:14px' }, [testBtn]),
       result
@@ -2108,6 +2323,39 @@ async function settingsAi(body, seq) {
         h('li', {}, 'Redeploy the Manager in Vercel, then come back here and press Test the key.')
       ]),
       h('p', { class: 'hint' }, 'To change the model behind a level without a code change, set GEMINI_MODEL_FREE, GEMINI_MODEL_STANDARD or GEMINI_MODEL_PREMIUM on Vercel. Premium costs several times more per draft than Standard.')
+    ]));
+}
+
+async function settingsNotify(body, seq) {
+  let d;
+  try { d = await api('/api/settings'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const s = d.settings;
+  const save = async (changes, okText) => {
+    try { Object.assign(s, (await api('/api/settings', { method: 'PATCH', body: changes })).settings); toast(okText || 'Saved.'); }
+    catch (err) { fail(err); settingsNotify(body, seq); }
+  };
+  const check = (key, label, help) => {
+    const box = h('input', { type: 'checkbox', checked: Boolean(s[key]), onchange: () => save({ [key]: box.checked }) });
+    return h('div', { class: 'set-row' }, [h('label', { class: 'check' }, [box, ` ${label}`]), help ? h('p', { class: 'hint' }, help) : null]);
+  };
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const weekday = h('select', { onchange: () => save({ digest_weekday: Number(weekday.value) }, `Weekly summaries go out on ${DAYS[weekday.value]}s.`) }, DAYS.map((n, i) => h('option', { value: i }, n)));
+  weekday.value = String(s.digest_weekday);
+  const reportDay = h('select', { onchange: () => save({ report_day: Number(reportDay.value) }, 'Report day saved.') }, Array.from({ length: 28 }, (_, i) => h('option', { value: i + 1 }, String(i + 1))));
+  reportDay.value = String(s.report_day);
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Emails to clients'),
+      check('notify_on_publish', 'When publishing, “Email the client’s people” starts ticked', 'Whoever publishes can still untick it. Each client person chooses in their portal: every update, a weekly summary, or none.'),
+      h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Weekly summaries go out on'), weekday]),
+      h('p', { class: 'hint' }, 'In the morning (New York time), to people who chose a weekly summary, listing the week’s new updates.')
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Reminders and report drafts for the team'),
+      check('reminders', 'Email the team when a client’s update is due or overdue', 'Goes by each client’s rhythm (client Settings tab), to the staff assigned to that client and its owner, at most every three days per client.'),
+      h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Monthly report drafts start on day'), reportDay]),
+      h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s ClickUp activity in its notes, and an email to their team.')
     ]));
 }
 

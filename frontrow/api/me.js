@@ -1,11 +1,13 @@
-import { patch, json, originAllowed, route } from '../lib/core.js';
+import { select, insert, patch, json, readJson, originAllowed, route } from '../lib/core.js';
 import { requireClient, readCookie, sessionCookie } from '../lib/client-auth.js';
 import { hashToken } from '../lib/tokens.js';
 import { activeCompaniesFor, orgsByIds, branchesFor, publicOrg } from '../lib/directory.js';
 import { auditClient } from '../lib/audit.js';
 
-/*  GET                  who is signed in, their companies, and the public
- *                       face of each organization those companies belong to
+/*  GET                  who is signed in, their companies, the public face
+ *                       of each organization, and how they want emails
+ *  PATCH { emailMode }  each | weekly | off: an email for every update, a
+ *                       weekly summary, or none
  *  POST ?action=logout  ends the session */
 
 export default route(async (request) => {
@@ -22,6 +24,16 @@ export default route(async (request) => {
     }
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie('', { clear: true }) });
   }
+  if (request.method === 'PATCH') {
+    if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+    const client = await requireClient(request);
+    const { body, error } = await readJson(request, 500);
+    if (error) return error;
+    if (!['each', 'weekly', 'off'].includes(body.emailMode)) return json(400, { error: 'Choose every update, a weekly summary, or none.' });
+    await insert('frontrow', 'notification_prefs', { contact_id: client.contactId, email_mode: body.emailMode, email_enabled: body.emailMode !== 'off', updated_at: new Date().toISOString() }, { onConflict: 'contact_id' });
+    await auditClient(client, 'client.email_pref', client.contactId, { email_mode: body.emailMode });
+    return json(200, { emailMode: body.emailMode });
+  }
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed.' });
 
   let client;
@@ -36,10 +48,13 @@ export default route(async (request) => {
   const organizations = [];
   for (const o of orgs) organizations.push(publicOrg(o, await branchesFor(o.id)));
   const slugById = new Map(orgs.map((o) => [o.id, o.slug]));
+  const prefs = await select('frontrow', 'notification_prefs', `select=email_mode,email_enabled&contact_id=eq.${client.contactId}`) || [];
+  const emailMode = prefs[0] ? (prefs[0].email_enabled === false ? 'off' : prefs[0].email_mode || 'each') : 'each';
   return json(200, {
     authenticated: true,
     email: client.email,
     fullName: client.fullName,
+    emailMode,
     companies: companies.map((c) => ({ id: c.id, name: c.name, org: slugById.get(c.organizationId) || null, accent: c.accent })),
     organizations
   });

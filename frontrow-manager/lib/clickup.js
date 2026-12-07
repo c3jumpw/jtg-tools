@@ -22,7 +22,10 @@ export function clickupConfig(env = process.env) {
     token: env.CLICKUP_API_TOKEN || '',
     lists: {
       contacts: env.CLICKUP_LIST_CONTACTS || '901710477009',
-      accounts: env.CLICKUP_LIST_ACCOUNTS || '901710481777'
+      accounts: env.CLICKUP_LIST_ACCOUNTS || '901710481777',
+      // The CRM's Master CRM Tasks list; each task names its account in the
+      // "Related Account ID" text field (fields.relatedAccount).
+      tasks: env.CLICKUP_LIST_TASKS || '901714539764'
     },
     fields: {
       primaryEmail: env.CLICKUP_FIELD_PRIMARY_EMAIL || '7e3e1cac-80c3-4424-988c-e66c89b44fe5',
@@ -31,7 +34,8 @@ export function clickupConfig(env = process.env) {
       lastName: env.CLICKUP_FIELD_LAST_NAME || '55530338-993f-4187-b1fe-e66254971d14',
       branch: env.CLICKUP_FIELD_BRANCH || '6623fa17-7220-4e17-8011-ee6a4a8fe2c7',
       subBranches: (env.CLICKUP_FIELD_SUB_BRANCHES || '20b50b13-180c-4d35-9b6d-e54d055d1393,b9b66ef7-08e1-405f-b3ca-6c2bcc93ed46').split(','),
-      accountStatus: env.CLICKUP_FIELD_ACCOUNT_STATUS || 'c5315bbe-aada-489b-8efd-d48f75cda9d5'
+      accountStatus: env.CLICKUP_FIELD_ACCOUNT_STATUS || 'c5315bbe-aada-489b-8efd-d48f75cda9d5',
+      relatedAccount: env.CLICKUP_FIELD_RELATED_ACCOUNT || '80a6aefc-e9d9-488f-926b-6dcb780f3736'
     },
     // Label option ids of the "Branch" field, used when creating a contact.
     branchLabelIds: {

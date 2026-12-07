@@ -204,8 +204,10 @@ table.data .muted { color: var(--steel); font-size: 13px; }
 
 .composer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 1100px) { .composer { grid-template-columns: minmax(0, 1fr); } }
-.composer .preview-col { position: sticky; top: 16px; }
-@media (max-width: 1100px) { .composer .preview-col { position: static; } }
+.composer-side { position: sticky; top: 16px; }
+/* With the client panel under the preview, the column scrolls normally so the panel stays reachable. */
+.composer-side:has(.client-panel) { position: static; }
+@media (max-width: 1100px) { .composer-side { position: static; } }
 
 .format-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 560px) { .format-cards { grid-template-columns: 1fr; } }
@@ -219,6 +221,7 @@ table.data .muted { color: var(--steel); font-size: 13px; }
 .paste-into a { font-weight: 700; }
 .note { font-size: 13px; padding: 10px 12px; border-radius: 6px; background: var(--paper); color: var(--steel); margin-top: 10px; }
 .note.gem { background: var(--gem-tint); color: #3B2FA0; }
+.note.info { background: #E8F0FE; color: #1D3F8A; }
 .note.warn { background: #FFF2D6; color: var(--warn); }
 details.prompt-peek { margin-top: 10px; }
 details.prompt-peek summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--blue-deep); padding: 4px 0; }
@@ -399,3 +402,41 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .ai-result { margin-top: 12px; }
 .steps-list { margin: 8px 0 12px; padding-left: 20px; line-height: 1.6; }
 .lv-status { white-space: nowrap; }
+
+/* ---------- writing help, review, client conversation (Frontrow 1.6) ---------- */
+.help-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; min-height: 0; }
+.help-row .grow { flex: 1; }
+.gem-link { color: var(--gem); font-weight: 700; padding-left: 0; }
+.ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.idea { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; font: 600 13px var(--font-body); cursor: pointer; text-align: left; }
+.idea:hover { border-color: var(--gem); }
+.card-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-head-row h2 { margin: 0; }
+.pull-box { margin-top: 10px; }
+.pull-preview { max-height: 300px; overflow: auto; white-space: pre-wrap; font-size: 13px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-bottom: 12px; }
+.check-row input { width: auto; margin-top: 3px; }
+.badge.in_review { background: #EDE9FE; color: #5B21B6; }
+.client-panel .mini-h { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--steel); margin: 16px 0 6px; }
+.seen-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.thread { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.tmsg { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.tmsg-team { background: var(--paper); }
+.tmsg-who { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--steel); margin-bottom: 4px; }
+.tmsg-who b { color: var(--ink); }
+.tmsg p { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.reply-box textarea { width: 100%; }
+.client-cell { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.stat-tile { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; }
+.stat-tile b { font-size: 26px; line-height: 1.1; }
+.stat-tile span { font-size: 13px; color: var(--steel); }
+.stat-tile.bad { border-color: var(--danger); background: #FFF6F7; }
+.stat-tile.warn { border-color: var(--warn); background: #FFFBF0; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.dash-grid .card { margin: 0; }
+.dash-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dash-list li { font-size: 14px; }
+.dash-list p { margin: 4px 0 0; color: var(--steel); font-size: 13px; }
+.set-row { margin-bottom: 12px; }
+@media (max-width: 640px) { .dash-grid { grid-template-columns: 1fr; } }

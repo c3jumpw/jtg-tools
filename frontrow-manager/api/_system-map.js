@@ -15,7 +15,7 @@
 export const MAP = {
   title: 'Frontrow: how the pieces connect',
   checked: '2026-12-07',
-  summary: 'Two apps on Vercel share one Supabase database. Clients use the portal; the MKC team uses the Manager, directly or from the CRM’s Add to Frontrow. Both apps call ClickUp and send email through Resend; only the Manager uses Gemini. Both deploy from GitHub c3jumpw/jtg-tools on every push to main.',
+  summary: 'Two apps on Vercel share one Supabase database. Clients read updates, reply and mark tasks done in the portal; the MKC team writes, reviews and publishes in the Manager, directly or from the CRM’s Add to Frontrow. Both apps note client activity in ClickUp (so it shows in the CRM) and send email through Resend; the Manager uses Gemini for short writing help and runs two daily jobs. Both deploy from GitHub c3jumpw/jtg-tools on every push to main.',
   width: 1530,
   height: 800,
   // kind: person | app | data | service (sets the colour)
@@ -24,27 +24,27 @@ export const MAP = {
     { id: 'team', kind: 'person', x: 980, y: 0, w: 240, h: 80, title: 'MKC team', lines: ['Manager users, by role'] },
     { id: 'crm', kind: 'app', x: 1270, y: 0, w: 260, h: 110, title: 'MKC CRM', lines: ['jtg-tools.mkcworkspace.com/mkc-crm', 'GitHub Pages'] },
     {
-      id: 'portal', kind: 'app', x: 0, y: 220, w: 300, h: 270, title: 'Frontrow (client portal)',
-      lines: ['frontrow.mkcworkspace.com', 'Vercel: jtg-tools-frontrow · folder frontrow/', 'Sign in with a password or an email link, set-up and reset links, request access, read updates, install on a phone'],
-      routes: ['access', 'access-confirm', 'login', 'manifest', 'me', 'page', 'set-password', 'token', 'updates', 'view'],
+      id: 'portal', kind: 'app', x: 0, y: 205, w: 300, h: 300, title: 'Frontrow (client portal)',
+      lines: ['frontrow.mkcworkspace.com', 'Vercel: jtg-tools-frontrow · folder frontrow/', 'Sign in (password or email link), read updates (read receipts), reply, mark tasks done, choose emails'],
+      routes: ['access', 'access-confirm', 'login', 'manifest', 'me', 'page', 'replies', 'set-password', 'token', 'updates', 'view'],
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'FRONTROW_URL', 'MANAGER_URL']
     },
     {
       id: 'db', kind: 'data', x: 450, y: 200, w: 340, h: 310, title: 'Supabase · MKC-Admin project',
       lines: [
-        'frontrow schema: organizations, branches, companies, contacts, accounts, sign-in links, client sessions, updates, access requests, staff assignments, staff seen (tour and What’s new), sync runs',
+        'frontrow schema: organizations, branches, companies (with rhythm and review), contacts, accounts, sign-in links, client sessions, updates, update reads, update replies, email choices, access requests, staff assignments, staff seen, settings, sync runs',
         'core schema, shared with MKC Admin: people, tool access, staff sessions, magic links, audit log'
       ]
     },
     {
-      id: 'manager', kind: 'app', x: 940, y: 220, w: 320, h: 270, title: 'Frontrow Manager',
-      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Clients, portal users, updates and publishing, team and roles, requests, organizations, settings', 'ClickUp sync every day at 07:17 UTC (Vercel cron)'],
-      routes: ['accounts', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'demo', 'orgs', 'requests', 'sync', 'system-map', 'team', 'updates', 'view'],
+      id: 'manager', kind: 'app', x: 940, y: 205, w: 320, h: 300, title: 'Frontrow Manager',
+      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC'],
+      routes: ['accounts', 'activity', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'daily', 'dashboard', 'demo', 'orgs', 'replies', 'requests', 'settings', 'sync', 'system-map', 'team', 'updates', 'view'],
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'CLIENT_FROM_EMAIL', 'FRONTROW_URL', 'SITE_URL', 'PORTAL_ADMIN_EMAILS', 'CRON_SECRET', 'GEMINI_API_KEY']
     },
-    { id: 'clickup', kind: 'service', x: 24, y: 640, w: 460, h: 132, title: 'ClickUp API (the CRM’s workspace)', hosts: ['api.clickup.com', 'app.clickup.com'], lines: ['Contacts and Accounts lists. Manager: daily sync in, notes and new contacts out. Portal: notes and request-access contacts.'] },
-    { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['Portal: sign-in, set-up, reset and welcome emails from portal@frontrow.mkcworkspace.com. Manager: team sign-in links from signin@frontrow-manager.mkcworkspace.com, client invites.'] },
-    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['“Draft with Gemini” in the composer, at three levels: Free (Flash-Lite), Standard (Flash), Premium (Gemini 4). Key: GEMINI_API_KEY on the Manager’s Vercel project.'] }
+    { id: 'clickup', kind: 'service', x: 24, y: 640, w: 460, h: 132, title: 'ClickUp API (the CRM’s workspace)', hosts: ['api.clickup.com', 'app.clickup.com'], lines: ['Contacts, Accounts and CRM Tasks lists. In: daily sync, activity for notes and report drafts. Out: [FRONTROW] notes (published, client replies, tasks done), new contacts.'] },
+    { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['To clients: sign-in links, new-update emails, replies, weekly summaries. To the team: sign-in links, client replies, tasks done, reviews, due reminders, report drafts.'] },
+    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['Short writing help only: titles, summaries, email notes, reply drafts, tidying ClickUp activity. Level set in Settings → AI drafting. Key: GEMINI_API_KEY.'] }
   ],
   groups: [{ title: 'Outside services', x: 0, y: 616, w: 1530, h: 180 }],
   // from/to: a node id with a side (top | right | bottom | left), or [x, y]

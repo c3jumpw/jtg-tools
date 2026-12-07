@@ -9,20 +9,31 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO } from '../harness/fixtures.js';
+import { CO, UP } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
 
 // Who takes each picture, and where. `then` runs on the page before the shot.
 const SHOTS = {
-  welcome: { as: 'manager', hash: '#/clients' },
+  welcome: { as: 'manager', hash: '#/dashboard' },
+  dashboard: { as: 'manager', hash: '#/dashboard' },
+  publish: {
+    as: 'manager', hash: `#/edit/${UP.draft}`,
+    then: async (page) => { await page.locator('button.btn-go:visible').first().click(); await page.waitForSelector('.modal'); await page.waitForTimeout(200); }
+  },
+  conversation: {
+    as: 'am', hash: `#/edit/${UP.results}`,
+    then: async (page) => { await page.waitForSelector('.client-panel .tmsg'); await page.evaluate(() => { const el = document.getElementById('c-client'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
+  },
+  review: { as: 'manager', hash: `#/edit/${UP.review}` },
+  'settings-notify': { as: 'boss', hash: '#/settings/notify' },
   clients: { as: 'manager', hash: '#/clients' },
   'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
   composer: {
     as: 'am', hash: `#/compose/${CO.bakery}`,
     then: async (page) => {
-      await page.fill('#main textarea:not(.code)', 'Bookings up 20% in November after the new menu page. Need their holiday hours by Friday.');
+      await page.fill('textarea.notes', 'Bookings up 20% in November after the new menu page. Need their holiday hours by Friday.');
       await page.evaluate(() => { const r = document.querySelector('.seg-opt[data-v="rich"]'); if (r) r.click(); document.getElementById('c-assist').scrollIntoView({ block: 'start' }); });
     }
   },

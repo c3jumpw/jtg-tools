@@ -129,6 +129,90 @@
       "title": "AI drafting settings and clearer key errors",
       "summary": "Settings → AI drafting shows the model behind each level and tests whether Google accepts the Gemini key, with the steps to fix it. When Google rejects the key, the composer now says so instead of a bare error code.",
       "slides": ["settings-ai"]
+    },
+    {
+      "id": "pages-from-prompt",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Pages come from Copy prompt; Gemini helps with the small things",
+      "summary": "The composer no longer drafts whole pages with Gemini: choose the look, Copy prompt into Gemini, Claude or ChatGPT, and paste the page back. Gemini now suggests titles, writes summaries and email notes, drafts replies to clients, and tidies ClickUp activity into notes.",
+      "slides": ["composer"]
+    },
+    {
+      "id": "dashboard-rhythm",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Dashboard and update rhythm",
+      "summary": "A new Dashboard shows clients whose update is due or overdue, unread client messages, updates waiting for review and tasks waiting on clients. Set each client’s rhythm (weekly, every two weeks or monthly) in its Settings tab; the team gets an email reminder when one is due.",
+      "slides": ["dashboard", "client-settings"]
+    },
+    {
+      "id": "client-conversations",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "See who opened an update, and talk with clients",
+      "summary": "Each published update shows who opened it and when. Clients can ask questions under any update and mark tasks done; you get an email, it’s noted in ClickUp so it shows in the CRM, and you can reply from the update (Gemini can draft it).",
+      "slides": ["conversation"]
+    },
+    {
+      "id": "client-emails",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Email clients when you publish",
+      "summary": "Publishing can email the client’s people, with a short note from you. Each client person chooses in their portal: an email for every update, a weekly summary, or none.",
+      "slides": ["publish"]
+    },
+    {
+      "id": "pull-from-clickup",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Pull from ClickUp, and monthly report drafts",
+      "summary": "Start an update’s notes from the client’s recent calls, texts, emails and CRM tasks with Pull from ClickUp. Clients can also be set to get a monthly report draft, started automatically with last month’s activity in its notes.",
+      "slides": ["composer", "client-settings"]
+    },
+    {
+      "id": "review-before-publishing",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Review before publishing",
+      "summary": "Clients can be set so account managers’ updates need a manager’s approval. Managers approve and publish, or send updates back with a note, from the Dashboard or the update itself. The Dashboard also shows each team member’s clients, recent updates, overdue clients and unread messages.",
+      "slides": ["review", "dashboard"]
+    },
+    {
+      "id": "notification-settings",
+      "date": "2026-12-07",
+      "version": "1.6",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Notification settings",
+      "summary": "Settings → Notifications: whether “email the client” starts ticked, which day weekly summaries go out, team reminders, and the day report drafts start. Settings → AI drafting now sets the Gemini level for writing help.",
+      "slides": ["settings-notify", "settings-ai"]
     }
   ]
 }

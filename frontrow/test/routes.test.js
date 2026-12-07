@@ -442,3 +442,94 @@ test('cross-site requests are refused', async () => {
   assert.equal((await call(r.login, '/api/login', { method: 'POST', body: { email: 'pat@acme.test', password: PASSWORD }, origin: 'https://evil.example', ip: '198.51.100.71' })).status, 403);
   assert.equal((await call(r.access, '/api/access', { method: 'POST', body: { email: 'pat@acme.test' }, origin: 'https://evil.example', ip: '198.51.100.71' })).status, 403);
 });
+
+/* ---------------- Frontrow 1.6: read receipts, conversations, tasks done, email choices ---------------- */
+
+const TASK = 'dddddddd-0000-4000-8000-000000000061';
+const STAFF = 'aaaaaaaa-0000-4000-8000-000000000002';
+const team = () => ({
+  'core.people': [{ id: STAFF, email: 'am@mkc.test', full_name: 'Avery Manager', active: true }],
+  'frontrow.staff_company_assignments': [{ person_id: STAFF, company_id: C.acme, is_primary: true }]
+});
+
+test('read receipts: each opening is counted for the team', async () => {
+  const { b } = await world();
+  const r = await load();
+  const sid = cookieOf(await signIn(r, '198.51.100.71'));
+  await call(r.view, `/api/view?id=${U.pub}`, { cookie: sid });
+  await call(r.view, `/api/view?id=${U.pub}`, { cookie: sid });
+  const reads = b.db['frontrow.update_reads'];
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].contact_id, K.pat);
+  assert.equal(reads[0].views, 2);
+  await call(r.view, `/api/view?id=${U.draft}`, { cookie: sid });
+  assert.equal(b.db['frontrow.update_reads'].length, 1, 'drafts aren’t shown, so aren’t counted');
+});
+
+test('conversations: clients write under published updates; the team is emailed and ClickUp noted', async () => {
+  const { b, cu } = await world(team());
+  const r = { ...(await load()), replies: (await import('../api/replies.js')).default };
+  const sid = cookieOf(await signIn(r, '198.51.100.72'));
+  assert.deepEqual(await (await call(r.replies, `/api/replies?updateId=${U.pub}`, { cookie: sid })).json(), { thread: [], taskDoneAt: null });
+  for (const id of [U.draft, U.closed]) {
+    assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: sid, body: { updateId: id, body: 'Hi' } })).status, 404);
+  }
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', body: { updateId: U.pub, body: 'Hi' } })).status, 401);
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: sid, body: { updateId: U.pub, body: '   ' } })).status, 400);
+
+  const res = await call(r.replies, '/api/replies', { method: 'POST', cookie: sid, body: { updateId: U.pub, body: 'Can we see weekends too?' } });
+  assert.equal(res.status, 201);
+  const { thread } = await res.json();
+  assert.deepEqual(thread.map((m) => [m.from, m.name, m.body]), [['client', 'Pat Client', 'Can we see weekends too?']]);
+  const mail = b.sent.emails.at(-1);
+  assert.deepEqual(mail.to, ['am@mkc.test']);
+  assert.match(mail.subject, /Pat Client replied: October results/);
+  assert.ok(cu.comments.some((c) => c.taskId === 'acc1' && /^\[FRONTROW\] Pat Client replied on “October results”/.test(c.text)));
+  assert.ok(cu.comments.some((c) => c.taskId === 'con1'), 'and on the person’s contact record');
+
+  const list = await (await call(r.updates, `/api/updates?companyId=${C.acme}`, { cookie: sid })).json();
+  assert.equal(list.updates[0].replies, 1);
+});
+
+test('tasks: a client marks a task done once; the team hears about it', async () => {
+  const { b, cu } = await world({
+    ...team(),
+    'frontrow.updates': [
+      { id: U.pub, company_id: C.acme, type: 'update', title: 'October results', summary: 'Leads up', notes: '', body_html: '<h1>x</h1>', status: 'published', published_at: '2026-11-01T10:00:00Z' },
+      { id: TASK, company_id: C.acme, type: 'task', title: 'Approve the holiday post', summary: 'One click', notes: '', body_html: '<p>x</p>', status: 'published', published_at: '2026-11-02T10:00:00Z' }
+    ]
+  });
+  const r = { ...(await load()), replies: (await import('../api/replies.js')).default };
+  const sid = cookieOf(await signIn(r, '198.51.100.73'));
+  assert.equal((await call(r.replies, '/api/replies?action=done', { method: 'POST', cookie: sid, body: { updateId: U.pub } })).status, 400, 'only tasks');
+  const done = await call(r.replies, '/api/replies?action=done', { method: 'POST', cookie: sid, body: { updateId: TASK } });
+  assert.equal(done.status, 200);
+  const { taskDoneAt } = await done.json();
+  assert.ok(taskDoneAt);
+  const row = b.db['frontrow.updates'].find((u) => u.id === TASK);
+  assert.equal(row.task_done_by, K.pat);
+  assert.match(b.sent.emails.at(-1).subject, /Done: Approve the holiday post/);
+  assert.ok(cu.comments.some((c) => /marked the task “Approve the holiday post” as done/.test(c.text)));
+  const emails = b.sent.emails.length;
+  const again = await (await call(r.replies, '/api/replies?action=done', { method: 'POST', cookie: sid, body: { updateId: TASK } })).json();
+  assert.equal(again.taskDoneAt, taskDoneAt, 'the first time stands');
+  assert.equal(b.sent.emails.length, emails, 'no second email');
+  const list = await (await call(r.updates, `/api/updates?companyId=${C.acme}`, { cookie: sid })).json();
+  assert.equal(list.updates.find((u) => u.id === TASK).taskDoneAt, taskDoneAt);
+});
+
+test('email choices: every update, a weekly summary, or none', async () => {
+  const { b } = await world();
+  const r = await load();
+  const sid = cookieOf(await signIn(r, '198.51.100.74'));
+  assert.equal((await (await call(r.me, '/api/me', { cookie: sid })).json()).emailMode, 'each');
+  assert.equal((await call(r.me, '/api/me', { method: 'PATCH', cookie: sid, body: { emailMode: 'hourly' } })).status, 400);
+  assert.equal((await call(r.me, '/api/me', { method: 'PATCH', cookie: sid, body: { emailMode: 'weekly' } })).status, 200);
+  assert.equal((await (await call(r.me, '/api/me', { cookie: sid })).json()).emailMode, 'weekly');
+  await call(r.me, '/api/me', { method: 'PATCH', cookie: sid, body: { emailMode: 'off' } });
+  assert.equal((await (await call(r.me, '/api/me', { cookie: sid })).json()).emailMode, 'off');
+  const prefs = b.db['frontrow.notification_prefs'].filter((p) => p.contact_id === K.pat);
+  assert.equal(prefs.length, 1, 'one row per person');
+  assert.equal(prefs[0].email_enabled, false);
+  assert.equal((await call(r.me, '/api/me', { method: 'PATCH', body: { emailMode: 'each' } })).status, 401);
+});

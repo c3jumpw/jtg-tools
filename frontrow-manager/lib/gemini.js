@@ -1,25 +1,26 @@
-/* Gemini drafting for portal pages.
+/* Gemini writing help: short pieces only (titles, summaries, messages to
+ * clients, reply drafts, tidied notes). Whole update pages are written
+ * outside the Manager from the composer's Copy prompt.
  *
- * The subscription is paused at the time of writing, so "paused" is a normal,
- * expected state rather than an error. Three things mean paused:
+ * "Paused" is a normal state, not an error. It means one of:
  *   - GEMINI_API_KEY is not set,
- *   - GEMINI_PAUSED=1 is set (a switch to turn drafting off without removing
- *     the key), or
- *   - Google answers in a way that means billing or quota, not a bad request.
- * In every paused case the route answers 503 with { paused: true }, and the
- * composer points the user at the copy-prompt path, which needs no key.
+ *   - GEMINI_PAUSED=1 is set (a switch to turn it off without removing the
+ *     key), or
+ *   - Google answers in a way that means billing or quota.
+ * A rejected key is reported separately, with Google's reason, so a super
+ * admin can fix it (Settings → AI drafting → Test the key).
  */
 
 import { MODEL_LEVELS, modelLevel } from '../js/prompts.js';
 
 export const DEFAULT_MODEL = modelLevel('standard').model;
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-// How long each level may take, and how much it may write. Premium thinks
-// longer; api/assist.js has maxDuration 180 in vercel.json to allow for it.
+// How long each level may take, and how much it may write (thinking
+// included). Writing help is short; Premium thinks longer.
 const LIMITS = {
-  free: { timeoutMs: 60000, maxOutputTokens: 16384 },
-  standard: { timeoutMs: 110000, maxOutputTokens: 32768 },
-  premium: { timeoutMs: 170000, maxOutputTokens: 32768 }
+  free: { timeoutMs: 30000, maxOutputTokens: 4096 },
+  standard: { timeoutMs: 45000, maxOutputTokens: 8192 },
+  premium: { timeoutMs: 90000, maxOutputTokens: 8192 }
 };
 
 /** The model each level uses: GEMINI_MODEL_<LEVEL> wins; GEMINI_MODEL (the
@@ -68,29 +69,20 @@ export function classifyFailure(status, bodyText) {
   return 'error';
 }
 
-/** Pulls the HTML document out of a model reply that may include fences or a preamble. */
-export function extractHtml(text) {
-  let t = String(text || '').trim();
-  const fence = t.match(/```(?:html)?[ \t]*\r?\n([\s\S]*?)```/i);
-  if (fence) t = fence[1].trim();
-  const start = t.search(/<!doctype html|<html[\s>]/i);
-  if (start > 0) t = t.slice(start);
-  const end = t.search(/<\/html>\s*/i);
-  if (end >= 0) t = t.slice(0, end + '</html>'.length);
-  return t.trim();
-}
-
 /**
- * @returns {Promise<{ok:true, html:string, model:string} | {ok:false, paused:boolean, message:string}>}
+ * Asks Gemini for a short piece of writing (a title, a summary, a message to
+ * a client, a reply draft, tidied notes). Full pages are never generated
+ * here: the composer's Copy prompt is for those.
+ * @returns {Promise<{ok:true, text:string, model:string} | {ok:false, paused:boolean, keyProblem?:boolean, message:string}>}
  */
-export async function draftWithGemini(prompt, { env = process.env, fetchImpl = fetch, level = 'standard', timeoutMs, maxOutputTokens } = {}) {
+export async function askGemini(prompt, { env = process.env, fetchImpl = fetch, level = 'standard', timeoutMs, maxOutputTokens } = {}) {
   const cfg = geminiConfig(env, level);
   const lim = LIMITS[cfg.level] || LIMITS.standard;
   timeoutMs = timeoutMs || lim.timeoutMs;
   if (!cfg.available) {
     return { ok: false, paused: true, message: cfg.reason === 'switched_off'
-      ? 'Gemini drafting is switched off for now.'
-      : 'Gemini drafting is paused until the subscription is renewed.' };
+      ? 'Gemini writing help is switched off for now.'
+      : 'Gemini writing help isn’t set up (no GEMINI_API_KEY).' };
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -103,15 +95,13 @@ export async function draftWithGemini(prompt, { env = process.env, fetchImpl = f
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: maxOutputTokens || lim.maxOutputTokens }
+        generationConfig: { temperature: 0.5, maxOutputTokens: maxOutputTokens || lim.maxOutputTokens }
       })
     });
   } catch (e) {
     clearTimeout(timer);
     const timedOut = e && e.name === 'AbortError';
-    return { ok: false, paused: false, message: timedOut
-      ? 'Gemini took too long to answer. Try again, or copy the prompt instead.'
-      : 'Could not reach Gemini. Try again, or copy the prompt instead.' };
+    return { ok: false, paused: false, message: timedOut ? 'Gemini took too long to answer. Try again.' : 'Could not reach Gemini. Try again.' };
   }
   clearTimeout(timer);
   const bodyText = await res.text();
@@ -120,27 +110,26 @@ export async function draftWithGemini(prompt, { env = process.env, fetchImpl = f
     const reason = errorReason(bodyText);
     console.error('gemini failed', res.status, cfg.model, bodyText.slice(0, 300));
     if (kind === 'key') {
-      return { ok: false, paused: false, keyProblem: true, message: `Google rejected the Gemini key (${res.status}${reason ? ` ${reason}` : ''}). A super admin can test it in Settings → AI drafting. Copy prompt still works.` };
+      return { ok: false, paused: false, keyProblem: true, message: `Google rejected the Gemini key (${res.status}${reason ? ` ${reason}` : ''}). A super admin can test it in Settings → AI drafting.` };
     }
     if (kind === 'model') {
-      return { ok: false, paused: false, message: `The ${cfg.level} model (${cfg.model}) isn’t available to this key. Try another level, or a super admin can check Settings → AI drafting.` };
+      return { ok: false, paused: false, message: `The ${cfg.level} model (${cfg.model}) isn’t available to this key. A super admin can choose another level in Settings → AI drafting.` };
     }
     return kind === 'paused'
-      ? { ok: false, paused: true, message: 'Gemini is unavailable on the current subscription. Copy the prompt instead.' }
-      : { ok: false, paused: false, message: `Gemini returned an error (${res.status}${reason ? ` ${reason}` : ''}). Try again, or copy the prompt instead.` };
+      ? { ok: false, paused: true, message: 'Gemini is unavailable on the current Google plan or billing. A super admin can check Settings → AI drafting.' }
+      : { ok: false, paused: false, message: `Gemini returned an error (${res.status}${reason ? ` ${reason}` : ''}). Try again.` };
   }
   let data;
   try { data = JSON.parse(bodyText); } catch { data = null; }
   const cand = data && data.candidates && data.candidates[0];
   const text = cand && cand.content && Array.isArray(cand.content.parts)
-    ? cand.content.parts.map((p) => p.text || '').join('')
+    ? cand.content.parts.map((p) => p.text || '').join('').trim()
     : '';
-  const html = extractHtml(text);
-  if (!html || !/<html[\s>]|<!doctype html/i.test(html)) {
-    const reason = cand && cand.finishReason ? ` (${cand.finishReason})` : '';
-    return { ok: false, paused: false, message: `Gemini did not return a usable page${reason}. Try again or adjust the notes.` };
+  if (!text) {
+    const why = cand && cand.finishReason ? ` (${cand.finishReason})` : '';
+    return { ok: false, paused: false, message: `Gemini didn’t write anything${why}. Try again.` };
   }
-  return { ok: true, html, model: cfg.model };
+  return { ok: true, text, model: cfg.model };
 }
 
 /** Settings → AI drafting → Test the key. Lists the models the key can use

@@ -29,11 +29,17 @@ export default route(async (request) => {
     const company = await loadVisibleCompany(session, url.searchParams.get('companyId'));
     const links = await select('frontrow', 'contact_companies',
       `select=role,source,created_at,contacts(id,email,full_name,clickup_contact_id,active)&company_id=eq.${company.id}&order=created_at.asc`) || [];
+    const ids = links.filter((x) => x.contacts).map((l) => l.contacts.id);
+    const prefs = ids.length
+      ? await select('frontrow', 'notification_prefs', `select=contact_id,email_mode,email_enabled&contact_id=in.(${ids.join(',')})`) || []
+      : [];
+    const modeOf = new Map(prefs.map((p) => [p.contact_id, p.email_enabled === false ? 'off' : p.email_mode]));
     const out = [];
     for (const l of links.filter((x) => x.contacts)) {
       out.push({
         id: l.contacts.id, email: l.contacts.email, fullName: l.contacts.full_name, active: l.contacts.active,
         clickupContactId: l.contacts.clickup_contact_id, role: l.role, source: l.source,
+        emailMode: modeOf.get(l.contacts.id) || 'each',
         account: await accountFor(l.contacts.id)
       });
     }

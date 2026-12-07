@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiConfig, classifyFailure, extractHtml, draftWithGemini, DEFAULT_MODEL, levelModels, testGeminiKey, errorReason } from '../lib/gemini.js';
+import { geminiConfig, classifyFailure, askGemini, DEFAULT_MODEL, levelModels, testGeminiKey, errorReason } from '../lib/gemini.js';
 
 const PAGE = '<!doctype html><html><body><h1>Hi</h1></body></html>';
 const reply = (text, status = 200) => async () => new Response(
@@ -25,38 +25,33 @@ test('a rejected key, a missing model, billing and quota each read as what they 
   assert.equal(classifyFailure(400, 'Invalid JSON payload'), 'error');
 });
 
-test('extracts the document from fences and chatter', () => {
-  assert.equal(extractHtml('Sure!\n```html\n' + PAGE + '\n```\nEnjoy'), PAGE);
-  assert.equal(extractHtml('Here you go: ' + PAGE + ' hope it helps'), PAGE);
-});
-
 test('paused without calling Google when there is no key', async () => {
   let called = false;
-  const r = await draftWithGemini('p', { env: {}, fetchImpl: async () => { called = true; } });
+  const r = await askGemini('p', { env: {}, fetchImpl: async () => { called = true; } });
   assert.equal(r.ok, false); assert.equal(r.paused, true); assert.equal(called, false);
 });
 
-test('sends the key in a header, never the URL, and returns the page', async () => {
+test('sends the key in a header, never the URL, and returns the text', async () => {
   let seen;
-  const r = await draftWithGemini('prompt', {
+  const r = await askGemini('prompt', {
     env: { GEMINI_API_KEY: 'secret-key' },
-    fetchImpl: async (url, init) => { seen = { url, init }; return reply('```html\n' + PAGE + '\n```')(); }
+    fetchImpl: async (url, init) => { seen = { url, init }; return reply('  Three short titles  ')(); }
   });
-  assert.equal(r.ok, true); assert.equal(r.html, PAGE);
+  assert.equal(r.ok, true); assert.equal(r.text, 'Three short titles');
   assert.doesNotMatch(seen.url, /secret-key/);
   assert.equal(seen.init.headers['x-goog-api-key'], 'secret-key');
   assert.equal(JSON.parse(seen.init.body).contents[0].parts[0].text, 'prompt');
 });
 
-test('quota exhaustion comes back as paused; a reply with no page as an error', async () => {
+test('quota exhaustion comes back as paused; an empty reply as an error', async () => {
   const env = { GEMINI_API_KEY: 'k' };
-  assert.equal((await draftWithGemini('p', { env, fetchImpl: reply('RESOURCE_EXHAUSTED', 429) })).paused, true);
-  const r = await draftWithGemini('p', { env, fetchImpl: reply('I cannot help with that.') });
+  assert.equal((await askGemini('p', { env, fetchImpl: reply('RESOURCE_EXHAUSTED', 429) })).paused, true);
+  const r = await askGemini('p', { env, fetchImpl: reply('') });
   assert.equal(r.ok, false); assert.equal(r.paused, false);
 });
 
 test('a hung request times out with a useful message', async () => {
-  const r = await draftWithGemini('p', {
+  const r = await askGemini('p', {
     env: { GEMINI_API_KEY: 'k' }, timeoutMs: 20,
     fetchImpl: (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))))
   });
@@ -71,12 +66,12 @@ test('three levels, each with its own model; settings override them', () => {
   assert.equal(geminiConfig({ GEMINI_API_KEY: ' "k-123" ' }).key, 'k-123', 'spaces and pasted quotes are dropped');
 });
 
-test('a draft uses the chosen level\'s model; a rejected key says so plainly', async () => {
+test('a request uses the chosen level\'s model; a rejected key says so plainly', async () => {
   let url;
-  await draftWithGemini('p', { env: { GEMINI_API_KEY: 'k', GEMINI_MODEL_PREMIUM: 'gemini-big' }, level: 'premium', fetchImpl: async (u) => { url = u; return reply(PAGE)(); } });
+  await askGemini('p', { env: { GEMINI_API_KEY: 'k', GEMINI_MODEL_PREMIUM: 'gemini-big' }, level: 'premium', fetchImpl: async (u) => { url = u; return reply(PAGE)(); } });
   assert.match(url, /models\/gemini-big:generateContent$/);
   const body = JSON.stringify({ error: { code: 401, status: 'UNAUTHENTICATED', details: [{ reason: 'ACCESS_TOKEN_TYPE_UNSUPPORTED' }] } });
-  const r = await draftWithGemini('p', { env: { GEMINI_API_KEY: 'k' }, fetchImpl: async () => new Response(body, { status: 401 }) });
+  const r = await askGemini('p', { env: { GEMINI_API_KEY: 'k' }, fetchImpl: async () => new Response(body, { status: 401 }) });
   assert.equal(r.ok, false); assert.equal(r.paused, false); assert.equal(r.keyProblem, true);
   assert.match(r.message, /Google rejected the Gemini key \(401 ACCESS_TOKEN_TYPE_UNSUPPORTED\)/);
   assert.equal(errorReason(body), 'ACCESS_TOKEN_TYPE_UNSUPPORTED');

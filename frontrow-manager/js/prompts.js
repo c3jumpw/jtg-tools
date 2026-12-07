@@ -1,15 +1,13 @@
 /* Prompt library for portal pages.
  *
- * ONE source for two paths:
- *   - "Copy prompt" in the browser fills a template with the composer's notes
- *     and copies it, to paste into Claude, ChatGPT or Gemini by hand.
- *   - "Draft with Gemini" sends the identical filled prompt from the server.
- * Because both use buildPrompt() from this file, the manual path and the AI
- * path always ask for the same thing, and the manual path keeps working when
- * the Gemini subscription is paused.
+ * "Copy prompt" in the composer (and the Prompt library page) fills a
+ * template with the notes, the client, its colours and the page style, to
+ * paste into Gemini, Claude or ChatGPT. The page that comes back is pasted
+ * into the composer. The Manager never writes whole pages itself.
  *
  * This file is an ES module imported by the browser (js/app.js) and by the
- * server (api/assist.js), so it must stay free of DOM and Node APIs.
+ * server (lib/gemini.js, lib/settings.js for the model levels), so it must
+ * stay free of DOM and Node APIs.
  */
 
 export const PROMPT_VERSION = '2026-12-07';
@@ -17,20 +15,20 @@ export const PROMPT_VERSION = '2026-12-07';
 // Used when neither the client nor its organization has an accent colour.
 export const DEFAULT_ACCENT = '#334155';
 
-/* Draft options, chosen in the composer.
+/* Page options, chosen in the composer, and the Gemini levels.
  *
- * MODEL_LEVELS: which Gemini model "Draft with Gemini" uses. The model ids
- * here are defaults; the server can override each one with
- * GEMINI_MODEL_FREE / GEMINI_MODEL_STANDARD / GEMINI_MODEL_PREMIUM (see
- * lib/gemini.js), so a new model needs no code change. Copy prompt ignores
- * the level: you pick the model in the app you paste into.
+ * MODEL_LEVELS: which Gemini model writing help uses (titles, summaries,
+ * email notes, reply drafts, tidied notes). A super admin picks the level in
+ * Settings → AI drafting. The model ids here are defaults; the server can
+ * override each one with GEMINI_MODEL_FREE / GEMINI_MODEL_STANDARD /
+ * GEMINI_MODEL_PREMIUM (lib/gemini.js). Pages are never written by Gemini
+ * in the Manager: Copy prompt hands them to an outside AI.
  *
- * VISUALS and DEPTHS shape the page itself, for both Copy prompt and Draft
- * with Gemini. */
+ * VISUALS and DEPTHS shape the page itself, in the copied prompt. */
 export const MODEL_LEVELS = [
-  { id: 'free', label: 'Free', model: 'gemini-3.5-flash-lite', blurb: 'Fastest and cheapest (Google’s free tier covers it). Good for short, simple updates.' },
-  { id: 'standard', label: 'Standard', model: 'gemini-3.8-flash', blurb: 'Best everyday quality for most updates, tasks and guides.' },
-  { id: 'premium', label: 'Premium', model: 'gemini-4-argon', blurb: 'Google’s strongest model, for complex, detailed or very visual pages. Costs several times more, and may need billing on the Google account.' }
+  { id: 'free', label: 'Free', model: 'gemini-3.5-flash-lite', blurb: 'Fastest and cheapest (Google’s free tier covers it). Fine for titles and summaries.' },
+  { id: 'standard', label: 'Standard', model: 'gemini-3.8-flash', blurb: 'Best everyday quality for notes, email notes and replies.' },
+  { id: 'premium', label: 'Premium', model: 'gemini-4-argon', blurb: 'Google’s strongest model. Rarely needed for short writing, and costs several times more.' }
 ];
 export const VISUALS = [
   { id: 'light', label: 'Light', blurb: 'Mostly text, at most one simple visual' },

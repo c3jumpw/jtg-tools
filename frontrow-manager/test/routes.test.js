@@ -158,30 +158,29 @@ test('an unassigned client’s update cannot be read, previewed or edited', asyn
   assert.equal(b.db['frontrow.updates'][0].title, 'Secret');
 });
 
-test('Gemini: paused answers 503 paused; live drafts come back sanitised and are audited', async () => {
+test('Gemini writing help: paused answers 503; titles and summaries come back as text and are audited', async () => {
   const b = world();
   const r = await load();
-  const paused = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { format: 'update', companyId: C.acme, title: 'Oct', notes: 'n' } });
+  const paused = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { task: 'title', companyId: C.acme, notes: 'n' } });
   assert.equal(paused.status, 503);
   assert.equal((await paused.json()).paused, true);
   assert.equal(b.sent.gemini.length, 0);
 
   process.env.GEMINI_API_KEY = 'test-gemini-key';
-  const live = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { format: 'task', companyId: C.acme, title: 'Oct', notes: 'Send logo files by Friday' } });
+  const live = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { task: 'summary', companyId: C.acme, type: 'task', title: 'Oct', notes: 'Send logo files by Friday' } });
   assert.equal(live.status, 200);
   const d = await live.json();
-  assert.match(d.html, /<h1>Draft<\/h1>/);
-  assert.doesNotMatch(d.html, /script/);
+  assert.equal(typeof d.text, 'string');
   const sentPrompt = JSON.parse(b.sent.gemini[0].init.body).contents[0].parts[0].text;
-  assert.match(sentPrompt, /Client: Acme/);
-  assert.match(sentPrompt, /a client of Jump Tech Group/);
-  assert.match(sentPrompt, /#2E3192/);
-  assert.match(sentPrompt, /Their team at Jump Tech Group: Avery Manager/);
-  assert.match(sentPrompt, /Send logo files by Friday/);
+  assert.match(sentPrompt, /"Acme"/);
+  assert.match(sentPrompt, /Jump Tech Group/);
+  assert.match(sentPrompt, /<notes>\nTitle: Oct\nSend logo files by Friday\n<\/notes>/);
+  assert.doesNotMatch(sentPrompt, /<!doctype html/i, 'writing help never asks for a page');
   assert.equal(b.sent.gemini[0].init.headers['x-goog-api-key'], 'test-gemini-key');
-  assert.equal(b.db['core.audit_log'].at(-1).action, 'assist.draft');
-  assert.equal((await call(r.assist, '/api/assist', { method: 'POST', cookie: as('sup'), body: { format: 'task', companyId: C.acme, notes: 'n' } })).status, 403);
-  assert.equal((await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { format: 'task', companyId: C.globex, notes: 'n' } })).status, 404);
+  assert.equal(b.db['core.audit_log'].at(-1).action, 'assist.write');
+  assert.equal((await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { task: 'page', companyId: C.acme, notes: 'n' } })).status, 400, 'no page drafting');
+  assert.equal((await call(r.assist, '/api/assist', { method: 'POST', cookie: as('sup'), body: { task: 'title', companyId: C.acme, notes: 'n' } })).status, 403);
+  assert.equal((await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { task: 'title', companyId: C.globex, notes: 'n' } })).status, 404);
   process.env.GEMINI_API_KEY = '';
 });
 
@@ -594,4 +593,295 @@ test('access requests: two approvals at once → one wins', async () => {
   const [one, two] = await Promise.all([approve(), approve()]);
   assert.deepEqual([one.status, two.status].sort(), [200, 409]);
   assert.equal(b.sent.emails.filter((e) => e.to[0] === 'twice@acme.test').length, 1);
+});
+
+/* ---------------- Frontrow 1.6: review, client emails, conversations, rhythm ---------------- */
+
+const U6 = {
+  pub: 'dddddddd-0000-4000-8000-000000000061', task: 'dddddddd-0000-4000-8000-000000000062',
+  review: 'dddddddd-0000-4000-8000-000000000063', draft: 'dddddddd-0000-4000-8000-000000000064'
+};
+const K6 = { wes: 'bbbbbbbb-0000-4000-8000-000000000061', ina: 'bbbbbbbb-0000-4000-8000-000000000062' };
+const DAY_MS = 86400000;
+const ago = (days) => new Date(Date.now() - days * DAY_MS).toISOString();
+const page6 = '<!doctype html><html><body><h1>Results</h1></body></html>';
+const load16 = async () => ({
+  replies: (await import('../api/replies.js')).default,
+  activity: (await import('../api/activity.js')).default,
+  dashboard: (await import('../api/dashboard.js')).default,
+  settings: (await import('../api/settings.js')).default,
+  daily: (await import('../api/daily.js')).default
+});
+// Acme gets two more people: Wes wants a weekly summary, Ina's address can't receive mail.
+const acmePeople = () => ({
+  'frontrow.contacts': [
+    { id: K.pat, email: 'pat@acme.test', full_name: 'Pat Client', clickup_contact_id: 'con1', active: true },
+    { id: K.lou, email: 'lou@dormant.test', full_name: 'Lou Waiting', clickup_contact_id: 'con9', active: true },
+    { id: K6.wes, email: 'wes@acme.test', full_name: 'Wes Weekly', clickup_contact_id: null, active: true },
+    { id: K6.ina, email: 'ina@example.invalid', full_name: 'Ina Invalid', clickup_contact_id: null, active: true }
+  ],
+  'frontrow.contact_companies': [
+    { contact_id: K.pat, company_id: C.acme, role: 'owner', source: 'clickup' },
+    { contact_id: K.lou, company_id: C.dormant, role: 'member', source: 'clickup' },
+    { contact_id: K6.wes, company_id: C.acme, role: 'member', source: 'manual' },
+    { contact_id: K6.ina, company_id: C.acme, role: 'member', source: 'manual' }
+  ],
+  'frontrow.notification_prefs': [{ contact_id: K6.wes, email_mode: 'weekly', email_enabled: true }]
+});
+const to = (b) => b.sent.emails.map((e) => e.to[0]);
+
+test('review: account managers submit, managers approve or send back, and the right people are emailed', async () => {
+  const b = world();
+  b.db['frontrow.companies'].find((c) => c.id === C.acme).requires_review = true;
+  const r = await load();
+  const { update } = await (await call(r.updates, '/api/updates', { method: 'POST', cookie: as('am'), body: { companyId: C.acme, type: 'update', title: 'November', bodyHtml: page6 } })).json();
+
+  const direct = await call(r.updates, `/api/updates?id=${update.id}&action=publish`, { method: 'POST', cookie: as('am') });
+  assert.equal(direct.status, 409, 'needs review');
+  assert.match((await direct.json()).error, /Submit for review/);
+
+  const sub = await call(r.updates, `/api/updates?id=${update.id}&action=submit`, { method: 'POST', cookie: as('am') });
+  assert.equal(sub.status, 200);
+  assert.equal((await sub.json()).update.status, 'in_review');
+  assert.deepEqual(to(b), ['boss@mkc.test'], 'reviewers are told');
+  assert.equal((await call(r.updates, `/api/updates?id=${update.id}&action=approve`, { method: 'POST', cookie: as('am') })).status, 403, 'account managers can’t approve');
+
+  assert.equal((await call(r.updates, `/api/updates?id=${update.id}&action=sendback`, { method: 'POST', cookie: as('boss'), body: { note: '' } })).status, 400, 'a note is needed');
+  const back = await call(r.updates, `/api/updates?id=${update.id}&action=sendback`, { method: 'POST', cookie: as('boss'), body: { note: 'Add the holiday hours.' } });
+  assert.equal(back.status, 200);
+  const sentBack = (await back.json()).update;
+  assert.equal(sentBack.status, 'draft');
+  assert.equal(sentBack.reviewNote, 'Add the holiday hours.');
+  assert.equal(to(b).at(-1), 'am@mkc.test');
+  assert.match(b.sent.emails.at(-1).subject, /Changes requested/);
+
+  await call(r.updates, `/api/updates?id=${update.id}&action=submit`, { method: 'POST', cookie: as('am') });
+  const ok = await call(r.updates, `/api/updates?id=${update.id}&action=approve`, { method: 'POST', cookie: as('boss'), body: { notify: false } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).update.status, 'published');
+  assert.equal(to(b).at(-1), 'am@mkc.test');
+  assert.match(b.sent.emails.at(-1).subject, /Approved and published/);
+  const row = b.db['frontrow.updates'].find((u) => u.id === update.id);
+  assert.equal(row.reviewed_by, P.boss);
+  assert.deepEqual(b.db['core.audit_log'].map((a) => a.action).filter((a) => a.startsWith('update.')),
+    ['update.create', 'update.submit', 'update.sendback', 'update.submit', 'update.approve']);
+});
+
+test('publishing can email the client’s people who chose every update, and notes it in ClickUp', async () => {
+  const cu = fakeClickUp({ tasks: [CU.account('acc1', 'Acme', { status: 'active', branch: 'JTG', sub: 'F5', contacts: ['con1'] })] });
+  const b = world(acmePeople(), { clickup: cu });
+  const r = await load();
+  const mk = async (title) => (await (await call(r.updates, '/api/updates', { method: 'POST', cookie: as('am'), body: { companyId: C.acme, type: 'update', title, bodyHtml: page6 } })).json()).update;
+
+  const quiet = await mk('Quiet one');
+  await call(r.updates, `/api/updates?id=${quiet.id}&action=publish`, { method: 'POST', cookie: as('am'), body: { notify: false } });
+  assert.equal(b.sent.emails.length, 0, 'not asked to email');
+
+  const loud = await mk('November results');
+  const pub = await call(r.updates, `/api/updates?id=${loud.id}&action=publish`, { method: 'POST', cookie: as('am'), body: { notify: true, message: 'Great month, have a look.' } });
+  assert.equal(pub.status, 200);
+  const res = await pub.json();
+  assert.deepEqual(to(b), ['pat@acme.test'], 'only people who chose every update, with a real address');
+  assert.match(b.sent.emails[0].subject, /November results/);
+  assert.match(b.sent.emails[0].html, /Great month, have a look\./);
+  assert.equal(res.update.notifiedCount, 1);
+  assert.ok(cu.comments.some((c) => c.taskId === 'acc1' && /^\[FRONTROW\] Published to the client portal: “November results” \(emailed 1\)/.test(c.text)));
+
+  // The publish dialog counts the same people.
+  const { contacts } = await (await call(r.contacts, `/api/contacts?companyId=${C.acme}`, { cookie: as('am') })).json();
+  assert.deepEqual(Object.fromEntries(contacts.map((c) => [c.fullName, c.emailMode])), { 'Pat Client': 'each', 'Wes Weekly': 'weekly', 'Ina Invalid': 'each' });
+});
+
+test('conversations: the team reads and answers client messages; supervisors only read', async () => {
+  const cu = fakeClickUp({ tasks: [CU.account('acc1', 'Acme', { status: 'active', branch: 'JTG', sub: 'F5', contacts: ['con1'] })] });
+  const b = world({
+    'frontrow.updates': [
+      { id: U6.pub, company_id: C.acme, type: 'update', title: 'October', summary: 's', body_html: page6, status: 'published', published_at: ago(3) },
+      { id: U6.draft, company_id: C.acme, type: 'update', title: 'Draft', summary: 's', body_html: page6, status: 'draft' }
+    ],
+    'frontrow.update_replies': [{ id: 'eeeeeeee-0000-4000-8000-000000000001', update_id: U6.pub, company_id: C.acme, contact_id: K.pat, body: 'Can we see weekends too?', created_at: ago(1), read_at: null }],
+    'frontrow.update_reads': [{ update_id: U6.pub, contact_id: K.pat, first_viewed_at: ago(2), last_viewed_at: ago(1), views: 2 }]
+  }, { clickup: cu });
+  const r = { ...(await load()), ...(await load16()) };
+
+  const one = await (await call(r.updates, `/api/updates?id=${U6.pub}`, { cookie: as('am') })).json();
+  assert.equal(one.thread.length, 1);
+  assert.equal(one.thread[0].unread, true);
+  assert.equal(one.reads[0].views, 2);
+  const list = await (await call(r.updates, `/api/updates?companyId=${C.acme}`, { cookie: as('am') })).json();
+  const row = list.updates.find((u) => u.id === U6.pub);
+  assert.equal(row.unread, 1);
+  assert.equal(row.reads, 1);
+
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: as('sup'), body: { updateId: U6.pub, body: 'Hi' } })).status, 403);
+  assert.equal((await call(r.replies, '/api/replies?action=read', { method: 'POST', cookie: as('sup'), body: { updateId: U6.pub } })).status, 200, 'anyone who can see it can mark it read');
+  assert.ok(b.db['frontrow.update_replies'][0].read_at);
+
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: as('am'), body: { updateId: U6.draft, body: 'Hi' } })).status, 409, 'clients can’t see drafts');
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: as('am'), body: { updateId: U6.pub, body: '  ' } })).status, 400);
+  const sent = await call(r.replies, '/api/replies', { method: 'POST', cookie: as('am'), body: { updateId: U6.pub, body: 'Yes, in the December report.' } });
+  assert.equal(sent.status, 201);
+  assert.equal((await sent.json()).emailed, 1);
+  assert.deepEqual(to(b), ['pat@acme.test']);
+  assert.match(b.sent.emails[0].subject, /replied: October/);
+  assert.equal(b.db['frontrow.update_replies'].at(-1).person_id, P.am);
+  assert.ok(cu.comments.some((c) => c.taskId === 'acc1' && /^\[FRONTROW\] Team reply on “October”: Yes, in the December report\./.test(c.text)));
+
+  // Someone who can't see the client can't read or answer.
+  assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: as('am'), body: { updateId: '00000000-0000-4000-8000-00000000dead', body: 'x' } })).status, 404);
+});
+
+test('Pull from ClickUp: recent conversations and CRM tasks, without status noise or Frontrow’s own notes', async () => {
+  const REL = '80a6aefc-e9d9-488f-926b-6dcb780f3736';
+  const ms = (days) => String(Date.now() - days * DAY_MS);
+  const cu = fakeClickUp({ tasks: [
+    { ...CU.account('acc1', 'Acme', { status: 'active', branch: 'JTG', sub: 'F5', contacts: ['con1'] }), _comments: [
+      { id: 'c1', comment_text: '[LOG] Status → Active — Avery | Nov 30', date: ms(2), user: { username: 'Avery' } },
+      { id: 'c2', comment_text: 'Called Pat about holiday hours.', date: ms(3), user: { username: 'Avery' } },
+      { id: 'c3', comment_text: '[FRONTROW] Published to the client portal: “October”.', date: ms(3), user: { username: 'Frontrow' } },
+      { id: 'c4', comment_text: 'Ancient history', date: ms(60), user: { username: 'Avery' } }
+    ] },
+    { ...CU.contact('con1', 'Pat Client', 'pat@acme.test', { accounts: ['acc1'] }), _comments: [
+      { id: 'c5', comment_text: '[LOG] Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', date: ms(1), user: { username: 'Avery' } }
+    ] },
+    { id: 't1', name: 'Set up holiday hours', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc1' }], status: { type: 'closed', status: 'complete' }, date_done: ms(4) },
+    { id: 't2', name: 'Send December photos', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc1' }], status: { type: 'open', status: 'to do' }, due_date: String(Date.now() + 5 * DAY_MS) },
+    { id: 't3', name: 'Someone else’s task', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc2' }], status: { type: 'open', status: 'to do' } }
+  ] });
+  world({}, { clickup: cu });
+  const r = await load16();
+  const res = await call(r.activity, `/api/activity?companyId=${C.acme}&days=30`, { cookie: as('am') });
+  assert.equal(res.status, 200);
+  const a = await res.json();
+  assert.deepEqual(a.activity.map((x) => x.text), ['Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', 'Called Pat about holiday hours.']);
+  assert.equal(a.activity[0].source, 'Pat Client');
+  assert.deepEqual(a.done.map((t) => t.name), ['Set up holiday hours']);
+  assert.deepEqual(a.open.map((t) => t.name), ['Send December photos']);
+  assert.match(a.notes, /Work completed:\n- Set up holiday hours/);
+  assert.match(a.notes, /Coming up:\n- Send December photos \(due /);
+  assert.ok(!/Status →|FRONTROW|Ancient/.test(a.notes));
+  assert.equal((await call(r.activity, `/api/activity?companyId=${C.globex}`, { cookie: as('am') })).status, 404, 'not their client');
+});
+
+test('Pull from ClickUp without ClickUp connected says so', async () => {
+  world();
+  const r = await load16();
+  const a = await (await call(r.activity, `/api/activity?companyId=${C.acme}`, { cookie: as('am') })).json();
+  assert.equal(a.available, false);
+  assert.match(a.message, /isn’t connected/);
+});
+
+test('dashboard: due clients, the review queue, unread messages and waiting tasks; the team table for managers', async () => {
+  const b = world({
+    'frontrow.updates': [
+      { id: U6.pub, company_id: C.acme, type: 'update', title: 'October', status: 'published', published_at: ago(10), published_by: P.am },
+      { id: U6.task, company_id: C.acme, type: 'task', title: 'Approve the post', status: 'published', published_at: ago(9), published_by: P.am },
+      { id: U6.review, company_id: C.acme, type: 'guide', title: 'How to', status: 'in_review', submitted_by: P.am, submitted_at: ago(1) },
+      { id: U6.draft, company_id: C.globex, type: 'update', title: 'Globex draft', status: 'in_review', submitted_by: P.boss, submitted_at: ago(1) }
+    ],
+    'frontrow.update_replies': [{ id: 'eeeeeeee-0000-4000-8000-000000000002', update_id: U6.pub, company_id: C.acme, contact_id: K.pat, body: 'Thanks!', created_at: ago(1), read_at: null }],
+    'frontrow.update_reads': [{ update_id: U6.pub, contact_id: K.pat, views: 1 }]
+  });
+  b.db['frontrow.companies'].find((c) => c.id === C.acme).cadence = 'weekly';
+  b.db['frontrow.companies'].find((c) => c.id === C.globex).cadence = 'monthly';
+  const r = await load16();
+
+  const mine = await (await call(r.dashboard, '/api/dashboard', { cookie: as('am') })).json();
+  assert.deepEqual(mine.rhythm.map((x) => [x.name, x.state]), [['Acme', 'overdue']], 'only clients they can see');
+  assert.deepEqual(mine.rhythm[0].team.sort(), ['Avery Manager', 'Sam Supervisor']);
+  assert.deepEqual(mine.review.map((x) => [x.title, x.submittedBy]), [['How to', 'Avery Manager']]);
+  assert.deepEqual(mine.replies.map((x) => [x.title, x.name, x.excerpt]), [['October', 'Pat Client', 'Thanks!']]);
+  assert.deepEqual(mine.waiting.map((x) => [x.title, x.opened]), [['Approve the post', false]]);
+  assert.equal(mine.portal.published30, 2);
+  assert.equal(mine.portal.opened30, 1);
+  assert.equal(mine.canSeeTeam, false);
+  assert.equal(mine.team, undefined);
+
+  const all = await (await call(r.dashboard, '/api/dashboard', { cookie: as('boss') })).json();
+  assert.deepEqual(all.rhythm.map((x) => [x.name, x.state]), [['Globex', 'overdue'], ['Acme', 'overdue']], 'never published comes first');
+  assert.equal(all.review.length, 2);
+  const avery = all.team.find((t) => t.name === 'Avery Manager');
+  assert.deepEqual([avery.clients, avery.published30, avery.overdue, avery.unread], [1, 2, 1, 1]);
+});
+
+test('daily job: needs the cron secret; reminders at most every three days, weekly summaries, monthly report drafts once', async () => {
+  const now = Date.now();
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', day: 'numeric' });
+  const p = Object.fromEntries(f.formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
+  const people = acmePeople();
+  people['frontrow.contact_companies'].push({ contact_id: K6.wes, company_id: C.globex, role: 'member', source: 'manual' });
+  const b = world({
+    ...people,
+    'frontrow.updates': [
+      { id: U6.pub, company_id: C.acme, type: 'update', title: 'October', summary: 'Leads up', status: 'published', published_at: ago(9) },
+      { id: U6.task, company_id: C.globex, type: 'update', title: 'Globex this week', summary: 'New site live', status: 'published', published_at: ago(2) }
+    ],
+    'frontrow.settings': [{ key: 'digest_weekday', value: weekday }, { key: 'report_day', value: Math.min(Number(p.day), 28) }]
+  });
+  const acme = b.db['frontrow.companies'].find((c) => c.id === C.acme);
+  Object.assign(acme, { cadence: 'weekly', monthly_report: true });
+  const r = await load16();
+
+  assert.equal((await call(r.daily, '/api/daily')).status, 401);
+  assert.equal((await call(r.daily, '/api/daily', { headers: { authorization: 'Bearer wrong-secret-12' } })).status, 401);
+  const run = await call(r.daily, '/api/daily', { headers: { authorization: 'Bearer cron-secret-123' } });
+  assert.equal(run.status, 200);
+  const result = await run.json();
+
+  assert.deepEqual(result.reminders, { clients: 1, emails: 2 });
+  const reminders = b.sent.emails.filter((e) => /Client updates due/.test(e.subject));
+  assert.deepEqual(reminders.map((e) => e.to[0]).sort(), ['am@mkc.test', 'sup@mkc.test']);
+  assert.match(reminders[0].text, /Acme: overdue by 2 days \(weekly\)/);
+
+  assert.deepEqual(result.digests, { people: 1, emails: 1 });
+  const digest = b.sent.emails.find((e) => e.to[0] === 'wes@acme.test');
+  assert.ok(digest, 'Wes chose a weekly summary');
+  assert.match(digest.html, /Globex this week/);
+  assert.ok(!/October/.test(digest.html), 'only the last week');
+  assert.ok(!b.sent.emails.some((e) => e.to[0] === 'pat@acme.test'), 'Pat gets each update instead');
+
+  if (Number(p.day) <= 28) {
+    assert.equal(result.reports.drafts, 1);
+    const draft = b.db['frontrow.updates'].find((u) => u.auto_created && u.auto_created.startsWith('report:'));
+    assert.equal(draft.status, 'draft');
+    assert.equal(draft.type, 'report');
+    assert.match(draft.title, /^[A-Z][a-z]+ \d{4} report$/);
+    assert.ok(b.sent.emails.some((e) => /report draft ready: Acme/.test(e.subject)));
+  }
+
+  // The same day again: nothing new.
+  const before = b.sent.emails.length;
+  const again = await (await call(r.daily, '/api/daily', { headers: { authorization: 'Bearer cron-secret-123' } })).json();
+  assert.deepEqual(again.reminders, { clients: 0, emails: 0 });
+  assert.deepEqual(again.digests, { people: 0, emails: 0 });
+  if (again.reports) assert.equal(again.reports.drafts, 0);
+  assert.equal(b.sent.emails.length, before);
+  assert.equal(b.db['frontrow.updates'].filter((u) => u.auto_created).length, Number(p.day) <= 28 ? 1 : 0);
+});
+
+test('daily job: switched-off reminders are skipped', async () => {
+  const b = world({ 'frontrow.settings': [{ key: 'reminders', value: false }, { key: 'digest_weekday', value: 9 }, { key: 'report_day', value: 99 }] });
+  b.db['frontrow.companies'].find((c) => c.id === C.acme).cadence = 'weekly';
+  const { runDaily } = await import('../lib/daily.js');
+  const res = await runDaily();
+  assert.equal(res.reminders, null);
+  assert.equal(b.sent.emails.length, 0);
+});
+
+test('settings: super admins only; bad values refused; publishing’s default follows them', async () => {
+  world();
+  const r = { ...(await load()), ...(await load16()) };
+  assert.equal((await call(r.settings, '/api/settings', { cookie: as('am') })).status, 403);
+  const got = await (await call(r.settings, '/api/settings', { cookie: as('boss') })).json();
+  assert.equal(got.settings.notify_on_publish, true);
+  assert.equal(got.settings.ai_level, 'standard');
+  for (const bad of [{ digest_weekday: 9 }, { report_day: 31 }, { ai_level: 'ultra' }, { mystery: true }, { reminders: 'yes' }]) {
+    assert.equal((await call(r.settings, '/api/settings', { method: 'PATCH', cookie: as('boss'), body: bad })).status, 400, JSON.stringify(bad));
+  }
+  const ok = await call(r.settings, '/api/settings', { method: 'PATCH', cookie: as('boss'), body: { notify_on_publish: false, ai_level: 'premium' } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).settings.ai_level, 'premium');
+  const me = await (await call(r.me, '/api/auth-me', { cookie: as('am') })).json();
+  assert.equal(me.defaults.notifyOnPublish, false);
 });
