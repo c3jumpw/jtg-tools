@@ -10,23 +10,57 @@
  * composer points the user at the copy-prompt path, which needs no key.
  */
 
-export const DEFAULT_MODEL = 'gemini-3.6-flash';
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { MODEL_LEVELS, modelLevel } from '../js/prompts.js';
 
-export function geminiConfig(env = process.env) {
-  const key = env.GEMINI_API_KEY || '';
+export const DEFAULT_MODEL = modelLevel('standard').model;
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+// How long each level may take, and how much it may write. Premium thinks
+// longer; api/assist.js has maxDuration 180 in vercel.json to allow for it.
+const LIMITS = {
+  free: { timeoutMs: 60000, maxOutputTokens: 16384 },
+  standard: { timeoutMs: 110000, maxOutputTokens: 32768 },
+  premium: { timeoutMs: 170000, maxOutputTokens: 32768 }
+};
+
+/** The model each level uses: GEMINI_MODEL_<LEVEL> wins; GEMINI_MODEL (the
+ *  old single setting) still sets Standard; otherwise the default in
+ *  js/prompts.js. */
+export function levelModels(env = process.env) {
+  return MODEL_LEVELS.map((l) => ({
+    id: l.id,
+    label: l.label,
+    model: String(env[`GEMINI_MODEL_${l.id.toUpperCase()}`] || (l.id === 'standard' && env.GEMINI_MODEL) || l.model).trim()
+  }));
+}
+
+export function geminiConfig(env = process.env, level = 'standard') {
+  // Trim, and drop quotes pasted around the value: both make Google reject a good key.
+  const key = String(env.GEMINI_API_KEY || '').trim().replace(/^(['"])(.*)\1$/, '$2');
   const forcedOff = /^(1|true|yes|on)$/i.test(String(env.GEMINI_PAUSED || '').trim());
+  const lv = levelModels(env).find((l) => l.id === level) || levelModels(env).find((l) => l.id === 'standard');
   return {
     key,
-    model: (env.GEMINI_MODEL || DEFAULT_MODEL).trim(),
+    model: lv.model,
+    level: lv.id,
     available: Boolean(key) && !forcedOff,
     reason: !key ? 'no_key' : forcedOff ? 'switched_off' : null
   };
 }
 
-/** Distinguishes "the subscription is paused" from "something broke". */
+/** Google's reason code from an error body (e.g. API_KEY_INVALID). */
+export function errorReason(bodyText) {
+  try {
+    const e = JSON.parse(bodyText).error || {};
+    const info = (e.details || []).find((d) => d && d.reason);
+    return (info && info.reason) || e.status || '';
+  } catch { return ''; }
+}
+
+/** Distinguishes "the key is wrong", "the subscription is paused" and "something broke". */
 export function classifyFailure(status, bodyText) {
   const body = String(bodyText || '');
+  if (status === 401 || /API_KEY_INVALID|ACCESS_TOKEN_TYPE_UNSUPPORTED|API key not valid|API_KEY_SERVICE_BLOCKED/i.test(body)) return 'key';
+  if (status === 404 && /models\/|is not found|NOT_FOUND/i.test(body)) return 'model';
   if (status === 429) return 'paused';
   if (/RESOURCE_EXHAUSTED|quota|billing|BILLING_DISABLED|SERVICE_DISABLED|has not been used|is disabled|suspended/i.test(body)) return 'paused';
   if (status === 403 && /PERMISSION_DENIED|API_KEY|api key/i.test(body)) return 'paused';
@@ -49,8 +83,10 @@ export function extractHtml(text) {
 /**
  * @returns {Promise<{ok:true, html:string, model:string} | {ok:false, paused:boolean, message:string}>}
  */
-export async function draftWithGemini(prompt, { env = process.env, fetchImpl = fetch, timeoutMs = 50000 } = {}) {
-  const cfg = geminiConfig(env);
+export async function draftWithGemini(prompt, { env = process.env, fetchImpl = fetch, level = 'standard', timeoutMs, maxOutputTokens } = {}) {
+  const cfg = geminiConfig(env, level);
+  const lim = LIMITS[cfg.level] || LIMITS.standard;
+  timeoutMs = timeoutMs || lim.timeoutMs;
   if (!cfg.available) {
     return { ok: false, paused: true, message: cfg.reason === 'switched_off'
       ? 'Gemini drafting is switched off for now.'
@@ -67,7 +103,7 @@ export async function draftWithGemini(prompt, { env = process.env, fetchImpl = f
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 16384 }
+        generationConfig: { temperature: 0.4, maxOutputTokens: maxOutputTokens || lim.maxOutputTokens }
       })
     });
   } catch (e) {
@@ -81,10 +117,17 @@ export async function draftWithGemini(prompt, { env = process.env, fetchImpl = f
   const bodyText = await res.text();
   if (!res.ok) {
     const kind = classifyFailure(res.status, bodyText);
-    console.error('gemini failed', res.status, bodyText.slice(0, 300));
+    const reason = errorReason(bodyText);
+    console.error('gemini failed', res.status, cfg.model, bodyText.slice(0, 300));
+    if (kind === 'key') {
+      return { ok: false, paused: false, keyProblem: true, message: `Google rejected the Gemini key (${res.status}${reason ? ` ${reason}` : ''}). A super admin can test it in Settings → AI drafting. Copy prompt still works.` };
+    }
+    if (kind === 'model') {
+      return { ok: false, paused: false, message: `The ${cfg.level} model (${cfg.model}) isn’t available to this key. Try another level, or a super admin can check Settings → AI drafting.` };
+    }
     return kind === 'paused'
       ? { ok: false, paused: true, message: 'Gemini is unavailable on the current subscription. Copy the prompt instead.' }
-      : { ok: false, paused: false, message: `Gemini returned an error (${res.status}). Try again, or copy the prompt instead.` };
+      : { ok: false, paused: false, message: `Gemini returned an error (${res.status}${reason ? ` ${reason}` : ''}). Try again, or copy the prompt instead.` };
   }
   let data;
   try { data = JSON.parse(bodyText); } catch { data = null; }
@@ -98,4 +141,44 @@ export async function draftWithGemini(prompt, { env = process.env, fetchImpl = f
     return { ok: false, paused: false, message: `Gemini did not return a usable page${reason}. Try again or adjust the notes.` };
   }
   return { ok: true, html, model: cfg.model };
+}
+
+/** Settings → AI drafting → Test the key. Lists the models the key can use
+ *  (a free call) and says, for each level, whether its model is there. The
+ *  key itself never leaves the server. */
+export async function testGeminiKey({ env = process.env, fetchImpl = fetch } = {}) {
+  const cfg = geminiConfig(env);
+  const levels = levelModels(env);
+  if (!cfg.key) return { ok: false, status: null, reason: 'NO_KEY', message: 'GEMINI_API_KEY isn’t set on this Vercel project.', levels };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const names = [];
+    let page = '';
+    for (let i = 0; i < 5; i++) {
+      const res = await fetchImpl(`${ENDPOINT}?pageSize=1000${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`, {
+        headers: { 'x-goog-api-key': cfg.key }, signal: ctrl.signal
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        const reason = errorReason(text);
+        const hint = res.status === 401 || /API_KEY|ACCESS_TOKEN_TYPE/.test(reason)
+          ? 'Google doesn’t accept this key. Create a new key in Google AI Studio (API keys), make sure its API restriction is “Gemini API”, paste the whole key into GEMINI_API_KEY on the jtg-tools-frontrow-manager Vercel project, and redeploy.'
+          : 'Google answered with an error. Check the key’s project has the Gemini API turned on.';
+        return { ok: false, status: res.status, reason, message: hint, levels };
+      }
+      const data = JSON.parse(text || '{}');
+      for (const m of data.models || []) names.push(String(m.name || '').replace(/^models\//, ''));
+      page = data.nextPageToken || '';
+      if (!page) break;
+    }
+    return {
+      ok: true, status: 200, reason: '', message: `The key works: Google lists ${names.length} models for it.`,
+      levels: levels.map((l) => ({ ...l, available: names.includes(l.model) }))
+    };
+  } catch (e) {
+    return { ok: false, status: null, reason: e && e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK', message: 'Couldn’t reach Google. Try again in a minute.', levels };
+  } finally {
+    clearTimeout(timer);
+  }
 }

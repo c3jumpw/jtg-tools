@@ -12,9 +12,10 @@ const future = () => new Date(Date.now() + 86400000).toISOString();
 const P = { boss: 'aaaaaaaa-0000-4000-8000-000000000001', am: 'aaaaaaaa-0000-4000-8000-000000000002' };
 const C = { acme: 'cccccccc-0000-4000-8000-000000000001', globex: 'cccccccc-0000-4000-8000-000000000002' };
 
-function world() {
+function world(gemini) {
   const b = fakeBackend({
     sqlPath: SQL,
+    gemini,
     seed: {
       ...seedOrganizations(),
       'core.people': [
@@ -33,7 +34,7 @@ function world() {
       'frontrow.staff_company_assignments': [{ person_id: P.am, company_id: C.acme, is_primary: true }]
     }
   });
-  install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', CLICKUP_API_TOKEN: '', FRONTROW_URL: 'https://frontrow.test' });
+  install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', CLICKUP_API_TOKEN: '', FRONTROW_URL: 'https://frontrow.test', GEMINI_API_KEY: 'test-gemini-key', GEMINI_PAUSED: '', GEMINI_MODEL_PREMIUM: 'gemini-premium-test' });
   return b;
 }
 const as = (who, preview) => `__Host-frontrow_mgr_sid=${who}-token${preview ? `; __Host-frontrow_mgr_preview=${preview}` : ''}`;
@@ -41,6 +42,7 @@ const load = async () => ({
   me: (await import('../api/auth-me.js')).default,
   demo: (await import('../api/demo.js')).default,
   map: (await import('../api/system-map.js')).default,
+  assist: (await import('../api/assist.js')).default,
   companies: (await import('../api/companies.js')).default
 });
 
@@ -181,4 +183,52 @@ test('system map: every route and outside service in the code is on it', async (
     const overlap = a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
     assert.ok(!overlap, `${a.id} overlaps ${c.id}`);
   }
+});
+
+test('Draft with Gemini: the level picks the model; visuals, detail and requests reach the prompt', async () => {
+  const PAGE = '<!doctype html><html><body><h1>Hi</h1><details><summary>More</summary>x</details></body></html>';
+  const b = world(async (href, init) => {
+    if (init && init.method === 'POST') return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: PAGE }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ models: [{ name: 'models/gemini-premium-test' }] }), { status: 200 });
+  });
+  const r = await load();
+  const res = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: {
+    format: 'update', companyId: C.acme, title: 'November', notes: 'Bookings up 20%.', level: 'premium', visuals: 'rich', depth: 'detailed', requests: 'Add a table of the three packages'
+  } });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.level, 'premium');
+  assert.match(d.html, /<details>/, 'expandable sections survive the sanitiser');
+  const sent = b.sent.gemini[0];
+  assert.match(sent.url, /models\/gemini-premium-test:generateContent$/);
+  const prompt = JSON.parse(sent.init.body).contents[0].parts[0].text;
+  assert.match(prompt, /VISUALS: rich\./);
+  assert.match(prompt, /LENGTH: detailed\./);
+  assert.match(prompt, /<requests>\nAdd a table of the three packages\n<\/requests>/);
+  const a = b.db['core.audit_log'].find((x) => x.action === 'assist.draft');
+  assert.equal(a.detail.level, 'premium'); assert.equal(a.detail.visuals, 'rich'); assert.equal(a.detail.depth, 'detailed');
+
+  // Unknown options fall back instead of failing.
+  const res2 = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { format: 'task', companyId: C.acme, notes: 'n', level: 'ultra', visuals: 'neon' } });
+  assert.equal((await res2.json()).level, 'standard');
+
+  // Testing the key: super admins only.
+  assert.equal((await call(r.assist, '/api/assist?action=test', { cookie: as('am') })).status, 403);
+  const t = await (await call(r.assist, '/api/assist?action=test', { cookie: as('boss') })).json();
+  assert.equal(t.ok, true);
+  assert.equal(t.levels.find((l) => l.id === 'premium').available, true);
+  assert.equal(t.levels.find((l) => l.id === 'free').available, false);
+  assert.doesNotMatch(JSON.stringify(t), /test-gemini-key/, 'the key never leaves the server');
+  const lv = await (await call(r.assist, '/api/assist', { cookie: as('am') })).json();
+  assert.deepEqual(lv.levels.map((l) => l.id), ['free', 'standard', 'premium']);
+});
+
+test('Draft with Gemini: a rejected key comes back as a clear, non-paused error', async () => {
+  world(async () => new Response(JSON.stringify({ error: { code: 401, status: 'UNAUTHENTICATED', details: [{ reason: 'ACCESS_TOKEN_TYPE_UNSUPPORTED' }] } }), { status: 401 }));
+  const r = await load();
+  const res = await call(r.assist, '/api/assist', { method: 'POST', cookie: as('am'), body: { format: 'update', companyId: C.acme, notes: 'n' } });
+  assert.equal(res.status, 502);
+  const d = await res.json();
+  assert.equal(d.paused, false); assert.equal(d.keyProblem, true);
+  assert.match(d.error, /Settings → AI drafting/);
 });

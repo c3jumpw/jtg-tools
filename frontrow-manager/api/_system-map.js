@@ -44,7 +44,7 @@ export const MAP = {
     },
     { id: 'clickup', kind: 'service', x: 24, y: 640, w: 460, h: 132, title: 'ClickUp API (the CRM’s workspace)', hosts: ['api.clickup.com', 'app.clickup.com'], lines: ['Contacts and Accounts lists. Manager: daily sync in, notes and new contacts out. Portal: notes and request-access contacts.'] },
     { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['Portal: sign-in, set-up, reset and welcome emails from portal@frontrow.mkcworkspace.com. Manager: team sign-in links from signin@frontrow-manager.mkcworkspace.com, client invites.'] },
-    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['“Draft with Gemini” in the update composer. Needs GEMINI_API_KEY on the Manager’s Vercel project.'] }
+    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['“Draft with Gemini” in the composer, at three levels: Free (Flash-Lite), Standard (Flash), Premium (Gemini 4). Key: GEMINI_API_KEY on the Manager’s Vercel project.'] }
   ],
   groups: [{ title: 'Outside services', x: 0, y: 616, w: 1530, h: 180 }],
   // from/to: a node id with a side (top | right | bottom | left), or [x, y]

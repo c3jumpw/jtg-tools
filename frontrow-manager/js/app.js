@@ -6,7 +6,7 @@
  * Stored client pages are never inserted into this document: they are shown
  * through /api/view in a sandboxed iframe.
  */
-import { FORMATS, buildPrompt, formatById, PROMPT_VERSION } from './prompts.js';
+import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 
 const app = document.getElementById('app');
@@ -1297,7 +1297,10 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     title: title.value,
     notes: notes.value,
     sender: state.me.fullName && !state.me.fullName.includes('@') ? state.me.fullName : '',
-    date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+    visuals: draftOpts.visuals,
+    depth: draftOpts.depth,
+    requests: requests.value
   });
   const promptPre = h('pre', {});
   const refreshPeek = () => { promptPre.textContent = buildPrompt(format, promptCtx()); };
@@ -1309,6 +1312,42 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   function syncFormatCards() {
     formatCards.querySelectorAll('.format-card').forEach((b) => b.setAttribute('aria-pressed', b.dataset.format === format ? 'true' : 'false'));
   }
+
+  // ----- draft options: visuals, detail, extra requests, Gemini model -----
+  // Remembered per browser; extra requests are for this page only.
+  const OPT_KEY = 'frm_draft_options';
+  const draftOpts = (() => {
+    try { return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPT_KEY) || '{}') }; } catch { return { ...DEFAULT_OPTIONS }; }
+  })();
+  const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ level: draftOpts.level, visuals: draftOpts.visuals, depth: draftOpts.depth })); } catch { /* private mode */ } };
+  const serverLevels = (state.me.gemini && state.me.gemini.levels) || MODEL_LEVELS;
+  const levelHint = h('div', { class: 'hint' });
+  const showLevelHint = () => {
+    const l = MODEL_LEVELS.find((x) => x.id === draftOpts.level) || MODEL_LEVELS[1];
+    const m = serverLevels.find((x) => x.id === l.id);
+    levelHint.textContent = `${l.blurb} Model: ${(m && m.model) || l.model}.`;
+  };
+  const optGroup = (name, list, key) => {
+    const row = h('div', { class: 'seg-opts', role: 'radiogroup', 'aria-label': name }, list.map((o) => h('button', {
+      type: 'button', class: 'seg-opt', role: 'radio', 'aria-checked': draftOpts[key] === o.id ? 'true' : 'false', 'data-v': o.id, title: o.blurb,
+      onclick: () => {
+        draftOpts[key] = o.id; saveOpts();
+        row.querySelectorAll('.seg-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === o.id ? 'true' : 'false'));
+        if (key === 'level') showLevelHint();
+        if (peek.open) refreshPeek();
+      }
+    }, o.label)));
+    return h('div', { class: 'opt-group' }, [h('span', { class: 'opt-label' }, name), row]);
+  };
+  const requests = h('textarea', { rows: 3, maxlength: MAX_REQUESTS, disabled: readOnly, placeholder: 'Optional. For example: “Add a table comparing the three packages”, or “Keep it upbeat, this is a big win.”' });
+  requests.addEventListener('input', () => { if (peek.open) refreshPeek(); });
+  showLevelHint();
+  const draftOptions = h('div', { class: 'draft-options' }, [
+    optGroup('Visuals', VISUALS, 'visuals'),
+    optGroup('Detail', DEPTHS, 'depth'),
+    h('details', { class: 'requests-box' }, [h('summary', {}, 'Extra requests for this page'), requests]),
+    can('assist') ? h('div', { class: 'opt-gem' }, [optGroup('Gemini model', MODEL_LEVELS, 'level'), levelHint]) : null
+  ]);
 
   const copyBtn = h('button', {
     class: 'btn btn-primary', type: 'button',
@@ -1347,10 +1386,13 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     if (!notes.value.trim()) { toast('Add your notes first — Gemini only writes from what you give it.', 'err'); notes.focus(); return; }
     if (bodyHtml.value.trim() && !confirm('Replace the current page HTML with a new Gemini draft?')) return;
     gemBtn.disabled = true;
-    gemBtn.textContent = 'Drafting… (up to a minute)';
+    gemBtn.textContent = draftOpts.level === 'premium' ? 'Drafting… (up to three minutes)' : 'Drafting… (up to two minutes)';
     announce('Drafting with Gemini');
     try {
-      const d = await api('/api/assist', { method: 'POST', body: { format, companyId: company.id, title: title.value, notes: notes.value } });
+      const d = await api('/api/assist', { method: 'POST', body: {
+        format, companyId: company.id, title: title.value, notes: notes.value,
+        level: draftOpts.level, visuals: draftOpts.visuals, depth: draftOpts.depth, requests: requests.value
+      } });
       bodyHtml.value = d.html;
       markDirty();
       updateCounts();
@@ -1526,8 +1568,9 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     ]),
     readOnly ? null : h('section', { class: 'card', 'aria-labelledby': 'c-assist' }, [
       h('h2', { id: 'c-assist' }, 'Turn your notes into a page'),
-      h('p', { class: 'sub' }, 'Pick a format. Copy prompt fills in your notes, the client and their colours.'),
+      h('p', { class: 'sub' }, 'Pick a format and how the page should look. Copy prompt fills in your notes, the client, their colours and these choices.'),
       formatCards,
+      draftOptions,
       h('div', { class: 'assist-actions' }, [copyBtn, can('assist') ? gemBtn : null]),
       h('div', { class: 'paste-into' }, ['Paste into:', ...AI_LINKS.map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.label} ↗`))]),
       can('assist') ? gemNote : null,
@@ -1921,6 +1964,7 @@ async function viewSettings(main, seq, section) {
   const sections = [
     { id: 'roles', label: 'Roles and permissions' },
     { id: 'demo', label: 'Demo and testing' },
+    { id: 'ai', label: 'AI drafting' },
     { id: 'map', label: 'System map' }
   ];
   if (!sections.some((x) => x.id === section)) section = 'roles';
@@ -1931,6 +1975,7 @@ async function viewSettings(main, seq, section) {
     body);
   if (section === 'roles') return settingsRoles(body, seq);
   if (section === 'demo') return settingsDemo(body, seq);
+  if (section === 'ai') return settingsAi(body, seq);
   return settingsMap(body, seq);
 }
 
@@ -2011,6 +2056,58 @@ async function settingsDemo(body, seq) {
       h('p', { class: 'sub' }, 'See exactly what a Manager, Account manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and Settings is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
       h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r) }, `Preview as ${ROLE_LABELS[r]}`))),
       d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account manager and Advisor previews have a client to show.')
+    ]));
+}
+
+async function settingsAi(body, seq) {
+  let g;
+  try { g = await api('/api/assist'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const levels = g.levels || [];
+  const result = h('div', { class: 'ai-result', role: 'status', 'aria-live': 'polite' });
+  const status = (lv) => h('td', { class: 'lv-status' }, lv.available === undefined ? h('span', { class: 'muted' }, 'Not tested') : lv.available ? badge('Available', 'published') : badge('Not available to this key', 'off'));
+  const table = (rows) => h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
+    h('thead', {}, h('tr', {}, ['Level', 'Model', 'Good for', 'This key'].map((t) => h('th', { scope: 'col' }, t)))),
+    h('tbody', {}, rows.map((lv) => h('tr', {}, [
+      h('td', { style: 'font-weight:700' }, lv.label),
+      h('td', {}, h('code', {}, lv.model)),
+      h('td', {}, (MODEL_LEVELS.find((m) => m.id === lv.id) || {}).blurb || ''),
+      status(lv)
+    ])))
+  ]));
+  const tableBox = h('div', {}, table(levels));
+  const testBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Test the key');
+  testBtn.onclick = async () => {
+    testBtn.disabled = true; testBtn.textContent = 'Testing…';
+    try {
+      const r = await api('/api/assist?action=test');
+      fill(result, h('div', { class: `note${r.ok ? '' : ' warn'}` }, [
+        h('strong', {}, r.ok ? 'Google accepts the key. ' : `Google rejected the key${r.status ? ` (${r.status}${r.reason ? ` ${r.reason}` : ''})` : ''}. `),
+        r.message
+      ]));
+      fill(tableBox, table(r.levels || levels));
+    } catch (e) { fail(e); }
+    finally { testBtn.disabled = false; testBtn.textContent = 'Test the key'; }
+  };
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Draft with Gemini'),
+      h('p', { class: 'sub' }, g.available
+        ? 'Drafting is on. Each person picks a level in the composer; these are the models behind each level.'
+        : g.reason === 'switched_off' ? 'Drafting is switched off (GEMINI_PAUSED is set on Vercel).' : 'Drafting is off: GEMINI_API_KEY isn’t set on the Manager’s Vercel project. Copy prompt still works.'),
+      tableBox,
+      h('div', { class: 'btn-row start', style: 'margin-top:14px' }, [testBtn]),
+      result
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'If the key is rejected'),
+      h('ol', { class: 'steps-list' }, [
+        h('li', {}, ['In ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener noreferrer' }, 'Google AI Studio → API keys ↗'), ', create a key. Under its restrictions, choose “Gemini API”.']),
+        h('li', {}, 'Copy the whole key, with nothing before or after it.'),
+        h('li', {}, 'In Vercel, open jtg-tools-frontrow-manager → Settings → Environment Variables, and set GEMINI_API_KEY (Sensitive, Production) to the key.'),
+        h('li', {}, 'Redeploy the Manager in Vercel, then come back here and press Test the key.')
+      ]),
+      h('p', { class: 'hint' }, 'To change the model behind a level without a code change, set GEMINI_MODEL_FREE, GEMINI_MODEL_STANDARD or GEMINI_MODEL_PREMIUM on Vercel. Premium costs several times more per draft than Standard.')
     ]));
 }
 

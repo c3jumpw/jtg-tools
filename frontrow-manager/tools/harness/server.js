@@ -23,7 +23,7 @@ export async function start({ port = 0 } = {}) {
   data['core.sessions'] = data['core.sessions'].map(({ _raw, ...s }) => ({ ...s, token_hash: sha(_raw) }));
   const backend = fakeBackend({ sqlPath: SQL, seed: data });
   install(backend, {
-    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: '', RESEND_API_KEY: '',
+    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com'
   });
   // The demo client, made the same way Settings makes it.

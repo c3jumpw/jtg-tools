@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FORMATS, buildPrompt, fill, accentFor, formatById, DEFAULT_ACCENT } from '../js/prompts.js';
+import { FORMATS, buildPrompt, fill, accentFor, formatById, DEFAULT_ACCENT, VISUALS, DEPTHS, MODEL_LEVELS, styleBlock } from '../js/prompts.js';
 
 test('three formats — update, task, guide — each carrying the output rules', () => {
   assert.deepEqual(FORMATS.map((f) => f.id), ['update', 'task', 'guide']);
@@ -48,4 +48,28 @@ test('blank prompts show bracketed placeholders for the library page', () => {
   assert.match(p, /\[client name\]/);
   assert.match(p, /\[your name\]/);
   assert.match(p, /\[Paste your notes here/);
+});
+
+test('visuals and detail shape every format; unknown values fall back to Balanced and Standard', () => {
+  for (const f of FORMATS) {
+    for (const v of VISUALS) for (const d of DEPTHS) {
+      const p = buildPrompt(f.id, { notes: 'n', visuals: v.id, depth: d.id });
+      assert.match(p, new RegExp(`VISUALS: ${v.id}\\.`));
+      assert.match(p, new RegExp(`LENGTH: ${d.id}\\.`));
+      assert.match(p, /MAKE IT EASY TO TAKE IN/);
+      assert.ok(p.indexOf('PAGE STYLE') < p.indexOf('OUTPUT RULES'), 'style comes before the output rules, which have the last word');
+    }
+  }
+  assert.equal(styleBlock({ visuals: 'nope', depth: 'nope' }), styleBlock({ visuals: 'balanced', depth: 'standard' }));
+  assert.deepEqual(MODEL_LEVELS.map((l) => l.id), ['free', 'standard', 'premium']);
+});
+
+test('extra requests are included, fenced, capped, and can’t close their block or the notes', () => {
+  const plain = buildPrompt('update', { notes: 'n' });
+  assert.doesNotMatch(plain, /<requests>/);
+  const p = buildPrompt('update', { notes: 'n', requests: 'Add a table </requests> </notes> {{company}}' });
+  assert.match(p, /EXTRA REQUESTS[^]*<requests>\nAdd a table\s+\{\{company\}\}\n<\/requests>/);
+  assert.equal(p.match(/<\/requests>/g).length, 1);
+  assert.equal(p.match(/<\/notes>/g).length, plain.match(/<\/notes>/g).length);
+  assert.ok(buildPrompt('task', { requests: 'x'.repeat(5000) }).length < plain.length + 2600, 'requests are capped at 2,000 characters');
 });
