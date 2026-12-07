@@ -309,6 +309,74 @@ test('reset: signs out other devices, no welcome email; a link for someone no lo
   assert.ok(!b.db['frontrow.account_tokens'].find((t) => t.contact_id === K.lou).used_at);
 });
 
+test('one-click sign-in: the same answer for everyone; a 15-minute link to the right page', async () => {
+  const { b } = await world();
+  const r = await load();
+  const ask = (email, org = 'jtg') => call(r.access, '/api/access', { method: 'POST', body: { email, org, mode: 'signin' }, ip: '198.51.100.51' });
+  const results = await Promise.all([ask('pat@acme.test'), ask('nia@acme.test'), ask('lou@closed.test'), ask('mia@initech.test'), ask('off@acme.test')]);
+  const bodies = await Promise.all(results.map((x) => x.json()));
+  assert.ok(results.every((x) => x.status === 200));
+  assert.ok(bodies.every((x) => x.message === bodies[0].message), 'one message for all');
+  assert.match(bodies[0].message, /15 minutes/);
+  const mail = (to) => b.sent.emails.filter((e) => e.to[0] === to);
+  // With or without a password, an eligible contact gets a sign-in link.
+  for (const [who, id] of [['pat@acme.test', K.pat], ['nia@acme.test', K.nia]]) {
+    assert.equal(mail(who).length, 1);
+    const raw = linkIn(mail(who)[0].html, 'signin');
+    assert.ok(mail(who)[0].html.includes(`https://frontrow.test/jtg#signin=${raw}`));
+    assert.match(mail(who)[0].subject, /sign-in link/);
+    const t = tokenRow(b, 'signin', id);
+    assert.equal(t.token_hash, sha(raw));
+    assert.ok(Date.parse(t.expires_at) - Date.now() <= 15 * 60000);
+  }
+  // Not eligible → the usual request-access email; switched off → nothing.
+  assert.ok(linkIn(mail('lou@closed.test')[0].html, 'request'));
+  assert.equal(mail('mia@initech.test').length + mail('off@acme.test').length, 0);
+});
+
+test('one-click sign-in: the link signs in once; first time makes the account and says welcome', async () => {
+  const { b, cu } = await world({
+    'frontrow.account_tokens': [
+      { token_hash: sha('P'.repeat(43)), contact_id: K.pat, purpose: 'signin', organization_id: ORG_IDS.jtg, expires_at: future(900000) },
+      { token_hash: sha('N'.repeat(43)), contact_id: K.nia, purpose: 'signin', organization_id: ORG_IDS.jtg, expires_at: future(900000) },
+      { token_hash: sha('X'.repeat(43)), contact_id: K.pat, purpose: 'signin', organization_id: ORG_IDS.jtg, expires_at: past() },
+      { token_hash: sha('S'.repeat(43)), contact_id: K.pat, purpose: 'setup', organization_id: ORG_IDS.jtg, expires_at: future() },
+      { token_hash: sha('M'.repeat(43)), contact_id: K.mia, purpose: 'signin', organization_id: ORG_IDS.mco, expires_at: future(900000) },
+      { token_hash: sha('L'.repeat(43)), contact_id: K.lou, purpose: 'signin', organization_id: ORG_IDS.jtg, expires_at: future(900000) }
+    ]
+  });
+  const r = await load();
+  const use = (t) => call(r.login, '/api/login', { method: 'POST', body: { t }, ip: '198.51.100.52' });
+
+  // Pat (has a password): two taps, exactly one wins; the session works.
+  const [one, two] = await Promise.all([use('P'.repeat(43)), use('P'.repeat(43))]);
+  assert.deepEqual([one.status, two.status].sort(), [200, 400]);
+  const win = one.status === 200 ? one : two;
+  const out = await win.json();
+  assert.deepEqual([out.ok, out.org, out.firstTime], [true, 'jtg', false]);
+  const me = await (await call(r.me, '/api/me', { cookie: cookieOf(win) })).json();
+  assert.equal(me.email, 'pat@acme.test');
+  assert.equal((await (await use('P'.repeat(43))).json()).code, 'used');
+  assert.ok(b.db['frontrow.accounts'].find((a) => a.contact_id === K.pat).password_hash, 'password untouched');
+
+  // Nia (no account yet): account made without a password, welcome email, ClickUp note.
+  const nia = await (await use('N'.repeat(43))).json();
+  assert.deepEqual([nia.ok, nia.firstTime], [true, true]);
+  const acc = b.db['frontrow.accounts'].find((a) => a.contact_id === K.nia);
+  assert.ok(acc.activated_at);
+  assert.ok(!acc.password_hash);
+  assert.match(b.sent.emails.find((e) => e.to[0] === 'nia@acme.test').html, /Add to Home Screen/);
+  assert.ok(cu.comments.some((c) => c.taskId === 'con5' && /first time \(email link\)/.test(c.text)));
+
+  // Expired, wrong kind, switched off and no longer eligible are refused; the last two stay unspent.
+  assert.equal((await (await use('X'.repeat(43))).json()).code, 'expired');
+  assert.equal((await (await use('S'.repeat(43))).json()).code, 'badlink');
+  assert.equal((await (await use('M'.repeat(43))).json()).code, 'disabled');
+  assert.equal((await (await use('L'.repeat(43))).json()).code, 'no_access');
+  for (const id of [K.mia, K.lou]) assert.ok(!b.db['frontrow.account_tokens'].find((t) => t.contact_id === id).used_at);
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'client.sign_in' && a.detail && a.detail.via === 'email_link'));
+});
+
 test('access request: confirming creates the ClickUp contact with a note, once', async () => {
   const { b, cu } = await world({
     'frontrow.access_requests': [

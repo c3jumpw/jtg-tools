@@ -6,9 +6,12 @@ tasks and guides clients see in their organization's portal (the `frontrow/`
 app in this repo).
 
 - Vercel project: `jtg-tools-frontrow-manager`, **Root Directory `frontrow-manager`**
+  (if this address ever shows the client home page with "Client sign in", the
+  project is building the `frontrow` folder: fix Root Directory and redeploy)
 - Suggested domain: `frontrow-manager.mkcworkspace.com`
 - Database: Supabase project MKC-Admin (`symbmscaajjmgywbifhv`), schema `frontrow`
-  (migration `sql/001_frontrow_foundation.sql`, already applied)
+  (migrations in `sql/`, all applied: 001 foundation, 002 org logos,
+  003 one-click sign-in links)
 
 ## How Frontrow is organised
 

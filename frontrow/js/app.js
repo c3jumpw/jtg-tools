@@ -4,7 +4,7 @@
  * api/page.js) carries the organization's public face in a JSON block; this
  * file draws the sign-in page, the account links, and the signed-in portal.
  *
- * Account links arrive as /<org>#setup=…, #reset=… or #request=…. The token
+ * Account links arrive as /<org>#setup=…, #reset=…, #signin=… or #request=…. The token
  * is read, wiped from the address bar at once, checked (read-only), and
  * spent only when the person submits the form — so a mail scanner that
  * opens the link can't use it up.
@@ -164,7 +164,10 @@ function signInView(message, kind = 'error') {
     field('Email address', email),
     field('Password', pw.wrap),
     submit,
+    h('div', { class: 'or', role: 'separator' }, h('span', {}, 'or')),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: () => signinLinkView(email.value) }, 'Email me a sign-in link'),
     status,
+    BOOT.manager && !ORG ? h('p', { class: 'team-link' }, ['Work on the team? ', h('a', { href: BOOT.manager }, 'Frontrow Manager sign in →')]) : null,
     h('div', { class: 'alt' }, [
       h('button', { type: 'button', class: 'link', onclick: () => accessView('setup', email.value) }, 'First time here? Set up your account'),
       h('button', { type: 'button', class: 'link', onclick: () => accessView('reset', email.value) }, 'Forgot password?')
@@ -219,6 +222,75 @@ function accessView(kind, prefill = '') {
   ], { focus: email });
 }
 
+/* ---------- one-click sign-in by email ---------- */
+
+function signinLinkView(prefill = '') {
+  const email = h('input', { type: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', required: true, placeholder: 'you@yourcompany.com' });
+  if (prefill) email.value = prefill;
+  const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Email me a sign-in link');
+  const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  let busy = false;
+  const form = h('form', {
+    novalidate: true,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) { email.setAttribute('aria-invalid', 'true'); setStatus(status, 'Please check your email address.', 'error'); email.focus(); return; }
+      email.removeAttribute('aria-invalid');
+      busy = true; submit.disabled = true; submit.textContent = 'Sending…'; setStatus(status, '');
+      try {
+        const r = await api('/api/access', { method: 'POST', body: { email: email.value.trim(), org: ORG ? ORG.slug : '', mode: 'signin' } });
+        submit.textContent = 'Link sent — check your inbox'; submit.classList.add('btn-ok');
+        setStatus(status, r.message, 'ok');
+        setTimeout(() => { busy = false; submit.disabled = false; submit.classList.remove('btn-ok'); submit.textContent = 'Send another link'; }, 30000);
+      } catch (err) {
+        busy = false; submit.disabled = false; submit.textContent = 'Email me a sign-in link';
+        setStatus(status, err.message, 'error');
+      }
+    }
+  }, [
+    field('Email address', email, 'Use the email your team has on file.'),
+    submit,
+    status,
+    h('div', { class: 'alt' }, [h('button', { type: 'button', class: 'link', onclick: () => signInView() }, '← Sign in with a password')])
+  ]);
+  gate([
+    h('p', { class: 'eyebrow' }, 'No password needed'),
+    h('h1', {}, 'Sign in with an email link'),
+    h('p', { class: 'lede' }, 'We’ll email you a link. Open it on this device and you’re in. It works once and lasts 15 minutes.'),
+    form
+  ], { focus: email });
+}
+
+/** Arrived from a sign-in email (#signin=…). The link is only spent when the
+ *  person taps Continue, so a mail scanner that opens it can't use it up. */
+function finishSigninView(token) {
+  const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Continue to my portal');
+  const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  go.addEventListener('click', async () => {
+    if (go.disabled) return;
+    go.disabled = true; go.textContent = 'Signing you in…'; setStatus(status, '');
+    try {
+      const r = await api('/api/login', { method: 'POST', body: { t: token } });
+      if (r.firstTime) return welcomeView(r.org, '');
+      if (r.org && (!ORG || r.org !== ORG.slug)) { location.replace(orgPath(r.org)); return; }
+      await start();
+    } catch (err) {
+      const code = err.data && err.data.code;
+      if (['badlink', 'used', 'expired'].includes(code)) return linkProblem(LINK_ERRORS[code], 'signin');
+      go.disabled = false; go.textContent = 'Continue to my portal';
+      setStatus(status, err.message, 'error');
+    }
+  });
+  gate([
+    h('p', { class: 'eyebrow' }, 'Sign in'),
+    h('h1', {}, 'Finish signing in'),
+    h('p', { class: 'lede' }, 'Tap below to open your portal on this device. You’ll stay signed in for 30 days.'),
+    go,
+    status
+  ], { focus: go });
+}
+
 /* ---------- links from emails ---------- */
 
 async function tokenFlow(kind, token) {
@@ -239,7 +311,7 @@ function linkProblem(message, kind) {
     h('p', { class: 'eyebrow' }, 'Link problem'),
     h('h1', {}, 'This link can’t be used'),
     h('p', { class: 'lede' }, message),
-    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => accessView(kind === 'reset' ? 'reset' : 'setup') }, 'Get a new link'),
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => (kind === 'signin' ? signinLinkView() : accessView(kind === 'reset' ? 'reset' : 'setup')) }, 'Get a new link'),
     h('div', { class: 'alt' }, [h('button', { type: 'button', class: 'link', onclick: () => signInView() }, 'Sign in instead')])
   ]);
 }
@@ -470,9 +542,10 @@ window.addEventListener('hashchange', () => { if (state.me && !/^#(setup|reset|r
 /* ---------- start ---------- */
 
 async function start() {
-  const link = location.hash.match(/^#(setup|reset|request)=([A-Za-z0-9_-]{32,64})$/);
+  const link = location.hash.match(/^#(setup|reset|signin|request)=([A-Za-z0-9_-]{32,64})$/);
   if (link) {
     history.replaceState(null, '', location.pathname);
+    if (link[1] === 'signin') return finishSigninView(link[2]);
     return tokenFlow(link[1], link[2]);
   }
   let me;

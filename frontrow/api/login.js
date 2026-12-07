@@ -1,10 +1,14 @@
-import { select, patch, json, clean, readJson, originAllowed, rateLimited, clientIp, atLeast, route } from '../lib/core.js';
-import { contactByEmail, activeCompaniesFor, orgBySlug, orgsByIds, pickOrgId } from '../lib/directory.js';
+import { select, insert, patch, json, clean, readJson, originAllowed, rateLimited, clientIp, atLeast, route } from '../lib/core.js';
+import { contactByEmail, activeCompaniesFor, orgBySlug, orgsByIds, pickOrgId, portalBase } from '../lib/directory.js';
 import { verifyPassword, burnTime } from '../lib/passwords.js';
 import { startSession } from '../lib/client-auth.js';
 import { auditClient } from '../lib/audit.js';
+import { hashToken, TOKEN_RE } from '../lib/tokens.js';
+import { welcomeEmail, sendEmail } from '../lib/mail.js';
+import { comment } from '../lib/clickup.js';
 
 /* POST { email, password, org } — password sign-in.
+ * POST { t } — one-click sign-in from an emailed link (see signInWithLink).
  *
  * One answer ("invalid"), padded to the same time, for an unknown email, a
  * contact without a password, a wrong password and a locked account, so the
@@ -33,6 +37,7 @@ export default route(async (request) => {
   const started = Date.now();
   const { body, error } = await readJson(request, 2048);
   if (error) return error;
+  if (typeof body.t === 'string' && !body.password) return signInWithLink(request, body.t);
   const email = clean(body.email, 200).toLowerCase();
   const password = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
   const invalid = async () => { await atLeast(MIN_MS, started); return json(401, { ok: false, code: 'invalid', error: INVALID }); };
@@ -85,3 +90,51 @@ export default route(async (request) => {
   await auditClient({ contactId: contact.id, email: contact.email }, 'client.sign_in', contact.id, { org: landing && landing.slug });
   return json(200, { ok: true, org: landing ? landing.slug : null }, { 'Set-Cookie': cookie });
 });
+
+/* One-click sign-in. The link is checked the same way as a setup link: real,
+ * unused, in date, and the contact still on an active company with access
+ * switched on. It is spent atomically (two taps: one wins). Someone signing
+ * in this way for the first time gets their account, the welcome email and
+ * a note on their ClickUp contact, as with a first password; they can set a
+ * password later with "Forgot password?" if they want one. */
+const linkFail = (code, error, status = 400) => json(status, { ok: false, code, error });
+
+async function signInWithLink(request, raw) {
+  if (!TOKEN_RE.test(raw)) return linkFail('badlink', 'That link isn’t valid.');
+  const hash = hashToken(raw);
+  const rows = await select('frontrow', 'account_tokens', `select=contact_id,purpose,organization_id,expires_at,used_at&token_hash=eq.${hash}`);
+  const t = rows && rows[0];
+  if (!t || t.purpose !== 'signin') return linkFail('badlink', 'That link isn’t valid.');
+  if (t.used_at) return linkFail('used', 'That link has already been used.');
+  if (new Date(t.expires_at).getTime() <= Date.now()) return linkFail('expired', 'That link has expired.');
+
+  const people = await select('frontrow', 'contacts', `select=id,email,full_name,clickup_contact_id,active&id=eq.${t.contact_id}`);
+  const contact = people && people[0];
+  const companies = contact && contact.active !== false ? await activeCompaniesFor(contact.id) : [];
+  if (!companies.length) return linkFail('no_access', 'Your account isn’t linked to an active client right now. Contact your account manager.', 403);
+  const accRows = await select('frontrow', 'accounts', `select=status,activated_at&contact_id=eq.${contact.id}`);
+  const account = accRows && accRows[0];
+  if (account && account.status !== 'active') return linkFail('disabled', 'Your portal access has been switched off. Contact your account manager.', 403);
+
+  const spent = await patch('frontrow', 'account_tokens', `token_hash=eq.${hash}&used_at=is.null`, { used_at: new Date().toISOString() });
+  if (!spent || spent.length === 0) return linkFail('used', 'That link has already been used.');
+
+  const now = new Date().toISOString();
+  const firstTime = !account || !account.activated_at;
+  if (account) {
+    await patch('frontrow', 'accounts', `contact_id=eq.${contact.id}`,
+      { failed_attempts: 0, locked_until: null, last_sign_in_at: now, ...(firstTime ? { activated_at: now } : {}) });
+  } else {
+    await insert('frontrow', 'accounts', { contact_id: contact.id, status: 'active', activated_at: now, last_sign_in_at: now });
+  }
+  const cookie = await startSession(contact.id, request);
+  const [org] = await orgsByIds([pickOrgId(companies, t.organization_id)]);
+  if (firstTime && org) {
+    const err = await sendEmail({ to: contact.email, ...welcomeEmail({ org, portalUrl: portalBase(org), name: contact.full_name }), key: `fr-welcome-${contact.id}` });
+    if (err) console.error('welcome email failed', err);
+    await comment(contact.clickup_contact_id,
+      `Frontrow: ${contact.full_name || contact.email} signed in to their ${org.name} portal for the first time (email link) and can now see ${companies.map((c) => c.name).join(', ')}.`);
+  }
+  await auditClient({ contactId: contact.id, email: contact.email }, firstTime ? 'client.activate' : 'client.sign_in', contact.id, { org: org && org.slug, via: 'email_link' });
+  return json(200, { ok: true, org: org ? org.slug : null, firstTime }, { 'Set-Cookie': cookie });
+}

@@ -204,6 +204,9 @@ function replaceRoute(hash) {
 
 /* ---------- boot + sign-in ---------- */
 
+// Clients who land here by mistake go to their own sign-in page.
+const CLIENT_SIGNIN = 'https://frontrow.mkcworkspace.com/signin';
+
 const LOGIN_ERRORS = {
   badlink: 'That sign-in link isn’t valid. Ask for a new one.',
   used: 'That link has already been used. Ask for a new one.',
@@ -314,9 +317,10 @@ function renderLogin(message) {
   fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
     h('div', { class: 'brand' }, h('img', { src: 'assets/brand/frontrow-on-light.png', alt: 'Frontrow', width: 186, height: 41 })),
     h('h1', {}, 'Frontrow Manager'),
-    h('p', {}, 'Manage client portals: people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
+    h('p', {}, 'For the team: manage client portals, people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
     form,
-    msg
+    msg,
+    h('p', { class: 'login-alt' }, ['Are you a client? ', h('a', { href: CLIENT_SIGNIN }, 'Client sign in →')])
   ])));
   setTimeout(() => email.focus(), 0);
 }

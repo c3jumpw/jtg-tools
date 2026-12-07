@@ -8,7 +8,7 @@ every organization:
 | --- | --- |
 | `/` | the Frontrow landing page |
 | `/jtg`, `/mco`, `/uny`, `/mkc` | each organization's branded sign-in and portal |
-| `/signin` | neutral sign-in (sends people to their organization) |
+| `/signin` | neutral sign-in (sends people to their organization); links the team to Frontrow Manager (`MANAGER_URL`, default `https://frontrow-manager.mkcworkspace.com`) |
 | an organization's own domain | that organization's portal at `/` |
 
 - Vercel project: `jtg-tools-frontrow`, **Root Directory `frontrow`**
@@ -25,7 +25,12 @@ every organization:
 3. They choose a password (10+ characters, scrypt-hashed) and get a welcome
    email with Add-to-Home-Screen steps for iPhone and Android. Their ClickUp
    contact gets a note.
-4. Not eligible? The same screen emails them a "request access" link instead.
+4. **No password needed:** "Email me a sign-in link" on any sign-in page
+   sends an eligible client a one-click link (15 minutes, works once, spent
+   only when they tap Continue). A first sign-in this way makes their account
+   and sends the welcome email, like a first password. They can add a
+   password later with "Forgot password?".
+5. Not eligible? The same screens email them a "request access" link instead.
    Only when they confirm (proving the mailbox is theirs) is a ClickUp contact
    created/noted and the request shown in Manager → Requests.
 

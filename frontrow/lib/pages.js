@@ -32,6 +32,10 @@ function fontPreloads(set) {
   return set.files.map((f) => `<link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join('\n  ');
 }
 
+/** Where the team signs in (the Frontrow Manager). Shown on the product page
+ *  and the neutral /signin page, never on an organization's own sign-in. */
+export const managerUrl = (env = process.env) => (env.MANAGER_URL || 'https://frontrow-manager.mkcworkspace.com').replace(/\/$/, '');
+
 const MARK = `<svg class="fr-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#15161D"/><rect x="13" y="14" width="38" height="7" rx="3.5" fill="#FBF8F3"/><path d="M12 38a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v12H12z" fill="#FBF8F3" opacity=".55"/><path d="M26.5 38a5 5 0 0 1 5-5h1a5 5 0 0 1 5 5v12h-11z" fill="#FF5A36"/><path d="M39 38a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v12H39z" fill="#FBF8F3" opacity=".55"/></svg>`;
 
 export function appShell({ org = null, siteUrl = '' } = {}) {
@@ -44,7 +48,7 @@ export function appShell({ org = null, siteUrl = '' } = {}) {
   const title = org ? `${org.name} · Client portal` : 'Sign in · Frontrow';
   const short = org ? (org.name.length <= 12 ? org.name : org.slug.toUpperCase()) : 'Frontrow';
   const description = org ? `Sign in to your ${org.name} client portal for updates, tasks and guides from your team.` : 'Sign in to your client portal.';
-  const boot = { org, frontrow: { url: siteUrl } };
+  const boot = { org, frontrow: { url: siteUrl }, ...(org ? {} : { manager: managerUrl() }) };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -121,6 +125,7 @@ export function landingPage() {
       <nav class="top-nav" aria-label="Main">
         <a href="#how">How it works</a>
         <a href="#groups">For groups</a>
+        <a href="${esc(managerUrl())}">Team sign in</a>
         <a class="btn btn-ink btn-sm" href="/signin">Client sign in</a>
       </nav>
     </div>
@@ -223,6 +228,7 @@ export function landingPage() {
       <a href="/" class="fr-logo fr-logo-sm">${MARK}<span>frontrow</span></a>
       <p>A client portal platform by MKC.</p>
       <a href="/signin">Client sign in</a>
+      <a href="${esc(managerUrl())}">Team sign in (Frontrow Manager)</a>
     </div>
   </footer>
 </body>

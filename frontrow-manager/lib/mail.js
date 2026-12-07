@@ -61,6 +61,17 @@ export function resetEmail({ org, url }, env) {
   return { subject, html: layout(org, inner, env), text };
 }
 
+/** One-click sign-in: no password needed. */
+export function signinEmail({ org, url }, env) {
+  const subject = `Your ${org.name} portal sign-in link`;
+  const inner = h1('Sign in to your portal') +
+    p(`Tap the button to sign in to your ${esc(org.name)} client portal. No password needed.`) +
+    button(org, url, 'Sign in') +
+    small('The link works once and expires in 15 minutes. If you didn’t ask for it, ignore this email.');
+  const text = `Sign in to your ${org.name} client portal:\n${url}\n\nThe link works once and expires in 15 minutes. If you didn't ask for it, ignore this email.`;
+  return { subject, html: layout(org, inner, env), text };
+}
+
 export function requestEmail({ org, url }, env) {
   const name = org ? org.name : 'Frontrow';
   const subject = `Confirm your ${name} portal access request`;

@@ -316,3 +316,5 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .btile-dark { background: #16185A; border-color: #16185A; }
 .btile-tint { background: #E0C2C2; border-color: #E0C2C2; }
 .btile-text { font: 700 12px var(--font-display); color: var(--steel); background: var(--paper); }
+.login-alt { margin: 18px 0 0; font-size: 13px; color: var(--muted, #555B6E); text-align: center; }
+.login-alt a { font-weight: 600; }

@@ -80,6 +80,10 @@ select { appearance: none; padding-right: 40px; background: #fff url("data:image
 .gate h1 { font: 700 clamp(2rem, 1.5rem + 2vw, 2.6rem)/1.08 var(--display); letter-spacing: -0.015em; margin: 0 0 12px; color: var(--ink); }
 .lede { margin: 0 0 26px; color: var(--muted); }
 .alt { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--muted); font-size: .8125rem; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.team-link { margin: 16px 0 0; font-size: .875rem; color: var(--muted); }
+.team-link a { color: var(--text); font-weight: 600; }
 .gate-foot { margin-top: clamp(28px, 6vh, 56px); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .8125rem; color: var(--muted); }
 .gate.solo .gate-foot { align-self: stretch; justify-content: center; }
 .home-link { color: var(--muted); text-decoration: none; padding: 6px 0; }
