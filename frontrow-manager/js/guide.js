@@ -38,7 +38,7 @@ export const GUIDE_STEPS = [
   {
     id: 'composer', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['view:compose'],
     title: 'Write an update',
-    body: 'Pick a type (update, task, guide, report or meeting recap) and paste your notes. Turn them into a client-ready page with a prompt from the library, or Draft with Gemini where it’s set up. Preview, then publish.'
+    body: 'Pick a type and paste your notes. Choose how visual and how detailed the page should be, add any extra requests, then Copy prompt into any AI, or Draft with Gemini at the Free, Standard or Premium level. Preview, then publish.'
   },
   {
     id: 'client-people', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:people'],
@@ -94,6 +94,11 @@ export const GUIDE_STEPS = [
     id: 'settings-demo', deck: 'settings', min: 4, route: '#/settings/demo', since: '2026-12-07', covers: ['settings:demo', 'preview-bar'],
     title: 'Demo and testing',
     body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor; a bar at the top lets you stop.'
+  },
+  {
+    id: 'settings-ai', deck: 'settings', min: 4, route: '#/settings/ai', since: '2026-12-07', covers: ['settings:ai'],
+    title: 'AI drafting',
+    body: 'Which Gemini model sits behind each level (Free, Standard, Premium), and a button that checks whether Google accepts the key, with steps to fix it if not.'
   },
   {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/settings/map', since: '2026-12-07', covers: ['settings:map'],

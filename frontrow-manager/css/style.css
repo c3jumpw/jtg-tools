@@ -383,3 +383,19 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .tour-pic { max-height: 56vh; }
 .sheet.news { display: flex; flex-direction: column; overflow: hidden; }
 .news .news-list { overflow: auto; min-height: 0; flex: 1; padding-right: 2px; }
+
+/* ---------- draft options and AI settings (Dec 2026) ---------- */
+.draft-options { display: grid; gap: 12px; margin: 16px 0; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.opt-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.opt-label { font-weight: 700; font-size: 13px; min-width: 96px; }
+.seg-opts { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg-opt { border: 0; background: none; border-radius: 999px; padding: 6px 14px; font: 600 13px var(--font-body); color: var(--steel); cursor: pointer; }
+.seg-opt[aria-checked="true"] { background: var(--ink); color: #fff; }
+.seg-opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.requests-box summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.requests-box textarea { margin-top: 8px; }
+.opt-gem { display: grid; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.opt-gem .seg-opt[aria-checked="true"] { background: var(--gem); }
+.ai-result { margin-top: 12px; }
+.steps-list { margin: 8px 0 12px; padding-left: 20px; line-height: 1.6; }
+.lv-status { white-space: nowrap; }

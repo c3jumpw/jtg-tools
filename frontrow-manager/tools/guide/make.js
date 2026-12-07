@@ -19,7 +19,13 @@ const SHOTS = {
   welcome: { as: 'manager', hash: '#/clients' },
   clients: { as: 'manager', hash: '#/clients' },
   'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
-  composer: { as: 'am', hash: `#/compose/${CO.bakery}` },
+  composer: {
+    as: 'am', hash: `#/compose/${CO.bakery}`,
+    then: async (page) => {
+      await page.fill('#main textarea:not(.code)', 'Bookings up 20% in November after the new menu page. Need their holiday hours by Friday.');
+      await page.evaluate(() => { const r = document.querySelector('.seg-opt[data-v="rich"]'); if (r) r.click(); document.getElementById('c-assist').scrollIntoView({ block: 'start' }); });
+    }
+  },
   'client-people': { as: 'am', hash: `#/clients/${CO.bakery}/people` },
   'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
   'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },
@@ -31,6 +37,7 @@ const SHOTS = {
   changelog: { as: 'boss', hash: '#/changelog' },
   'settings-roles': { as: 'boss', hash: '#/settings/roles' },
   'settings-demo': { as: 'boss', hash: '#/settings/demo' },
+  'settings-ai': { as: 'boss', hash: '#/settings/ai' },
   'settings-map': { as: 'boss', hash: '#/settings/map', settle: 800 },
   guide: { as: 'boss', hash: '#/guide' }
 };

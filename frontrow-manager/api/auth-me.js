@@ -2,7 +2,7 @@ import { select, insert, patch, json, route, originAllowed, readJson } from '../
 import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, previewCookie, PREVIEW_ROLES, PREVIEW_COOKIE } from '../lib/auth.js';
 import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
-import { geminiConfig } from '../lib/gemini.js';
+import { geminiConfig, levelModels } from '../lib/gemini.js';
 
 export default route(async (request) => {
   const action = (new URL(request.url).searchParams.get('action') || '').toLowerCase();
@@ -72,7 +72,7 @@ export default route(async (request) => {
     personId: session.personId,
     role: session.role,
     can: CAN[session.role],
-    gemini: { available: g.available, model: g.model, reason: g.reason },
+    gemini: { available: g.available, model: g.model, reason: g.reason, levels: levelModels() },
     frontrowUrl: (process.env.FRONTROW_URL || 'https://frontrow.mkcworkspace.com').replace(/\/$/, ''),
     realRole: session.realRole,
     previewing: session.previewing,

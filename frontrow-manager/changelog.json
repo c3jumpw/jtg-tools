@@ -101,6 +101,34 @@
         "Previewing only ever removes powers, and ends from the bar at the top."
       ],
       "slides": ["settings-demo", "settings-roles", "settings-map"]
+    },
+    {
+      "id": "draft-options",
+      "date": "2026-12-07",
+      "version": "1.5",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Choose how each page looks",
+      "summary": "In the composer, pick how visual a page should be (Light, Balanced or Rich) and how detailed (Brief, Standard or Detailed), and add extra requests for that page. Copy prompt and Draft with Gemini both use your choices, and Draft with Gemini now has three levels: Free, Standard and Premium.",
+      "details": [
+        "Pages are written to be easier to take in: the main point first, headings that say the point, and expandable sections for detail.",
+        "Rich pages add charts, a timeline, status chips and a “Your next step” box, all built from your notes."
+      ],
+      "slides": ["composer"]
+    },
+    {
+      "id": "ai-settings",
+      "date": "2026-12-07",
+      "version": "1.5",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "super",
+      "announce": true,
+      "title": "AI drafting settings and clearer key errors",
+      "summary": "Settings → AI drafting shows the model behind each level and tests whether Google accepts the Gemini key, with the steps to fix it. When Google rejects the key, the composer now says so instead of a bare error code.",
+      "slides": ["settings-ai"]
     }
   ]
 }
