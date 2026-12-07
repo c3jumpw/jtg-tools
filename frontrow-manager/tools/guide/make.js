@@ -1,0 +1,72 @@
+/* Retakes the tour and Guide pictures (frontrow-manager/guide/<step id>.jpg)
+ * from the real Manager running on invented sample data (../harness).
+ *
+ *   cd frontrow-manager/tools && npm install && npx playwright install chromium
+ *   node guide/make.js
+ *
+ * CI (.github/workflows/frontrow-tour.yml) runs this on every change to
+ * Frontrow and commits the new pictures, so the guide never goes stale. */
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { start } from '../harness/server.js';
+import { CO } from '../harness/fixtures.js';
+import { GUIDE_STEPS } from '../../js/guide.js';
+
+const OUT = new URL('../../guide/', import.meta.url).pathname;
+
+// Who takes each picture, and where. `then` runs on the page before the shot.
+const SHOTS = {
+  welcome: { as: 'manager', hash: '#/clients' },
+  clients: { as: 'manager', hash: '#/clients' },
+  'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
+  composer: { as: 'am', hash: `#/compose/${CO.bakery}` },
+  'client-people': { as: 'am', hash: `#/clients/${CO.bakery}/people` },
+  'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
+  'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },
+  'portal-users': { as: 'manager', hash: '#/accounts' },
+  prompts: { as: 'am', hash: '#/prompts' },
+  requests: { as: 'manager', hash: '#/requests' },
+  orgs: { as: 'manager', hash: '#/orgs' },
+  team: { as: 'boss', hash: '#/team' },
+  changelog: { as: 'boss', hash: '#/changelog' },
+  'settings-roles': { as: 'boss', hash: '#/settings/roles' },
+  'settings-demo': { as: 'boss', hash: '#/settings/demo' },
+  'settings-map': { as: 'boss', hash: '#/settings/map', settle: 800 },
+  guide: { as: 'boss', hash: '#/guide' }
+};
+
+const missing = GUIDE_STEPS.filter((s) => !SHOTS[s.id]).map((s) => s.id);
+if (missing.length) { console.error(`No picture set-up for: ${missing.join(', ')}. Add them to SHOTS in tools/guide/make.js.`); process.exit(1); }
+
+await mkdir(OUT, { recursive: true });
+const app = await start();
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+let failed = 0;
+try {
+  for (const step of GUIDE_STEPS) {
+    const shot = SHOTS[step.id];
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
+    await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto(`${app.url}/${shot.hash}`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => !document.querySelector('#main .loading') && !document.querySelector('#app > .loading'), null, { timeout: 10000 });
+      if (shot.then) await shot.then(page);
+      await page.waitForTimeout(shot.settle || 250);
+      await page.screenshot({ path: `${OUT}${step.id}.jpg`, type: 'jpeg', quality: 82 });
+      if (errors.length) throw new Error(errors.join('; '));
+      console.log(`✓ ${step.id}`);
+    } catch (e) {
+      failed++;
+      console.error(`✗ ${step.id}: ${e.message}`);
+    }
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+  await app.close();
+}
+if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);

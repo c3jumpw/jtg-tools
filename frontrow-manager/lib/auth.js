@@ -20,6 +20,19 @@ export const SESSION_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 
 export const ROLES = ['super_admin', 'manager', 'account_manager', 'supervisor'];
 
+/* Preview as a role. A super admin can look at the Manager as a lower role
+ * (Settings → Demo and testing). The choice sits in its own cookie and is
+ * only honoured for a super admin, so it can only ever take powers away.
+ * While previewing an assigned-only role, the demo client counts as
+ * assigned (lib/access.js), so there is something to look at. */
+export const PREVIEW_COOKIE = '__Host-frontrow_mgr_preview';
+export const PREVIEW_ROLES = ['manager', 'account_manager', 'supervisor'];
+
+export function previewCookie(role) {
+  if (!PREVIEW_ROLES.includes(role)) return `${PREVIEW_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+  return `${PREVIEW_COOKIE}=${role}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${8 * 60 * 60}`;
+}
+
 export const hashToken = (raw) => createHash('sha256').update(raw).digest('hex');
 
 export function readCookie(request, name) {
@@ -64,7 +77,9 @@ export async function getAccessRole(email, db = { select }, env = process.env) {
   }
 }
 
-/** Returns { email, personId, role, fullName } or throws a JSON Response. */
+/** Returns { email, personId, role, fullName, realRole, previewing } or throws
+ *  a JSON Response. `role` is the one every check uses: while a super admin
+ *  previews, it is the previewed role and `realRole` is still super_admin. */
 export async function requireSession(request) {
   const token = readCookie(request, COOKIE_NAME);
   if (!token) throw json(401, { error: 'Sign in required.' });
@@ -85,7 +100,11 @@ export async function requireSession(request) {
     const pr = await select('core', 'people', `select=full_name&id=eq.${personId}`);
     if (pr && pr[0] && pr[0].full_name) fullName = pr[0].full_name;
   }
-  return { email: s.email, personId, role, fullName };
+  const preview = readCookie(request, PREVIEW_COOKIE);
+  if (role === 'super_admin' && PREVIEW_ROLES.includes(preview)) {
+    return { email: s.email, personId, role: preview, fullName, realRole: role, previewing: true };
+  }
+  return { email: s.email, personId, role, fullName, realRole: role, previewing: false };
 }
 
 /** Finds or creates the core.people row. Grants portal access only to bootstrap

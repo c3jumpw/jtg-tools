@@ -21,3 +21,15 @@ Every change to the CRM, however small, needs three things before it merges:
 3. **Checks.** Run `cd mkc-crm/tools && npm test`. On every push, the GitHub action **CRM tour and tests** runs the same checks and retakes the tour pictures. Its change-log check fails if the CRM changed after the newest entry.
 
 Details are in `mkc-crm/tools/README.md`. Sample data for tests and screenshots is invented (`mkc-crm/tools/harness/fixtures.js`); never put real records in it.
+
+## Frontrow (`frontrow/` client portal, `frontrow-manager/` Manager)
+
+Every change to Frontrow, however small, needs these before it merges:
+
+1. **Change-log entry** in `frontrow-manager/changelog.json`: same fields as the CRM's, plus `app` (`manager`, `portal` or `both`). `audience` is `everyone`, `admin` (managers and super admins) or `super`. `[no changelog]` in the commit message skips it for a change nobody would notice.
+2. **Tour coverage.** A new menu item, client tab, Settings section or pop-up needs a step in `GUIDE_STEPS` (`frontrow-manager/js/guide.js`) with its `since` date, and its picture set-up in `frontrow-manager/tools/guide/make.js`.
+3. **System map.** If routes, outside services or infrastructure change, update `MAP` in `frontrow-manager/api/_system-map.js`.
+4. **Checks.** Run `cd frontrow && npm test`, `cd frontrow-manager && npm test` and `cd frontrow-manager/tools && npm test`. On every push, the GitHub action **Frontrow tour and tests** runs them and retakes the tour pictures.
+
+Details are in `frontrow-manager/tools/README.md`. Sample data for screenshots is invented (`frontrow-manager/tools/harness/fixtures.js`); never put real records in it.
+

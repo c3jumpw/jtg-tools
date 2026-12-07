@@ -12,7 +12,8 @@
  *
  * Kept identical to the copy in frontrow/test/ (a test checks).
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const CORE = {
@@ -42,10 +43,15 @@ const VIEWS = {
   }
 };
 
+/** Table columns from the migrations: the file given and every later
+ *  numbered migration beside it (create table and alter table … add column). */
 export function schemaFromMigration(sqlPath) {
-  const sql = readFileSync(sqlPath, 'utf8');
+  const dir = dirname(sqlPath);
+  const first = basename(sqlPath);
+  const files = readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f) && f >= first).sort();
+  const sql = files.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   const tables = { ...CORE };
-  const re = /create table (frontrow\.\w+) \(([\s\S]*?)\n\);/g;
+  const re = /create table (?:if not exists )?(frontrow\.\w+) \(([\s\S]*?)\n\);/g;
   let m;
   while ((m = re.exec(sql))) {
     const cols = [];
@@ -57,6 +63,8 @@ export function schemaFromMigration(sqlPath) {
     }
     tables[m[1]] = cols;
   }
+  const add = /alter table (frontrow\.\w+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g;
+  while ((m = add.exec(sql))) if (tables[m[1]] && !tables[m[1]].includes(m[2])) tables[m[1]].push(m[2]);
   for (const v of Object.keys(VIEWS)) if (sql.includes(`create view ${v} `)) tables[v] = VIEWS[v].cols;
   return tables;
 }
@@ -83,7 +91,8 @@ const UNIQUE = {
   'frontrow.account_tokens': [['token_hash']],
   'frontrow.client_sessions': [['token_hash']],
   'frontrow.access_requests': [['confirm_token_hash']],
-  'frontrow.staff_company_assignments': [['person_id', 'company_id']]
+  'frontrow.staff_company_assignments': [['person_id', 'company_id']],
+  'frontrow.staff_seen': [['person_id']]
 };
 
 function splitTop(s) {
@@ -261,7 +270,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (cols.includes('active')) d.active = true;
     if (table === 'core.magic_links') { d.expires_at = new Date(Date.now() + 15 * 60_000).toISOString(); d.used_at = null; }
     if (table === 'frontrow.updates') Object.assign(d, { status: 'draft', summary: '', notes: '', body_html: '', published_at: null, published_by: null });
-    if (table === 'frontrow.companies') Object.assign(d, { branding: {}, clickup_account_id: null, primary_owner_person_id: null, branch_id: null, source: 'manual', clickup_status: null });
+    if (table === 'frontrow.companies') Object.assign(d, { branding: {}, clickup_account_id: null, primary_owner_person_id: null, branch_id: null, source: 'manual', clickup_status: null, demo: false });
+    if (table === 'frontrow.staff_seen') Object.assign(d, { tour: '', changes: '' });
     if (table === 'frontrow.contacts') Object.assign(d, { full_name: '', clickup_contact_id: null });
     if (table === 'frontrow.contact_companies') Object.assign(d, { role: 'member', source: 'manual' });
     if (table === 'frontrow.accounts') Object.assign(d, { status: 'active', failed_attempts: 0, locked_until: null, activated_at: null, last_sign_in_at: null, password_hash: null });

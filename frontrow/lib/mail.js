@@ -111,7 +111,15 @@ export function clientFrom(env = process.env) {
   return env.CLIENT_FROM_EMAIL || env.FROM_EMAIL || '';
 }
 
+// Addresses that can never receive mail (RFC 2606/6761): the demo client's
+// contact uses one, so testing the portal never sends an email anywhere.
+export function undeliverable(to) {
+  const domain = String(to || '').toLowerCase().split('@').pop();
+  return /(^|\.)(invalid|example)$/.test(domain) || /^example\.(com|net|org)$/.test(domain);
+}
+
 export async function sendEmail({ to, subject, html, text, key }, env = process.env, fetchImpl = fetch) {
+  if (undeliverable(to)) return null;
   if (!env.RESEND_API_KEY || !clientFrom(env)) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
   try {
     const res = await fetchImpl('https://api.resend.com/emails', {

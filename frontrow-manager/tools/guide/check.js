@@ -1,0 +1,45 @@
+/* Checks the Frontrow Manager tour (js/guide.js). Fails (exit 1) when:
+ *   - a step is malformed (id, deck, min, since, route);
+ *   - a step has no picture in frontrow-manager/guide/ (run guide/make.js);
+ *   - something in the app has no step: a menu item, a client tab, a
+ *     Settings section, or a pop-up (What's new, the tour, the preview bar).
+ *
+ *   node guide/check.js */
+import { readFileSync, existsSync } from 'node:fs';
+import { GUIDE_STEPS, GUIDE_DECKS } from '../../js/guide.js';
+
+const ROOT = new URL('../../', import.meta.url).pathname;
+const app = readFileSync(`${ROOT}js/app.js`, 'utf8');
+const problems = [];
+
+const ids = new Set();
+for (const s of GUIDE_STEPS) {
+  const at = `step ${s.id || '(no id)'}`;
+  if (!/^[a-z0-9-]+$/.test(s.id || '')) problems.push(`${at}: needs an id of lower-case letters, digits and dashes.`);
+  if (ids.has(s.id)) problems.push(`${at}: id is used twice.`);
+  ids.add(s.id);
+  if (!GUIDE_DECKS.some((d) => d.id === s.deck)) problems.push(`${at}: unknown deck "${s.deck}".`);
+  if (![1, 2, 3, 4].includes(s.min)) problems.push(`${at}: min must be 1 (everyone) to 4 (super admins).`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.since || '')) problems.push(`${at}: since must be YYYY-MM-DD (the day it went live).`);
+  if (!/^#\//.test(s.route || '')) problems.push(`${at}: route must start with #/.`);
+  if (!s.title || !s.body) problems.push(`${at}: needs a title and a body.`);
+  if (!existsSync(`${ROOT}guide/${s.id}.jpg`)) problems.push(`${at}: no picture (frontrow-manager/guide/${s.id}.jpg). Run: cd frontrow-manager/tools && node guide/make.js`);
+}
+
+// Everything the app shows that a person could meet for the first time.
+const covered = new Set(GUIDE_STEPS.flatMap((s) => s.covers || []));
+const between = (start, end) => { const i = app.indexOf(start); return i < 0 ? '' : app.slice(i, app.indexOf(end, i)); };
+const need = [
+  ...[...between('function navItems()', '].filter(Boolean)').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `nav:${m[1]}`),
+  ...[...between('async function viewClient(', '].filter(Boolean)').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `tab:${m[1]}`),
+  ...[...between('async function viewSettings(', '];').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `settings:${m[1]}`),
+  ...(app.includes('function viewComposer(') ? ['view:compose'] : []),
+  ...(app.includes('function openNews(') ? ['whats-new'] : []),
+  ...(app.includes('function openTour(') ? ['tour'] : []),
+  ...(app.includes("class: 'preview-bar'") ? ['preview-bar'] : [])
+];
+if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
+for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);
+
+if (problems.length) { console.error(`Tour check failed (${problems.length}):\n- ${problems.join('\n- ')}`); process.exit(1); }
+console.log(`Tour check passed: ${GUIDE_STEPS.length} steps cover ${need.length} screens, tabs and pop-ups.`);

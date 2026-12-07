@@ -11,7 +11,7 @@ app in this repo).
 - Suggested domain: `frontrow-manager.mkcworkspace.com`
 - Database: Supabase project MKC-Admin (`symbmscaajjmgywbifhv`), schema `frontrow`
   (migrations in `sql/`, all applied: 001 foundation, 002 org logos,
-  003 one-click sign-in links)
+  003 one-click sign-in links, 004 demo client and staff_seen)
 
 ## How Frontrow is organised
 
@@ -38,7 +38,7 @@ app in this repo).
   `/#/add/<ClickUp task id>` here: it imports the contact (or account) with
   its links and shows whether they can sign in, with **Email setup link** and
   **Copy link** buttons.
-- **Client accounts**: everyone who can — or could — sign in, with their
+- **Portal users** (was Client accounts): everyone who can — or could — sign in, with their
   status. Email a setup link (7 days, works once; a reset link once they
   have a password), link someone to another client, switch an account off
   or on. Every link and change is noted on the ClickUp contact.
@@ -59,6 +59,20 @@ app in this repo).
 - **Organizations**: portal links to share, branding, custom domains, branches.
 - **Clients → Composer / Prompt library**: unchanged — Copy prompt, Draft with
   Gemini (paused while there's no key), Preview, Publish.
+- **Guide**: the tour and a picture of every screen, for each person's role.
+  The tour runs the first time someone signs in with a role; **What's new**
+  shows announced changes that apply to them, once (`changelog.json`).
+- **Change log** (managers and super admins): every change, searchable.
+- **Settings** (super admins):
+  - *Roles and permissions*: the role table from `lib/access.js`, and who has
+    each role.
+  - *Demo and testing*: a sample client (invented, `companies.demo`, not in
+    ClickUp, its contact on a `.invalid` address that is never emailed) whose
+    portal opens in a new tab with a one-time link; **Preview as** a lower
+    role (a cookie that only ever removes powers; a bar at the top ends it).
+  - *System map*: how the apps, database and outside services connect, drawn
+    from `api/_system-map.js`; download as HTML or save as PDF, and an AI
+    prompt to update it from the code.
 
 ## Roles
 
@@ -67,7 +81,7 @@ app in this repo).
 | Super admin | all | ✓ | ✓ | ✓ | ✓ |
 | Manager | all | ✓ | ✓ | ✓ | — |
 | Account manager | assigned | ✓ | ✓ (their clients) | — | — |
-| Supervisor | assigned | read-only | — | — | — |
+| Advisor (stored as `supervisor`) | assigned | read-only | — | — | — |
 
 Enforced on the server (`lib/access.js`); the browser only hides buttons.
 
@@ -125,4 +139,7 @@ if those change.
 ## Tests
 
 `npm test` (Node 20+, no dependencies) — unit tests plus end-to-end route
-tests against a fake PostgREST and a fake ClickUp built from the migration.
+tests against a fake PostgREST and a fake ClickUp built from the migrations.
+The system-map test fails when a route or outside service in the code is
+missing from the map. Tour pictures, the tour check and the change-log check
+live in `tools/` (see `tools/README.md`).

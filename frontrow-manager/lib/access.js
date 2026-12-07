@@ -35,13 +35,18 @@ export function requirePower(session, power, message) {
  *  idea of which companies it may see is never trusted. */
 export async function visibleCompanyIds(session, db = { select }) {
   if (can(session.role, 'seeAll')) return null;
-  if (!session.personId) return [];
-  const rows = await db.select('frontrow', 'staff_company_assignments',
-    `select=company_id&person_id=eq.${session.personId}`);
-  return (rows || []).map((r) => r.company_id);
+  const rows = session.personId ? await db.select('frontrow', 'staff_company_assignments',
+    `select=company_id&person_id=eq.${session.personId}`) : [];
+  const ids = (rows || []).map((r) => r.company_id);
+  // A super admin previewing a lower role also sees the demo client.
+  if (session.previewing && session.realRole === 'super_admin') {
+    const demo = await db.select('frontrow', 'companies', 'select=id&demo=eq.true') || [];
+    for (const d of demo) if (!ids.includes(d.id)) ids.push(d.id);
+  }
+  return ids;
 }
 
-export const COMPANY_FIELDS = 'id,name,organization_id,branch_id,clickup_account_id,clickup_status,branding,primary_owner_person_id,active,source,synced_at';
+export const COMPANY_FIELDS = 'id,name,organization_id,branch_id,clickup_account_id,clickup_status,branding,primary_owner_person_id,active,source,synced_at,demo';
 
 /** Loads one company the session may see, or throws 400/404.
  *  Not-visible and not-found both answer 404, so an id that exists but is not
