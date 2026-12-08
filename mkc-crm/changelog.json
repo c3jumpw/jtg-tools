@@ -514,6 +514,39 @@
       ],
       "slides": ["super-system-map"],
       "refs": []
+    },
+    {
+      "id": "move-to-contacts",
+      "date": "2026-12-08",
+      "version": "2.53.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Move a lead to Contacts",
+      "summary": "A lead now has a Move to Contacts button. It asks what the person is (client, potential client, supporter, resource/partner, high value or demo prospect) and moves the record to Contacts with its history. Choose Not a fit to keep them in Leads as Churned/Disqualified instead.",
+      "details": [
+        "A lead needs a name and an email or phone before it can move.",
+        "Tick several leads in the list and use Move to Contacts… to move or disqualify them together.",
+        "For a client or potential client you can start a deal in the same step.",
+        "A contact who later turns out not to be a fit stays in Contacts: set their status to Burnt."
+      ],
+      "slides": ["move-to-contacts"],
+      "refs": []
+    },
+    {
+      "id": "view-in-frontrow",
+      "date": "2026-12-08",
+      "version": "2.53.0",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "The Frontrow button shows who is already there",
+      "summary": "On a contact or account that is already in Frontrow, the button now says View in Frontrow instead of Add to Frontrow.",
+      "details": [
+        "It goes by the notes Frontrow leaves on the record: a set-up link, a published update or a client reply."
+      ],
+      "slides": ["frontrow"],
+      "refs": []
     }
   ]
 }

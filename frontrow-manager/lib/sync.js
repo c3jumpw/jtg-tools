@@ -9,8 +9,12 @@ import { clickupConfig, listTasks, getTask, readAccount, readContact } from './c
  *   Contacts list  → contacts (sign-in email from Primary Email)
  *   relationships  → contact_companies with source 'clickup'
  *
- * Links made by hand in Frontrow Manager (source 'manual') are never
- * removed by a sync. Companies that disappear from ClickUp are switched off,
+ *   assignees      → staff_company_assignments with source 'clickup': the
+ *                    people assigned to an account in ClickUp work on that
+ *                    client here (matched by email to the Frontrow team)
+ *
+ * Links and assignments made by hand in Frontrow Manager (source 'manual')
+ * are never removed by a sync. Companies that disappear from ClickUp are switched off,
  * not deleted, so their published updates are kept.
  */
 
@@ -135,6 +139,43 @@ function linkPairs(accounts, contacts, companyIdByAccount, contactIdByClickup) {
   return [...pairs.values()];
 }
 
+/** Makes the 'clickup' staff assignments of these accounts match their
+ *  ClickUp assignees. People are matched by email to team members with
+ *  Frontrow access; anyone else is ignored. With prune false, only adds. */
+async function syncStaff(accounts, companyIdByAccount, db, { prune = true } = {}) {
+  const team = await db.select('core', 'people', 'select=id,email,active,tool_access!inner(role,tool)&tool_access.tool=eq.frontrow') || [];
+  const byEmail = new Map(team.filter((p) => p.active !== false && p.email).map((p) => [String(p.email).toLowerCase(), p.id]));
+  const want = new Map();
+  const companyIds = [];
+  for (const a of accounts) {
+    const companyId = companyIdByAccount.get(a.clickupId);
+    if (!companyId) continue;
+    companyIds.push(companyId);
+    for (const email of a.assigneeEmails || []) {
+      const personId = byEmail.get(email);
+      if (personId) want.set(`${personId}|${companyId}`, { person_id: personId, company_id: companyId });
+    }
+  }
+  if (!companyIds.length) return { added: 0, removed: 0 };
+  const existing = [];
+  for (const part of chunk(companyIds, 100)) {
+    existing.push(...(await db.select('frontrow', 'staff_company_assignments',
+      `select=person_id,company_id,source&company_id=in.(${part.join(',')})`) || []));
+  }
+  const have = new Set(existing.map((l) => `${l.person_id}|${l.company_id}`));
+  const fresh = [...want.values()].filter((p) => !have.has(`${p.person_id}|${p.company_id}`))
+    .map((p) => ({ ...p, is_primary: false, source: 'clickup' }));
+  for (const part of chunk(fresh, 200)) await db.insert('frontrow', 'staff_company_assignments', part);
+  let removed = 0;
+  if (prune) {
+    for (const l of existing.filter((x) => x.source === 'clickup' && !want.has(`${x.person_id}|${x.company_id}`))) {
+      await db.remove('frontrow', 'staff_company_assignments', `person_id=eq.${l.person_id}&company_id=eq.${l.company_id}&source=eq.clickup`);
+      removed++;
+    }
+  }
+  return { added: fresh.length, removed };
+}
+
 /** Full sync. Records a frontrow.sync_runs row either way. */
 export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
   const run = (await db.insert('frontrow', 'sync_runs', { started_by: startedBy }))[0];
@@ -158,6 +199,8 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
     const known = await db.select('frontrow', 'companies', 'select=id,clickup_account_id&source=eq.clickup&active=eq.true') || [];
     const vanished = known.filter((c) => c.clickup_account_id && !companyIdByAccount.has(c.clickup_account_id));
     for (const c of vanished) await db.patch('frontrow', 'companies', `id=eq.${c.id}`, { active: false, synced_at: now });
+
+    const staff = await syncStaff(accounts, companyIdByAccount, db);
 
     const rows = contactRows(contacts, now);
     const saved = await upsertContacts(rows, db);
@@ -194,6 +237,8 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
       linksAdded: links.added,
       linksRemoved: links.removed + pruned,
       contactsGoneFromClickUp: gone.length,
+      staffAdded: staff.added,
+      staffRemoved: staff.removed,
       ...(partial ? { goneCheckSkipped: true } : {})
     };
     await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, { status: 'ok', finished_at: new Date().toISOString(), counts });
@@ -235,6 +280,7 @@ export async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) 
   const rows = accounts.map((a) => companyRow(a, maps, now)).filter(Boolean);
   const companies = rows.length ? await upsertCompanies(rows, db) : [];
   const companyIdByAccount = new Map(companies.map((c) => [c.clickup_account_id, c.id]));
+  await syncStaff(accounts, companyIdByAccount, db, { prune: false });
   const saved = contactRows(contacts, now).length ? await upsertContacts(contactRows(contacts, now), db) : [];
   const contactIdByClickup = new Map(saved.map((c) => [c.clickup_contact_id, c.id]));
 

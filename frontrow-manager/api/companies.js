@@ -97,7 +97,7 @@ async function listCompanies(session) {
 async function companyDetail(session, id) {
   const c = await loadVisibleCompany(session, id);
   const [org] = await orgsByIds([c.organization_id]);
-  const assignments = await select('frontrow', 'staff_company_assignments', `select=person_id,is_primary&company_id=eq.${c.id}`) || [];
+  const assignments = await select('frontrow', 'staff_company_assignments', `select=person_id,is_primary,source&company_id=eq.${c.id}`) || [];
   const staffIds = assignments.map((a) => a.person_id);
   const people = staffIds.length ? await select('core', 'people', `select=id,full_name,email&id=in.(${staffIds.join(',')})`) : [];
   const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
@@ -115,7 +115,7 @@ async function companyDetail(session, id) {
       portalUrl: org ? portalBase(org) : null
     },
     staff: assignments.map((a) => ({
-      personId: a.person_id, isPrimary: a.is_primary,
+      personId: a.person_id, isPrimary: a.is_primary, fromClickUp: a.source === 'clickup',
       name: (byId[a.person_id] && (byId[a.person_id].full_name || byId[a.person_id].email)) || 'Unknown'
     }))
   };

@@ -811,10 +811,10 @@ async function tabUpdates(body, seq, c) {
 async function tabStaff(body, c, staff) {
   const manage = can('manageClients');
   const list = staff.length === 0
-    ? h('div', { class: 'empty' }, 'No staff assigned. Managers and super admins can still see this client.')
+    ? h('div', { class: 'empty' }, 'No staff assigned. Managers and super admins can still see this client. People assigned to the account in ClickUp are added here by the sync.')
     : h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
       h('tbody', {}, staff.map((s) => h('tr', {}, [
-        h('td', { class: 'primary-cell' }, [s.name, s.isPrimary ? [' ', badge('Primary', 'published')] : null].flat()),
+        h('td', { class: 'primary-cell' }, [s.name, s.isPrimary ? [' ', badge('Primary', 'published')] : null, s.fromClickUp ? [' ', h('span', { class: 'muted', title: 'Assigned to this account in ClickUp. Unassign them there.' }, '· from ClickUp')] : null].flat()),
         manage ? h('td', { class: 'row-actions' }, [
           s.isPrimary ? null : h('button', {
             class: 'btn btn-link', type: 'button',
@@ -826,7 +826,7 @@ async function tabStaff(body, c, staff) {
           h('button', {
             class: 'btn btn-danger btn-sm', type: 'button',
             onclick: async () => {
-              if (!confirm(`Unassign ${s.name} from ${c.name}?`)) return;
+              if (!confirm(s.fromClickUp ? `${s.name} is assigned to ${c.name} in ClickUp, so the next sync will add them back. Unassign them in ClickUp to remove them for good. Unassign here anyway?` : `Unassign ${s.name} from ${c.name}?`)) return;
               try { await api(`/api/assignments?companyId=${c.id}&personId=${s.personId}`, { method: 'DELETE' }); toast('Unassigned.'); renderApp(); }
               catch (err) { fail(err); }
             }

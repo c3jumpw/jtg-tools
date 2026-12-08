@@ -885,3 +885,46 @@ test('settings: super admins only; bad values refused; publishing’s default fo
   const me = await (await call(r.me, '/api/auth-me', { cookie: as('am') })).json();
   assert.equal(me.defaults.notifyOnPublish, false);
 });
+
+/* ---------------- Frontrow 1.7: staff follow ClickUp assignees ---------------- */
+
+test('sync: ClickUp assignees become the client’s staff; hand-made assignments stay; unassigned in ClickUp are removed', async () => {
+  const cu = fakeClickUp({
+    tasks: [
+      { ...CU.account('acc1', 'Acme', { status: 'active', branch: 'JTG', sub: 'F5', contacts: ['con1'] }), assignees: [{ id: 1, email: 'stranger@elsewhere.test' }] },
+      { ...CU.account('acc2', 'Initech', { status: 'active', branch: 'MCO', sub: 'Anvil' }), assignees: [{ id: 2, email: 'SUP@mkc.test' }, { id: 3, email: 'am@mkc.test' }] },
+      CU.contact('con1', 'Pat Client', 'pat@acme.test', { accounts: ['acc1'] })
+    ]
+  });
+  const b = world({
+    'frontrow.staff_company_assignments': [
+      { person_id: P.am, company_id: C.acme, is_primary: true },
+      { person_id: P.sup, company_id: C.acme, is_primary: false, source: 'clickup' },
+      { person_id: P.sup, company_id: C.globex, is_primary: false, source: 'clickup' }
+    ]
+  }, { clickup: cu });
+  const r = await load();
+  const res = await call(r.sync, '/api/sync', { method: 'POST', cookie: as('boss') });
+  assert.equal(res.status, 200);
+  const { counts } = await res.json();
+  assert.equal(counts.staffAdded, 2);
+  assert.equal(counts.staffRemoved, 1);
+  const initech = b.db['frontrow.companies'].find((c) => c.clickup_account_id === 'acc2').id;
+  const rows = b.db['frontrow.staff_company_assignments'].map((a) => [a.person_id, a.company_id, a.source || 'manual']);
+  const has = (p, c, s) => rows.some((x) => x[0] === p && x[1] === c && x[2] === s);
+  assert.ok(has(P.am, C.acme, 'manual'), 'assigned by hand: kept though ClickUp doesn’t list them');
+  assert.ok(!rows.some((x) => x[0] === P.sup && x[1] === C.acme), 'unassigned in ClickUp: removed');
+  assert.ok(has(P.sup, C.globex, 'clickup'), 'a client that isn’t in ClickUp is left alone');
+  assert.ok(has(P.sup, initech, 'clickup') && has(P.am, initech, 'clickup'), 'assignees matched by email, any case');
+  assert.equal(rows.length, 4, 'someone without Frontrow access is ignored');
+
+  // The account manager now sees Initech; the Staff tab says where each came from.
+  const mine = await (await call(r.companies, '/api/companies', { cookie: as('am') })).json();
+  assert.deepEqual(mine.companies.map((c) => c.name).sort(), ['Acme', 'Initech']);
+  const detail = await (await call(r.companies, `/api/companies?id=${initech}`, { cookie: as('boss') })).json();
+  assert.deepEqual(detail.staff.map((s) => [s.name, s.fromClickUp]).sort(), [['Avery Manager', true], ['Sam Supervisor', true]]);
+
+  // A second sync changes nothing.
+  const again = await (await call(r.sync, '/api/sync', { method: 'POST', cookie: as('boss') })).json();
+  assert.deepEqual([again.counts.staffAdded, again.counts.staffRemoved], [0, 0]);
+});

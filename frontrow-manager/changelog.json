@@ -213,6 +213,22 @@
       "title": "Notification settings",
       "summary": "Settings → Notifications: whether “email the client” starts ticked, which day weekly summaries go out, team reminders, and the day report drafts start. Settings → AI drafting now sets the Gemini level for writing help.",
       "slides": ["settings-notify", "settings-ai"]
+    },
+    {
+      "id": "staff-from-clickup",
+      "date": "2026-12-08",
+      "version": "1.7",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Staff follow ClickUp assignees",
+      "summary": "Whoever is assigned to an account in ClickUp is now added to that client’s Staff by the sync, so account managers and advisors see the same clients in Frontrow as in the CRM. Unassigning them in ClickUp removes them; people you add by hand in the Manager stay.",
+      "details": [
+        "People are matched by email, and must already be on the Team page.",
+        "The sync runs every morning, or from Sync now on Clients."
+      ],
+      "slides": ["client-staff"]
     }
   ]
 }
