@@ -1,6 +1,6 @@
 {
  "app": "mkc-crm/index.html",
- "appHash": "f6a8d07befeefb3fcab4195eb70b28a0a8aee47bfa6c9530a2072e8d050fc434",
+ "appHash": "16bb716a6dcc61c3ea474bb140acfb389108d136b62ae6075e6eaa8db17c802e",
  "slides": {
   "today": {
    "d": 111813,
@@ -75,7 +75,7 @@
    "m": 97038
   },
   "capture": {
-   "d": 48054,
+   "d": 47995,
    "m": 59790
   },
   "action-hub": {
@@ -119,7 +119,7 @@
    "m": 105612
   },
   "settings-templates": {
-   "d": 80286,
+   "d": 80278,
    "m": 103173
   },
   "settings-health": {
@@ -135,7 +135,7 @@
    "m": 62913
   },
   "super-system-map": {
-   "d": 112942,
+   "d": 112972,
    "m": 134815
   },
   "super-data": {

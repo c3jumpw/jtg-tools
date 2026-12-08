@@ -102,6 +102,14 @@ function installMock({ FX, seedSession, opts }) {
       if (cp === '/team') return json({ teams: [{ id: '90161137399', members: FX.TEAM.map(u => ({ user: u })) }] });
       if (/^\/team\/\d+\/member/.test(cp)) return json({ members: [] });
       if ((m = cp.match(/^\/task\/([^/?]+)\/comment/))) return cm === 'GET' ? json({ comments: (opts.comments && opts.comments[m[1]]) || FX.COMMENTS }) : json({ id: 'cnew' });
+      // ClickUp's own "Ready for Export" automation on the Leads list (opts.exportAutomation):
+      // box ticked + status Ready for Export => ClickUp moves the lead to Contacts.
+      if (opts.exportAutomation && (m = cp.match(/^\/task\/([^/?]+)\/field\/rfe-box$/))) { (window.__rfe = window.__rfe || new Set()).add(m[1]); return json({}); }
+      if (opts.exportAutomation && (m = cp.match(/^\/task\/([^/?]+)$/)) && cm === 'PUT' && /^ready for export$/i.test((body.body || {}).status || '') && window.__rfe && window.__rfe.has(m[1])) {
+        const from = FX.lists['901710477809'], i = from.findIndex(x => x.id === m[1]);
+        if (i >= 0) { const [t] = from.splice(i, 1); t.list = { id: '901710477009' }; t.status = { status: 'listed' }; FX.lists['901710477009'].unshift(t); }
+        return json({ id: m[1] });
+      }
       if (/^\/task\/[^/]+\/field\//.test(cp)) return json({});
       if ((m = cp.match(/^\/task\/([^/?]+)/))) {
         if (cm !== 'GET') return json({ id: m[1] });

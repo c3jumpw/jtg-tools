@@ -70,6 +70,7 @@ const SUPPORTER = 'e37a3fe4-ddce-4108-85c0-32e81c9c8387', CLIENT = '947afcc8-d8e
   assert.ok(!cs.some(x => /home_list/.test(x.key)), 'junk is not moved');
 
   // Several at once: one type for all; a lead with no way to reach them is skipped.
+  await page.waitForTimeout(900); // the list reload after the last step
   await page.evaluate(() => closeProfile && closeProfile());
   await page.evaluate(({ c, d }) => {
     switchView('leads');
@@ -88,7 +89,30 @@ const SUPPORTER = 'e37a3fe4-ddce-4108-85c0-32e81c9c8387', CLIENT = '947afcc8-d8e
   assert.deepStrictEqual(cs.filter(x => /home_list/.test(x.key)).map(x => x.key.match(/tasks\/([^/]+)\//)[1]), [c.id]);
   assert.deepStrictEqual(cs.find(x => x.key.includes(`/task/${c.id}/field/`)).b.value, [CLIENT]);
 
-  // A Worker that can't do the move yet: nothing changes, and the reason is shown.
+  // A Worker that can't do the v3 move: ClickUp's own Ready for Export automation moves it instead.
+  {
+    const ctx2 = await newPage(browser, { mobile: false, opts: { listStatuses, exportAutomation: true, listFields: { [L.leads]: [{ id: 'rfe-box', name: 'u☑️ Ready For Export', type: 'checkbox' }] } } });
+    const p2 = ctx2.page;
+    await p2.goto('file://' + FILE);
+    await p2.waitForFunction(() => /Synced/.test(document.getElementById('sync-label').textContent));
+    await p2.evaluate(() => { const f = window.authFetch; window.authFetch = (p, m, x) => (x && x.api === 'v3' ? Promise.reject(new Error('Route not found')) : f(p, m, x)); });
+    const f = leads[5];
+    await p2.evaluate(id => openProfile(id, 'leads'), f.id); await p2.waitForTimeout(400);
+    await p2.click('#pf-move-btn'); await p2.waitForTimeout(200);
+    await p2.evaluate(() => { const x = document.querySelector('.move-type-cb[value="Supporter"]'); if (!x.checked) x.click(); });
+    await p2.click('#move-submit-btn');
+    await p2.waitForFunction(() => document.getElementById('move-modal').style.display === 'none', null, { timeout: 15000 });
+    await p2.waitForTimeout(600);
+    const c2 = await p2.evaluate(() => window.__calls.map(x => ({ key: x.key, b: x.b })));
+    assert.ok(c2.some(x => x.key.endsWith(`POST /task/${f.id}/field/rfe-box`) && x.b.value === true), 'ticks Ready For Export');
+    assert.strictEqual(c2.find(x => x.key.endsWith(`PUT /task/${f.id}`)).b.status, 'READY FOR EXPORT');
+    assert.ok(c2.some(x => x.key.endsWith(`POST /task/${f.id}/comment`) && /Moved from Leads to Contacts as Supporter/.test(x.b.comment_text)));
+    assert.strictEqual(await p2.evaluate(id => S.entries.contacts.some(t => t.id === id), f.id), true);
+    assert.deepStrictEqual(ctx2.errors, []);
+    await p2.close();
+  }
+
+  // Neither way works: nothing else changes, and the reason is shown.
   await page.evaluate(() => { const f = window.authFetch; window.authFetch = (p, m, x) => (x && x.api === 'v3' ? Promise.reject(new Error('Route not found')) : f(p, m, x)); });
   const e = leads[4];
   await page.evaluate(id => openProfile(id, 'leads'), e.id); await page.waitForTimeout(400);
