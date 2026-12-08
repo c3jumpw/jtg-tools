@@ -3155,8 +3155,31 @@ async function cuMoveTask(taskId,toType){
   const fresh=await cuFetch(`/task/${taskId}`);
   const body={move_custom_fields:true};
   if(fresh.status?.id&&target?.id)body.status_mappings=[{source_status:fresh.status.id,destination_status:target.id}];
-  await authFetch('/api/clickup','POST',{path:`/workspaces/${S.creds.wsId}/tasks/${taskId}/home_list/${listId}`,method:'PUT',body,api:'v3'});
+  try{
+    await authFetch('/api/clickup','POST',{path:`/workspaces/${S.creds.wsId}/tasks/${taskId}/home_list/${listId}`,method:'PUT',body,api:'v3'});
+  }catch(e){
+    // The Worker may only speak ClickUp's v2 API, which has no move call.
+    // The Leads list has its own ClickUp automation for this: a lead whose
+    // "Ready For Export" box is ticked and whose status is Ready for Export
+    // is moved to Contacts by ClickUp itself. Use that, then wait for it.
+    if(toType!=='contacts')throw e;
+    await moveByExportAutomation(taskId,listId,e);
+  }
   return target?target.status:'';
+}
+async function moveByExportAutomation(taskId,listId,firstError){
+  const fields=(await cuFetch(`/list/${S.creds.listLeads}/field`)).fields||[];
+  const box=fields.find(f=>f.type==='checkbox'&&/ready\s*for\s*export/i.test(f.name||''));
+  const status=getStatuses('leads').find(x=>/^ready for export$/i.test(x));
+  if(!box||!status)throw firstError;
+  await cuFetch(`/task/${taskId}/field/${box.id}`,'POST',{value:true});
+  await cuFetch(`/task/${taskId}`,'PUT',{status});
+  for(let i=0;i<12;i++){
+    await new Promise(r=>setTimeout(r,i<3?1200:2500));
+    const t=await cuFetch(`/task/${taskId}`);
+    if(String(t.list?.id||'')===String(listId))return;
+  }
+  throw new Error('ClickUp hasn’t moved it yet. It is marked Ready for Export; check that the “Ready for Export” automation on the Leads list is switched on.');
 }
 async function submitMove(){
   const junk=document.querySelector('input[name="move-outcome"]:checked')?.value==='junk';
