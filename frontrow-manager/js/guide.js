@@ -66,9 +66,9 @@ export const GUIDE_STEPS = [
     body: 'The client’s contacts who can sign in to the portal. Account managers and up add people and send set-up links.'
   },
   {
-    id: 'client-staff', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:staff'],
+    id: 'client-staff', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-08', covers: ['tab:staff'],
     title: 'Staff',
-    body: 'Who at MKC works on this client. Managers assign account managers and advisors here, which decides the clients they see.'
+    body: 'Who at MKC works on this client, which decides the clients account managers and advisors see. People assigned to the account in ClickUp are added by the sync; managers can add others here.'
   },
   {
     id: 'client-settings', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-07', covers: ['tab:settings'],

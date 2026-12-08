@@ -90,6 +90,7 @@ const STEPS = {
   capture: { setup: async p => { await p.evaluate('openQuickCapture()'); await p.waitForTimeout(300); await p.fill('#qcap-text', 'Ran into Miles at the expo, wants a demo next week').catch(() => {}); }, target: '#quick-capture-modal .modal' },
   'action-hub': { setup: view('tasks') },
   cmdk: { setup: async p => { await p.evaluate('openCmdk()'); await p.waitForTimeout(200); await p.keyboard.type('nor'); await p.waitForTimeout(300); }, target: '#cmdk .cmdk-box' },
+  'move-to-contacts': { setup: async p => { await openRecord('leads')(p); await p.evaluate('openMoveModal(false)'); await p.waitForTimeout(300); await p.click('.move-type-cb[value="Supporter"]'); await p.waitForTimeout(150); }, target: '#move-modal .modal' },
   frontrow: { setup: openRecord('contacts'), target: '#pf-frontrow-btn' },
   phone: { setup: async p => { await p.evaluate('openCreateSheet()'); await p.waitForTimeout(350); }, target: '#create-sheet .cs-box' },
   'whats-new': { setup: async p => {

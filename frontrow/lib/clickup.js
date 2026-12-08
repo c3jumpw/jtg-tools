@@ -141,7 +141,9 @@ export function readAccount(task, cfg = clickupConfig()) {
     active: cfg.activeStatuses.includes(status),
     orgLabels: labelNames(field(task, cfg.fields.branch)),
     subBranch: sub,
-    contactIds: relatedIds(task, cfg.lists.contacts)
+    contactIds: relatedIds(task, cfg.lists.contacts),
+    // Who is assigned to the account in ClickUp (they work on the client in Frontrow).
+    assigneeEmails: (task.assignees || []).map((u) => String((u && u.email) || '').trim().toLowerCase()).filter(Boolean)
   };
 }
 

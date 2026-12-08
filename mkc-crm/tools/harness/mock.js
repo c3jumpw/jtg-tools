@@ -77,12 +77,27 @@ function installMock({ FX, seedSession, opts }) {
     }
     if (p === '/api/clickup') {
       const cp = body.path, cm = body.method || 'GET';
+      // ClickUp v3 "move task": the same record changes list (only when the
+      // call says api:'v3', as the Worker requires).
+      if ((m = cp.match(/^\/workspaces\/[^/]+\/tasks\/([^/]+)\/home_list\/(\d+)$/))) {
+        if (body.api !== 'v3' || cm !== 'PUT') return json({ err: 'Route not found' }, 404);
+        for (const id of Object.keys(FX.lists)) {
+          const i = FX.lists[id].findIndex(x => x.id === m[1]);
+          if (i < 0) continue;
+          const [t] = FX.lists[id].splice(i, 1);
+          const map = (body.body.status_mappings || [])[0];
+          t.list = { id: m[2] }; t.status = { status: map && /listed/.test(map.destination_status) ? 'listed' : 'listed', id: map ? map.destination_status : 'st-listed' };
+          (FX.lists[m[2]] = FX.lists[m[2]] || []).unshift(t);
+          return json({ id: m[1] });
+        }
+        return json({ err: 'Task not found' }, 404);
+      }
       if ((m = cp.match(/^\/list\/(\d+)\/task/)) && cm === 'GET') {
         const page = Number((cp.match(/page=(\d+)/) || [])[1] || 0);
         return json({ tasks: page ? [] : (FX.lists[m[1]] || []) });
       }
       if ((m = cp.match(/^\/list\/(\d+)\/field/))) return json({ fields: (opts.listFields && opts.listFields[m[1]]) || [] });
-      if ((m = cp.match(/^\/list\/(\d+)$/)) && cm === 'GET') return opts.listStatuses && opts.listStatuses[m[1]] ? json({ id: m[1], statuses: opts.listStatuses[m[1]].map((s, i) => ({ status: s, orderindex: i, type: i ? 'custom' : 'open' })) }) : json({ err: 'no statuses in fixture' }, 404);
+      if ((m = cp.match(/^\/list\/(\d+)$/)) && cm === 'GET') return opts.listStatuses && opts.listStatuses[m[1]] ? json({ id: m[1], statuses: opts.listStatuses[m[1]].map((s, i) => ({ id: 'st-' + m[1] + '-' + i, status: s, orderindex: i, type: i ? 'custom' : 'open' })) }) : json({ err: 'no statuses in fixture' }, 404);
       if (/^\/list\/\d+\/task$/.test(cp) && cm === 'POST') { window.__newN = (window.__newN || 0) + 1; return json({ id: '86new' + String(window.__newN).padStart(4, '0'), name: body.body && body.body.name, status: { status: (body.body && body.body.status) || 'to do' } }); }
       if (cp === '/team') return json({ teams: [{ id: '90161137399', members: FX.TEAM.map(u => ({ user: u })) }] });
       if (/^\/team\/\d+\/member/.test(cp)) return json({ members: [] });

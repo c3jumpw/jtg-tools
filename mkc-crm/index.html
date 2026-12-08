@@ -1245,9 +1245,10 @@ body.guide-open{overflow:hidden}
       <a class="btn btn-secondary btn-sm" id="pf-call-btn" href="#" style="display:none">Call</a>
       <button class="btn btn-secondary btn-sm" id="pf-logjob-btn" onclick="pfLogJob()" style="display:none" title="Log work done for this client as a closed/won deal">+ Log job</button>
       <button class="btn btn-secondary btn-sm" id="pf-paid-btn" onclick="setInvoiceStatus(S.currentEntry.task.id,'Paid')" style="display:none">Mark paid</button>
+      <button class="btn btn-secondary btn-sm" id="pf-move-btn" onclick="openMoveModal(false)" style="display:none" title="Say what this person is, then move them out of Leads into Contacts">Move to Contacts</button>
       <button class="btn btn-sm btn-frontrow" id="pf-frontrow-btn" onclick="addToFrontrow()" style="display:none" title="Give this contact a client portal login, or check whether they have one">
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1.5" fill="currentColor"/><rect x="3" y="12" width="5" height="8" rx="1.5" fill="currentColor" opacity=".55"/><rect x="9.5" y="12" width="5" height="8" rx="1.5" fill="#FF5A36"/><rect x="16" y="12" width="5" height="8" rx="1.5" fill="currentColor" opacity=".55"/></svg>
-      Add to Frontrow
+      <span id="pf-frontrow-lbl">Add to Frontrow</span>
     </button>
     </div>
   </div>
@@ -1643,6 +1644,18 @@ body.guide-open{overflow:hidden}
 </div>
 
 <!-- BULK ASSIGN: applies to whatever's currently checked in the list view -->
+<!-- MOVE TO CONTACTS: a lead leaves the Leads list only once someone says what the person is -->
+<div id="move-modal" style="display:none" class="modal-overlay">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header"><h3 id="move-title">Move to Contacts</h3><button class="pf-close" aria-label="Close" onclick="closeModal('move-modal')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body" id="move-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('move-modal')">Cancel</button>
+      <button class="btn btn-primary" id="move-submit-btn" onclick="submitMove()">Move to Contacts</button>
+    </div>
+  </div>
+</div>
+
 <div id="bulk-assign-modal" style="display:none" class="modal-overlay">
   <div class="modal" style="max-width:420px">
     <div class="modal-header"><h3>Bulk Assign</h3><button class="pf-close" aria-label="Close" onclick="closeModal('bulk-assign-modal')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
@@ -2936,6 +2949,7 @@ function buildToolbar(type){
     <span id="bulk-count-${type}" style="font-size:13px;font-weight:600;color:var(--accent)"></span>
     <button class="btn btn-secondary btn-sm" onclick="openBulkAssignModal('${type}')">Assign to…</button>
     ${type==='pipeline'?`<button class="btn btn-secondary btn-sm" onclick="bulkArchive('${type}')">Archive Selected</button>`:''}
+    ${type==='leads'?`<button class="btn btn-secondary btn-sm" onclick="openMoveModal(true)">Move to Contacts…</button>`:''}
     <button class="btn btn-ghost btn-sm" onclick="clearSelection('${type}')" style="margin-left:auto">Clear Selection</button>
   `;
   updateBulkActionBar(type);
@@ -3062,6 +3076,139 @@ async function submitBulkAssign(){
   setTimeout(()=>closeModal('bulk-assign-modal'),1200);
   await loadAllEntries();
   renderTable(type);
+}
+
+// ── Move to Contacts ────────────────────────────────────────────────
+// A lead becomes a contact by hand, and only once someone says what the
+// person is (client, supporter, resource/partner…). The same ClickUp record
+// moves, so its comments, fields and notebook come along. A lead that is not
+// a fit is not moved: it stays in Leads as Churned/Disqualified, which keeps
+// Contacts for people worth keeping. A contact who later turns out not to be
+// a fit is not moved back either: set the contact's status to Burnt.
+const MOVE_TYPES=['Client','Potential Client','Supporter','Resource/Partner','High Value','Demo Prospect'];
+function moveTargets(){
+  if(S._moveBulk){const ids=ensureSelectedRowsSet('leads');return (S.entries.leads||[]).filter(t=>ids.has(t.id));}
+  return S.currentEntry&&S.currentEntry.type==='leads'?[S.currentEntry.task]:[];
+}
+// What a lead still needs before it can be a contact.
+function moveMissing(task){
+  const cf=getCF(task),out=[];
+  if(!String(task.name||'').trim())out.push('a name');
+  if(!(cf['primary contact email']||cf.email||cf.phone))out.push('an email or phone');
+  return out;
+}
+function notFitStatus(){
+  return getStatuses('leads').find(s=>/churn|disqual/i.test(s))||'CHURNED/DISQUALIFIED';
+}
+function openMoveModal(bulk){
+  S._moveBulk=!!bulk;
+  const targets=moveTargets();
+  if(!targets.length)return;
+  const blocked=targets.filter(t=>moveMissing(t).length);
+  const one=targets.length===1?targets[0]:null;
+  const current=one?(getCF(one)['lead/contact type']||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean):[];
+  document.getElementById('move-title').textContent=one?`Move ${one.name||'this lead'} to Contacts`:`Move ${targets.length} leads to Contacts`;
+  const chip='display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border);border-radius:7px;cursor:pointer;font-size:13px;background:var(--bg-main)';
+  document.getElementById('move-body').innerHTML=`
+    <div class="form-group">
+      <label style="${chip};margin-bottom:6px"><input type="radio" name="move-outcome" value="move" checked onchange="moveOutcomeChanged()"> <span><b>Move to Contacts</b><br><small style="color:var(--text-muted)">Someone worth keeping: a client, supporter, partner…</small></span></label>
+      <label style="${chip}"><input type="radio" name="move-outcome" value="junk" onchange="moveOutcomeChanged()"> <span><b>Not a fit / junk</b><br><small style="color:var(--text-muted)">Stays in Leads as ${esc(notFitStatus().toLowerCase().replace(/(^|[\s/])\w/g,m=>m.toUpperCase()))}, out of your Contacts.</small></span></label>
+    </div>
+    <div class="form-group" id="move-types">
+      <label>What ${one?'is this person':'are they'}? <span class="req">*</span> <span style="font-size:10px;color:var(--text-muted)">(pick at least one)</span></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+        ${MOVE_TYPES.map(t=>`<label style="${chip}"><input type="checkbox" class="move-type-cb" value="${t}"${current.includes(t.toLowerCase())?' checked':''} onchange="moveOutcomeChanged()"> ${t}</label>`).join('')}
+      </div>
+      ${one?'':'<div style="font-size:12px;color:var(--text-muted);margin-top:6px">The same type is set on every selected lead, replacing what they have now.</div>'}
+    </div>
+    ${one?`<label id="move-deal-row" style="display:none;align-items:center;gap:8px;font-size:13px;margin-bottom:10px"><input type="checkbox" id="move-deal-cb"> Then start a deal for them</label>`:''}
+    ${blocked.length?`<div class="move-blocked" id="move-blocked" style="font-size:12.5px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:8px;padding:8px 10px">
+      ${one?`This lead needs ${esc(moveMissing(one).join(' and '))} before it can be a contact. Add it with Edit, then move it.`
+        :`${blocked.length} of these can’t be moved yet and will be skipped (no name, or no email or phone): ${esc(blocked.slice(0,5).map(t=>t.name||'Unnamed').join(', '))}${blocked.length>5?'…':''}`}
+    </div>`:''}
+    <div id="move-status" style="font-size:12.5px;color:var(--text-secondary);margin-top:8px"></div>`;
+  document.getElementById('move-modal').style.display='flex';
+  moveOutcomeChanged();
+}
+function moveOutcomeChanged(){
+  const junk=document.querySelector('input[name="move-outcome"]:checked')?.value==='junk';
+  const types=[...document.querySelectorAll('.move-type-cb:checked')].map(c=>c.value);
+  const targets=moveTargets();
+  const movable=targets.filter(t=>!moveMissing(t).length).length;
+  document.getElementById('move-types').style.display=junk?'none':'';
+  const blockedEl=document.getElementById('move-blocked');if(blockedEl)blockedEl.style.display=junk?'none':'';
+  const deal=document.getElementById('move-deal-row');
+  if(deal)deal.style.display=!junk&&types.some(t=>/client/i.test(t))?'flex':'none';
+  const btn=document.getElementById('move-submit-btn');
+  btn.textContent=junk?(targets.length>1?`Mark ${targets.length} as not a fit`:'Mark as not a fit'):(targets.length>1?`Move ${movable} to Contacts`:'Move to Contacts');
+  btn.disabled=junk?false:(!types.length||!movable);
+}
+// Moves the ClickUp record itself to another list (ClickUp's v3 "move task"
+// call), landing on that list's first status. Custom fields travel with it.
+const _destLists={};
+async function cuMoveTask(taskId,toType){
+  const listId={contacts:S.creds.listContacts,leads:S.creds.listLeads}[toType];
+  if(!listId)throw new Error('No list to move to.');
+  const dest=_destLists[listId]||(_destLists[listId]=await cuFetch(`/list/${listId}`));
+  const statuses=(dest.statuses||[]).slice().sort((a,b)=>(a.orderindex??0)-(b.orderindex??0));
+  const target=statuses.find(x=>/^listed$/i.test(x.status||''))||statuses[0];
+  const fresh=await cuFetch(`/task/${taskId}`);
+  const body={move_custom_fields:true};
+  if(fresh.status?.id&&target?.id)body.status_mappings=[{source_status:fresh.status.id,destination_status:target.id}];
+  await authFetch('/api/clickup','POST',{path:`/workspaces/${S.creds.wsId}/tasks/${taskId}/home_list/${listId}`,method:'PUT',body,api:'v3'});
+  return target?target.status:'';
+}
+async function submitMove(){
+  const junk=document.querySelector('input[name="move-outcome"]:checked')?.value==='junk';
+  const types=[...document.querySelectorAll('.move-type-cb:checked')].map(c=>c.value);
+  const wantDeal=!!document.getElementById('move-deal-cb')?.checked;
+  const targets=junk?moveTargets():moveTargets().filter(t=>!moveMissing(t).length);
+  if(!targets.length||(!junk&&!types.length))return;
+  const btn=document.getElementById('move-submit-btn'),statusEl=document.getElementById('move-status');
+  btn.disabled=true;
+  const who=S.user?.name||'Admin';
+  let done=0,failed=0,lastErr='';
+  for(const t of targets){
+    statusEl.textContent=targets.length>1?`Working… ${done+failed}/${targets.length}`:'Working…';
+    try{
+      if(junk){
+        const st=notFitStatus();
+        await cuFetch(`/task/${t.id}`,'PUT',{status:st});
+        await cuFetch(`/task/${t.id}/comment`,'POST',{comment_text:`[LOG] Status → ${st} (not a fit) — ${who} | ${getTS()}`,notify_all:false});
+        await syncToSheets({...t,status:{status:st}},'leads');
+      }else{
+        const landed=await cuMoveTask(t.id,'contacts');
+        const uuids=types.map(x=>LABEL_UUIDS[x.toLowerCase()]).filter(Boolean);
+        await cuFetch(`/task/${t.id}/field/${CU_FIELDS.LEAD_CONTACT_TYPE}`,'POST',{value:uuids});
+        await cuFetch(`/task/${t.id}/comment`,'POST',{comment_text:`[LOG] Moved from Leads to Contacts as ${types.join(', ')} — ${who} | ${getTS()}`,notify_all:false});
+        await syncToSheets({...t,status:{status:landed||'listed'}},'contacts');
+      }
+      done++;
+    }catch(e){failed++;lastErr=e.message;}
+  }
+  const what=junk?'marked not a fit':'moved to Contacts';
+  if(failed&&!done){
+    statusEl.textContent=`Couldn’t ${junk?'update':'move'}: ${lastErr}`;
+    btn.disabled=false;
+    showToast(`Nothing was ${what}: ${lastErr}`,'error');
+    return;
+  }
+  showToast(`${done} ${what}${failed?`, ${failed} failed (${lastErr})`:''}.`,failed?'error':'success');
+  const single=!S._moveBulk&&targets.length===1?targets[0]:null;
+  if(S._moveBulk)ensureSelectedRowsSet('leads').clear();
+  closeModal('move-modal');
+  await loadAllEntries();
+  if(single){
+    if(junk)openProfile(single.id,'leads');
+    else{
+      await openProfile(single.id,'contacts');
+      if(wantDeal){
+        openNewEntryModal('Deal');
+        const dn=document.getElementById('nf-dealname');
+        if(dn&&!dn.value)dn.value=single.name||'';
+      }
+    }
+  }
 }
 
 // Archive only ever touches Pipeline, using the one confirmed status
@@ -5042,6 +5189,9 @@ function renderPfHeader(task,type){
   document.getElementById('pf-nb-btn').style.display=notebookLink?'inline-flex':'none';
   const fr=document.getElementById('pf-frontrow-btn');
   if(fr)fr.style.display=(type==='contacts'||type==='accounts')?'inline-flex':'none';
+  updateFrontrowBtn();
+  const mv=document.getElementById('pf-move-btn');
+  if(mv)mv.style.display=type==='leads'?'inline-flex':'none';
   renderPfFacts(task,type);
 }
 
@@ -7123,6 +7273,19 @@ function openInClickUp(){if(S._clickupLink)window.open(S._clickupLink,'_blank');
 // account from ClickUp, says whether they can sign in (they must be linked to
 // an Active account), and sends their setup link.
 const FRONTROW_MANAGER_URL='https://frontrow-manager.mkcworkspace.com';
+// Frontrow leaves a note on the ClickUp record whenever it does something for
+// this person or account (a set-up link, a published update, a client reply).
+// Any such note means they are already in Frontrow, so the button says View.
+function inFrontrow(comments){
+  return (comments||[]).some(c=>/^(\[FRONTROW\]|Frontrow:)/i.test(String(c.comment_text||'').trim()));
+}
+function updateFrontrowBtn(){
+  const lbl=document.getElementById('pf-frontrow-lbl'),btn=document.getElementById('pf-frontrow-btn');
+  if(!lbl||!btn)return;
+  const there=inFrontrow(S.currentEntry&&S.currentEntry.comments);
+  lbl.textContent=there?'View in Frontrow':'Add to Frontrow';
+  btn.title=there?'Open this record in Frontrow Manager':'Give this contact a client portal login, or check whether they have one';
+}
 function addToFrontrow(){
   const t=S.currentEntry&&S.currentEntry.task;
   if(!t||!t.id)return;
@@ -10085,9 +10248,12 @@ const GUIDE_STEPS=[
   {id:'cmdk',deck:'start',since:'2026-11-18',covers:['cmdk','view:search-view'],go:()=>openCmdk(),
     title:'Jump anywhere',
     body:'Press Ctrl K (⌘K on a Mac) or tap Search to find any record by name, email or phone, or go straight to any screen.'},
-  {id:'frontrow',deck:'start',since:'2026-11-18',covers:['action:add-to-frontrow'],go:GUIDE_FIRST_RECORD('contacts'),
+  {id:'move-to-contacts',deck:'start',since:'2026-12-08',covers:['action:move-to-contacts','modal:move-modal'],go:GUIDE_FIRST_RECORD('leads'),
+    title:'Move a lead to Contacts',
+    body:'When a lead has run its course, Move to Contacts asks what the person is (client, supporter, resource/partner…) and moves the record with its history. Not a fit keeps them in Leads as Churned/Disqualified. Tick several leads in the list to move them together.'},
+  {id:'frontrow',deck:'start',since:'2026-12-08',covers:['action:add-to-frontrow','action:view-in-frontrow'],go:GUIDE_FIRST_RECORD('contacts'),
     title:'Give a client their portal',
-    body:'On a contact or account, Add to Frontrow opens Frontrow Manager so the client can sign in and follow their updates on their phone.'},
+    body:'On a contact or account, Add to Frontrow opens Frontrow Manager so the client can sign in and follow their updates on their phone. Once they are in Frontrow, the button says View in Frontrow.'},
   {id:'phone',deck:'start',since:'2026-11-18',only:'phone',covers:['bottom-nav','create-sheet'],go:()=>openCreateSheet(),
     title:'On your phone',
     body:'The bar at the bottom takes you to Today, Leads and Pipeline. The + in the middle adds a record, logs a job, opens the assistant or captures a note.'},
