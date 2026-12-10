@@ -1,6 +1,6 @@
 {
  "app": "mkc-crm/index.html",
- "appHash": "24fe795c70f56367352a517f6483cb73d48c97246a00ec6d38b60afe1776b9cc",
+ "appHash": "70b7a07ef6c782bdc06d0d5275277970e7a1a239f028c8a82af418011958e4bc",
  "slides": {
   "today": {
    "d": 111813,
@@ -91,7 +91,7 @@
    "m": 74557
   },
   "related-records": {
-   "d": 80147,
+   "d": 80151,
    "m": 86754
   },
   "frontrow": {

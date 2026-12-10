@@ -13,7 +13,8 @@ const lead = FX.lists[L.leads].filter(t => !t.parent)[0];
 const listFields = {
   [L.pipe]: [
     { id: 'rel-acct', name: 'Associated Account', type: 'list_relationship', type_config: { subcategory_id: L.accounts } },
-    { id: 'rel-contact', name: 'Main Contact', type: 'list_relationship', type_config: {} }
+    { id: 'rel-contact', name: 'Main Contact', type: 'list_relationship', type_config: {} },
+    { id: '123d310a-e7f1-4d26-a951-622cdf169915', name: 'Next Action', type: 'drop_down', type_config: { options: [{ id: 'na-admin', name: 'Awaiting Admin', orderindex: 0 }, { id: 'na-ds', name: 'Schedule a Discovery Session', orderindex: 1 }] } }
   ],
   [L.contacts]: [{ id: 'rel-deals', name: 'Deals', type: 'list_relationship', type_config: { subcategory_id: L.pipe } }],
   [L.accounts]: [], [L.leads]: []
@@ -93,6 +94,7 @@ const listFields = {
   cs = await calls();
   const made = cs.find(x => x.key.endsWith(`POST /list/${L.pipe}/task`));
   assert.strictEqual(made.b.name, 'Hive ordering system');
+  assert.strictEqual(cs.find(x => x.key.endsWith('/field/123d310a-e7f1-4d26-a951-622cdf169915')).b.value, 'na-ds', 'a new deal starts with its Next Action');
   const linkCalls = cs.filter(x => /\/field\/rel-(acct|contact)$/.test(x.key));
   assert.deepStrictEqual(linkCalls.map(x => [x.key.split('/').pop(), x.b.value.add[0]]).sort(), [['rel-acct', account.id], ['rel-contact', contact.id]]);
 
