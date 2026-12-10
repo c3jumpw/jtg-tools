@@ -560,7 +560,8 @@
       "details": [
         "In a new deal, start typing in Company / Account Name or Main contact and pick from the matches. Picking a contact fills in their email and phone.",
         "You can still type a company name that isn’t in the CRM yet; it is saved as text with no link.",
-        "Start a deal straight after Move to Contacts and the new contact is already linked."
+        "Start a deal straight after Move to Contacts and the new contact is already linked.",
+        "A new deal now starts with its Next Action set to Schedule a Discovery Session, the same as ClickUp sets when a deal moves to Opportunity."
       ],
       "slides": ["related-records"],
       "refs": []

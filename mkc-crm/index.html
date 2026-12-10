@@ -8233,6 +8233,14 @@ async function submitEntry(){
       if(coName)await sfN(F.COMPANY_NAME,coName,'short_text');
       const oppRaw=document.getElementById('nf-opportunity')?.value?.trim();
       if(oppRaw)await sfN(F.OPPORTUNITY,parseFloat(oppRaw.replace(/[^0-9.]/g,''))||0,'currency');
+      // ClickUp's Pipeline automations set Next Action whenever a deal changes
+      // stage, but a brand-new deal hasn't changed stage yet. Give it the
+      // Opportunity stage's next action here so it doesn't start blank.
+      try{
+        const na=(await getListFields(listId)).find(f=>f.id===F.NEXT_ACTION);
+        const opt=((na&&na.type_config&&na.type_config.options)||[]).find(o=>/schedule a discovery session/i.test(o.name||''));
+        if(opt)await cuFetch(`/task/${ntid}/field/${F.NEXT_ACTION}`,'POST',{value:opt.id});
+      }catch(e){}
       // Link the account and contact picked in the form
       for(const pick of Object.values(S._nfRel||{})){
         try{await linkRecords(ntid,'pipeline',pick.id,pick.type);}
