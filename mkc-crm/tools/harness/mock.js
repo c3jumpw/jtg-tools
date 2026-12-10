@@ -110,6 +110,28 @@ function installMock({ FX, seedSession, opts }) {
         if (i >= 0) { const [t] = from.splice(i, 1); t.list = { id: '901710477009' }; t.status = { status: 'listed' }; FX.lists['901710477009'].unshift(t); }
         return json({ id: m[1] });
       }
+      // Relationship fields ({add,rem}) and plain task links are kept on the sample tasks,
+      // so a re-read shows them (both sides for links).
+      if ((m = cp.match(/^\/task\/([^/?]+)\/field\/([^/?]+)$/)) && body.body && body.body.value && typeof body.body.value === 'object' && !Array.isArray(body.body.value) && ('add' in body.body.value || 'rem' in body.body.value)) {
+        const t = allTasks().find(x => x.id === m[1]);
+        if (t) {
+          t.custom_fields = t.custom_fields || [];
+          let f = t.custom_fields.find(x => x.id === m[2]);
+          if (!f) { const def = Object.values(opts.listFields || {}).flat().find(x => x.id === m[2]) || { id: m[2], name: 'Relationship', type: 'list_relationship' }; f = { ...def, value: [] }; t.custom_fields.push(f); }
+          f.value = (f.value || []).filter(v => !(body.body.value.rem || []).includes(v.id));
+          for (const id of body.body.value.add || []) { const o = allTasks().find(x => x.id === id); if (!f.value.some(v => v.id === id)) f.value.push({ id, name: o ? o.name : id }); }
+        }
+        return json({});
+      }
+      if ((m = cp.match(/^\/task\/([^/?]+)\/link\/([^/?]+)$/))) {
+        const a = allTasks().find(x => x.id === m[1]), b = allTasks().find(x => x.id === m[2]);
+        for (const [x, y] of [[a, b], [b, a]]) {
+          if (!x || !y) continue;
+          x.linked_tasks = (x.linked_tasks || []).filter(l => l.link_id !== y.id && l.task_id !== y.id);
+          if (cm === 'POST') x.linked_tasks.push({ task_id: x.id, link_id: y.id });
+        }
+        return json({});
+      }
       if (/^\/task\/[^/]+\/field\//.test(cp)) return json({});
       if ((m = cp.match(/^\/task\/([^/?]+)/))) {
         if (cm !== 'GET') return json({ id: m[1] });

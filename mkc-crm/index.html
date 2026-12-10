@@ -203,6 +203,16 @@ a.act-file:hover{border-color:var(--accent)}
 .hash-chip.selected{background:var(--accent-light);border-color:var(--accent);color:var(--accent);font-weight:600}
 .related-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--bg-main);border:1px solid var(--border);border-radius:7px;cursor:pointer;margin-bottom:6px;transition:all .1s}
 .related-item:hover{background:var(--accent-light);border-color:var(--accent)}
+.rel-x{border:0;background:transparent;color:var(--text-muted);font-size:18px;line-height:1;cursor:pointer;padding:0 4px;border-radius:5px}
+.rel-x:hover{color:var(--danger,#dc2626);background:var(--bg-card,#fff)}
+.rel-add{margin-top:8px}
+.rel-add input{width:100%}
+.rel-results{margin-top:4px}
+.rel-opt{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:4px;cursor:pointer;font-size:13px;background:var(--bg-main)}
+.rel-opt:hover{background:var(--accent-light);border-color:var(--accent)}
+.rel-sub{margin-left:auto;font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.rel-none{font-size:12.5px;color:var(--text-muted);padding:6px 2px}
+.rel-picked{font-size:11.5px;color:var(--success,#15803d);margin-top:3px}
 /* MODAL */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px)}
 .modal{background:var(--bg-card);border-radius:12px;width:100%;max-width:580px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.2)}
@@ -3229,6 +3239,7 @@ async function submitMove(){
         openNewEntryModal('Deal');
         const dn=document.getElementById('nf-dealname');
         if(dn&&!dn.value)dn.value=single.name||'';
+        if(document.getElementById('nf-rel-contact'))nfRelSet('contact',{id:single.id,type:'contacts',name:single.name||''});
       }
     }
   }
@@ -7203,47 +7214,151 @@ function renderPfActivity(comments,body){
     <p class="act-note">Changes ClickUp makes on its own, like automations filling in fields, only show in ClickUp.</p></div>`;
 }
 
+// ── Related records ─────────────────────────────────────────────────
+// Leads, contacts, deals and accounts are tied together with ClickUp's own
+// Relationship custom fields (the API sets them with {add:[…],rem:[…]}).
+// When neither list has a Relationship field for the other, a plain ClickUp
+// task link is used instead, so two records can always be connected.
+const REL_LABEL={leads:'Lead',pipeline:'Deal',contacts:'Contact',accounts:'Account'};
+function relListId(type){return{leads:S.creds.listLeads,pipeline:S.creds.listPipeline,contacts:S.creds.listContacts,accounts:S.creds.listAccounts}[type];}
+function findEntry(id){
+  for(const k of Object.keys(REL_LABEL)){const t=(S.entries[k]||[]).find(x=>x.id===id);if(t)return{task:t,type:k};}
+  return null;
+}
+function isRelField(f){return f&&(f.type==='list_relationship'||f.type==='tasks');}
+// Which CRM list a Relationship field points at: by its linked list when
+// ClickUp says, otherwise by its name. null means "any task".
+function relTargetType(f){
+  const sub=String((f.type_config&&(f.type_config.subcategory_id||f.type_config.list_id))||'');
+  for(const k of Object.keys(REL_LABEL)){if(sub&&sub===String(relListId(k)))return k;}
+  const n=(f.name||'').toLowerCase();
+  if(/deal|pipeline/.test(n))return'pipeline';
+  if(/account|compan/.test(n))return'accounts';
+  if(/contact/.test(n))return'contacts';
+  if(/lead/.test(n))return'leads';
+  return null;
+}
+function pickRelField(fields,toType){
+  const rel=(fields||[]).filter(isRelField);
+  return rel.find(f=>relTargetType(f)===toType)||rel.find(f=>relTargetType(f)===null)||null;
+}
+function searchCrmEntries(q,types,excludeIds){
+  q=String(q||'').trim().toLowerCase();
+  if(q.length<2)return[];
+  const skip=new Set(excludeIds||[]),out=[];
+  for(const k of types){
+    for(const t of S.entries[k]||[]){
+      if(t.parent||skip.has(t.id))continue;
+      const cf=getCF(t);
+      const email=cf['primary contact email']||cf.email||'';
+      const hay=[t.name,email,cf.phone,cf['primary contact phone'],cf['company/account name']].join(' ').toLowerCase();
+      if(!hay.includes(q))continue;
+      out.push({id:t.id,name:t.name||'Unnamed',type:k,sub:email||cf['company/account name']||cf.phone||''});
+      if(out.length>=8)return out;
+    }
+  }
+  return out;
+}
+function relatedOf(task){
+  const out=[],seen=new Set();
+  (task.custom_fields||[]).filter(isRelField).forEach(f=>{
+    (Array.isArray(f.value)?f.value:[]).forEach(v=>{
+      if(!v||!v.id||seen.has(v.id))return;
+      seen.add(v.id);
+      const e=findEntry(v.id);
+      out.push({id:v.id,name:(e&&e.task.name)||v.name||v.id,type:e?e.type:relTargetType(f),via:'field',fieldId:f.id});
+    });
+  });
+  (task.linked_tasks||[]).forEach(l=>{
+    const other=String(l.task_id)===String(task.id)?l.link_id:l.task_id;
+    if(!other||seen.has(other))return;
+    const e=findEntry(other);
+    if(!e)return; // a link to something outside the CRM lists
+    seen.add(other);
+    out.push({id:other,name:e.task.name||other,type:e.type,via:'link'});
+  });
+  return out;
+}
+async function linkRecords(fromId,fromType,toId,toType){
+  const f=pickRelField(await getListFields(relListId(fromType)),toType);
+  if(f){await cuFetch(`/task/${fromId}/field/${f.id}`,'POST',{value:{add:[toId],rem:[]}});return'field';}
+  const back=pickRelField(await getListFields(relListId(toType)),fromType);
+  if(back){await cuFetch(`/task/${toId}/field/${back.id}`,'POST',{value:{add:[fromId],rem:[]}});return'field';}
+  await cuFetch(`/task/${fromId}/link/${toId}`,'POST',{});
+  return'link';
+}
+async function unlinkRecords(fromId,rel){
+  if(rel.via==='field')await cuFetch(`/task/${fromId}/field/${rel.fieldId}`,'POST',{value:{add:[],rem:[rel.id]}});
+  else await cuFetch(`/task/${fromId}/link/${rel.id}`,'DELETE');
+}
+// Re-read records from ClickUp after a link changes, so both sides show it.
+async function refreshEntries(ids){
+  for(const id of ids){
+    const e=findEntry(id);if(!e)continue;
+    try{
+      const fresh=await cuFetch(`/task/${id}`);
+      const arr=S.entries[e.type],i=arr.findIndex(t=>t.id===id);
+      if(i>=0&&fresh&&fresh.id)arr[i]=fresh;
+      if(S.currentEntry&&S.currentEntry.task.id===id&&fresh&&fresh.id)S.currentEntry.task=fresh;
+    }catch(err){}
+  }
+}
+function relOptHtml(r,onPick){
+  return`<div class="rel-opt" onmousedown="event.preventDefault();${onPick}">
+    <span class="badge" style="background:var(--accent-light);color:var(--accent);font-size:11px">${REL_LABEL[r.type]}</span>
+    <span style="font-weight:500">${esc(r.name)}</span>${r.sub?`<span class="rel-sub">${esc(r.sub)}</span>`:''}
+  </div>`;
+}
+function relSearch(){
+  const box=document.getElementById('rel-results'),task=S.currentEntry&&S.currentEntry.task;
+  if(!box||!task)return;
+  const q=document.getElementById('rel-search').value;
+  const have=relatedOf(task).map(r=>r.id).concat(task.id);
+  const hits=searchCrmEntries(q,Object.keys(REL_LABEL),have);
+  S._relHits=hits;
+  box.innerHTML=q.trim().length<2?'':hits.length
+    ?hits.map((r,i)=>relOptHtml(r,`relPick(${i})`)).join('')
+    :'<div class="rel-none">No lead, contact, deal or account matches. Check the spelling, or add it first.</div>';
+}
+async function relPick(i){
+  const hit=(S._relHits||[])[i],cur=S.currentEntry;
+  if(!hit||!cur)return;
+  const box=document.getElementById('rel-results');
+  box.innerHTML='<div class="rel-none">Linking…</div>';
+  try{
+    await linkRecords(cur.task.id,cur.type,hit.id,hit.type);
+    try{await cuFetch(`/task/${cur.task.id}/comment`,'POST',{comment_text:`[LOG] Linked to ${REL_LABEL[hit.type]}: ${hit.name} — ${S.user?.name||'Admin'} | ${getTS()}`,notify_all:false});}catch(e){}
+    await refreshEntries([cur.task.id,hit.id]);
+    showToast(`Linked to ${hit.name}.`,'success');
+  }catch(e){showToast('Couldn’t link: '+e.message,'error');}
+  if(S.currentEntry&&S.currentEntry.task.id===cur.task.id)renderPfRelated(S.currentEntry.task,document.getElementById('pf-body'));
+}
+async function relRemove(i){
+  const cur=S.currentEntry;if(!cur)return;
+  const rel=relatedOf(cur.task)[i];if(!rel)return;
+  if(!confirm(`Unlink ${rel.name} from ${cur.task.name}? Neither record is deleted.`))return;
+  try{
+    await unlinkRecords(cur.task.id,rel);
+    await refreshEntries([cur.task.id,rel.id]);
+    showToast(`Unlinked ${rel.name}.`,'success');
+  }catch(e){showToast('Couldn’t unlink: '+e.message,'error');}
+  if(S.currentEntry&&S.currentEntry.task.id===cur.task.id)renderPfRelated(S.currentEntry.task,document.getElementById('pf-body'));
+}
+
 function renderPfRelated(task,body){
   const taskId=task.id||'';
 
   // Find Master CRM Tasks linked to this entry by checking Related ID fields
   const linkedTasks=getLinkedTasksForEntry(taskId);
+  const related=relatedOf(task);
+  const relatedIds=new Set(related.map(r=>r.id));
 
-  // ClickUp relationship custom fields on the task itself
-  // These show up as type='url' or type='list_relationship' custom fields
-  const relFields=(task.custom_fields||[]).filter(f=>
-    f.type==='list_relationship'||f.type==='url'||
-    (f.name||'').toLowerCase().includes('related')||
-    (f.name||'').toLowerCase().includes('relationship')
-  );
-
-  // Build related entries from relationship custom fields
-  const relEntries=[];
-  relFields.forEach(f=>{
-    const val=f.value;
-    if(!val)return;
-    if(Array.isArray(val)){
-      val.forEach(v=>{
-        if(v.id||v.name)relEntries.push({id:v.id||'',name:v.name||v.id||'',type:f.name||'Related'});
-      });
-    }else if(typeof val==='object'&&val.id){
-      relEntries.push({id:val.id,name:val.name||val.id,type:f.name||'Related'});
-    }
-  });
-
-  // Also scan all Big 4 entries for any that reference this task
+  // Other records that mention this one in a text field (older, name-based links)
   const crossRefs=[];
-  const typeMap={leads:'Lead',pipeline:'Deal',contacts:'Contact',accounts:'Account'};
-  Object.entries(typeMap).forEach(([key,label])=>{
-    S.entries[key].filter(t=>!t.parent&&t.id!==taskId).forEach(t=>{
-      const cf=getCF(t);
-      const fields=['company/account name','primary contact','related'];
-      // Check if any relationship field references this task
-      if((t.custom_fields||[]).some(f=>{
-        const v=String(f.value||'');
-        return v.toLowerCase().includes(taskId.toLowerCase());
-      })){
-        crossRefs.push({id:t.id,name:t.name,type:label});
+  Object.entries(REL_LABEL).forEach(([key,label])=>{
+    (S.entries[key]||[]).filter(t=>!t.parent&&t.id!==taskId&&!relatedIds.has(t.id)).forEach(t=>{
+      if((t.custom_fields||[]).some(f=>!isRelField(f)&&String(typeof f.value==='object'?JSON.stringify(f.value||''):f.value||'').toLowerCase().includes(taskId.toLowerCase()))){
+        crossRefs.push({id:t.id,name:t.name,key,label});
       }
     });
   });
@@ -7256,31 +7371,35 @@ function renderPfRelated(task,body){
       </div>`).join('')
     :'<div style="font-size:13px;color:var(--text-muted);padding:4px 0">No tasks linked yet.</div>';
 
-  const relHtml=relEntries.length
-    ?relEntries.map(r=>`<div class="related-item" onclick="openProfile('${r.id}','${(r.type||'').toLowerCase()}')">
-        <span class="badge" style="background:var(--accent-light);color:var(--accent);font-size:11px">${esc(r.type)}</span>
+  const relHtml=related.length
+    ?related.map((r,i)=>`<div class="related-item"${r.type?` onclick="openProfile('${r.id}','${r.type}')"`:''}>
+        <span class="badge" style="background:var(--accent-light);color:var(--accent);font-size:11px">${esc(REL_LABEL[r.type]||'Record')}</span>
         <div style="flex:1;font-size:13px;font-weight:500">${esc(r.name)}</div>
-        <span style="font-size:11px;color:var(--text-muted)">${r.id.toUpperCase()}</span>
+        <button class="rel-x" title="Unlink (neither record is deleted)" aria-label="Unlink ${esc(r.name)}" onclick="event.stopPropagation();relRemove(${i})">×</button>
       </div>`).join('')
-    :'<div style="font-size:13px;color:var(--text-muted);padding:4px 0">No ClickUp relationships found on this entry.</div>';
+    :'<div style="font-size:13px;color:var(--text-muted);padding:4px 0">Nothing linked yet.</div>';
 
   const crossHtml=crossRefs.length
-    ?`<div class="pf-section"><h4>Referenced By</h4>${crossRefs.map(r=>`<div class="related-item" onclick="openProfile('${r.id}','${r.type.toLowerCase()}s')">
-        <span class="badge" style="background:var(--accent-light);color:var(--accent);font-size:11px">${esc(r.type)}</span>
+    ?`<div class="pf-section"><h4>Referenced By</h4>${crossRefs.map(r=>`<div class="related-item" onclick="openProfile('${r.id}','${r.key}')">
+        <span class="badge" style="background:var(--accent-light);color:var(--accent);font-size:11px">${esc(r.label)}</span>
         <div style="flex:1;font-size:13px;font-weight:500">${esc(r.name)}</div>
       </div>`).join('')}</div>`
     :'';
 
   body.innerHTML=`
+    <div class="pf-section" id="rel-section">
+      <h4>Related records</h4>
+      ${relHtml}
+      <div class="rel-add">
+        <input type="text" id="rel-search" autocomplete="off" placeholder="Link a lead, contact, deal or account: type a name, email or phone" oninput="relSearch()">
+        <div class="rel-results" id="rel-results"></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--text-muted);margin-top:8px">Links are saved to ClickUp and show on both records.</p>
+    </div>
     <div class="pf-section">
       <h4>Linked Tasks</h4>
       ${tasksHtml}
       <button class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="openNewTaskModal('${taskId}','${escJsAttr(task.name||'')}')">+ Add Task for this Entry</button>
-    </div>
-    <div class="pf-section">
-      <h4>ClickUp Relationships</h4>
-      ${relHtml}
-      <p style="font-size:11.5px;color:var(--text-muted);margin-top:8px">ClickUp relationships are set in ClickUp → task → Relate items. They will appear here automatically.</p>
     </div>
     ${crossHtml}`;
 }
@@ -7912,6 +8031,7 @@ function updateNFSubBranch(){
 }
 
 function updateNFFields(){
+  S._nfRel={};
   const type=document.getElementById('nf-type')?.value;
   const d=document.getElementById('nf-dyn');if(!d)return;
   const sources=(S.ref.leadSources||[]).map(r=>r[0]).filter(Boolean);
@@ -7934,8 +8054,11 @@ function updateNFFields(){
     d.innerHTML=`
       <div class="form-row">
         <div class="form-group"><label>Deal Name <span class="req">*</span></label><input type="text" id="nf-dealname"></div>
-        <div class="form-group"><label>Company / Account Name</label><input type="text" id="nf-acctname"></div>
+        <div class="form-group"><label>Company / Account Name</label><input type="text" id="nf-acctname" autocomplete="off" placeholder="Type to find an existing account" oninput="nfRelSearch('account')">
+          <div class="rel-results" id="nf-rel-account-results"></div><div class="rel-picked" id="nf-rel-account-picked"></div></div>
       </div>
+      <div class="form-group"><label>Main contact</label><input type="text" id="nf-rel-contact" autocomplete="off" placeholder="Type to find an existing contact or lead" oninput="nfRelSearch('contact')">
+        <div class="rel-results" id="nf-rel-contact-results"></div><div class="rel-picked" id="nf-rel-contact-picked"></div></div>
       <div class="form-row">
         <div class="form-group"><label>Opportunity / Value</label><input type="text" id="nf-opportunity" placeholder="e.g. $5,000/mo"></div>
         <div class="form-group"><label>Plan</label>
@@ -7978,6 +8101,43 @@ function updateNFFields(){
   // For Deal/Account, show email/phone already in dynamic section
   const sharedEmailRow=document.getElementById('nf-shared-email-row');
   if(sharedEmailRow)sharedEmailRow.style.display=isLeadContact?'grid':'none';
+}
+
+// New-deal form: tie the deal to an existing account and contact while
+// creating it. Typing searches; picking one links it on save and fills the
+// blanks. Typing again after a pick drops the pick (free text still works).
+const NF_REL={account:{input:'nf-acctname',types:['accounts']},contact:{input:'nf-rel-contact',types:['contacts','leads']}};
+function nfRelSearch(kind){
+  const cfg=NF_REL[kind],box=document.getElementById(`nf-rel-${kind}-results`);
+  if(!box)return;
+  S._nfRel=S._nfRel||{};
+  delete S._nfRel[kind];
+  document.getElementById(`nf-rel-${kind}-picked`).textContent='';
+  const q=document.getElementById(cfg.input).value;
+  const hits=searchCrmEntries(q,cfg.types,[]);
+  S._nfRelHits=S._nfRelHits||{};S._nfRelHits[kind]=hits;
+  box.innerHTML=hits.map((r,i)=>relOptHtml(r,`nfRelPick('${kind}',${i})`)).join('');
+}
+function nfRelPick(kind,i){
+  const hit=((S._nfRelHits||{})[kind]||[])[i];if(!hit)return;
+  nfRelSet(kind,hit);
+}
+function nfRelSet(kind,hit){
+  S._nfRel=S._nfRel||{};
+  S._nfRel[kind]={id:hit.id,type:hit.type,name:hit.name};
+  const input=document.getElementById(NF_REL[kind].input);
+  if(input)input.value=hit.name;
+  const box=document.getElementById(`nf-rel-${kind}-results`);if(box)box.innerHTML='';
+  const picked=document.getElementById(`nf-rel-${kind}-picked`);
+  if(picked)picked.textContent=`✓ Will be linked to this ${REL_LABEL[hit.type].toLowerCase()}`;
+  // The person's own email and phone fill the blanks; an account's are left alone.
+  const e=kind==='contact'?findEntry(hit.id):null;
+  if(e){
+    const cf=getCF(e.task);
+    const fill=(id,v)=>{const el=document.getElementById(id);if(el&&!el.value&&v)el.value=v;};
+    fill('nf-email',cf['primary contact email']||cf.email||'');
+    fill('nf-phone',cf.phone||cf['primary contact phone']||'');
+  }
 }
 
 async function submitEntry(){
@@ -8073,6 +8233,12 @@ async function submitEntry(){
       if(coName)await sfN(F.COMPANY_NAME,coName,'short_text');
       const oppRaw=document.getElementById('nf-opportunity')?.value?.trim();
       if(oppRaw)await sfN(F.OPPORTUNITY,parseFloat(oppRaw.replace(/[^0-9.]/g,''))||0,'currency');
+      // Link the account and contact picked in the form
+      for(const pick of Object.values(S._nfRel||{})){
+        try{await linkRecords(ntid,'pipeline',pick.id,pick.type);}
+        catch(e){fieldFailures.push(`link to ${pick.name}`);}
+      }
+      S._nfRel={};
       const planVal=document.getElementById('nf-plan')?.value;
       if(planVal){const planUUID=getLabelUUID('plan',planVal);if(planUUID)await sfN(F.PLAN,[planUUID],'labels');}
     }
@@ -10274,6 +10440,9 @@ const GUIDE_STEPS=[
   {id:'move-to-contacts',deck:'start',since:'2026-12-08',covers:['action:move-to-contacts','modal:move-modal'],go:GUIDE_FIRST_RECORD('leads'),
     title:'Move a lead to Contacts',
     body:'When a lead has run its course, Move to Contacts asks what the person is (client, supporter, resource/partner…) and moves the record with its history. Not a fit keeps them in Leads as Churned/Disqualified. Tick several leads in the list to move them together.'},
+  {id:'related-records',deck:'start',since:'2026-12-09',covers:[],go:GUIDE_FIRST_RECORD('pipeline'),
+    title:'Link records together',
+    body:'On any record, the Related tab links it to a lead, contact, deal or account: type a name, email or phone and pick the match. When you add a deal, type in Company / Account Name or Main contact to tie it to records you already have. Links show on both records.'},
   {id:'frontrow',deck:'start',since:'2026-12-08',covers:['action:add-to-frontrow','action:view-in-frontrow'],go:GUIDE_FIRST_RECORD('contacts'),
     title:'Give a client their portal',
     body:'On a contact or account, Add to Frontrow opens Frontrow Manager so the client can sign in and follow their updates on their phone. Once they are in Frontrow, the button says View in Frontrow.'},
