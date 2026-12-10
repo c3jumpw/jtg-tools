@@ -547,6 +547,23 @@
       ],
       "slides": ["frontrow"],
       "refs": []
+    },
+    {
+      "id": "related-records",
+      "date": "2026-12-09",
+      "version": "2.54.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Link records to each other without leaving the CRM",
+      "summary": "A record’s Related tab now has a search box: type a name, email or phone to link a lead, contact, deal or account, and click × to unlink. A new deal can be tied to an existing account and contact while you create it. Links are saved to ClickUp and show on both records.",
+      "details": [
+        "In a new deal, start typing in Company / Account Name or Main contact and pick from the matches. Picking a contact fills in their email and phone.",
+        "You can still type a company name that isn’t in the CRM yet; it is saved as text with no link.",
+        "Start a deal straight after Move to Contacts and the new contact is already linked."
+      ],
+      "slides": ["related-records"],
+      "refs": []
     }
   ]
 }

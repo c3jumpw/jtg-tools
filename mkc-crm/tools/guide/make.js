@@ -91,6 +91,7 @@ const STEPS = {
   'action-hub': { setup: view('tasks') },
   cmdk: { setup: async p => { await p.evaluate('openCmdk()'); await p.waitForTimeout(200); await p.keyboard.type('nor'); await p.waitForTimeout(300); }, target: '#cmdk .cmdk-box' },
   'move-to-contacts': { setup: async p => { await openRecord('leads')(p); await p.evaluate('openMoveModal(false)'); await p.waitForTimeout(300); await p.click('.move-type-cb[value="Supporter"]'); await p.waitForTimeout(150); }, target: '#move-modal .modal' },
+  'related-records': { setup: async p => { await openRecord('pipeline')(p); await p.evaluate("switchPfTab('related',[...document.querySelectorAll('.pf-tab')].find(t=>t.textContent.trim()==='Related'))"); await p.waitForSelector('#rel-search'); await p.fill('#rel-search', 'pe'); await p.waitForTimeout(300); }, target: '#rel-section' },
   frontrow: { setup: openRecord('contacts'), target: '#pf-frontrow-btn' },
   phone: { setup: async p => { await p.evaluate('openCreateSheet()'); await p.waitForTimeout(350); }, target: '#create-sheet .cs-box' },
   'whats-new': { setup: async p => {
