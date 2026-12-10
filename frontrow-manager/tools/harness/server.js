@@ -24,7 +24,9 @@ export async function start({ port = 0 } = {}) {
   const backend = fakeBackend({ sqlPath: SQL, seed: data });
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '',
-    FRONTROW_URL: 'https://frontrow.mkcworkspace.com'
+    FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
+    // Invented, so Settings → MKC Core shows the office door as set up.
+    OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000'
   });
   // The demo client, made the same way Settings makes it.
   const { setupDemo } = await import('../../lib/demo.js');

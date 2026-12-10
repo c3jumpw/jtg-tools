@@ -43,6 +43,20 @@ const K = [
 
 const page = (h1, p) => `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:system-ui,sans-serif;padding:28px;color:#1f2937;line-height:1.5}h1{font-size:26px;margin:0 0 8px}.card{border:1px solid #e5e7eb;border-radius:12px;padding:16px;background:#f9fafb}</style></head><body><h1>${h1}</h1><p>${p}</p><div class="card"><b>Next steps</b><ol><li>Review the new menu photos.</li><li>Approve the holiday hours post.</li></ol></div></body></html>`;
 
+// Lists in MKC Core's copy: [row id, name, kind, staff code].
+const CORE_LISTS = [
+  ['c1000000-0000-4000-8000-000000000001', 'Leads', 'crm_leads'],
+  ['c1000000-0000-4000-8000-000000000002', 'Pipeline', 'crm_pipeline'],
+  ['c1000000-0000-4000-8000-000000000003', 'Contacts', 'crm_contacts'],
+  ['c1000000-0000-4000-8000-000000000004', 'Companies & Accounts', 'crm_accounts'],
+  ['c1000000-0000-4000-8000-000000000005', 'Master CRM Tasks', 'crm_tasks'],
+  ['c1000000-0000-4000-8000-000000000006', 'Daily Sync', 'office_daily_sync'],
+  ['c1000000-0000-4000-8000-000000000007', 'Requests', 'office_requests'],
+  ['c1000000-0000-4000-8000-000000000008', 'Run Log', 'office_run_log'],
+  ['c1000000-0000-4000-8000-000000000009', 'Clean-up Projects', 'office_cleanup'],
+  ['c1000000-0000-4000-8000-000000000010', 'Staff · Nova (NOVA)', 'staff_home', 'nova']
+];
+
 export function seed() {
   const P = PEOPLE;
   return {
@@ -117,6 +131,16 @@ export function seed() {
     ],
     'frontrow.sync_runs': [
       { started_at: day(0), finished_at: day(0), status: 'ok', counts: { companies: 7, activeCompanies: 6, contacts: 8, contactsWithoutEmail: 0, accountsWithoutOrganization: 0 } }
+    ],
+    // MKC Core's copy of ClickUp work (Settings → MKC Core). Invented lists and tasks.
+    'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: [], active: true, synced_at: day(0) })),
+    'core.tasks': CORE_LISTS.flatMap(([listId], i) => Array.from({ length: [12, 5, 9, 7, 14, 1, 6, 4, 3, 2][i] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(i).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${i}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false }))),
+    'core.mirror_runs': [
+      { kind: 'full', started_at: day(0), finished_at: day(0), status: 'ok', counts: { lists: 10, tasks: 63, comments: 412, logs: 188, gone: 1, commentTasks: 63, commentTasksLeft: 0 } }
+    ],
+    'core.mirror_state': [
+      { key: 'webhooks', value: { endpoint: 'https://frontrow-manager.mkcworkspace.com/api/core-hook', checked_at: day(0), hooks: ['crm_leads', 'crm_pipeline', 'crm_contacts', 'crm_accounts', 'crm_tasks', 'office_folder'].map((name, i) => ({ name, id: `sample-hook-${i}`, secret: 'sample-not-a-secret' })) } },
+      { key: 'webhook_seen', value: { at: day(0), event: 'taskUpdated' } }
     ]
   };
 }

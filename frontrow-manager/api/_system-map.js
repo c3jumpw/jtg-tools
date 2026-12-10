@@ -14,9 +14,9 @@
 
 export const MAP = {
   title: 'Frontrow: how the pieces connect',
-  checked: '2026-12-07',
-  summary: 'Two apps on Vercel share one Supabase database. Clients read updates, reply and mark tasks done in the portal; the MKC team writes, reviews and publishes in the Manager, directly or from the CRM’s Add to Frontrow. Both apps note client activity in ClickUp (so it shows in the CRM) and send email through Resend; the Manager uses Gemini for short writing help and runs two daily jobs. Both deploy from GitHub c3jumpw/jtg-tools on every push to main.',
-  width: 1530,
+  checked: '2026-12-10',
+  summary: 'Two apps on Vercel share one Supabase database. Clients read updates, reply and mark tasks done in the portal; the MKC team writes, reviews and publishes in the Manager, directly or from the CRM’s Add to Frontrow. Both apps note client activity in ClickUp (so it shows in the CRM) and send email through Resend; the Manager uses Gemini for short writing help and runs two daily jobs. The Manager also hosts MKC Core’s server functions: a copy of the CRM and MKC office lists from ClickUp (webhooks plus a nightly pass) in the core schema, and the MKC office’s one door to it. Both deploy from GitHub c3jumpw/jtg-tools on every push to main.',
+  width: 1870,
   height: 800,
   // kind: person | app | data | service (sets the colour)
   nodes: [
@@ -30,19 +30,24 @@ export const MAP = {
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'FRONTROW_URL', 'MANAGER_URL']
     },
     {
-      id: 'db', kind: 'data', x: 450, y: 200, w: 340, h: 310, title: 'Supabase · MKC-Admin project',
+      id: 'db', kind: 'data', x: 450, y: 200, w: 340, h: 400, title: 'Supabase · MKC-Admin project',
       lines: [
         'frontrow schema: organizations, branches, companies (with rhythm and review), contacts, accounts, sign-in links, client sessions, updates, update reads, update replies, email choices, access requests, staff assignments, staff seen, settings, sync runs',
-        'core schema, shared with MKC Admin: people, tool access, staff sessions, magic links, audit log'
+        'core schema, shared with MKC Admin: people, tool access, staff sessions, magic links, audit log',
+        'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state — the copy of ClickUp work'
       ]
     },
     {
-      id: 'manager', kind: 'app', x: 940, y: 205, w: 320, h: 300, title: 'Frontrow Manager',
-      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC'],
-      routes: ['accounts', 'activity', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'daily', 'dashboard', 'demo', 'orgs', 'replies', 'requests', 'settings', 'sync', 'system-map', 'team', 'updates', 'view'],
-      env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'CLIENT_FROM_EMAIL', 'FRONTROW_URL', 'SITE_URL', 'PORTAL_ADMIN_EMAILS', 'CRON_SECRET', 'GEMINI_API_KEY']
+      id: 'manager', kind: 'app', x: 940, y: 205, w: 320, h: 340, title: 'Frontrow Manager',
+      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync, then MKC Core’s copy, 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC', 'MKC Core: ClickUp webhooks in (core-hook), the office’s door (core-office)'],
+      routes: ['accounts', 'activity', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'core-hook', 'core-office', 'core-sync', 'daily', 'dashboard', 'demo', 'orgs', 'replies', 'requests', 'settings', 'sync', 'system-map', 'team', 'updates', 'view'],
+      env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'CLIENT_FROM_EMAIL', 'FRONTROW_URL', 'SITE_URL', 'PORTAL_ADMIN_EMAILS', 'CRON_SECRET', 'GEMINI_API_KEY', 'OFFICE_CORE_KEY']
     },
-    { id: 'clickup', kind: 'service', x: 24, y: 640, w: 460, h: 132, title: 'ClickUp API (the CRM’s workspace)', hosts: ['api.clickup.com', 'app.clickup.com'], lines: ['Contacts, Accounts and CRM Tasks lists. In: daily sync, activity for notes and report drafts. Out: [FRONTROW] notes (published, client replies, tasks done), new contacts.'] },
+    { id: 'clickup', kind: 'service', x: 24, y: 640, w: 460, h: 132, title: 'ClickUp API (the CRM’s workspace)', hosts: ['api.clickup.com', 'app.clickup.com'], lines: ['CRM lists and the office’s SA - Digital Team lists. In: daily sync, MKC Core’s copy (webhooks and nightly), activity. Out: [FRONTROW] notes, new contacts, the office’s approved changes.'] },
+    {
+      id: 'office', kind: 'app', x: 1560, y: 225, w: 290, h: 300, title: 'MKC office',
+      lines: ['mkp-office.mkcworkspace.com', 'Vercel: mkp-tools-office · repo c3jumpw/mkp-tools', 'MK’s assistants. Reads the team’s lists and makes the changes MK approves, through MKC Core’s office door (server to server, OFFICE_CORE_KEY)', 'Its own data and Mission Control stay in the mkp-tools project']
+    },
     { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['To clients: sign-in links, new-update emails, replies, weekly summaries. To the team: sign-in links, client replies, tasks done, reviews, due reminders, report drafts.'] },
     { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['Short writing help only: titles, summaries, email notes, reply drafts, tidying ClickUp activity. Level set in Settings → AI drafting. Key: GEMINI_API_KEY.'] }
   ],
@@ -51,7 +56,8 @@ export const MAP = {
   links: [
     { from: 'clients:bottom', to: 'portal:top', label: 'sign in, read updates' },
     { from: 'team:bottom', to: 'manager:top', label: 'sign in by email link' },
-    { from: 'crm:bottom', to: 'manager:right', label: 'Add to Frontrow' },
+    { from: 'crm:bottom', to: [1220, 205], label: 'Add to Frontrow' },
+    { from: 'office:left', to: 'manager:right', label: 'office door', both: true },
     { from: 'portal:right', to: 'db:left', label: 'reads, writes', both: true },
     { from: 'manager:left', to: 'db:right', label: 'reads, writes', both: true },
     { from: 'portal:bottom', to: [150, 616], label: 'ClickUp, Resend' },
