@@ -1,34 +1,34 @@
 /* ============================================================
    MKC Core — the team app (work, clients, people). Also runs Frontrow's staff side.
-   Ink, warm paper and one coral highlight (the lit seat in the
-   Frontrow mark). Coral is for fills and markers; links and text
-   that need colour use --link, which passes contrast on white.
+   Colours and type follow the MKC CRM: navy sidebar, cool grey page,
+   MKC blue for actions and links (passes contrast on white), Montserrat.
+   --coral keeps its name but is now the bright MKC blue used for markers.
    ============================================================ */
 
-@font-face { font-family: 'Bricolage Grotesque'; src: url('../assets/fonts/bricolage-grotesque-latin-var.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: 'Figtree'; src: url('../assets/fonts/figtree-latin-var.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+/* Montserrat, SIL OFL 1.1 (assets/fonts/OFL-Montserrat.txt), the MKC CRM's font. */
+@font-face { font-family: 'Montserrat'; src: url('../assets/fonts/montserrat-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --ink: #15161D;
-  --ink-2: #1F2029;
-  --paper: #F6F4F0;
-  --steel: #565A66;
-  --dim: #9A978F;
-  --line: #E4DFD6;
-  --line-dark: #2C2D36;
-  --blue: #FF5A36;          /* focus rings and the active marker */
-  --blue-deep: #B5361A;     /* links and selected states: 5.5:1 on white */
-  --blue-tint: #FFEDE7;
-  --link: #B5361A;
-  --coral: #FF5A36;
+  --ink: #161B26;
+  --ink-2: #222A3A;
+  --paper: #F4F6F9;
+  --steel: #4F586B;
+  --dim: #717B8F;
+  --line: #E3E7EE;
+  --line-dark: #2A3242;
+  --blue: #2297F9;          /* focus rings */
+  --blue-deep: #0A6DC9;     /* links and selected states: 4.9:1 on white */
+  --blue-tint: #E8F2FD;
+  --link: #0A6DC9;
+  --coral: #2297F9;          /* the active menu marker and the mark's centre */
   --danger: #B42318;
   --success: #116B3A;
   --warn: #8A5A00;
   --gem: #5B4BDB;
   --gem-tint: #EEECFC;
 
-  --font-body: 'Figtree', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-body: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-display: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 10px;
 }
@@ -74,7 +74,7 @@ a:hover { text-decoration: underline; }
 .sidebar .brand:hover { text-decoration: none; opacity: .85; }
 .sidebar .brand img { height: 28px; width: auto; }
 .brand-word { font-weight: 800; font-size: 20px; letter-spacing: .02em; color: #fff; line-height: 28px; }
-.brand-word-dark { color: var(--ink, #15161D); font-size: 28px; line-height: 40px; }
+.brand-word-dark { color: var(--ink, #161B26); font-size: 28px; line-height: 40px; }
 .brand-mark { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px; }
 .login-card .brand .brand-mark { width: 40px; height: 40px; border-radius: 10px; }
 .mobile-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; }
@@ -141,8 +141,8 @@ textarea.code { font-family: var(--font-mono); font-size: 13px; line-height: 1.4
 }
 .btn:hover { text-decoration: none; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-.btn-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-.btn-primary:hover:not(:disabled) { background: #000; }
+.btn-primary { background: var(--blue-deep); color: #fff; border-color: var(--blue-deep); }
+.btn-primary:hover:not(:disabled) { background: #0859A6; border-color: #0859A6; }
 .btn-go { background: var(--success); color: #fff; border-color: var(--success); }
 .btn-go:hover:not(:disabled) { background: #0F5F30; }
 .btn-secondary { background: #fff; color: var(--ink); border-color: var(--line); }
