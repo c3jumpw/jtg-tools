@@ -265,7 +265,7 @@ function renderFinishSignin(token) {
     }
   }, [btn]);
   fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
-    h('div', { class: 'brand' }, h('img', { src: 'assets/brand/frontrow-on-light.png', alt: 'Frontrow', width: 186, height: 41 })),
+    h('div', { class: 'brand' }, coreBrand(true)),
     h('h1', {}, 'Finish signing in'),
     h('p', {}, 'Tap below to open MKC Core on this device.'),
     form,
@@ -307,6 +307,14 @@ async function boot() {
   }
 }
 
+// MKC Core's own mark and name. Frontrow keeps its own logo for clients.
+function coreBrand(onLight) {
+  return [
+    h('img', { class: 'brand-mark', src: 'assets/brand/core-mark.svg', alt: '', width: 32, height: 32 }),
+    h('span', { class: onLight ? 'brand-word brand-word-dark' : 'brand-word' }, 'MKC Core')
+  ];
+}
+
 function renderLogin(message) {
   document.title = 'Sign in · MKC Core';
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'email', required: true, placeholder: 'you@company.com', inputmode: 'email' });
@@ -335,7 +343,7 @@ function renderLogin(message) {
     }
   }, [field('Work email', email), submit]);
   fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
-    h('div', { class: 'brand' }, h('span', { class: 'brand-word brand-word-dark' }, 'MKC Core')),
+    h('div', { class: 'brand' }, coreBrand(true)),
     h('h1', {}, 'Sign in'),
     h('p', {}, 'For the team: work, client portals, people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
     form,
@@ -382,7 +390,7 @@ function renderApp() {
   const me = state.me;
 
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
-    h('a', { class: 'brand', href: '#/clients' }, h('span', { class: 'brand-word' }, 'MKC Core')),
+    h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
     h('nav', {}, items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null }, [
       h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label
     ]))),
@@ -405,7 +413,7 @@ function renderApp() {
   ]);
   mobileSelect.value = active;
   const mobilenav = h('div', { class: 'mobilenav' }, [
-    h('a', { href: '#/clients', 'aria-label': 'MKC Core home' }, h('img', { src: 'assets/brand/frontrow-on-dark.png', alt: 'Frontrow', width: 100, height: 22 })),
+    h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
     mobileSelect
   ]);
 
