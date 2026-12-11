@@ -1,4 +1,4 @@
-/* MKC Frontrow Manager — single-page staff tool.
+/* MKC Core — single-page staff tool.
  *
  * Writes and publishes client portal updates. Every rule about who may see or
  * change what lives on the server (lib/access.js); this file only hides
@@ -230,7 +230,7 @@ const LOGIN_ERRORS = {
   badlink: 'That sign-in link isn’t valid. Ask for a new one.',
   used: 'That link has already been used. Ask for a new one.',
   expired: 'That link expired. Ask for a new one.',
-  notallowed: 'That email doesn’t have Frontrow Manager access. Ask a super admin to add you.',
+  notallowed: 'That email doesn’t have MKC Core access. Ask a super admin to add you.',
   server: 'Something went wrong signing you in. Try again.'
 };
 
@@ -246,8 +246,8 @@ const LINK_CODES = {
  *  address bar at once and only spent when the person taps Continue, so a
  *  mail scanner that opens the link can't use it up. */
 function renderFinishSignin(token) {
-  document.title = 'Sign in · Frontrow Manager';
-  const btn = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Continue to Frontrow Manager');
+  document.title = 'Sign in · MKC Core';
+  const btn = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Continue to MKC Core');
   const msg = h('div', { class: 'login-msg', role: 'status', 'aria-live': 'polite' });
   const form = h('form', {
     novalidate: true,
@@ -267,7 +267,7 @@ function renderFinishSignin(token) {
   fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
     h('div', { class: 'brand' }, h('img', { src: 'assets/brand/frontrow-on-light.png', alt: 'Frontrow', width: 186, height: 41 })),
     h('h1', {}, 'Finish signing in'),
-    h('p', {}, 'Tap below to open the Frontrow Manager on this device.'),
+    h('p', {}, 'Tap below to open MKC Core on this device.'),
     form,
     msg
   ])));
@@ -301,14 +301,14 @@ async function boot() {
       return;
     }
     if (/^#\/add\/[a-z0-9]+$/i.test(location.hash)) { try { localStorage.setItem('frm_next', location.hash); } catch { /* ignore */ } }
-    renderLogin(me && me.revoked ? 'Your Frontrow Manager access has been removed. Ask a super admin if that’s a mistake.' : loginMsg);
+    renderLogin(me && me.revoked ? 'Your MKC Core access has been removed. Ask a super admin if that’s a mistake.' : loginMsg);
   } catch (e) {
     renderLogin(e.message || 'Can’t reach the server right now.');
   }
 }
 
 function renderLogin(message) {
-  document.title = 'Sign in · Frontrow Manager';
+  document.title = 'Sign in · MKC Core';
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'email', required: true, placeholder: 'you@company.com', inputmode: 'email' });
   const submit = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Email me a sign-in link');
   const msg = h('div', { class: `login-msg${message ? ' err' : ''}`, role: 'status', 'aria-live': 'polite' }, message || '');
@@ -335,9 +335,9 @@ function renderLogin(message) {
     }
   }, [field('Work email', email), submit]);
   fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
-    h('div', { class: 'brand' }, h('img', { src: 'assets/brand/frontrow-on-light.png', alt: 'Frontrow', width: 186, height: 41 })),
-    h('h1', {}, 'Frontrow Manager'),
-    h('p', {}, 'For the team: manage client portals, people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
+    h('div', { class: 'brand' }, h('span', { class: 'brand-word brand-word-dark' }, 'MKC Core')),
+    h('h1', {}, 'Sign in'),
+    h('p', {}, 'For the team: work, client portals, people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
     form,
     msg,
     h('p', { class: 'login-alt' }, ['Are you a client? ', h('a', { href: CLIENT_SIGNIN }, 'Client sign in →')])
@@ -382,7 +382,7 @@ function renderApp() {
   const me = state.me;
 
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
-    h('a', { class: 'brand', href: '#/clients' }, h('img', { src: 'assets/brand/frontrow-manager-on-dark.png', alt: 'Frontrow Manager', width: 190, height: 28 })),
+    h('a', { class: 'brand', href: '#/clients' }, h('span', { class: 'brand-word' }, 'MKC Core')),
     h('nav', {}, items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null }, [
       h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label
     ]))),
@@ -405,7 +405,7 @@ function renderApp() {
   ]);
   mobileSelect.value = active;
   const mobilenav = h('div', { class: 'mobilenav' }, [
-    h('a', { href: '#/clients', 'aria-label': 'Frontrow Manager home' }, h('img', { src: 'assets/brand/frontrow-on-dark.png', alt: 'Frontrow', width: 100, height: 22 })),
+    h('a', { href: '#/clients', 'aria-label': 'MKC Core home' }, h('img', { src: 'assets/brand/frontrow-on-dark.png', alt: 'Frontrow', width: 100, height: 22 })),
     mobileSelect
   ]);
 
@@ -567,7 +567,7 @@ async function runSyncNow(btn) {
 /* ---------- Clients ---------- */
 
 async function viewClients(main, seq) {
-  document.title = 'Clients · Frontrow Manager';
+  document.title = 'Clients · MKC Core';
   let data; let sync = null;
   try {
     [data, sync] = await Promise.all([api('/api/companies'), can('manageClients') ? api('/api/sync').catch(() => null) : Promise.resolve(null)]);
@@ -728,7 +728,7 @@ async function viewClient(main, seq, companyId, tab) {
   const c = detail.company;
   const org = orgOf(c.organizationId);
   const br = branchOf(c.organizationId, c.branchId);
-  document.title = `${c.name} · Frontrow Manager`;
+  document.title = `${c.name} · MKC Core`;
 
   const tabs = [
     { id: 'updates', label: 'Updates' },
@@ -1050,7 +1050,7 @@ function tabSettings(body, c) {
 /* ---------- Accounts (everyone, across clients) ---------- */
 
 async function viewAccounts(main, seq) {
-  document.title = 'Accounts · Frontrow Manager';
+  document.title = 'Accounts · MKC Core';
   const search = h('input', { type: 'search', placeholder: 'Search by name or email', 'aria-label': 'Search people' });
   const results = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   let companies = [];
@@ -1117,7 +1117,7 @@ function linkToClient(p, companies) {
 /* ---------- Access requests ---------- */
 
 async function viewRequests(main, seq) {
-  document.title = 'Requests · Frontrow Manager';
+  document.title = 'Requests · MKC Core';
   let data; let companies = [];
   try { [data, companies] = await Promise.all([api('/api/requests'), api('/api/companies').then((d) => d.companies || [])]); }
   catch (e) { if (!stale(seq)) showError(main, e); return; }
@@ -1165,7 +1165,7 @@ async function viewRequests(main, seq) {
 /* ---------- Organizations ---------- */
 
 async function viewOrgs(main, seq) {
-  document.title = 'Organizations · Frontrow Manager';
+  document.title = 'Organizations · MKC Core';
   try { await loadOrgs(); } catch (e) { if (!stale(seq)) showError(main, e); return; }
   if (stale(seq)) return;
   const actions = can('manageTeam') ? [h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editOrg(null) }, '+ Add organization')] : [];
@@ -1266,7 +1266,7 @@ function editBranch(o, br) {
 /* ---------- Add to Frontrow (from the CRM) ---------- */
 
 async function viewAdd(main, seq, clickupId) {
-  document.title = 'Add to Frontrow · Frontrow Manager';
+  document.title = 'Add to Frontrow · MKC Core';
   fill(main, pageHead('Add to Frontrow', 'Bringing this ClickUp entry in…'), h('div', { class: 'loading' }, 'Checking ClickUp…'));
   let r;
   try { r = await api('/api/sync', { method: 'POST', body: { clickupId } }); }
@@ -1765,7 +1765,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
 /* ---------- Prompt library ---------- */
 
 function viewPrompts(main, seq, focusId) {
-  document.title = 'Prompt library · Frontrow Manager';
+  document.title = 'Prompt library · MKC Core';
   const sender = state.me.fullName && !state.me.fullName.includes('@') ? state.me.fullName : '';
   const cards = FORMATS.map((f) => {
     const text = buildPrompt(f.id, { sender });
@@ -1815,7 +1815,7 @@ function viewPrompts(main, seq, focusId) {
 /* ---------- Team ---------- */
 
 async function viewTeam(main, seq) {
-  document.title = 'Team · Frontrow Manager';
+  document.title = 'Team · MKC Core';
   let data;
   try { data = await api('/api/team'); } catch (e) { if (!stale(seq)) showError(main, e); return; }
   if (stale(seq)) return;
@@ -1845,7 +1845,7 @@ async function viewTeam(main, seq) {
       manage ? h('td', { class: 'row-actions' }, locked ? (p.bootstrap ? h('span', { class: 'muted', title: 'Set in the PORTAL_ADMIN_EMAILS setting' }, 'Set in Vercel') : null) : h('button', {
         class: 'btn btn-danger btn-sm', type: 'button',
         onclick: async () => {
-          if (!confirm(`Remove ${p.fullName || p.email}’s Frontrow Manager access? Their client assignments are removed too.`)) return;
+          if (!confirm(`Remove ${p.fullName || p.email}’s MKC Core access? Their client assignments are removed too.`)) return;
           try { await api(`/api/team?personId=${p.personId}`, { method: 'DELETE' }); toast('Access removed.'); renderApp(); }
           catch (err) { fail(err); }
         }
@@ -1877,7 +1877,7 @@ async function viewTeam(main, seq) {
   }, '+ Add team member')] : [];
 
   fill(main, 
-    pageHead('Team', 'Who can use the Frontrow Manager, and what each role can do.', actions),
+    pageHead('Team', 'Who can use MKC Core, and what each role can do.', actions),
     h('div', { class: 'card', style: 'padding:6px 8px' }, team.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
       h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)
@@ -1991,7 +1991,7 @@ function openTour({ first = false, onDone } = {}) {
   const steps = stepsForMe();
   let i = 0;
   sheet({
-    label: 'Frontrow Manager tour', className: 'tour', onClose: onDone,
+    label: 'MKC Core tour', className: 'tour', onClose: onDone,
     build: (box, close) => {
       const draw = () => {
         const s = steps[i];
@@ -2047,7 +2047,7 @@ function openNews(items, mode) {
 }
 
 async function viewChangelog(main, seq) {
-  document.title = 'Change log · Frontrow Manager';
+  document.title = 'Change log · MKC Core';
   await loadChangelog();
   if (stale(seq)) return;
   if (!CL.loaded) { showError(main, new Error('The change log couldn’t be loaded. Reload to try again.')); return; }
@@ -2081,7 +2081,7 @@ async function viewChangelog(main, seq) {
 /* ---------- Dashboard ---------- */
 
 async function viewDashboard(main, seq) {
-  document.title = 'Dashboard · Frontrow Manager';
+  document.title = 'Dashboard · MKC Core';
   fill(main, pageHead('Dashboard', 'What needs doing across your clients.'), h('div', { class: 'loading' }, 'Loading…'));
   let d;
   try { d = await api('/api/dashboard'); } catch (e) { if (!stale(seq)) showError(main, e); return; }
@@ -2142,7 +2142,7 @@ async function viewDashboard(main, seq) {
 /* ---------- Guide ---------- */
 
 function viewGuide(main) {
-  document.title = 'Guide · Frontrow Manager';
+  document.title = 'Guide · MKC Core';
   const steps = stepsForMe();
   fill(main,
     pageHead('Guide', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}. Pictures are retaken from sample data whenever Frontrow changes.`, [
@@ -2171,7 +2171,7 @@ function viewGuide(main) {
 
 async function viewSettings(main, seq, section) {
   if (!isSuper()) { location.hash = '#/clients'; return; }
-  document.title = 'Settings · Frontrow Manager';
+  document.title = 'Settings · MKC Core';
   const sections = [
     { id: 'roles', label: 'Roles and permissions' },
     { id: 'demo', label: 'Demo and testing' },

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { select, insert, json, emailFilter, sameEmail } from './core.js';
 
-/* Staff sign-in for the Frontrow Manager.
+/* Staff sign-in for MKC Core.
  *
  * Same model as MKC Admin: server-issued magic links, an HTTP-only session
  * cookie, and the shared core.magic_links / core.sessions tables, so one MKC
  * team member has one identity across tools. Access is per tool: a person
- * may enter the Frontrow Manager only with a core.tool_access row for tool
+ * may enter MKC Core only with a core.tool_access row for tool
  * 'portal'. Every callback checks its OWN tool's access before consuming a
  * link, so a link minted here cannot open MKC Admin for someone without
  * booking access, and vice versa.
@@ -89,7 +89,7 @@ export async function requireSession(request) {
   if (!s) throw json(401, { error: 'Session invalid or expired.' });
   if (new Date(s.expires_at).getTime() <= Date.now()) throw json(401, { error: 'Session expired.' });
   const role = await getAccessRole(s.email);
-  if (!role) throw json(403, { error: 'Your Frontrow Manager access has been removed.' });
+  if (!role) throw json(403, { error: 'Your MKC Core access has been removed.' });
   let personId = s.person_id;
   let fullName = s.email;
   if (!personId) {

@@ -264,6 +264,21 @@
         "Super Admin is private to super admins."
       ],
       "slides": ["work"]
+    },
+    {
+      "id": "mkc-core-name",
+      "date": "2026-12-11",
+      "version": "2.0",
+      "app": "both",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Frontrow Manager is now MKC Core",
+      "summary": "The team app has a new name. It holds your work and projects as well as client portals, people and updates. Frontrow, the client portal, keeps its name.",
+      "details": [
+        "Sign-in emails, page titles and the menu say MKC Core, and so does the team sign-in link on Frontrow.",
+        "The current address keeps working."
+      ]
     }
   ]
 }

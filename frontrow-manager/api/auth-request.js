@@ -20,7 +20,7 @@ export default route(async (request) => {
   // Same answer, in about the same time, whether or not the address has
   // access, so this form cannot be used to discover who is on the team.
   const started = Date.now();
-  const generic = async () => { await atLeast(1500, started); return json(200, { ok: true, message: 'If that email has Frontrow Manager access, a sign-in link is on the way.' }); };
+  const generic = async () => { await atLeast(1500, started); return json(200, { ok: true, message: 'If that email has MKC Core access, a sign-in link is on the way.' }); };
   if (!(await getAccessRole(email))) return generic();
 
   const raw = randomBytes(24).toString('base64url');

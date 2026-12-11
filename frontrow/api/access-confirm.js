@@ -40,7 +40,7 @@ export default route(async (request) => {
 
   const [org] = req.organization_id ? await orgsByIds([req.organization_id]) : [null];
   const note = `Frontrow access request${org ? ` (${org.name} portal)` : ''}: ${fullName}${companyName ? `, ${companyName}` : ''} <${req.email}>.` +
-    `${message ? ` Message: "${message}"` : ''} Not linked to an active account yet — approve it in Frontrow Manager → Requests, or link them to an active account in ClickUp.`;
+    `${message ? ` Message: "${message}"` : ''} Not linked to an active account yet — approve it in MKC Core → Requests, or link them to an active account in ClickUp.`;
 
   let taskId = null;
   if (clickupAvailable()) {

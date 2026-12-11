@@ -19,12 +19,12 @@ function page(status, title, message) {
 }
 
 export default route(async (request) => {
-  if (request.method !== 'GET') return page(405, 'Not available', 'Use the preview button in the Frontrow Manager.');
+  if (request.method !== 'GET') return page(405, 'Not available', 'Use the preview button in MKC Core.');
   let session;
   try {
     session = await requireSession(request);
   } catch (e) {
-    return page(401, 'Signed out', 'Sign in to the Frontrow Manager again to preview this page.');
+    return page(401, 'Signed out', 'Sign in to MKC Core again to preview this page.');
   }
   const id = new URL(request.url).searchParams.get('id');
   let u;

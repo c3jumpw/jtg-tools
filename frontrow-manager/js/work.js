@@ -1,4 +1,4 @@
-/* MKC Core's Work space in Frontrow Manager: My work, spaces and projects,
+/* MKC Core's Work space in MKC Core: My work, spaces and projects,
  * list and board views, and one item with everything ClickUp kept on a task
  * (status, priority, dates, assignees, watchers, tags, custom fields,
  * checklist, time, repeats, sub-items, CRM links, comments).
@@ -54,7 +54,7 @@ async function send(x, body, msg) {
 
 async function viewHome(main, seq, x) {
   const { h, fill, pageHead, badge } = x;
-  document.title = 'Work · Frontrow Manager';
+  document.title = 'Work · MKC Core';
   let mine; let spaces;
   try { [mine, spaces] = await Promise.all([x.api('/api/work?view=mine'), x.api('/api/work?view=spaces')]); }
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
@@ -119,7 +119,7 @@ async function viewProject(main, seq, x, id) {
   try { d = await x.api(`/api/work?view=project&id=${encodeURIComponent(id)}`); }
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
-  document.title = `${d.project.name} · Work · Frontrow Manager`;
+  document.title = `${d.project.name} · Work · MKC Core`;
   const statuses = d.project.statuses;
   const top = d.items.filter((i) => !i.parent_id);
   const subs = (i) => d.items.filter((c) => c.parent_id === i.id).length;
@@ -260,7 +260,7 @@ async function viewItem(main, seq, x, id) {
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   const i = d.item;
-  document.title = `${i.title} · Work · Frontrow Manager`;
+  document.title = `${i.title} · Work · MKC Core`;
   const upd = async (change, value, msg = 'Saved.') => { const r = await send(x, { op: 'update', id: i.id, change, value }, msg); if (r) x.renderApp(); return r; };
   const me = x.me();
 

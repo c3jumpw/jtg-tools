@@ -1,4 +1,4 @@
-/* The Frontrow Manager tour and picture guide.
+/* The MKC Core tour and picture guide.
  *
  * Each step is one slide of the first-sign-in tour and one card on the Guide
  * page. `min` is the lowest role that sees it (RANK below), `route` is where
@@ -22,8 +22,8 @@ export const GUIDE_DECKS = [
 export const GUIDE_STEPS = [
   {
     id: 'welcome', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: [],
-    title: 'Welcome to Frontrow Manager',
-    body: 'This is where the MKC team writes and publishes the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guide in the menu.'
+    title: 'Welcome to MKC Core',
+    body: 'MKC Core is the MKC team’s app: your work and projects, plus the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guide in the menu.'
   },
   {
     id: 'dashboard', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-07', covers: ['nav:dashboard'],

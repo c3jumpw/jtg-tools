@@ -1,7 +1,7 @@
 import { esc } from './core.js';
 
 /* Client emails, in the organization's colours, with "Powered by Frontrow"
- * underneath. Shared by Frontrow and Frontrow Manager (copied). Table layout
+ * underneath. Shared by Frontrow and MKC Core (copied). Table layout
  * and inline styles because email clients ignore most CSS. */
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -141,8 +141,8 @@ export function digestEmail({ org, items, portalUrl }, env) {
 }
 
 /** Plain emails to the MKC team (replies, tasks done, reminders, reviews). */
-export function staffEmail({ title, intro, lines = [], url, label = 'Open Frontrow Manager' }, env) {
-  const team = { name: 'Frontrow Manager', branding: { ink: '#15161D', accent: '#15161D' } };
+export function staffEmail({ title, intro, lines = [], url, label = 'Open MKC Core' }, env) {
+  const team = { name: 'MKC Core', branding: { ink: '#15161D', accent: '#15161D' } };
   const list = lines.length ? `<ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.6;color:#374151">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
   const inner = h1(title) + (intro ? p(esc(intro)) : '') + list + (url ? button(team, url, label) : '');
   const text = `${title}\n\n${intro || ''}\n${lines.map((l) => `- ${l}`).join('\n')}\n\n${url || ''}`;
