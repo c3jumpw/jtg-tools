@@ -11,7 +11,10 @@ app in this repo).
 - Suggested domain: `frontrow-manager.mkcworkspace.com`
 - Database: Supabase project MKC-Admin (`symbmscaajjmgywbifhv`), schema `frontrow`
   (migrations in `sql/`, all applied: 001 foundation, 002 org logos,
-  003 one-click sign-in links, 004 demo client and staff_seen)
+  003 one-click sign-in links, 004 demo client and staff_seen, 005 rhythm,
+  review and replies, 006 staff from ClickUp, 007 MKC Core's copy of ClickUp
+  work in schema `core`)
+- Also hosts **MKC Core**'s server functions for now (see "MKC Core" below)
 
 ## How Frontrow is organised
 
@@ -102,8 +105,11 @@ Enforced on the server (`lib/access.js`); the browser only hides buttons.
 | `GEMINI_API_KEY` | optional; writing help (titles, summaries, email notes, reply drafts). Pages come from Copy prompt |
 | `GEMINI_MODEL_FREE`, `GEMINI_MODEL_STANDARD`, `GEMINI_MODEL_PREMIUM`, `GEMINI_PAUSED` | optional (`GEMINI_PAUSED=1` forces the paused state); the level is chosen in Settings → AI drafting |
 | `STAFF_FROM_EMAIL`, `MANAGER_URL` | optional; sender for team notices (default `FROM_EMAIL`) and the Manager address in them |
+| `OFFICE_CORE_KEY` | a long random string (at least 32 characters) that opens MKC Core's door for the MKC office; the **same value** goes in the office's Vercel project (`mkp-tools-office`). Unset, the door stays shut |
+| `CLICKUP_LIST_LEADS`, `CLICKUP_LIST_PIPELINE`, `CLICKUP_FOLDER_DIGITAL_TEAM`, `CLICKUP_WORKSPACE_ID`, `CLICKUP_OWNER_USER_ID`, `CORE_COMMENT_BUDGET`, `CORE_CLICKUP_PACE_MS` | optional; only if MKC Core's lists change (`lib/mirror.js` has the defaults) |
 
-Daily jobs (`vercel.json` crons): `/api/sync` at 07:17 UTC, and `/api/daily`
+Daily jobs (`vercel.json` crons): `/api/sync` at 07:17 UTC (the Frontrow
+sync, then MKC Core's nightly copy and a check of its ClickUp webhooks), and `/api/daily`
 at 12:41 UTC (due-update reminders, weekly summaries on the chosen weekday,
 monthly report drafts on the chosen day; switched in Settings →
 Notifications).
@@ -124,6 +130,35 @@ if those change.
    ClickUp**, then Team → give everyone else their role.
 5. Organizations → upload/point MCO and UNY logos when you have them
    (`/assets/orgs/<slug>/…` in the `frontrow` app, or an https link).
+
+## MKC Core (phase 1)
+
+MKC Core is MKC's own database: the MKC-Admin project, schema `core`. In
+phase 1 it keeps a read-only copy of ClickUp work (`sql/007_core_work_mirror.sql`,
+`lib/mirror.js`):
+
+- **What:** the CRM lists (Leads, Pipeline, Contacts, Accounts, Master CRM
+  Tasks) and every list in Super Admin › SA - Digital Team (Daily Sync,
+  Requests, Run Log, Reports, Clean-up Projects, each assistant's
+  "Staff · Name (CODE)" home list). Tasks with status, due date, priority,
+  assignees, description, tags, custom fields and links; every comment, with
+  CRM activity lines (`[LOG] what — who | when`) split into their parts.
+- **How it stays current:** ClickUp webhooks (one per CRM list and one for the
+  office folder, so no other space's events reach us) post to
+  `/api/core-hook`, which checks the signature and copies the task again from
+  ClickUp. The nightly job runs a full pass and re-checks the webhooks.
+  Tasks that leave ClickUp are marked `gone`, never deleted.
+- **Settings → MKC Core** (super admins): what is copied, the last pass,
+  **Copy now** and **Connect webhooks**.
+- **The office door** (`/api/core-office`, server to server with
+  `OFFICE_CORE_KEY`): the MKC office reads the copy and makes the changes MK
+  approves (status, due date, priority, comment, activity line, new request,
+  new account). Writes still go to ClickUp in phase 1 and are read back from
+  the copy.
+
+First run after deploying: Settings → MKC Core → **Copy now** (repeat until
+no comments are waiting; ClickUp allows about 100 calls a minute), then
+**Connect webhooks**.
 
 ## Security
 

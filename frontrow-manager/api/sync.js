@@ -6,6 +6,7 @@ import { audit } from '../lib/pipeline.js';
 import { runSync, importFromClickUp } from '../lib/sync.js';
 import { clickupAvailable } from '../lib/clickup.js';
 import { describeContacts } from '../lib/invites.js';
+import { runMirror, registerWebhooks, hookEndpoint } from '../lib/mirror.js';
 
 /* ClickUp sync.
  *
@@ -13,7 +14,8 @@ import { describeContacts } from '../lib/invites.js';
  *   POST                      full sync now (managers and super admins)
  *   POST { clickupId }        import one contact or account (the CRM's
  *                             "Add to Frontrow" button lands here)
- *   GET  with Authorization: Bearer $CRON_SECRET   nightly full sync
+ *   GET  with Authorization: Bearer $CRON_SECRET   nightly full sync, then
+ *                             MKC Core's nightly copy of ClickUp (lib/mirror.js)
  */
 
 export default route(async (request) => {
@@ -22,7 +24,23 @@ export default route(async (request) => {
   const expected = Buffer.from(`Bearer ${cron || ''}`);
   if (request.method === 'GET' && cron && auth.length === expected.length && timingSafeEqual(auth, expected)) {
     if (!clickupAvailable()) return json(503, { error: 'ClickUp is not connected.' });
-    return json(200, await runSync({}));
+    const started = Date.now();
+    const frontrow = await runSync({});
+    // Then MKC Core's nightly pass, in the time this function has left. Its
+    // own failure is recorded in core.mirror_runs and never undoes the sync.
+    let core = null;
+    try {
+      core = await runMirror({ kind: 'full', deadline: started + 250_000 });
+    } catch (e) {
+      console.error('MKC Core nightly pass failed', e && e.message);
+      core = { status: 'failed' };
+    }
+    // And that ClickUp still sends changes as they happen (replaces a failing webhook).
+    if (hookEndpoint()) {
+      try { core.webhooks = (await registerWebhooks({ endpoint: hookEndpoint() })).hooks.map((x) => x.status); }
+      catch (e) { console.error('MKC Core webhook check failed', e && e.message); }
+    }
+    return json(200, { ...frontrow, core });
   }
 
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });

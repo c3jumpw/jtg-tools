@@ -51,7 +51,8 @@ export function schemaFromMigration(sqlPath) {
   const files = readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f) && f >= first).sort();
   const sql = files.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   const tables = { ...CORE };
-  const re = /create table (?:if not exists )?(frontrow\.\w+) \(([\s\S]*?)\n\);/g;
+  // frontrow tables, and the core tables MKC Core adds (007 onwards).
+  const re = /create table (?:if not exists )?((?:frontrow|core)\.\w+) \(([\s\S]*?)\n\);/g;
   let m;
   while ((m = re.exec(sql))) {
     const cols = [];
@@ -95,7 +96,12 @@ const UNIQUE = {
   'frontrow.staff_seen': [['person_id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
-  'frontrow.notification_prefs': [['contact_id']]
+  'frontrow.notification_prefs': [['contact_id']],
+  'core.lists': [['clickup_list_id']],
+  'core.tasks': [['clickup_id']],
+  'core.task_comments': [['clickup_comment_id']],
+  'core.task_links': [['from_task_id', 'to_clickup_id', 'field_name']],
+  'core.mirror_state': [['key']]
 };
 
 function splitTop(s) {
@@ -131,7 +137,9 @@ function likeToRegex(pattern) {
 
 function test(value, op) {
   const [kind, ...rest] = op.split('.');
-  const arg = rest.join('.');
+  // Inside or=(…) a value with reserved characters comes in double quotes.
+  const raw = rest.join('.');
+  const arg = /^".*"$/.test(raw) ? raw.slice(1, -1) : raw;
   const v = value === undefined ? null : value;
   if (kind === 'not') return !test(value, arg);
   if (kind === 'eq') return v !== null && String(v) === arg;
@@ -154,13 +162,17 @@ function testOr(row, expr) {
   });
 }
 
-/** A small fake ClickUp: tasks by id, list membership, comments, created tasks. */
-export function fakeClickUp({ tasks = [], fields = {}, listFields = null } = {}) {
+/** A small fake ClickUp: tasks by id, list membership, comments, created
+ *  tasks, list and folder details, task edits and webhooks. */
+export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists = [] } = {}) {
   const store = new Map(tasks.map((t) => [String(t.id), { ...t }]));
   const comments = [];
   const created = [];
   const relations = [];
+  const edits = [];
+  const webhooks = [];
   let nextId = 900000;
+  let nextComment = 7000;
   async function handle(url, init = {}) {
     const u = new URL(url);
     const path = u.pathname.replace('/api/v2', '');
@@ -187,17 +199,63 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null } = {})
     if (method === 'GET' && (m = path.match(/^\/task\/([^/]+)\/comment$/))) {
       const t = store.get(decodeURIComponent(m[1]));
       if (!t) return send(404, { err: 'Task not found', ECODE: 'ITEM_015' });
-      const posted = comments.filter((c) => c.taskId === t.id).map((c, i) => ({ id: `p${i}`, comment_text: c.text, date: String(Date.now()), user: { username: 'Frontrow' } }));
-      return send(200, { comments: [...posted.reverse(), ...(t._comments || [])] });
+      const posted = comments.filter((c) => c.taskId === t.id).map((c) => ({ id: c.id, comment_text: c.text, date: c.date, user: { username: 'Frontrow' } }));
+      // Newest first, 25 a page; start_id asks for the page after that comment.
+      const all = [...posted.reverse(), ...(t._comments || [])];
+      const after = u.searchParams.get('start_id');
+      const from = after ? all.findIndex((c) => String(c.id) === after) + 1 : 0;
+      return send(200, { comments: all.slice(from, from + 25) });
     }
     if (method === 'POST' && (m = path.match(/^\/task\/([^/]+)\/comment$/))) {
-      comments.push({ taskId: decodeURIComponent(m[1]), text: JSON.parse(init.body).comment_text });
-      return send(200, { id: String(comments.length) });
+      const id = String(nextComment++);
+      comments.push({ id, taskId: decodeURIComponent(m[1]), text: JSON.parse(init.body).comment_text, date: String(Date.now()) });
+      return send(200, { id, hist_id: `h${id}`, date: Date.now() });
+    }
+    if (method === 'PUT' && (m = path.match(/^\/task\/([^/]+)$/))) {
+      const t = store.get(decodeURIComponent(m[1]));
+      if (!t) return send(404, { err: 'Task not found', ECODE: 'ITEM_015' });
+      const body = JSON.parse(init.body);
+      edits.push({ id: t.id, body });
+      if (body.status !== undefined) {
+        const l = lists.find((x) => String(x.id) === String(t.list && t.list.id));
+        const st = l && (l.statuses || []).find((s) => s.status.toLowerCase() === String(body.status).toLowerCase());
+        if (l && !st) return send(400, { err: 'Status not found', ECODE: 'CRTSK_001' });
+        t.status = { status: st ? st.status : body.status, type: st ? st.type : 'custom' };
+      }
+      if (body.due_date !== undefined) t.due_date = body.due_date === null ? null : String(body.due_date);
+      if (body.priority !== undefined) t.priority = body.priority === null ? null : { priority: ['', 'urgent', 'high', 'normal', 'low'][body.priority] };
+      t.date_updated = String(Date.now());
+      return send(200, t);
+    }
+    if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)$/))) {
+      const l = lists.find((x) => String(x.id) === m[1]);
+      return l ? send(200, l) : send(404, { err: 'List not found', ECODE: 'SUBCAT_016' });
+    }
+    if (method === 'GET' && (m = path.match(/^\/folder\/([^/]+)\/list$/))) {
+      const inFolder = lists.filter((x) => x.folder && String(x.folder.id) === m[1]);
+      return inFolder.length ? send(200, { lists: inFolder.map(({ statuses, ...rest }) => rest) }) : send(404, { err: 'Folder not found' });
+    }
+    if (method === 'GET' && (m = path.match(/^\/team\/([^/]+)\/webhook$/))) return send(200, { webhooks });
+    if (method === 'POST' && (m = path.match(/^\/team\/([^/]+)\/webhook$/))) {
+      const body = JSON.parse(init.body);
+      const hook = { id: `wh-${webhooks.length + 1}`, secret: `secret-${webhooks.length + 1}`, health: { status: 'active', fail_count: 0 }, ...body };
+      webhooks.push(hook);
+      return send(200, { id: hook.id, webhook: hook });
+    }
+    if (method === 'DELETE' && (m = path.match(/^\/webhook\/([^/]+)$/))) {
+      const i = webhooks.findIndex((w) => w.id === m[1]);
+      if (i >= 0) webhooks.splice(i, 1);
+      return send(200, {});
     }
     if (method === 'POST' && (m = path.match(/^\/list\/([^/]+)\/task$/))) {
       const body = JSON.parse(init.body);
       const id = String(nextId++);
-      const task = { id, name: body.name, list: { id: m[1] }, custom_fields: (body.custom_fields || []).map((f) => ({ id: f.id, value: f.value, type: fields[f.id] || 'short_text' })) };
+      const l = lists.find((x) => String(x.id) === m[1]);
+      const task = {
+        id, name: body.name, list: { id: m[1] }, ...(l && l.folder ? { folder: { id: l.folder.id } } : {}),
+        status: { status: 'to do', type: 'open' }, markdown_description: body.markdown_content || '', date_updated: String(Date.now()),
+        custom_fields: (body.custom_fields || []).map((f) => ({ id: f.id, value: f.value, type: fields[f.id] || 'short_text' }))
+      };
       store.set(id, task);
       created.push(task);
       return send(200, task);
@@ -208,7 +266,7 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null } = {})
     }
     return send(404, { err: `fake clickup: no route for ${method} ${path}` });
   }
-  return { handle, store, comments, created, relations };
+  return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
 export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}) {
@@ -298,6 +356,11 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (table === 'frontrow.account_tokens') Object.assign(d, { used_at: null });
     if (table === 'frontrow.access_requests') Object.assign(d, { status: 'unconfirmed', full_name: '', company_name: '', message: '', clickup_task_id: null });
     if (table === 'frontrow.sync_runs') Object.assign(d, { started_at: now, status: 'running', counts: {} });
+    if (table === 'core.lists') Object.assign(d, { name: '', kind: 'other', staff_code: null, folder_id: null, folder_name: '', space_id: null, space_name: '', statuses: [], synced_at: null });
+    if (table === 'core.tasks') Object.assign(d, { parent_clickup_id: null, name: '', description: '', status: '', status_type: '', closed: false, priority: null, due_at: null, due_has_time: false, start_at: null, assignees: [], assignee_ids: [], tags: [], custom_fields: [], url: '', creator: null, clickup_created_at: null, clickup_updated_at: null, clickup_closed_at: null, archived: false, gone: false, comments_stale: true, comments_synced_at: null, synced_at: now });
+    if (table === 'core.task_comments') Object.assign(d, { author_clickup_id: null, author_name: '', author_email: null, body: '', is_log: false, log_what: null, log_who: null, log_ai: false, log_when: null, synced_at: now });
+    if (table === 'core.mirror_runs') Object.assign(d, { kind: 'full', started_at: now, finished_at: null, status: 'running', counts: {}, error: null });
+    if (table === 'core.mirror_state') Object.assign(d, { value: {} });
     return { ...d, ...row };
   }
 

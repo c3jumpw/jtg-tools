@@ -49,6 +49,7 @@ const SHOTS = {
   'settings-roles': { as: 'boss', hash: '#/settings/roles' },
   'settings-demo': { as: 'boss', hash: '#/settings/demo' },
   'settings-ai': { as: 'boss', hash: '#/settings/ai' },
+  'settings-core': { as: 'boss', hash: '#/settings/core' },
   'settings-map': { as: 'boss', hash: '#/settings/map', settle: 800 },
   guide: { as: 'boss', hash: '#/guide' }
 };

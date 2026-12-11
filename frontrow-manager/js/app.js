@@ -2171,6 +2171,7 @@ async function viewSettings(main, seq, section) {
     { id: 'demo', label: 'Demo and testing' },
     { id: 'notify', label: 'Notifications' },
     { id: 'ai', label: 'AI drafting' },
+    { id: 'core', label: 'MKC Core' },
     { id: 'map', label: 'System map' }
   ];
   if (!sections.some((x) => x.id === section)) section = 'roles';
@@ -2183,6 +2184,7 @@ async function viewSettings(main, seq, section) {
   if (section === 'demo') return settingsDemo(body, seq);
   if (section === 'ai') return settingsAi(body, seq);
   if (section === 'notify') return settingsNotify(body, seq);
+  if (section === 'core') return settingsCore(body, seq);
   return settingsMap(body, seq);
 }
 
@@ -2356,6 +2358,75 @@ async function settingsNotify(body, seq) {
       check('reminders', 'Email the team when a client’s update is due or overdue', 'Goes by each client’s rhythm (client Settings tab), to the staff assigned to that client and its owner, at most every three days per client.'),
       h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Monthly report drafts start on day'), reportDay]),
       h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s ClickUp activity in its notes, and an email to their team.')
+    ]));
+}
+
+const CORE_KINDS = {
+  crm_leads: 'CRM · Leads', crm_pipeline: 'CRM · Pipeline', crm_contacts: 'CRM · Contacts', crm_accounts: 'CRM · Accounts', crm_tasks: 'CRM · Tasks',
+  office_daily_sync: 'Office · Daily Sync', office_requests: 'Office · Requests', office_run_log: 'Office · Run Log', office_reports: 'Office · Reports',
+  office_cleanup: 'Office · Clean-up Projects', office_other: 'Office · other', staff_home: 'Office · assistant’s home list', other: 'Other'
+};
+
+/** Settings → MKC Core: the copy of ClickUp work, its webhooks and the office door. */
+async function settingsCore(body, seq) {
+  let d;
+  try { d = await api('/api/core-sync'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const last = (d.runs || [])[0];
+  const c = (last && last.counts) || {};
+  const runWords = { ok: 'Complete', partial: 'Partly done', failed: 'Failed', running: 'Running' };
+  const runBadge = (st) => badge(runWords[st] || st, st === 'ok' ? 'published' : st === 'failed' ? 'off' : 'draft');
+  const copyBtn = h('button', { class: 'btn btn-primary', type: 'button', disabled: !d.connected }, 'Copy now');
+  const hookBtn = h('button', { class: 'btn btn-secondary', type: 'button', disabled: !d.connected }, d.webhooks.hooks.length ? 'Check webhooks' : 'Connect webhooks');
+  const busy = async (btn, label, fn) => {
+    const was = btn.textContent;
+    btn.disabled = true; btn.textContent = label;
+    try { await fn(); viewSettings(document.getElementById('main'), ++state.renderSeq, 'core'); }
+    catch (e) { fail(e); btn.disabled = false; btn.textContent = was; }
+  };
+  copyBtn.onclick = () => busy(copyBtn, 'Copying…', async () => {
+    const r = await api('/api/core-sync', { method: 'POST', body: { op: 'run' } });
+    const k = r.counts || {};
+    toast(`Copied ${k.lists || 0} lists and ${k.tasks || 0} tasks${k.commentTasksLeft ? `; comments for ${k.commentTasksLeft} tasks wait for the next pass` : ''}.`);
+  });
+  hookBtn.onclick = () => busy(hookBtn, 'Checking…', async () => {
+    const r = await api('/api/core-sync', { method: 'POST', body: { op: 'webhooks' } });
+    const made = r.hooks.filter((x) => x.status !== 'kept').length;
+    toast(made ? `ClickUp now sends changes for ${r.hooks.length} lists and folders (${made} set up just now).` : 'All webhooks are healthy.');
+  });
+  fill(body,
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Copy of ClickUp work'),
+      h('p', { class: 'sub' }, 'MKC’s own database keeps a copy of the CRM lists and the MKC office’s team lists, with every comment. ClickUp is still where changes are made; the copy follows within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'),
+      d.connected ? null : h('div', { class: 'note warn' }, 'ClickUp isn’t connected (CLICKUP_API_TOKEN), so nothing can be copied.'),
+      last
+        ? h('p', {}, [runBadge(last.status), ' ', `Last pass ${fmtDate(last.started_at)}: ${c.lists || 0} lists, ${c.tasks || 0} tasks, ${c.comments || 0} comments (${c.logs || 0} activity lines)${c.gone ? `, ${c.gone} no longer in ClickUp` : ''}.`,
+          c.commentTasksLeft ? ` Comments for ${c.commentTasksLeft} tasks wait for the next pass.` : '', last.error ? ` ${last.error}` : ''])
+        : h('p', { class: 'muted' }, 'Nothing copied yet. Copy now makes the first copy; it can take a few minutes, and the comments of a large workspace come over a few passes.'),
+      h('div', { class: 'btn-row start' }, [copyBtn, hookBtn])
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'What is copied'),
+      d.lists.length
+        ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
+          h('thead', {}, h('tr', {}, ['List', 'Kind', 'Tasks', 'Copied'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', {}, d.lists.map((l) => h('tr', {}, [
+            h('td', { class: 'primary-cell' }, [l.name, l.active ? null : [' ', badge('No longer in ClickUp', 'off')]].flat()),
+            h('td', {}, CORE_KINDS[l.kind] || l.kind),
+            h('td', {}, String(l.tasks)),
+            h('td', {}, fmtDate(l.synced_at))
+          ])))
+        ]))
+        : h('p', { class: 'muted' }, 'No lists yet.')
+    ]),
+    h('section', { class: 'card' }, [
+      h('h2', {}, 'Live changes and the office door'),
+      h('p', {}, d.webhooks.hooks.length
+        ? `ClickUp sends changes for ${d.webhooks.hooks.length} lists and folders${d.webhooks.checked_at ? ` (checked ${fmtDate(d.webhooks.checked_at)})` : ''}.${d.lastEvent ? ` Last change arrived ${fmtDate(d.lastEvent)}.` : ''}`
+        : 'Webhooks aren’t connected yet, so the copy only refreshes every night. Connect webhooks fixes that; the nightly job also checks them.'),
+      h('p', {}, d.officeDoor
+        ? 'The MKC office’s door is open: the office can read the copy and make the changes MK approves.'
+        : 'The MKC office’s door is closed until OFFICE_CORE_KEY is set on this Vercel project (and the same value on the office’s).')
     ]));
 }
 

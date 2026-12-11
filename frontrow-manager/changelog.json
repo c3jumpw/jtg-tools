@@ -229,6 +229,23 @@
         "The sync runs every morning, or from Sync now on Clients."
       ],
       "slides": ["client-staff"]
+    },
+    {
+      "id": "mkc-core-copy",
+      "date": "2026-12-10",
+      "version": "1.8",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "MKC Core keeps a copy of ClickUp work",
+      "summary": "The first step of moving MKC off ClickUp. MKC’s own database now keeps a copy of the CRM lists and the MKC office’s team lists, with every comment, kept current as things change in ClickUp and checked again every night. Settings → MKC Core shows what is copied and when. ClickUp is still where changes are made.",
+      "details": [
+        "Copied: Leads, Pipeline, Contacts, Accounts and Master CRM Tasks, and every list in Super Admin › SA - Digital Team (Daily Sync, Requests, Run Log, Reports, Clean-up Projects and each assistant’s home list).",
+        "CRM activity lines (“[LOG] …”) are kept with who wrote them, assistants included.",
+        "The MKC office can read the copy and make the changes MK approves through one door on the server. Nobody but super admins sees anything new yet."
+      ],
+      "slides": ["settings-core"]
     }
   ]
 }

@@ -9,6 +9,15 @@
     },
     "api/daily.js": {
       "maxDuration": 300
+    },
+    "api/core-sync.js": {
+      "maxDuration": 300
+    },
+    "api/core-hook.js": {
+      "maxDuration": 60
+    },
+    "api/core-office.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

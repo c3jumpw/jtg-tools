@@ -126,6 +126,11 @@ export const GUIDE_STEPS = [
     body: 'Choose the Gemini level used for writing help (Free, Standard or Premium), see the model behind each, and check whether Google accepts the key, with steps to fix it if not.'
   },
   {
+    id: 'settings-core', deck: 'settings', min: 4, route: '#/settings/core', since: '2026-12-10', covers: ['settings:core'],
+    title: 'MKC Core',
+    body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, copy now, and check that ClickUp sends changes as they happen.'
+  },
+  {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/settings/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
