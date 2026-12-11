@@ -1,0 +1,192 @@
+/* MKC Core's Work space (lib/work.js, api/work.js) against the fake
+ * PostgREST, which reads the real tables from sql/009. All data is invented. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { fakeBackend, install, call } from './fake-postgrest.js';
+
+Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
+const { parseDue, mapClickUpStatus, itemFromClickUp, kindForClickUpList, WORKFLOWS, statusesOf } = await import('../lib/work.js');
+
+const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const future = () => new Date(Date.now() + 86400000).toISOString();
+const P = { boss: 'bbbbbbbb-0000-4000-8000-000000000001', mgr: 'bbbbbbbb-0000-4000-8000-000000000002', am: 'bbbbbbbb-0000-4000-8000-000000000003', gone: 'bbbbbbbb-0000-4000-8000-000000000004' };
+const S = { sa: 'cccccccc-0000-4000-8000-000000000001', jtg: 'cccccccc-0000-4000-8000-000000000002' };
+const L = { crm: 'dddddddd-0000-4000-8000-000000000001', office: 'dddddddd-0000-4000-8000-000000000002' };
+const T = { deal: 'eeeeeeee-0000-4000-8000-000000000001', crmTask: 'eeeeeeee-0000-4000-8000-000000000002', officeTask: 'eeeeeeee-0000-4000-8000-000000000003' };
+const as = (who) => `__Host-frontrow_mgr_sid=${who}-token`;
+
+function world() {
+  const space = (id, slug, name, priv, sort) => ({ id, slug, name, team_id: null, private: priv, sort, archived: false });
+  const task = (id, list, name, extra = {}) => ({ id, clickup_id: `cu-${id.slice(-3)}`, list_id: list, name, status: 'to do', status_type: 'open', closed: false, priority: null, due_at: null, assignee_ids: [], url: `https://app.clickup.com/t/${id.slice(-3)}`, gone: false, archived: false, ...extra });
+  const b = fakeBackend({
+    sqlPath: SQL,
+    seed: {
+      'core.people': [
+        { id: P.boss, email: 'boss@mkc.test', full_name: 'Bea Boss', active: true },
+        { id: P.mgr, email: 'mgr@mkc.test', full_name: 'Morgan Manager', active: true },
+        { id: P.am, email: 'am@mkc.test', full_name: 'Avery Account', active: true },
+        { id: P.gone, email: 'gone@mkc.test', full_name: 'Gone Person', active: false }
+      ],
+      'core.tool_access': [
+        { person_id: P.mgr, tool: 'frontrow', role: 'manager' },
+        { person_id: P.am, tool: 'frontrow', role: 'account_manager' }
+      ],
+      'core.sessions': ['boss', 'mgr', 'am'].map((w) => ({ token_hash: sha(`${w}-token`), email: `${w}@mkc.test`, person_id: P[w], expires_at: future() })),
+      'core.work_spaces': [space(S.sa, 'super-admin', 'Super Admin', true, 0), space(S.jtg, 'jtg', 'JTG', false, 2)],
+      'core.lists': [
+        { id: L.crm, clickup_list_id: '901', name: 'Master CRM Tasks', kind: 'crm_tasks', active: true, statuses: [] },
+        { id: L.office, clickup_list_id: '902', name: 'Requests', kind: 'office_requests', active: true, statuses: [] }
+      ],
+      'core.tasks': [
+        task(T.deal, L.crm, 'Acme rebrand (deal)'),
+        task(T.crmTask, L.crm, 'Call Acme back', { assignee_ids: [P.mgr], due_at: '2026-12-20T12:00:00.000Z', status_type: 'custom', status: 'in progress' }),
+        task(T.officeTask, L.office, 'IRIS · Spring flyer', { assignee_ids: [P.boss] })
+      ]
+    }
+  });
+  install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', CLICKUP_API_TOKEN: '', SITE_URL: 'https://manager.test', GEMINI_API_KEY: '' });
+  return b;
+}
+const work = async () => (await import('../api/work.js')).default;
+const post = (who, body) => ({ method: 'POST', cookie: as(who), body });
+
+test('due dates: a day, an exact time, or empty to clear; nonsense refused', () => {
+  assert.deepEqual(parseDue('2026-12-24'), { due_at: '2026-12-24T12:00:00.000Z', due_has_time: false });
+  assert.deepEqual(parseDue('2026-12-24T15:30:00-05:00'), { due_at: '2026-12-24T20:30:00.000Z', due_has_time: true });
+  assert.deepEqual(parseDue(''), { due_at: null, due_has_time: false });
+  assert.equal(parseDue('2026-02-30'), null);
+  assert.equal(parseDue('next friday'), null);
+});
+
+test('ClickUp import mapping: list kinds, statuses by name then by type, fields', () => {
+  assert.equal(kindForClickUpList('MCO - Lightbub Workflow'), 'ideas');
+  assert.equal(kindForClickUpList('JTG - Admin Content Strategy Workflow'), 'content');
+  assert.equal(kindForClickUpList('Process/System Creation Workflow'), 'process');
+  assert.equal(kindForClickUpList('SA - Projects & Tasks'), 'tasks');
+  const content = { id: 'p1', kind: 'content', statuses: WORKFLOWS.content };
+  assert.equal(mapClickUpStatus(content, { status: 'idea', type: 'open' }).name, 'idea');
+  assert.equal(mapClickUpStatus(content, { status: 'copy - in progress', type: 'custom' }).name, 'copy in progress', 'unknown custom status → first active one');
+  assert.equal(mapClickUpStatus({ kind: 'tasks', statuses: [] }, { status: 'complete', type: 'closed' }).name, 'done', 'empty statuses fall back to the template');
+  const row = itemFromClickUp({ id: 'p2', kind: 'tasks', statuses: [] }, { id: '86abc', name: 'Contact Submagic', status: { status: 'not started', type: 'open' }, priority: { priority: 'high' }, due_date: '1793523600000', tags: [{ name: 'Live' }] });
+  assert.equal(row.status, 'to do');
+  assert.equal(row.priority, 'high');
+  assert.equal(row.clickup_id, '86abc');
+  assert.equal(row.source, 'clickup');
+  assert.deepEqual(row.tags, ['live']);
+  assert.ok(row.due_at.startsWith('2026-'));
+  assert.equal(statusesOf({ kind: 'nope' }).length, WORKFLOWS.tasks.length);
+});
+
+test('who sees what: super admins every space, managers the shared ones, others none', async () => {
+  world();
+  const h = await work();
+  let res = await call(h, '/api/work?view=spaces', { cookie: as('boss') });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).spaces.map((s) => s.slug), ['super-admin', 'jtg']);
+  res = await call(h, '/api/work?view=spaces', { cookie: as('mgr') });
+  assert.deepEqual((await res.json()).spaces.map((s) => s.slug), ['jtg']);
+  res = await call(h, '/api/work?view=spaces', { cookie: as('am') });
+  assert.equal(res.status, 403);
+  res = await call(h, '/api/work?view=spaces');
+  assert.equal(res.status, 401);
+  res = await call(h, '/api/work', post('mgr', { op: 'project', space: 'super-admin', name: 'Secret', kind: 'tasks' }));
+  assert.equal(res.status, 404, 'a private space looks like no space to a manager');
+});
+
+test('projects and items: workflow statuses, closing, sub-items, assignees, audit', async () => {
+  const b = world();
+  const h = await work();
+  let res = await call(h, '/api/work', post('boss', { op: 'project', space: 'super-admin', name: 'SA - Projects & Tasks', kind: 'tasks' }));
+  assert.equal(res.status, 200);
+  const project = (await res.json()).project;
+  assert.deepEqual(project.statuses.map((s) => s.name), ['to do', 'in progress', 'waiting', 'in review', 'done']);
+
+  res = await call(h, '/api/work', post('boss', { op: 'create', project: project.id, title: 'Cancel Canva trial', priority: 'high', due: '2026-12-15', assignees: [P.boss, P.mgr] }));
+  assert.equal(res.status, 200);
+  const item = (await res.json()).item;
+  assert.equal(item.status, 'to do');
+  assert.equal(item.status_type, 'open');
+  assert.deepEqual(item.assignee_ids.sort(), [P.boss, P.mgr].sort());
+
+  res = await call(h, '/api/work', post('boss', { op: 'create', project: project.id, title: 'Nobody', assignees: [P.gone] }));
+  assert.equal(res.status, 400, 'inactive people can’t be assigned');
+  res = await call(h, '/api/work', post('boss', { op: 'create', project: project.id, title: 'Bad date', due: 'soon' }));
+  assert.equal(res.status, 400);
+
+  res = await call(h, '/api/work', post('boss', { op: 'create', project: project.id, title: 'Export invoices', parent: item.id }));
+  const child = (await res.json()).item;
+  assert.equal(child.parent_id, item.id);
+
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: item.id, change: 'status', value: 'Shipped' }));
+  assert.equal(res.status, 400, 'only the project’s statuses');
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: item.id, change: 'status', value: 'done' }));
+  const closed = (await res.json()).item;
+  assert.equal(closed.closed, true);
+  assert.ok(closed.completed_at);
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: item.id, change: 'assignees', value: [P.boss] }));
+  assert.deepEqual((await res.json()).item.assignee_ids, [P.boss]);
+  assert.deepEqual(b.db['core.work_assignees'].filter((a) => a.item_id === item.id).map((a) => a.person_id), [P.boss]);
+
+  res = await call(h, `/api/work?view=project&id=${project.id}`, { cookie: as('boss') });
+  const listed = await res.json();
+  assert.equal(listed.items.length, 2, 'a just-closed item still shows');
+
+  res = await call(h, `/api/work?view=project&id=${project.id}`, { cookie: as('mgr') });
+  assert.equal(res.status, 404, 'a manager can’t open a Super Admin project');
+  res = await call(h, `/api/work?view=item&id=${item.id}`, { cookie: as('mgr') });
+  assert.equal(res.status, 404);
+
+  const actions = b.db['core.audit_log'].filter((a) => a.tool === 'work').map((a) => a.action);
+  assert.deepEqual(actions, ['project_create', 'create', 'create', 'status', 'assign']);
+  assert.ok(b.db['core.audit_log'].filter((a) => a.tool === 'work').every((a) => a.actor_person_id === P.boss));
+});
+
+test('the CRM link: an item points at a CRM record; the item shows its name; office tasks aren’t CRM records', async () => {
+  world();
+  const h = await work();
+  const project = (await (await call(h, '/api/work', post('mgr', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  const item = (await (await call(h, '/api/work', post('mgr', { op: 'create', project: project.id, title: 'Rebrand kickoff deck' }))).json()).item;
+  let res = await call(h, '/api/work', post('mgr', { op: 'link', id: item.id, record: T.deal }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).link.core_task_id, T.deal);
+  res = await call(h, '/api/work', post('mgr', { op: 'link', id: item.id, record: T.officeTask }));
+  assert.equal(res.status, 404);
+  res = await call(h, '/api/work', post('mgr', { op: 'link', id: item.id }));
+  assert.equal(res.status, 400);
+  res = await call(h, '/api/work', post('mgr', { op: 'comment', id: item.id, text: '[LOG] Deck drafted — Morgan | 12/11/2026 | 1:00 PM' }));
+  assert.equal((await res.json()).comment.is_log, true);
+
+  res = await call(h, `/api/work?view=item&id=${item.id}`, { cookie: as('mgr') });
+  const d = await res.json();
+  assert.equal(d.links.length, 1);
+  assert.equal(d.links[0].record.name, 'Acme rebrand (deal)');
+  assert.equal(d.links[0].record.list, 'Master CRM Tasks');
+  assert.equal(d.comments.length, 1);
+});
+
+test('My work: native items and copied CRM and office tasks, soonest due first, private spaces hidden', async () => {
+  const b = world();
+  const h = await work();
+  const jtg = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  const sa = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'super-admin', name: 'SA', kind: 'tasks' }))).json()).project;
+  await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Send JTG invoice', due: '2026-12-18', assignees: [P.mgr] }));
+  await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Someday', assignees: [P.mgr] }));
+  await call(h, '/api/work', post('boss', { op: 'create', project: sa.id, title: 'SA secret', due: '2026-12-12', assignees: [P.mgr] }));
+
+  let res = await call(h, '/api/work?view=mine', { cookie: as('mgr') });
+  const mine = (await res.json()).items;
+  assert.deepEqual(mine.map((i) => [i.source, i.title]), [
+    ['work', 'Send JTG invoice'],
+    ['crm', 'Call Acme back'],
+    ['work', 'Someday']
+  ]);
+  assert.equal(mine[1].status_type, 'active');
+  assert.equal(mine[0].where, 'JTG › JTG admin');
+
+  res = await call(h, '/api/work?view=mine', { cookie: as('boss') });
+  const boss = (await res.json()).items;
+  assert.deepEqual(boss.map((i) => i.source), ['office']);
+  assert.ok(b.db['core.work_items'].length === 3);
+});
