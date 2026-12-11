@@ -246,6 +246,39 @@
         "The MKC office can read the copy and make the changes MK approves through one door on the server. Nobody but super admins sees anything new yet."
       ],
       "slides": ["settings-core"]
+    },
+    {
+      "id": "work-space",
+      "date": "2026-12-11",
+      "version": "1.9",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work: tasks and projects in MKC Core",
+      "summary": "A new Work page for managers and super admins: spaces, projects and tasks kept in MKC Core, with the open ClickUp admin tasks brought over.",
+      "details": [
+        "My work lists your tasks, plus CRM and office tasks assigned to you, soonest due first.",
+        "Projects open as a list or a board, with each project’s own statuses.",
+        "Items have priority, due and start dates, assignees, watchers, tags, custom fields, a checklist, time tracking, estimates, repeats, sub-items, CRM links and comments.",
+        "Super Admin is private to super admins."
+      ],
+      "slides": ["work"]
+    },
+    {
+      "id": "mkc-core-name",
+      "date": "2026-12-11",
+      "version": "2.0",
+      "app": "both",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Frontrow Manager is now MKC Core",
+      "summary": "The team app has a new name. It holds your work and projects as well as client portals, people and updates. Frontrow, the client portal, keeps its name.",
+      "details": [
+        "Sign-in emails, page titles and the menu say MKC Core, and so does the team sign-in link on Frontrow.",
+        "The current address keeps working."
+      ]
     }
   ]
 }

@@ -167,7 +167,7 @@ function signInView(message, kind = 'error') {
     h('div', { class: 'or', role: 'separator' }, h('span', {}, 'or')),
     h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: () => signinLinkView(email.value) }, 'Email me a sign-in link'),
     status,
-    BOOT.manager && !ORG ? h('p', { class: 'team-link' }, ['Work on the team? ', h('a', { href: BOOT.manager }, 'Frontrow Manager sign in →')]) : null,
+    BOOT.manager && !ORG ? h('p', { class: 'team-link' }, ['Work on the team? ', h('a', { href: BOOT.manager }, 'MKC Core sign in →')]) : null,
     h('div', { class: 'alt' }, [
       h('button', { type: 'button', class: 'link', onclick: () => accessView('setup', email.value) }, 'First time here? Set up your account'),
       h('button', { type: 'button', class: 'link', onclick: () => accessView('reset', email.value) }, 'Forgot password?')

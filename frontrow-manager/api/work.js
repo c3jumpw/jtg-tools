@@ -1,0 +1,59 @@
+import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
+import { requireSession } from '../lib/auth.js';
+import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+
+/* MKC Core's Work space (task management), first slice. Signed-in Manager
+ * staff only; managers see every space that isn't private, super admins see
+ * all (lib/work.js). Nothing here touches ClickUp.
+ *
+ *   GET ?view=spaces            spaces with their projects and workflows
+ *   GET ?view=project&id=       a project's items
+ *   GET ?view=item&id=          one item: comments, links (CRM records named), sub-items
+ *   GET ?view=people            the team, for assignee pickers
+ *   GET ?view=mine              my open work: native items + copied CRM and
+ *                               office tasks assigned to me, soonest due first
+ *
+ *   POST { op: 'project', space, name, kind }             kind: tasks | ideas | content | process | requests
+ *   POST { op: 'create', project, title, body?, status?, priority?, due?, assignees?, parent?, tags? }
+ *   POST { op: 'update', id, change, value }              change: status | title | body | priority | due | start | estimate |
+ *                                                         recurrence | field ({ key, value }) | assignees | tags | archived
+ *                                                         Closing a repeating item makes the next one.
+ *   POST { op: 'checklist', id, action: add | toggle | remove, text?, entry? }
+ *   POST { op: 'time', id, action: add | remove, minutes?, note?, day?, entry? }
+ *   POST { op: 'watch', id, on }
+ *   POST { op: 'fields', project, fields: [{ key?, name, type, options? }] }
+ *   POST { op: 'comment', id, text }
+ *   POST { op: 'link', id, record? | company? | item?, relation? }   record = a CRM record's MKC Core id
+ *
+ * Every write goes in core.audit_log (tool 'work'). */
+
+export default route(async (request) => {
+  if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+  const session = await requireSession(request);
+  if (request.method === 'GET') {
+    const url = new URL(request.url);
+    const view = url.searchParams.get('view') || 'spaces';
+    const id = url.searchParams.get('id');
+    if (view === 'spaces') return json(200, { spaces: await spacesFor(session) });
+    if (view === 'project') return json(200, await projectItems(session, id));
+    if (view === 'item') return json(200, await itemDetail(session, id));
+    if (view === 'mine') return json(200, await myWork(session));
+    if (view === 'people') return json(200, { people: await teamPeople(session) });
+    return json(400, { error: 'Unknown view.' });
+  }
+  if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
+  if (rateLimited(`work:${session.email}`, 120, 60_000)) return json(429, { error: 'Too many changes at once. Try again in a minute.' });
+  const { body, error } = await readJson(request, 40_000);
+  if (error) return error;
+  const op = String(body.op || '');
+  if (op === 'project') return json(200, { project: await createProject(session, body) });
+  if (op === 'create') return json(200, { item: await createItem(session, body) });
+  if (op === 'update') return json(200, { item: await updateItem(session, body) });
+  if (op === 'comment') return json(200, { comment: await addComment(session, body) });
+  if (op === 'link') return json(200, { link: await addLink(session, body) });
+  if (op === 'checklist') return json(200, { result: await checklist(session, body) });
+  if (op === 'time') return json(200, { result: await trackTime(session, body) });
+  if (op === 'watch') return json(200, await watch(session, body));
+  if (op === 'fields') return json(200, { project: await setProjectFields(session, body) });
+  return json(400, { error: 'Unknown op.' });
+});

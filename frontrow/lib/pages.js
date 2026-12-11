@@ -32,7 +32,7 @@ function fontPreloads(set) {
   return set.files.map((f) => `<link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join('\n  ');
 }
 
-/** Where the team signs in (the Frontrow Manager). Shown on the product page
+/** Where the team signs in (MKC Core). Shown on the product page
  *  and the neutral /signin page, never on an organization's own sign-in. */
 export const managerUrl = (env = process.env) => (env.MANAGER_URL || 'https://frontrow-manager.mkcworkspace.com').replace(/\/$/, '');
 
@@ -228,7 +228,7 @@ export function landingPage() {
       <a href="/" class="fr-logo fr-logo-sm">${MARK}<span>frontrow</span></a>
       <p>A client portal platform by MKC.</p>
       <a href="/signin">Client sign in</a>
-      <a href="${esc(managerUrl())}">Team sign in (Frontrow Manager)</a>
+      <a href="${esc(managerUrl())}">Team sign in (MKC Core)</a>
     </div>
   </footer>
 </body>
