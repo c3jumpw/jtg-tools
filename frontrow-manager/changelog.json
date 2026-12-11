@@ -293,6 +293,20 @@
       "details": [
         "If you saved MKC Core to your phone’s home screen, remove it and add it again to see the new icon."
       ]
+    },
+    {
+      "id": "mkc-core-crm-colors",
+      "date": "2026-12-11",
+      "version": "2.2",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "MKC Core now matches the MKC CRM",
+      "summary": "MKC Core uses the CRM’s navy, blue and teal colors and its Montserrat font, so the two MKC apps look like one family. Frontrow, the client portal, keeps its own look.",
+      "details": [
+        "Main buttons and links are MKC blue, and the MKC Core mark uses the same colors."
+      ]
     }
   ]
 }
