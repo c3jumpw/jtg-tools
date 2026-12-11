@@ -279,6 +279,20 @@
         "Sign-in emails, page titles and the menu say MKC Core, and so does the team sign-in link on Frontrow.",
         "The current address keeps working."
       ]
+    },
+    {
+      "id": "mkc-core-look",
+      "date": "2026-12-11",
+      "version": "2.1",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "MKC Core has its own logo and icon",
+      "summary": "MKC Core now shows its own mark beside its name on the sign-in screens, in the menu and on the browser tab. Frontrow, the client portal, keeps its own logo.",
+      "details": [
+        "If you saved MKC Core to your phone’s home screen, remove it and add it again to see the new icon."
+      ]
     }
   ]
 }
