@@ -27,7 +27,7 @@ const SHOTS = {
     then: async (page) => { await page.waitForSelector('.client-panel .tmsg'); await page.evaluate(() => { const el = document.getElementById('c-client'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
   },
   review: { as: 'manager', hash: `#/edit/${UP.review}` },
-  'settings-notify': { as: 'boss', hash: '#/settings/notify' },
+  'settings-notify': { as: 'boss', hash: '#/admin/notify' },
   clients: { as: 'manager', hash: '#/clients' },
   'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
   composer: {
@@ -47,11 +47,11 @@ const SHOTS = {
   orgs: { as: 'manager', hash: '#/orgs' },
   team: { as: 'boss', hash: '#/team' },
   changelog: { as: 'boss', hash: '#/changelog' },
-  'settings-roles': { as: 'boss', hash: '#/settings/roles' },
-  'settings-demo': { as: 'boss', hash: '#/settings/demo' },
-  'settings-ai': { as: 'boss', hash: '#/settings/ai' },
-  'settings-core': { as: 'boss', hash: '#/settings/core' },
-  'settings-map': { as: 'boss', hash: '#/settings/map', settle: 800 },
+  'settings-roles': { as: 'boss', hash: '#/admin/roles' },
+  'settings-demo': { as: 'boss', hash: '#/admin/demo' },
+  'settings-ai': { as: 'boss', hash: '#/admin/ai' },
+  'settings-core': { as: 'boss', hash: '#/admin/core' },
+  'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
   guide: { as: 'boss', hash: '#/guide' }
 };
 

@@ -88,6 +88,13 @@ a:hover { text-decoration: underline; }
 .sidebar nav a:hover { background: rgba(255,255,255,0.06); color: #fff; }
 .sidebar nav a[aria-current="page"] { background: rgba(255,255,255,0.08); color: #fff; box-shadow: inset 3px 0 0 var(--coral); }
 .sidebar .icon { flex: 0 0 18px; text-align: center; opacity: .85; }
+.sidebar nav { overflow-y: auto; min-height: 0; }
+.sidebar .nav-group + .nav-group { margin-top: 14px; }
+.sidebar .nav-group > div[role="group"] { display: grid; gap: 2px; }
+.sidebar .nav-group-label { padding: 0 12px 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.sidebar .admin-link { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line-dark); color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; }
+.sidebar .admin-link:hover { background: rgba(255,255,255,0.06); text-decoration: none; }
+.sidebar .admin-link[aria-current="page"] { background: rgba(255,255,255,0.08); box-shadow: inset 3px 0 0 var(--coral); }
 .sidebar .foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line-dark); font-size: 12px; color: var(--dim); }
 .sidebar .foot .who { color: #fff; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .sidebar .foot button { background: none; border: none; color: var(--dim); font: 500 12px var(--font-body); cursor: pointer; padding: 6px 0; text-decoration: underline; }

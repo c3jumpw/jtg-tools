@@ -16,7 +16,7 @@ export const GUIDE_DECKS = [
   { id: 'start', title: 'Getting started' },
   { id: 'clients', title: 'Working with clients' },
   { id: 'admin', title: 'Running Frontrow' },
-  { id: 'settings', title: 'Super admin settings' }
+  { id: 'settings', title: 'Admin Console (super admins)' }
 ];
 
 export const GUIDE_STEPS = [
@@ -111,32 +111,32 @@ export const GUIDE_STEPS = [
     body: 'Every change to Frontrow, newest first. What’s new shows each person the changes that apply to them, once, the next time they sign in.'
   },
   {
-    id: 'settings-roles', deck: 'settings', min: 4, route: '#/settings/roles', since: '2026-12-07', covers: ['nav:settings', 'settings:roles'],
-    title: 'Roles and permissions',
-    body: 'What each role can do, and who has it. Advisor is the read-only role (stored as supervisor).'
+    id: 'settings-roles', deck: 'settings', min: 4, route: '#/admin/roles', since: '2026-12-07', covers: ['admin-link', 'settings:roles'],
+    title: 'Admin Console',
+    body: 'Super admins open the Admin Console from the bottom of the menu. It holds who has access and the settings behind MKC Core and Frontrow. It opens on what each role can do, and who has it. Advisor is the read-only role (stored as supervisor).'
   },
   {
-    id: 'settings-demo', deck: 'settings', min: 4, route: '#/settings/demo', since: '2026-12-07', covers: ['settings:demo', 'preview-bar'],
+    id: 'settings-demo', deck: 'settings', min: 4, route: '#/admin/demo', since: '2026-12-07', covers: ['settings:demo', 'preview-bar'],
     title: 'Demo and testing',
     body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor; a bar at the top lets you stop.'
   },
   {
-    id: 'settings-notify', deck: 'settings', min: 4, route: '#/settings/notify', since: '2026-12-07', covers: ['settings:notify'],
+    id: 'settings-notify', deck: 'settings', min: 4, route: '#/admin/notify', since: '2026-12-07', covers: ['settings:notify'],
     title: 'Notifications',
     body: 'Team-wide email settings: whether “email the client” starts ticked, which day weekly summaries go out, due-update reminders for the team, and the day monthly report drafts start.'
   },
   {
-    id: 'settings-ai', deck: 'settings', min: 4, route: '#/settings/ai', since: '2026-12-07', covers: ['settings:ai'],
+    id: 'settings-ai', deck: 'settings', min: 4, route: '#/admin/ai', since: '2026-12-07', covers: ['settings:ai'],
     title: 'AI drafting',
     body: 'Choose the Gemini level used for writing help (Free, Standard or Premium), see the model behind each, and check whether Google accepts the key, with steps to fix it if not.'
   },
   {
-    id: 'settings-core', deck: 'settings', min: 4, route: '#/settings/core', since: '2026-12-10', covers: ['settings:core'],
+    id: 'settings-core', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-10', covers: ['settings:core'],
     title: 'MKC Core',
     body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, copy now, and check that ClickUp sends changes as they happen.'
   },
   {
-    id: 'settings-map', deck: 'settings', min: 4, route: '#/settings/map', since: '2026-12-07', covers: ['settings:map'],
+    id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
   },
@@ -147,7 +147,7 @@ export const GUIDE_STEPS = [
   }
 ];
 
-/** What each power in lib/access.js lets a role do, for Settings → Roles. */
+/** What each power in lib/access.js lets a role do, for Admin Console → Roles. */
 export const POWERS = [
   { id: 'seeAll', label: 'See every client', help: 'Without it, only the clients you are assigned to.' },
   { id: 'edit', label: 'Write drafts and manage people', help: 'Write and edit updates, add client contacts, send set-up links, switch portal access.' },

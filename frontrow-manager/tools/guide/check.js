@@ -1,8 +1,8 @@
 /* Checks the Frontrow Manager tour (js/guide.js). Fails (exit 1) when:
  *   - a step is malformed (id, deck, min, since, route);
  *   - a step has no picture in frontrow-manager/guide/ (run guide/make.js);
- *   - something in the app has no step: a menu item, a client tab, a
- *     Settings section, or a pop-up (What's new, the tour, the preview bar).
+ *   - something in the app has no step: a menu item, a client tab, an
+ *     Admin Console section, or a pop-up (What's new, the tour, the preview bar).
  *
  *   node guide/check.js */
 import { readFileSync, existsSync } from 'node:fs';
@@ -32,11 +32,12 @@ const between = (start, end) => { const i = app.indexOf(start); return i < 0 ? '
 const need = [
   ...[...between('function navItems()', '].filter(Boolean)').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `nav:${m[1]}`),
   ...[...between('async function viewClient(', '].filter(Boolean)').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `tab:${m[1]}`),
-  ...[...between('async function viewSettings(', '];').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `settings:${m[1]}`),
+  ...[...between('async function viewAdmin(', '];').matchAll(/\{ id: '([a-z-]+)', label:/g)].map((m) => `settings:${m[1]}`),
   ...(app.includes('function viewComposer(') ? ['view:compose'] : []),
   ...(app.includes('function openNews(') ? ['whats-new'] : []),
   ...(app.includes('function openTour(') ? ['tour'] : []),
   ...(app.includes("class: 'preview-bar'") ? ['preview-bar'] : []),
+  ...(app.includes("class: 'admin-link'") ? ['admin-link'] : []),
   ...(app.includes('function clientPanel(') ? ['client-panel'] : []),
   ...(app.includes("action=sendback") ? ['review'] : []),
   ...(app.includes("Note for the email") ? ['publish-dialog'] : [])
