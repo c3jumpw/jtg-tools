@@ -43,6 +43,7 @@ const SHOTS = {
   'portal-users': { as: 'manager', hash: '#/accounts' },
   prompts: { as: 'am', hash: '#/prompts' },
   requests: { as: 'manager', hash: '#/requests' },
+  work: { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('.wk-proj'); } },
   orgs: { as: 'manager', hash: '#/orgs' },
   team: { as: 'boss', hash: '#/team' },
   changelog: { as: 'boss', hash: '#/changelog' },

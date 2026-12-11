@@ -8,6 +8,7 @@
  */
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
+import { viewWork } from './work.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -357,6 +358,7 @@ async function signOut() {
 function navItems() {
   return [
     { id: 'dashboard', label: 'Dashboard', icon: '◧' },
+    rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓' } : null,
     { id: 'clients', label: 'Clients', icon: '▤' },
     { id: 'accounts', label: 'Portal users', icon: '◉' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉' } : null,
@@ -428,13 +430,17 @@ function renderApp() {
     dashboard: () => viewDashboard(main, seq),
     changelog: () => viewChangelog(main, seq),
     settings: () => viewSettings(main, seq, current.a || 'roles'),
-    guide: () => viewGuide(main, seq)
+    guide: () => viewGuide(main, seq),
+    work: () => viewWork(main, seq, WORK_KIT, current.a, current.b)
   };
   (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
 }
 
 const stale = (seq) => seq !== state.renderSeq;
+
+// What the Work space (js/work.js) borrows from this file.
+const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }

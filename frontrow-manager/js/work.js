@@ -1,0 +1,371 @@
+/* MKC Core's Work space in Frontrow Manager: My work, spaces and projects,
+ * list and board views, and one item with everything ClickUp kept on a task
+ * (status, priority, dates, assignees, watchers, tags, custom fields,
+ * checklist, time, repeats, sub-items, CRM links, comments).
+ *
+ * app.js passes its helpers in, so this file shares the look and the API
+ * plumbing without importing app.js. All data comes from /api/work. */
+
+const PRI = ['urgent', 'high', 'normal', 'low'];
+const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
+const REPEAT = [['', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
+const FIELD_TYPES = [['text', 'Text'], ['number', 'Number'], ['money', 'Money'], ['date', 'Date'], ['select', 'Choice'], ['checkbox', 'Yes / no'], ['url', 'Link']];
+const HEX = /^#[0-9a-f]{6}$/i;
+
+let PEOPLE = null;
+const VIEW = { mode: localStorage.getItem('work.mode') === 'board' ? 'board' : 'list' };
+
+export async function viewWork(main, seq, x, a, b) {
+  const { api } = x;
+  if (!PEOPLE) {
+    try { PEOPLE = new Map(((await api('/api/work?view=people')).people || []).map((p) => [p.id, p.name])); }
+    catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  }
+  if (a === 'p' && b) return viewProject(main, seq, x, b);
+  if (a === 'i' && b) return viewItem(main, seq, x, b);
+  return viewHome(main, seq, x);
+}
+
+const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
+const dot = (color) => {
+  const c = HEX.test(color || '') ? color : '#87909e';
+  return { class: 'wk-dot', style: `background:${c}`, 'aria-hidden': 'true' };
+};
+function dayOf(iso) { return iso ? String(iso).slice(0, 10) : ''; }
+function dueLabel(x, iso, hasTime) {
+  if (!iso) return '';
+  const late = new Date(iso) < new Date() ? ' wk-late' : '';
+  return x.h('span', { class: `wk-due${late}` }, x.fmtDate(iso, Boolean(hasTime)));
+}
+function mins(n) {
+  if (!n) return '0m';
+  const hr = Math.floor(n / 60); const m = n % 60;
+  return `${hr ? `${hr}h` : ''}${hr && m ? ' ' : ''}${m ? `${m}m` : ''}`;
+}
+async function send(x, body, msg) {
+  try {
+    const r = await x.api('/api/work', { method: 'POST', body });
+    if (msg) x.toast(msg);
+    return r;
+  } catch (e) { x.fail(e); return null; }
+}
+
+/* ---------- home: My work + spaces ---------- */
+
+async function viewHome(main, seq, x) {
+  const { h, fill, pageHead, badge } = x;
+  document.title = 'Work · Frontrow Manager';
+  let mine; let spaces;
+  try { [mine, spaces] = await Promise.all([x.api('/api/work?view=mine'), x.api('/api/work?view=spaces')]); }
+  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  const items = mine.items || [];
+  const src = { work: ['Work', 'blue'], crm: ['CRM', 'published'], office: ['Office', 'archived'] };
+  const row = (i) => h('tr', {}, [
+    h('td', { 'data-label': 'Item' }, i.source === 'work'
+      ? h('a', { href: `#/work/i/${i.id}` }, i.title)
+      : (i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : i.title)),
+    h('td', { 'data-label': 'From' }, [badge(src[i.source][0], src[i.source][1]), h('span', { class: 'muted' }, ` ${i.where}`)]),
+    h('td', { 'data-label': 'Status' }, i.status),
+    h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
+    h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at))
+  ]);
+  const project = (s, p) => h('a', { class: 'card wk-proj', href: `#/work/p/${p.id}` }, [
+    h('div', { class: 'wk-proj-name' }, p.name),
+    h('div', { class: 'wk-strip', 'aria-hidden': 'true' }, (p.statuses || []).map((st) => h('span', dot(st.color)))),
+    h('div', { class: 'muted' }, `${(p.statuses || []).length} statuses`)
+  ]);
+  fill(main,
+    pageHead('Work', 'Your tasks and projects in MKC Core. CRM and office tasks assigned to you show here too.', [
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project')
+    ]),
+    h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [
+      h('h2', { id: 'wk-mine' }, `My work (${items.length})`),
+      items.length
+        ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+          h('thead', {}, h('tr', {}, ['Item', 'From', 'Status', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
+          h('tbody', {}, items.map(row))
+        ]))
+        : h('div', { class: 'empty' }, 'Nothing open is assigned to you.')
+    ]),
+    ...(spaces.spaces || []).map((s) => h('section', { class: 'wk-space', 'aria-label': s.name }, [
+      h('h2', {}, [s.name, s.private ? badge('Private', 'archived') : null]),
+      s.projects.length ? h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => project(s, p))) : h('div', { class: 'empty' }, 'No projects yet.')
+    ]))
+  );
+}
+
+function newProject(x, spaces) {
+  const { h, field, modal } = x;
+  const space = h('select', {}, spaces.map((s) => h('option', { value: s.slug }, s.name)));
+  const name = h('input', { type: 'text', maxlength: 120 });
+  const kind = h('select', {}, [['tasks', 'Tasks and projects'], ['ideas', 'Ideas (Lightbulb)'], ['content', 'Content'], ['process', 'Processes and SOPs'], ['requests', 'Team requests']].map(([v, l]) => h('option', { value: v }, l)));
+  modal({
+    title: 'New project',
+    body: [field('Space', space), field('Name', name), field('Workflow', kind, 'Sets the statuses. You can add custom fields after.')],
+    submitLabel: 'Create',
+    onSubmit: async () => {
+      const r = await x.api('/api/work', { method: 'POST', body: { op: 'project', space: space.value, name: name.value, kind: kind.value } });
+      location.hash = `#/work/p/${r.project.id}`;
+    }
+  });
+}
+
+/* ---------- a project: list or board ---------- */
+
+async function viewProject(main, seq, x, id) {
+  const { h, fill, pageHead, badge } = x;
+  let d;
+  try { d = await x.api(`/api/work?view=project&id=${encodeURIComponent(id)}`); }
+  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  document.title = `${d.project.name} · Work · Frontrow Manager`;
+  const statuses = d.project.statuses;
+  const top = d.items.filter((i) => !i.parent_id);
+  const subs = (i) => d.items.filter((c) => c.parent_id === i.id).length;
+  const search = h('input', { type: 'search', placeholder: 'Filter by title or tag', 'aria-label': 'Filter items' });
+  const body = h('div', {});
+  const who = (i) => (i.assignee_ids || []).map(nameOf).join(', ');
+
+  const statusSelect = (i) => h('select', {
+    class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status,
+    onchange: async (e) => {
+      const r = await send(x, { op: 'update', id: i.id, change: 'status', value: e.target.value }, 'Status changed.');
+      if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is on the list.');
+      if (r) x.renderApp();
+    }
+  }, statuses.map((s) => h('option', { value: s.name }, s.name)));
+
+  function draw() {
+    const q = search.value.trim().toLowerCase();
+    const shown = top.filter((i) => !q || i.title.toLowerCase().includes(q) || (i.tags || []).some((t) => t.includes(q)));
+    if (!shown.length) { fill(body, h('div', { class: 'empty' }, q ? 'Nothing matches.' : 'No items yet. Add the first one.')); return; }
+    if (VIEW.mode === 'board') {
+      fill(body, h('div', { class: 'wk-board' }, statuses.map((s) => {
+        const col = shown.filter((i) => i.status === s.name);
+        return h('section', { class: 'wk-col', 'aria-label': s.name }, [
+          h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
+          ...col.map((i) => h('article', { class: 'wk-card' }, [
+            h('a', { href: `#/work/i/${i.id}` }, i.title),
+            h('div', { class: 'wk-meta' }, [i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : null, dueLabel(x, i.due_at, i.due_has_time), who(i) ? h('span', { class: 'muted' }, who(i)) : null]),
+            statusSelect(i)
+          ]))
+        ]);
+      })));
+      return;
+    }
+    fill(body, ...statuses.map((s) => {
+      const group = shown.filter((i) => i.status === s.name);
+      if (!group.length) return null;
+      return h('section', { class: 'card wk-group', 'aria-label': s.name }, [
+        h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(group.length))]),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+          h('thead', {}, h('tr', {}, ['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t)))),
+          h('tbody', {}, group.map((i) => h('tr', {}, [
+            h('td', { 'data-label': 'Item' }, [
+              h('a', { href: `#/work/i/${i.id}` }, i.title),
+              subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
+              i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
+              ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
+            ]),
+            h('td', { 'data-label': 'Assignees' }, who(i)),
+            h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
+            h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at, i.due_has_time)),
+            h('td', { 'data-label': 'Status' }, statusSelect(i))
+          ])))
+        ]))
+      ]);
+    }));
+  }
+  search.addEventListener('input', draw);
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board']].map(([m, l]) => h('button', {
+    type: 'button', 'aria-pressed': String(VIEW.mode === m),
+    onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
+  }, l)));
+  fill(main,
+    pageHead(d.project.name, d.project.description || null, [
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
+    ], [h('a', { href: '#/work' }, 'Work'), ' › ', d.space.name]),
+    h('div', { class: 'toolbar' }, [search, seg]),
+    body
+  );
+  draw();
+}
+
+function personPicker(x, chosen) {
+  const { h } = x;
+  const boxes = [...PEOPLE.entries()].map(([id, name]) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: id, checked: chosen.includes(id) }), ` ${name}`]));
+  const wrap = h('div', { class: 'wk-people' }, boxes);
+  wrap.values = () => boxes.map((l) => l.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+  return wrap;
+}
+
+function newItem(x, project, parent) {
+  const { h, field, modal } = x;
+  const title = h('input', { type: 'text', maxlength: 300 });
+  const status = h('select', {}, project.statuses.map((s) => h('option', { value: s.name }, s.name)));
+  const pri = h('select', {}, [h('option', { value: '' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  const due = h('input', { type: 'date' });
+  const repeat = h('select', {}, REPEAT.map(([v, l]) => h('option', { value: v }, l)));
+  const people = personPicker(x, []);
+  modal({
+    title: parent ? 'New sub-item' : 'New item',
+    body: [field('Title', title), h('div', { class: 'row' }, [field('Status', status), field('Priority', pri)]), h('div', { class: 'row' }, [field('Due', due, null, '(optional)'), field('Repeat', repeat)]), field('Assignees', people)],
+    submitLabel: 'Add',
+    onSubmit: async () => {
+      const body = { op: 'create', project: project.id, title: title.value, status: status.value, assignees: people.values() };
+      if (pri.value) body.priority = pri.value;
+      if (due.value) body.due = due.value;
+      if (repeat.value) body.recurrence = repeat.value;
+      if (parent) body.parent = parent;
+      const r = await x.api('/api/work', { method: 'POST', body });
+      x.toast('Added.');
+      if (parent) x.renderApp(); else location.hash = `#/work/i/${r.item.id}`;
+    }
+  });
+}
+
+function editFields(x, project) {
+  const { h, modal } = x;
+  const rows = h('div', { class: 'stack' });
+  const addRow = (f = { name: '', type: 'text', options: [] }) => {
+    const name = h('input', { type: 'text', maxlength: 60, value: f.name, 'aria-label': 'Field name' });
+    const type = h('select', { 'aria-label': 'Field type', value: f.type }, FIELD_TYPES.map(([v, l]) => h('option', { value: v }, l)));
+    const opts = h('input', { type: 'text', value: (f.options || []).join(', '), placeholder: 'Choices, separated by commas', 'aria-label': 'Choices' });
+    const row = h('div', { class: 'wk-field-row' }, [name, type, opts, h('button', { class: 'btn btn-link', type: 'button', onclick: () => row.remove() }, 'Remove')]);
+    row.read = () => ({ key: f.key, name: name.value, type: type.value, options: opts.value.split(',').map((s) => s.trim()).filter(Boolean) });
+    rows.appendChild(row);
+  };
+  (project.fields || []).forEach(addRow);
+  modal({
+    title: 'Custom fields',
+    sub: 'Extra fields every item in this project can fill in, like a budget or a channel.',
+    body: [rows, h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => addRow() }, 'Add a field')],
+    onSubmit: async () => {
+      const fields = [...rows.children].map((r) => r.read()).filter((f) => f.name.trim());
+      await x.api('/api/work', { method: 'POST', body: { op: 'fields', project: project.id, fields } });
+      x.toast('Fields saved.');
+      x.renderApp();
+    }
+  });
+}
+
+/* ---------- one item ---------- */
+
+async function viewItem(main, seq, x, id) {
+  const { h, fill, pageHead, badge, field, fmtDate } = x;
+  let d;
+  try { d = await x.api(`/api/work?view=item&id=${encodeURIComponent(id)}`); }
+  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  const i = d.item;
+  document.title = `${i.title} · Work · Frontrow Manager`;
+  const upd = async (change, value, msg = 'Saved.') => { const r = await send(x, { op: 'update', id: i.id, change, value }, msg); if (r) x.renderApp(); return r; };
+  const me = x.me();
+
+  const status = h('select', { value: i.status, onchange: async (e) => { const r = await upd('status', e.target.value, 'Status changed.'); if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is ready.'); } },
+    d.project.statuses.map((s) => h('option', { value: s.name }, s.name)));
+  const pri = h('select', { value: i.priority || '', onchange: (e) => upd('priority', e.target.value || null) }, [h('option', { value: '' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  const due = h('input', { type: 'date', value: dayOf(i.due_at), onchange: (e) => upd('due', e.target.value) });
+  const start = h('input', { type: 'date', value: dayOf(i.start_at), onchange: (e) => upd('start', e.target.value) });
+  const est = h('input', { type: 'number', min: 0, step: 15, value: i.time_estimate_min ?? '', onchange: (e) => upd('estimate', e.target.value === '' ? null : Number(e.target.value)) });
+  const repeat = h('select', { value: i.recurrence || '', onchange: (e) => upd('recurrence', e.target.value || null) }, REPEAT.map(([v, l]) => h('option', { value: v }, l)));
+  const tags = h('input', { type: 'text', value: (i.tags || []).join(', '), placeholder: 'Comma separated', onchange: (e) => upd('tags', e.target.value.split(',').map((t) => t.trim()).filter(Boolean)) });
+
+  const fieldInput = (f) => {
+    const v = (i.fields || {})[f.key];
+    const save = (value) => upd('field', { key: f.key, value });
+    if (f.type === 'checkbox') return h('input', { type: 'checkbox', checked: v === true, onchange: (e) => save(e.target.checked) });
+    if (f.type === 'select') return h('select', { value: v || '', onchange: (e) => save(e.target.value) }, [h('option', { value: '' }, '—'), ...(f.options || []).map((o) => h('option', { value: o }, o))]);
+    const type = { number: 'number', money: 'number', date: 'date', url: 'url' }[f.type] || 'text';
+    return h('input', { type, value: v ?? '', step: f.type === 'money' ? '0.01' : null, onchange: (e) => save(e.target.value) });
+  };
+
+  const desc = h('textarea', { rows: 6, value: i.body || '', placeholder: 'Add a description' });
+  const watching = (i.watcher_ids || []).includes(me.personId);
+
+  const checklist = h('section', { class: 'card', 'aria-labelledby': 'wk-cl' }, [
+    h('h2', { id: 'wk-cl' }, `Checklist (${d.checklist.filter((c) => c.done).length}/${d.checklist.length})`),
+    h('ul', { class: 'wk-list' }, d.checklist.map((c) => h('li', {}, [
+      h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', checked: c.done, onchange: async () => { if (await send(x, { op: 'checklist', id: i.id, action: 'toggle', entry: c.id })) x.renderApp(); } }), ` ${c.body}`]),
+      h('button', { class: 'btn btn-link btn-sm', type: 'button', 'aria-label': `Remove ${c.body}`, onclick: async () => { if (await send(x, { op: 'checklist', id: i.id, action: 'remove', entry: c.id })) x.renderApp(); } }, 'Remove')
+    ]))),
+    inlineAdd(x, 'Add a checklist line', async (text) => send(x, { op: 'checklist', id: i.id, action: 'add', text }))
+  ]);
+
+  const minsIn = h('input', { type: 'number', min: 1, max: 1440, placeholder: 'Minutes', 'aria-label': 'Minutes worked' });
+  const noteIn = h('input', { type: 'text', maxlength: 300, placeholder: 'What you did (optional)', 'aria-label': 'Note' });
+  const time = h('section', { class: 'card', 'aria-labelledby': 'wk-time' }, [
+    h('h2', { id: 'wk-time' }, `Time: ${mins(d.time.total_min)}${i.time_estimate_min ? ` of ${mins(i.time_estimate_min)} estimated` : ''}`),
+    h('ul', { class: 'wk-list' }, d.time.entries.map((t) => h('li', {}, [
+      h('span', {}, `${mins(t.minutes)} · ${nameOf(t.person_id)} · ${t.worked_on}${t.note ? ` · ${t.note}` : ''}`),
+      (t.person_id === me.personId || me.realRole === 'super_admin') ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: async () => { if (await send(x, { op: 'time', id: i.id, action: 'remove', entry: t.id })) x.renderApp(); } }, 'Remove') : null
+    ]))),
+    h('form', { class: 'wk-inline', onsubmit: async (e) => { e.preventDefault(); if (await send(x, { op: 'time', id: i.id, action: 'add', minutes: Number(minsIn.value), note: noteIn.value }, 'Time logged.')) x.renderApp(); } }, [minsIn, noteIn, h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Log time')])
+  ]);
+
+  const subs = h('section', { class: 'card', 'aria-labelledby': 'wk-subs' }, [
+    h('h2', { id: 'wk-subs' }, `Sub-items (${d.children.length})`),
+    h('ul', { class: 'wk-list' }, d.children.map((c) => h('li', {}, [h('a', { href: `#/work/i/${c.id}` }, c.title), h('span', { class: 'muted' }, ` · ${c.status}`)]))),
+    h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newItem(x, d.project, i.id) }, 'Add a sub-item')
+  ]);
+
+  const links = h('section', { class: 'card', 'aria-labelledby': 'wk-links' }, [
+    h('h2', { id: 'wk-links' }, 'Linked records'),
+    d.links.length ? h('ul', { class: 'wk-list' }, d.links.map((l) => h('li', {}, [
+      badge(l.relation.replace('_', ' '), 'archived'), ' ',
+      l.record ? (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another item') : 'A Frontrow client'),
+      l.record ? h('span', { class: 'muted' }, ` · ${l.record.list}`) : null
+    ]))) : h('p', { class: 'muted' }, 'No CRM records or clients linked yet.')
+  ]);
+
+  const comments = h('section', { class: 'card', 'aria-labelledby': 'wk-com' }, [
+    h('h2', { id: 'wk-com' }, `Comments (${d.comments.length})`),
+    h('div', { class: 'thread' }, d.comments.map((c) => h('div', { class: 'tmsg' }, [h('div', { class: 'tmsg-who' }, `${c.author_name || 'Someone'} · ${fmtDate(c.created_at)}`), h('div', {}, c.body)]))),
+    inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true)
+  ]);
+
+  fill(main,
+    pageHead(i.title, null, [
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renameItem(x, i, upd) }, 'Rename'),
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } }, watching ? 'Stop watching' : 'Watch'),
+      i.clickup_url ? h('a', { class: 'btn btn-link', href: i.clickup_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null,
+      h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = `#/work/p/${d.project.id}`; } }, 'Archive')
+    ], [h('a', { href: '#/work' }, 'Work'), ' › ', d.space.name, ' › ', h('a', { href: `#/work/p/${d.project.id}` }, d.project.name)]),
+    h('div', { class: 'wk-item' }, [
+      h('div', { class: 'wk-item-main' }, [
+        h('section', { class: 'card' }, [
+          field('Description', desc),
+          h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => upd('body', desc.value, 'Description saved.') }, 'Save description')
+        ]),
+        checklist, subs, time, links, comments
+      ]),
+      h('aside', { class: 'card wk-item-side', 'aria-label': 'Details' }, [
+        field('Status', status), field('Priority', pri), field('Due', due), field('Start', start),
+        field('Estimate (minutes)', est), field('Repeat', repeat, i.recurrence ? 'When this is done, the next one is made with the dates moved on.' : null),
+        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Assignees'), h('div', {}, (i.assignee_ids || []).map(nameOf).join(', ') || 'Nobody yet'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => assign(x, i, upd) }, 'Change')]),
+        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
+        field('Tags', tags),
+        ...(d.project.fields || []).map((f) => field(f.name, fieldInput(f))),
+        h('p', { class: 'muted' }, [i.source === 'clickup' ? 'Imported from ClickUp. ' : '', `Added ${fmtDate(i.created_at)}.`])
+      ])
+    ])
+  );
+}
+
+function inlineAdd(x, label, save, multiline) {
+  const { h } = x;
+  const input = multiline ? h('textarea', { rows: 2, 'aria-label': label, placeholder: label }) : h('input', { type: 'text', 'aria-label': label, placeholder: label, maxlength: 500 });
+  return h('form', { class: 'wk-inline', onsubmit: async (e) => { e.preventDefault(); if (!input.value.trim()) return; if (await save(input.value)) x.renderApp(); } }, [input, h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Add')]);
+}
+
+function renameItem(x, i, upd) {
+  const title = x.h('input', { type: 'text', maxlength: 300, value: i.title });
+  x.modal({ title: 'Rename', body: [x.field('Title', title)], onSubmit: async () => { if (!(await upd('title', title.value))) throw new Error('Not saved.'); } });
+}
+
+function assign(x, i, upd) {
+  const people = personPicker(x, i.assignee_ids || []);
+  x.modal({ title: 'Assignees', body: [people], onSubmit: async () => { if (!(await upd('assignees', people.values(), 'Assignees saved.'))) throw new Error('Not saved.'); } });
+}

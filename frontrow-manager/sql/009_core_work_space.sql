@@ -1,6 +1,6 @@
 -- 009: MKC Core — the Work space (task management), first slice.
 --
--- NOT APPLIED until MK says yes. Additive only: new tables in `core`, nothing
+-- Applied to MKC-Admin on 2026-12-11 with MK's go-ahead. Additive only: new tables in `core`, nothing
 -- existing changes, and nothing here touches the ClickUp copy from 007.
 --
 -- What it is: MKC's own home for admin work that lives in ClickUp today
@@ -55,6 +55,9 @@ create table if not exists core.work_projects (
   -- open | active | done | closed. Copied from the template, editable.
   statuses         jsonb not null default '[]'::jsonb,
   description      text not null default '',
+  -- Custom fields, as in ClickUp: [{ key, name, type, options }], type one of
+  -- text | number | date | select | checkbox | url | money.
+  fields           jsonb not null default '[]'::jsonb,
   -- Where it came from, when it was imported from ClickUp.
   clickup_list_id  text unique,
   sort             integer not null default 0,
@@ -84,6 +87,12 @@ create table if not exists core.work_items (
   due_has_time        boolean not null default false,
   start_at            timestamptz,
   tags                text[] not null default '{}',
+  -- Values for the project's custom fields: { key: value }.
+  fields              jsonb not null default '{}'::jsonb,
+  -- Time estimate in minutes, as in ClickUp.
+  time_estimate_min   integer check (time_estimate_min is null or time_estimate_min >= 0),
+  -- Repeats when done: the next one is made with the dates moved on.
+  recurrence          text check (recurrence in ('daily', 'weekly', 'monthly', 'yearly')),
   sort                double precision not null default 0,
   created_by          uuid references core.people (id) on delete set null,
   completed_at        timestamptz,
@@ -108,6 +117,43 @@ create table if not exists core.work_assignees (
   primary key (item_id, person_id)
 );
 create index if not exists work_assignees_person_idx on core.work_assignees (person_id);
+
+-- Watchers: people who follow an item without being on it.
+create table if not exists core.work_watchers (
+  item_id     uuid not null references core.work_items (id) on delete cascade,
+  person_id   uuid not null references core.people (id) on delete cascade,
+  added_at    timestamptz not null default now(),
+  primary key (item_id, person_id)
+);
+create index if not exists work_watchers_person_idx on core.work_watchers (person_id);
+
+-- ── Checklists inside an item ───────────────────────────────────────────
+
+create table if not exists core.work_checklist (
+  id          uuid primary key default gen_random_uuid(),
+  item_id     uuid not null references core.work_items (id) on delete cascade,
+  body        text not null check (length(body) between 1 and 500),
+  done        boolean not null default false,
+  done_by     uuid references core.people (id) on delete set null,
+  done_at     timestamptz,
+  sort        double precision not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index if not exists work_checklist_item_idx on core.work_checklist (item_id, sort);
+
+-- ── Time tracked ────────────────────────────────────────────────────────
+
+create table if not exists core.work_time_entries (
+  id          uuid primary key default gen_random_uuid(),
+  item_id     uuid not null references core.work_items (id) on delete cascade,
+  person_id   uuid references core.people (id) on delete set null,
+  minutes     integer not null check (minutes between 1 and 1440),
+  note        text not null default '',
+  worked_on   date not null default current_date,
+  created_at  timestamptz not null default now()
+);
+create index if not exists work_time_item_idx on core.work_time_entries (item_id);
+create index if not exists work_time_person_idx on core.work_time_entries (person_id, worked_on);
 
 -- ── Comments and activity lines ─────────────────────────────────────────
 
@@ -183,7 +229,7 @@ comment on view core.work_feed is
 do $$
 declare t text;
 begin
-  foreach t in array array['work_spaces', 'work_projects', 'work_items', 'work_assignees', 'work_comments', 'work_links'] loop
+  foreach t in array array['work_spaces', 'work_projects', 'work_items', 'work_assignees', 'work_watchers', 'work_checklist', 'work_time_entries', 'work_comments', 'work_links'] loop
     execute format('alter table core.%I enable row level security', t);
     execute format('revoke all on core.%I from public, anon, authenticated', t);
     execute format('grant select, insert, update, delete on core.%I to service_role', t);

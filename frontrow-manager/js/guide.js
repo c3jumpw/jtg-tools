@@ -86,6 +86,11 @@ export const GUIDE_STEPS = [
     body: 'Ready-made prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
   },
   {
+    id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
+    title: 'Work: tasks and projects',
+    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board; open an item for its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
+  },
+  {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
     title: 'Access requests',
     body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'

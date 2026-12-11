@@ -23,6 +23,11 @@ export const CO = {
   coffee: '30000000-0000-4000-8000-000000000007'
 };
 export const ORG_IDS = O;
+// MKC Core's Work space (task management). Invented spaces, projects and items.
+export const WK = {
+  sa: '30000000-0000-4000-8000-000000000001', jtg: '30000000-0000-4000-8000-000000000002', uny: '30000000-0000-4000-8000-000000000003',
+  jtgTasks: '31000000-0000-4000-8000-000000000001', jtgContent: '31000000-0000-4000-8000-000000000002', saTasks: '31000000-0000-4000-8000-000000000003'
+};
 export const UP = {
   results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
   draft: '50000000-0000-4000-8000-000000000004', review: '50000000-0000-4000-8000-000000000006'
@@ -135,6 +140,7 @@ export function seed() {
     // MKC Core's copy of ClickUp work (Settings → MKC Core). Invented lists and tasks.
     'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: [], active: true, synced_at: day(0) })),
     'core.tasks': CORE_LISTS.flatMap(([listId], i) => Array.from({ length: [12, 5, 9, 7, 14, 1, 6, 4, 3, 2][i] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(i).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${i}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false }))),
+    ...workSeed(),
     'core.mirror_runs': [
       { kind: 'full', started_at: day(0), finished_at: day(0), status: 'ok', counts: { lists: 10, tasks: 63, comments: 412, logs: 188, gone: 1, commentTasks: 63, commentTasksLeft: 0 } }
     ],
@@ -142,5 +148,53 @@ export function seed() {
       { key: 'webhooks', value: { endpoint: 'https://frontrow-manager.mkcworkspace.com/api/core-hook', checked_at: day(0), hooks: ['crm_leads', 'crm_pipeline', 'crm_contacts', 'crm_accounts', 'crm_tasks', 'office_folder'].map((name, i) => ({ name, id: `sample-hook-${i}`, secret: 'sample-not-a-secret' })) } },
       { key: 'webhook_seen', value: { at: day(0), event: 'taskUpdated' } }
     ]
+  };
+}
+
+function workSeed() {
+  const P = PEOPLE;
+  const space = (id, slug, name, priv, sort) => ({ id, slug, name, team_id: null, private: priv, sort, archived: false, created_at: day(30) });
+  const tasks = [
+    { name: 'to do', type: 'open', color: '#87909e' }, { name: 'in progress', type: 'active', color: '#5f55ee' },
+    { name: 'waiting', type: 'active', color: '#f76808' }, { name: 'in review', type: 'done', color: '#ee5e99' }, { name: 'done', type: 'closed', color: '#008844' }
+  ];
+  const content = [
+    { name: 'idea', type: 'open', color: '#87909e' }, { name: 'copy in progress', type: 'active', color: '#5f55ee' },
+    { name: 'design', type: 'active', color: '#ab4aba' }, { name: 'ready to post', type: 'done', color: '#ffc53d' }, { name: 'posted', type: 'closed', color: '#008844' }
+  ];
+  const proj = (id, space_id, name, kind, statuses, sort, fields = []) => ({ id, space_id, name, kind, statuses, description: '', fields, clickup_list_id: null, sort, archived: false, created_by: P.boss.id, created_at: day(30) });
+  const item = (n, project_id, title, status, type, extra = {}) => ({
+    id: `32000000-0000-4000-8000-${String(n).padStart(12, '0')}`, project_id, parent_id: null, title, body: '', status, status_type: type, closed: type === 'closed',
+    priority: null, due_at: null, due_has_time: false, start_at: null, tags: [], fields: {}, time_estimate_min: null, recurrence: null,
+    sort: 100 - n, created_by: P.boss.id, completed_at: null, source: 'native', clickup_id: null, archived: false, created_at: day(10), updated_at: day(1), ...extra
+  });
+  const items = [
+    item(1, WK.jtgTasks, 'Send the November results to Sunrise Bakery', 'in progress', 'active', { priority: 'high', due_at: day(-2), tags: ['client'], time_estimate_min: 60 }),
+    item(2, WK.jtgTasks, 'Weekly pipeline review', 'to do', 'open', { due_at: day(-4), recurrence: 'weekly' }),
+    item(3, WK.jtgTasks, 'Set up holiday hours on three client sites', 'waiting', 'active', { priority: 'normal', tags: ['websites'] }),
+    item(4, WK.jtgTasks, 'Onboarding checklist for the new advisor', 'to do', 'open', { priority: 'urgent', due_at: day(1) }),
+    item(5, WK.jtgTasks, 'Proposal page for Pinecrest HOA', 'in review', 'done', { priority: 'high' }),
+    item(6, WK.jtgContent, 'Why small businesses lose leads after 5 PM', 'copy in progress', 'active', { tags: ['blog'] }),
+    item(7, WK.jtgContent, 'Client story: a bakery that doubled bookings', 'idea', 'open'),
+    item(8, WK.saTasks, 'Plan the first-quarter hiring', 'to do', 'open', { priority: 'high' })
+  ];
+  const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss']];
+  return {
+    'core.work_spaces': [space(WK.sa, 'super-admin', 'Super Admin', true, 0), space(WK.jtg, 'jtg', 'JTG', false, 2), space(WK.uny, 'unywebs', 'Unywebs', false, 3)],
+    'core.work_projects': [
+      proj(WK.jtgTasks, WK.jtg, 'Admin Tasks & Projects', 'tasks', tasks, 0, [{ key: 'client_budget', name: 'Client budget', type: 'money' }]),
+      proj(WK.jtgContent, WK.jtg, 'Content Strategy', 'content', content, 1),
+      proj(WK.saTasks, WK.sa, 'Projects & Tasks', 'tasks', tasks, 0)
+    ],
+    'core.work_items': items,
+    'core.work_assignees': assign.map(([n, who]) => ({ item_id: items[n - 1].id, person_id: P[who].id })),
+    'core.work_checklist': [
+      { id: '33000000-0000-4000-8000-000000000001', item_id: items[0].id, body: 'Pull the booking numbers', done: true, done_by: P.manager.id, done_at: day(1), sort: 1, created_at: day(2) },
+      { id: '33000000-0000-4000-8000-000000000002', item_id: items[0].id, body: 'Write the summary', done: false, done_by: null, done_at: null, sort: 2, created_at: day(2) }
+    ],
+    'core.work_time_entries': [
+      { id: '34000000-0000-4000-8000-000000000001', item_id: items[0].id, person_id: P.manager.id, minutes: 35, note: 'Numbers and charts', worked_on: day(1).slice(0, 10), created_at: day(1) }
+    ],
+    'core.work_watchers': [], 'core.work_comments': [], 'core.work_links': []
   };
 }

@@ -67,6 +67,11 @@ export const KINDS = Object.keys(WORKFLOWS);
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 export const RELATIONS = ['about', 'blocks', 'blocked_by', 'related'];
 const TYPES = ['open', 'active', 'done', 'closed'];
+export const RECURRENCES = ['daily', 'weekly', 'monthly', 'yearly'];
+export const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
+
+/** A ClickUp task's own page, for items that came from ClickUp. */
+export const clickUpUrl = (id) => (id && /^[a-z0-9]+$/i.test(id) ? `https://app.clickup.com/t/${id}` : null);
 
 /** Which ClickUp lists feed which project kind when a list is imported. */
 export function kindForClickUpList(name) {
@@ -124,6 +129,35 @@ export function parseDue(v) {
   return null;
 }
 
+/** A project's custom field definitions, cleaned. */
+export function fieldsOf(project) {
+  const f = Array.isArray(project && project.fields) ? project.fields : [];
+  return f.filter((x) => x && /^[a-z][a-z0-9_]{0,39}$/.test(x.key) && FIELD_TYPES.includes(x.type));
+}
+
+/** Checks one custom field value against its definition. undefined = not valid. */
+export function fieldValue(def, v) {
+  if (v === null || v === '') return null;
+  if (def.type === 'text') return clean(v, 500);
+  if (def.type === 'url') { const u = String(v).trim(); return /^https:\/\/[^\s]+$/i.test(u) && u.length <= 500 ? u : undefined; }
+  if (def.type === 'number' || def.type === 'money') { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined; }
+  if (def.type === 'checkbox') return v === true || v === 'true';
+  if (def.type === 'date') { const d = parseDue(v); return d && d.due_at ? String(v).slice(0, 10) : undefined; }
+  if (def.type === 'select') return (def.options || []).includes(v) ? v : undefined;
+  return undefined;
+}
+
+/** The next date in a repeat: a day, a week, a month or a year on. */
+export function nextDate(iso, every) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (every === 'daily') d.setUTCDate(d.getUTCDate() + 1);
+  else if (every === 'weekly') d.setUTCDate(d.getUTCDate() + 7);
+  else if (every === 'monthly') d.setUTCMonth(d.getUTCMonth() + 1);
+  else if (every === 'yearly') d.setUTCFullYear(d.getUTCFullYear() + 1);
+  return d.toISOString();
+}
+
 const bad = (msg) => json(400, { error: msg });
 
 async function audit(db, session, action, entityId, detail) {
@@ -175,11 +209,11 @@ async function assigneesOf(itemIds, db) {
 /** A project's open items (and the last 30 days' closed ones). */
 export async function projectItems(session, projectId, db = REAL) {
   const { project, space } = await loadProject(session, projectId, db);
-  const items = await db.select('core', 'work_items', `select=id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,tags,sort,completed_at,updated_at&project_id=eq.${project.id}&archived=eq.false&order=sort.asc&limit=1000`) || [];
+  const items = await db.select('core', 'work_items', `select=id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,updated_at,clickup_id&project_id=eq.${project.id}&archived=eq.false&order=sort.asc&limit=1000`) || [];
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
   const shown = items.filter((i) => !i.closed || (i.completed_at && i.completed_at >= recent));
   const who = await assigneesOf(shown.map((i) => i.id), db);
-  return { project: { ...project, statuses: statusesOf(project) }, space: { slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, assignee_ids: who.get(i.id) || [] })) };
+  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project) }, space: { slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
 }
 
 /** One item with its comments, links and assignees. */
@@ -193,9 +227,14 @@ export async function itemDetail(session, itemId, db = REAL) {
   const lists = listIds.length ? await db.select('core', 'lists', `select=id,name,kind&id=in.(${listIds.join(',')})`) || [] : [];
   const children = await db.select('core', 'work_items', `select=id,title,status,closed&parent_id=eq.${item.id}&archived=eq.false&order=sort.asc`) || [];
   const who = await assigneesOf([item.id], db);
+  const checklist = await db.select('core', 'work_checklist', `select=id,body,done,done_at,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
+  const time = await db.select('core', 'work_time_entries', `select=id,person_id,minutes,note,worked_on,created_at&item_id=eq.${item.id}&order=worked_on.desc&limit=200`) || [];
+  const watchers = await db.select('core', 'work_watchers', `select=person_id&item_id=eq.${item.id}`) || [];
   return {
-    item: { ...item, assignee_ids: who.get(item.id) || [] },
-    project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project) },
+    item: { ...item, clickup_url: clickUpUrl(item.clickup_id), assignee_ids: who.get(item.id) || [], watcher_ids: watchers.map((w) => w.person_id) },
+    project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project), fields: fieldsOf(project) },
+    checklist,
+    time: { entries: time, total_min: time.reduce((n, t) => n + (t.minutes || 0), 0) },
     space: { slug: space.slug, name: space.name },
     children,
     comments,
@@ -262,7 +301,7 @@ export async function createProject(session, body, db = REAL) {
   const slug = clean(body.space, 40);
   const [space] = await db.select('core', 'work_spaces', `select=*&slug=eq.${encodeURIComponent(slug)}`) || [];
   if (!canSeeSpace(session, space)) throw json(404, { error: 'Space not found.' });
-  const [row] = await db.insert('core', 'work_projects', { space_id: space.id, name, kind, statuses: WORKFLOWS[kind], description: cleanBlock(body.description, 4000), clickup_list_id: null, sort: 0, archived: false, created_by: session.personId || null });
+  const [row] = await db.insert('core', 'work_projects', { space_id: space.id, name, kind, statuses: WORKFLOWS[kind], description: cleanBlock(body.description, 4000), fields: [], clickup_list_id: null, sort: 0, archived: false, created_by: session.personId || null });
   await audit(db, session, 'project_create', row.id, { name, kind, space: space.slug });
   return row;
 }
@@ -274,7 +313,7 @@ export async function createItem(session, body, db = REAL) {
   if (!title) throw bad('Give the item a title.');
   const status = body.status ? findStatus(project, body.status) : statusesOf(project)[0];
   if (!status) throw bad('That status isn’t one of this project’s.');
-  const row = { project_id: project.id, parent_id: null, title, body: cleanBlock(body.body, 20000), ...statusFields(status), priority: null, due_at: null, due_has_time: false, tags: [], sort: Date.now(), source: 'native', clickup_id: null, archived: false, created_by: session.personId || null };
+  const row = { project_id: project.id, parent_id: null, title, body: cleanBlock(body.body, 20000), ...statusFields(status), priority: null, due_at: null, due_has_time: false, start_at: null, tags: [], fields: {}, time_estimate_min: null, recurrence: null, sort: Date.now(), source: 'native', clickup_id: null, archived: false, created_by: session.personId || null };
   if (body.priority !== undefined && body.priority !== null) {
     if (!PRIORITIES.includes(body.priority)) throw bad('Priority is urgent, high, normal or low.');
     row.priority = body.priority;
@@ -289,6 +328,10 @@ export async function createItem(session, body, db = REAL) {
     if (parent.project_id !== project.id) throw bad('A sub-item belongs in the same project as its parent.');
     row.parent_id = parent.id;
   }
+  if (body.recurrence) {
+    if (!RECURRENCES.includes(body.recurrence)) throw bad('Repeat daily, weekly, monthly or yearly.');
+    row.recurrence = body.recurrence;
+  }
   if (Array.isArray(body.tags)) row.tags = body.tags.map((t) => clean(t, 40).toLowerCase()).filter(Boolean).slice(0, 12);
   const people = body.assignees === undefined ? [] : await checkPeople(body.assignees, db);
   if (people === null) throw bad('Assign people who are on the team.');
@@ -298,7 +341,7 @@ export async function createItem(session, body, db = REAL) {
   return { ...item, assignee_ids: people };
 }
 
-const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'assignees', 'tags', 'archived'];
+const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'start', 'estimate', 'recurrence', 'field', 'assignees', 'tags', 'archived'];
 
 /** One change to one item: { change, value }. */
 export async function updateItem(session, body, db = REAL) {
@@ -329,6 +372,25 @@ export async function updateItem(session, body, db = REAL) {
     fields = { tags: v.map((t) => clean(t, 40).toLowerCase()).filter(Boolean).slice(0, 12) };
   } else if (change === 'archived') {
     fields = { archived: v === true };
+  } else if (change === 'start') {
+    const d = parseDue(v);
+    if (!d) throw bad('Give the start date as YYYY-MM-DD, or empty to clear it.');
+    fields = { start_at: d.due_at };
+  } else if (change === 'estimate') {
+    const n = v === null || v === '' ? null : Number(v);
+    if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 100000)) throw bad('The estimate is a whole number of minutes.');
+    fields = { time_estimate_min: n };
+  } else if (change === 'recurrence') {
+    if (v !== null && v !== '' && !RECURRENCES.includes(v)) throw bad('Repeat daily, weekly, monthly, yearly or not at all.');
+    fields = { recurrence: v || null };
+  } else if (change === 'field') {
+    const def = fieldsOf(project).find((f) => f.key === (v && v.key));
+    if (!def) throw bad('That field isn’t one of this project’s.');
+    const val = fieldValue(def, v.value);
+    if (val === undefined) throw bad(`That isn’t a valid ${def.type} for ${def.name}.`);
+    const next = { ...(item.fields || {}) };
+    if (val === null) delete next[def.key]; else next[def.key] = val;
+    fields = { fields: next };
   }
   if (change === 'assignees') {
     const people = await checkPeople(v, db);
@@ -342,7 +404,125 @@ export async function updateItem(session, body, db = REAL) {
   }
   const [row] = await db.patch('core', 'work_items', `id=eq.${item.id}`, fields);
   await audit(db, session, change === 'status' ? 'status' : 'update', item.id, { change, from: change === 'status' ? item.status : undefined, to: change === 'body' ? '(text)' : v });
+  if (change === 'status' && fields.closed && !item.closed && item.recurrence) {
+    const next = await repeatItem(session, item, project, db);
+    return { ...row, next_id: next.id };
+  }
   return row;
+}
+
+/** Makes the next one of a repeating item, with its dates moved on and its
+ *  checklist unticked. Called when the item is closed. */
+async function repeatItem(session, item, project, db) {
+  const first = statusesOf(project)[0];
+  const [next] = await db.insert('core', 'work_items', {
+    project_id: item.project_id, parent_id: item.parent_id || null, title: item.title, body: item.body || '', ...statusFields(first),
+    priority: item.priority || null, due_at: nextDate(item.due_at, item.recurrence), due_has_time: Boolean(item.due_has_time), start_at: nextDate(item.start_at, item.recurrence),
+    tags: item.tags || [], fields: item.fields || {}, time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence,
+    sort: item.sort || 0, source: 'native', clickup_id: null, archived: false, created_by: session.personId || null
+  });
+  const who = await db.select('core', 'work_assignees', `select=person_id&item_id=eq.${item.id}`) || [];
+  for (const r of who) await db.insert('core', 'work_assignees', { item_id: next.id, person_id: r.person_id });
+  const list = await db.select('core', 'work_checklist', `select=body,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
+  for (const c of list) await db.insert('core', 'work_checklist', { item_id: next.id, body: c.body, done: false, done_by: null, done_at: null, sort: c.sort });
+  await audit(db, session, 'repeat', next.id, { from: item.id, every: item.recurrence });
+  return next;
+}
+
+/** The team, for assignee pickers: active people with a name. */
+export async function teamPeople(session, db = REAL) {
+  requireWork(session);
+  const rows = await db.select('core', 'people', 'select=id,full_name,email,active&active=eq.true&order=full_name.asc&limit=500') || [];
+  return rows.map((r) => ({ id: r.id, name: r.full_name || r.email }));
+}
+
+/** Checklist inside an item: { id, action: add | toggle | remove, text?, entry? }. */
+export async function checklist(session, body, db = REAL) {
+  const { item } = await loadItem(session, body.id, db);
+  const action = String(body.action || '');
+  if (action === 'add') {
+    const text = clean(body.text, 500);
+    if (!text) throw bad('Write the checklist line first.');
+    const have = await db.select('core', 'work_checklist', `select=id&item_id=eq.${item.id}`) || [];
+    if (have.length >= 100) throw bad('A checklist holds up to 100 lines.');
+    const [row] = await db.insert('core', 'work_checklist', { item_id: item.id, body: text, done: false, done_by: null, done_at: null, sort: Date.now() });
+    await audit(db, session, 'checklist_add', item.id, {});
+    return row;
+  }
+  if (!UUID_RE.test(String(body.entry || ''))) throw bad('A valid checklist line is required.');
+  const [line] = await db.select('core', 'work_checklist', `select=*&id=eq.${body.entry}&item_id=eq.${item.id}`) || [];
+  if (!line) throw json(404, { error: 'Checklist line not found.' });
+  if (action === 'toggle') {
+    const done = !line.done;
+    const [row] = await db.patch('core', 'work_checklist', `id=eq.${line.id}`, { done, done_by: done ? session.personId || null : null, done_at: done ? new Date().toISOString() : null });
+    await audit(db, session, 'checklist_tick', item.id, { done });
+    return row;
+  }
+  if (action === 'remove') {
+    await db.remove('core', 'work_checklist', `id=eq.${line.id}`);
+    await audit(db, session, 'checklist_remove', item.id, {});
+    return { removed: line.id };
+  }
+  throw bad('Checklist action is add, toggle or remove.');
+}
+
+/** Time tracked on an item: { id, action: add | remove, minutes?, note?, day?, entry? }.
+ *  People remove only their own entries; super admins remove any. */
+export async function trackTime(session, body, db = REAL) {
+  const { item } = await loadItem(session, body.id, db);
+  const action = String(body.action || 'add');
+  if (action === 'add') {
+    const minutes = Number(body.minutes);
+    if (!(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) throw bad('Log between 1 minute and 24 hours.');
+    const day = body.day ? parseDue(body.day) : null;
+    if (body.day && (!day || day.due_has_time)) throw bad('Give the day as YYYY-MM-DD.');
+    const [row] = await db.insert('core', 'work_time_entries', { item_id: item.id, person_id: session.personId || null, minutes, note: clean(body.note, 300), worked_on: body.day || new Date().toISOString().slice(0, 10) });
+    await audit(db, session, 'time_add', item.id, { minutes });
+    return row;
+  }
+  if (action === 'remove') {
+    if (!UUID_RE.test(String(body.entry || ''))) throw bad('A valid time entry is required.');
+    const [e] = await db.select('core', 'work_time_entries', `select=*&id=eq.${body.entry}&item_id=eq.${item.id}`) || [];
+    if (!e) throw json(404, { error: 'Time entry not found.' });
+    if (e.person_id !== session.personId && session.role !== 'super_admin') throw json(403, { error: 'You can remove only your own time.' });
+    await db.remove('core', 'work_time_entries', `id=eq.${e.id}`);
+    await audit(db, session, 'time_remove', item.id, { minutes: e.minutes });
+    return { removed: e.id };
+  }
+  throw bad('Time action is add or remove.');
+}
+
+/** Watch or stop watching an item yourself: { id, on }. */
+export async function watch(session, body, db = REAL) {
+  const { item } = await loadItem(session, body.id, db);
+  const me = session.personId;
+  if (!me) throw bad('Your account isn’t linked to a person in MKC Core yet.');
+  const [have] = await db.select('core', 'work_watchers', `select=person_id&item_id=eq.${item.id}&person_id=eq.${me}`) || [];
+  if (body.on !== false && !have) await db.insert('core', 'work_watchers', { item_id: item.id, person_id: me });
+  if (body.on === false && have) await db.remove('core', 'work_watchers', `item_id=eq.${item.id}&person_id=eq.${me}`);
+  return { watching: body.on !== false };
+}
+
+/** Sets a project's custom fields: { project, fields: [{ key?, name, type, options? }] }. */
+export async function setProjectFields(session, body, db = REAL) {
+  const { project } = await loadProject(session, body.project, db);
+  if (!Array.isArray(body.fields) || body.fields.length > 20) throw bad('Give up to 20 fields.');
+  const out = [];
+  for (const f of body.fields) {
+    const name = clean(f && f.name, 60);
+    if (!name || !FIELD_TYPES.includes(f.type)) throw bad(`Each field needs a name and a type: ${FIELD_TYPES.join(', ')}.`);
+    const key = (f.key && /^[a-z][a-z0-9_]{0,39}$/.test(f.key) ? f.key : name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'f_$1').slice(0, 40)) || `field_${out.length + 1}`;
+    if (out.some((x) => x.key === key)) throw bad(`Two fields share the name ${name}.`);
+    const def = { key, name, type: f.type };
+    if (f.type === 'select') {
+      def.options = [...new Set((f.options || []).map((o) => clean(o, 60)).filter(Boolean))].slice(0, 30);
+      if (!def.options.length) throw bad(`${name} needs at least one choice.`);
+    }
+    out.push(def);
+  }
+  const [row] = await db.patch('core', 'work_projects', `id=eq.${project.id}`, { fields: out });
+  await audit(db, session, 'project_fields', project.id, { count: out.length });
+  return { ...row, fields: out };
 }
 
 export async function addComment(session, body, db = REAL) {

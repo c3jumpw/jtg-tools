@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { fakeBackend, install, call } from './fake-postgrest.js';
 
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
-const { parseDue, mapClickUpStatus, itemFromClickUp, kindForClickUpList, WORKFLOWS, statusesOf } = await import('../lib/work.js');
+const { parseDue, mapClickUpStatus, itemFromClickUp, kindForClickUpList, WORKFLOWS, statusesOf, nextDate, fieldValue, clickUpUrl } = await import('../lib/work.js');
 
 const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -189,4 +189,68 @@ test('My work: native items and copied CRM and office tasks, soonest due first, 
   const boss = (await res.json()).items;
   assert.deepEqual(boss.map((i) => i.source), ['office']);
   assert.ok(b.db['core.work_items'].length === 3);
+});
+
+test('ClickUp features: checklist, time, watchers, custom fields, estimates, repeats, the ClickUp link', async () => {
+  const b = world();
+  const h = await work();
+  assert.equal(nextDate('2026-01-31T12:00:00.000Z', 'weekly'), '2026-02-07T12:00:00.000Z');
+  assert.equal(nextDate(null, 'daily'), null);
+  assert.equal(fieldValue({ type: 'url' }, 'javascript:alert(1)'), undefined, 'only https links');
+  assert.equal(fieldValue({ type: 'select', options: ['A'] }, 'B'), undefined);
+  assert.equal(clickUpUrl('86e2gktxr'), 'https://app.clickup.com/t/86e2gktxr');
+  assert.equal(clickUpUrl('../x'), null);
+
+  const project = (await (await call(h, '/api/work', post('mgr', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  let res = await call(h, '/api/work', post('mgr', { op: 'fields', project: project.id, fields: [{ name: 'Client budget', type: 'money' }, { name: 'Channel', type: 'select', options: ['Email', 'Social'] }] }));
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).project.fields.map((f) => f.key), ['client_budget', 'channel']);
+  res = await call(h, '/api/work', post('mgr', { op: 'fields', project: project.id, fields: [{ name: 'Oops', type: 'formula' }] }));
+  assert.equal(res.status, 400);
+
+  const item = (await (await call(h, '/api/work', post('mgr', { op: 'create', project: project.id, title: 'Weekly report', due: '2026-12-14', recurrence: 'weekly', assignees: [P.mgr] }))).json()).item;
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'field', value: { key: 'channel', value: 'Email' } }));
+  assert.deepEqual((await res.json()).item.fields, { channel: 'Email' });
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'field', value: { key: 'channel', value: 'Fax' } }));
+  assert.equal(res.status, 400);
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'estimate', value: 90 }));
+  assert.equal((await res.json()).item.time_estimate_min, 90);
+
+  res = await call(h, '/api/work', post('mgr', { op: 'checklist', id: item.id, action: 'add', text: 'Pull the numbers' }));
+  const line = (await res.json()).result;
+  res = await call(h, '/api/work', post('mgr', { op: 'checklist', id: item.id, action: 'toggle', entry: line.id }));
+  assert.equal((await res.json()).result.done, true);
+
+  res = await call(h, '/api/work', post('mgr', { op: 'time', id: item.id, minutes: 45, note: 'Drafting', day: '2026-12-11' }));
+  const entry = (await res.json()).result;
+  assert.equal(entry.minutes, 45);
+  res = await call(h, '/api/work', post('mgr', { op: 'time', id: item.id, minutes: 2000 }));
+  assert.equal(res.status, 400);
+  res = await call(h, '/api/work', post('boss', { op: 'time', id: item.id, minutes: 15 }));
+  const bossEntry = (await res.json()).result;
+  res = await call(h, '/api/work', post('mgr', { op: 'time', id: item.id, action: 'remove', entry: bossEntry.id }));
+  assert.equal(res.status, 403, 'a manager can’t remove someone else’s time');
+
+  res = await call(h, '/api/work', post('mgr', { op: 'watch', id: item.id, on: true }));
+  assert.equal((await res.json()).watching, true);
+
+  res = await call(h, `/api/work?view=item&id=${item.id}`, { cookie: as('mgr') });
+  const d = await res.json();
+  assert.equal(d.checklist.length, 1);
+  assert.equal(d.time.total_min, 60);
+  assert.deepEqual(d.item.watcher_ids, [P.mgr]);
+  assert.equal(d.project.fields.length, 2);
+
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'status', value: 'done' }));
+  const done = (await res.json()).item;
+  assert.ok(done.next_id, 'closing a repeating item makes the next one');
+  const next = b.db['core.work_items'].find((i) => i.id === done.next_id);
+  assert.equal(next.status, 'to do');
+  assert.equal(next.due_at, '2026-12-21T12:00:00.000Z');
+  assert.deepEqual(next.fields, { channel: 'Email' });
+  assert.deepEqual(b.db['core.work_assignees'].filter((a) => a.item_id === next.id).map((a) => a.person_id), [P.mgr]);
+  assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === next.id).map((c) => c.done), [false]);
+
+  res = await call(h, '/api/work?view=people', { cookie: as('mgr') });
+  assert.deepEqual((await res.json()).people.map((p) => p.name), ['Avery Account', 'Bea Boss', 'Morgan Manager']);
 });
