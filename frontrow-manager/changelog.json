@@ -323,6 +323,17 @@
         "Old links to Settings open the Admin Console.",
         "The server still checks every action, so only super admins can change anything there."
       ]
+    },
+    {
+      "id": "mkc-core-clickup-fonts",
+      "date": "2026-12-11",
+      "version": "2.3",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "MKC Core uses ClickUp's font",
+      "summary": "Text across MKC Core is now Inter, the font ClickUp's app uses, so moving between the two feels the same."
     }
   ]
 }

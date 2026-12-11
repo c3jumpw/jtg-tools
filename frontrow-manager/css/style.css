@@ -1,12 +1,13 @@
 /* ============================================================
    MKC Core — the team app (work, clients, people). Also runs Frontrow's staff side.
-   Colours and type follow the MKC CRM: navy sidebar, cool grey page,
-   MKC blue for actions and links (passes contrast on white), Montserrat.
+   Colours follow the MKC CRM: navy sidebar, cool grey page,
+   MKC blue for actions and links (passes contrast on white).
+   Type matches ClickUp's app: Inter throughout.
    --coral keeps its name but is now the bright MKC blue used for markers.
    ============================================================ */
 
-/* Montserrat, SIL OFL 1.1 (assets/fonts/OFL-Montserrat.txt), the MKC CRM's font. */
-@font-face { font-family: 'Montserrat'; src: url('../assets/fonts/montserrat-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+/* Inter, SIL OFL 1.1 (assets/fonts/OFL-Inter.txt), the font ClickUp's app uses. */
+@font-face { font-family: 'Inter'; src: url('../assets/fonts/inter-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
   --ink: #161B26;
@@ -27,8 +28,8 @@
   --gem: #5B4BDB;
   --gem-tint: #EEECFC;
 
-  --font-body: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-  --font-display: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-display: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 10px;
 }
