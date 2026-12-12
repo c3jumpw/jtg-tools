@@ -1,0 +1,356 @@
+import { select, insert, json, clean, cleanBlock } from './core.js';
+import { cu, clickupAvailable } from './clickup.js';
+import { mirrorTask, refreshComments, okClickUpId, logStamp } from './mirror.js';
+import { canUseWork, canSeeSpace } from './work.js';
+
+/* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
+ * and CRM tasks, read from MKC Core's copy of the ClickUp lists
+ * (core.tasks, kept fresh by webhooks and the nightly pass in lib/mirror.js).
+ *
+ * Writes still go to ClickUp, which stays the source of truth while the old
+ * CRM app is in use: the change is made in ClickUp, the record is copied
+ * straight back into MKC Core and the answer is read back from the copy, so
+ * both apps always show the same thing. Activity lines use the CRM's own
+ * formats ("#note … — Name | 12/10/2026 | 4:05 PM", "[LOG] Status → x — Name | …"),
+ * so a note added here reads the same in the CRM.
+ *
+ * Who may use it (this slice): super admins and managers, as for Work.
+ *
+ * Every function takes an optional db ({ select, insert }) so tests can pass a fake.
+ */
+
+const REAL = { select, insert };
+
+/** The Sales menu: route key → the copied list and the columns its table shows. */
+export const SALES = {
+  leads: { kind: 'crm_leads', label: 'Leads', one: 'lead', columns: ['Primary Contact Email', 'Phone', 'Lead Source', 'Branch', 'Next Action Date'] },
+  pipeline: { kind: 'crm_pipeline', label: 'Pipeline', one: 'deal', columns: ['Company/Account Name', 'Opportunity', 'Plan', 'Next Action', 'Next Action Date'] },
+  contacts: { kind: 'crm_contacts', label: 'Contacts', one: 'contact', columns: ['Primary Contact Email', 'Phone', 'Lead/Contact Type', 'Branch'] },
+  companies: { kind: 'crm_accounts', label: 'Accounts', one: 'account', columns: ['Industry', 'Account Status', 'Branch', 'Main Contact'] },
+  'crm-tasks': { kind: 'crm_tasks', label: 'CRM tasks', one: 'CRM task', columns: ['Related Account', 'Related Deal', 'Related Contact'] }
+};
+export const KEY_OF = Object.fromEntries(Object.entries(SALES).map(([k, v]) => [v.kind, k]));
+
+/** The activity tags the CRM's Log Activity window offers. */
+export const NOTE_TAGS = ['#note', '#call', '#email', '#meeting', '#follow-up', '#task-complete'];
+const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
+const RELATIONSHIP_TYPES = ['list_relationship', 'relationship', 'tasks'];
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const bad = (message) => json(400, { error: message });
+
+export function canUseSales(session) {
+  return canUseWork(session);
+}
+function requireSales(session) {
+  if (!canUseSales(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
+}
+
+/* ---------- reading the copy ---------- */
+
+const NY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+const NY_LONG = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
+
+/** A ClickUp date (ms) as its day in New York, YYYY-MM-DD. */
+export function nyDayOf(msValue) {
+  const n = Number(msValue);
+  return n > 0 ? NY_DAY.format(new Date(n)) : '';
+}
+
+/** Midnight in New York on a day, in ms: how the CRM saves a date field. */
+export function nyMidnight(day) {
+  if (!DAY_RE.test(String(day || '')) || Number.isNaN(Date.parse(day))) return null;
+  for (const offset of [5, 4]) {
+    const ms = Date.parse(`${day}T0${offset}:00:00Z`);
+    const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms));
+    if (NY_DAY.format(new Date(ms)) === day && Number(hour) === 0) return ms;
+  }
+  return null;
+}
+
+const money = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n % 1 ? 2 : 0 }) : String(v);
+};
+const safeUrl = (v) => (/^https?:\/\/[^\s<>"]+$/i.test(String(v || '')) ? String(v) : null);
+const safeEmail = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(String(v || '')) ? String(v) : null);
+const safeTel = (v) => { const d = String(v || '').replace(/[^\d+]/g, ''); return d.length >= 7 && d.length <= 16 ? d : null; };
+
+/**
+ * One copied custom field, ready to show: { name, type, text, href?, day?, refs? }.
+ * refs are the records a relationship field points at: [{ id, name, key }],
+ * resolved through `byClickUp` (clickup id → { name, kind }).
+ */
+export function showField(f, byClickUp = new Map()) {
+  const out = { name: String(f.name || ''), type: String(f.type || ''), text: '' };
+  const v = f.value;
+  if (RELATIONSHIP_TYPES.includes(f.type)) {
+    out.refs = (Array.isArray(v) ? v : []).map((id) => {
+      const r = byClickUp.get(String(id));
+      return { id: String(id), name: r ? r.name : 'A record MKC Core doesn’t copy', key: r ? KEY_OF[r.kind] || null : null };
+    });
+    out.text = out.refs.map((r) => r.name).join(', ');
+  } else if (f.type === 'date') {
+    out.day = nyDayOf(v);
+    out.text = out.day ? NY_LONG.format(new Date(Number(v))) : '';
+  } else if (f.type === 'currency') {
+    out.text = money(v);
+  } else if (f.type === 'labels') {
+    out.text = (Array.isArray(v) ? v : []).join(', ');
+  } else if (f.type === 'users') {
+    out.text = (Array.isArray(v) ? v : []).map((u) => u && u.name).filter(Boolean).join(', ');
+  } else if (f.type === 'checkbox') {
+    out.text = v === true || v === 'true' ? 'Yes' : 'No';
+  } else {
+    out.text = typeof v === 'string' ? v : (typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');
+    if (f.type === 'url' && safeUrl(v)) out.href = safeUrl(v);
+    if (f.type === 'email' && safeEmail(v)) out.href = `mailto:${safeEmail(v)}`;
+    if (f.type === 'phone' && safeTel(v)) out.href = `tel:${safeTel(v)}`;
+  }
+  out.text = String(out.text).slice(0, 2000);
+  return out;
+}
+
+async function salesLists(db) {
+  return await db.select('core', 'lists', `select=id,clickup_list_id,name,kind,statuses&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
+}
+
+/** Names and kinds for the records some relationship fields point at. */
+async function lookup(ids, lists, db) {
+  const want = [...new Set(ids.map(String))].filter(okClickUpId);
+  const out = new Map();
+  if (!want.length) return out;
+  const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
+  for (let i = 0; i < want.length; i += 150) {
+    const part = want.slice(i, i + 150);
+    const rows = await db.select('core', 'tasks', `select=clickup_id,name,list_id&gone=eq.false&clickup_id=in.(${part.map(encodeURIComponent).join(',')})`) || [];
+    for (const r of rows) out.set(r.clickup_id, { name: r.name, kind: kindOf.get(r.list_id) || '' });
+  }
+  return out;
+}
+
+const relIds = (rows) => rows.flatMap((r) => (r.custom_fields || []).filter((f) => RELATIONSHIP_TYPES.includes(f.type)).flatMap((f) => (Array.isArray(f.value) ? f.value : [])));
+
+/** How many records each Sales list holds, and how many are open. */
+export async function salesSummary(session, db = REAL) {
+  requireSales(session);
+  const lists = await salesLists(db);
+  const out = [];
+  for (const [key, s] of Object.entries(SALES)) {
+    const l = lists.find((x) => x.kind === s.kind);
+    if (!l) { out.push({ key, label: s.label, copied: false, total: 0, open: 0 }); continue; }
+    const rows = await db.select('core', 'tasks', `select=closed&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&limit=5000`) || [];
+    out.push({ key, label: s.label, copied: true, total: rows.length, open: rows.filter((r) => !r.closed).length });
+  }
+  return { lists: out };
+}
+
+/** One Sales list: its statuses, the table's columns and every record in it. */
+export async function salesList(session, key, db = REAL) {
+  requireSales(session);
+  const s = SALES[key];
+  if (!s) throw bad('Unknown list.');
+  const lists = await salesLists(db);
+  const l = lists.find((x) => x.kind === s.kind);
+  if (!l) return { key, label: s.label, one: s.one, copied: false, statuses: [], columns: s.columns, records: [] };
+  const rows = await db.select('core', 'tasks', `select=id,clickup_id,name,status,status_type,closed,priority,due_at,assignees,custom_fields,clickup_updated_at,url&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&order=clickup_updated_at.desc&limit=5000`) || [];
+  const refs = await lookup(relIds(rows), lists, db);
+  const records = rows.map((r) => {
+    const fields = (r.custom_fields || []).map((f) => showField(f, refs));
+    const cells = {};
+    for (const c of s.columns) { const f = fields.find((x) => x.name === c); if (f) cells[c] = f; }
+    const amount = (r.custom_fields || []).find((f) => f.type === 'currency');
+    return {
+      id: r.id, clickup_id: r.clickup_id, name: r.name, status: r.status, status_type: r.status_type, closed: r.closed,
+      priority: r.priority || null, due_at: r.due_at || null, updated_at: r.clickup_updated_at,
+      assignees: (r.assignees || []).map((a) => a.name).filter(Boolean),
+      amount: amount && Number.isFinite(Number(amount.value)) ? Number(amount.value) : null,
+      cells,
+      // Everything a search box should match, lower case.
+      find: [r.name, r.status, ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
+    };
+  });
+  return { key, label: s.label, one: s.one, copied: true, list: l.name, statuses: l.statuses || [], columns: s.columns, records };
+}
+
+async function findRecord(clickupId, db) {
+  if (!okClickUpId(clickupId)) return {};
+  const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(clickupId)}&gone=eq.false`) || [];
+  if (!row) return {};
+  const [list] = await db.select('core', 'lists', `select=id,clickup_list_id,name,kind,statuses&id=eq.${row.list_id}`) || [];
+  if (!list || !KEY_OF[list.kind]) return {};
+  return { row, list };
+}
+
+/** One record: every field, its activity, what it's related to and the work about it. */
+export async function salesRecord(session, clickupId, db = REAL) {
+  requireSales(session);
+  const { row, list } = await findRecord(clickupId, db);
+  if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
+  const lists = await salesLists(db);
+
+  // Related records, both ways: the fields on this one, and records whose fields point here.
+  const outgoing = await db.select('core', 'task_links', `select=to_clickup_id,field_name&from_task_id=eq.${row.id}`) || [];
+  const incoming = await db.select('core', 'task_links', `select=from_task_id,field_name&to_clickup_id=eq.${encodeURIComponent(row.clickup_id)}`) || [];
+  const fromRows = incoming.length ? await db.select('core', 'tasks', `select=id,clickup_id&gone=eq.false&id=in.(${[...new Set(incoming.map((x) => x.from_task_id))].join(',')})`) || [] : [];
+  const ids = [...outgoing.map((x) => x.to_clickup_id), ...fromRows.map((x) => x.clickup_id), ...relIds([row])];
+  const refs = await lookup(ids, lists, db);
+  const related = new Map();
+  const add = (cid) => {
+    const r = refs.get(String(cid));
+    if (!r || !KEY_OF[r.kind] || String(cid) === row.clickup_id) return;
+    related.set(String(cid), { id: String(cid), name: r.name, key: KEY_OF[r.kind], label: SALES[KEY_OF[r.kind]].one });
+  };
+  outgoing.forEach((x) => add(x.to_clickup_id));
+  fromRows.forEach((x) => add(x.clickup_id));
+
+  const comments = await db.select('core', 'task_comments', `select=clickup_comment_id,author_name,body,posted_at,is_log,log_what,log_who,log_ai&task_id=eq.${row.id}&order=posted_at.desc&limit=100`) || [];
+
+  // Work items in MKC Core that point at this record, in spaces this person can see.
+  const links = await db.select('core', 'work_links', `select=item_id,relation&core_task_id=eq.${row.id}`) || [];
+  let work = [];
+  if (links.length) {
+    const items = await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,archived&id=in.(${[...new Set(links.map((x) => x.item_id))].join(',')})`) || [];
+    const projects = items.length ? await db.select('core', 'work_projects', `select=id,name,space_id&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [] : [];
+    const spaces = projects.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${[...new Set(projects.map((p) => p.space_id))].join(',')})`) || [] : [];
+    work = items.filter((i) => !i.archived).map((i) => {
+      const p = projects.find((x) => x.id === i.project_id);
+      const sp = p && spaces.find((x) => x.id === p.space_id);
+      return canSeeSpace(session, sp) ? { id: i.id, title: i.title, status: i.status, closed: i.closed, due_at: i.due_at, where: `${sp.name} › ${p.name}` } : null;
+    }).filter(Boolean);
+  }
+
+  const key = KEY_OF[list.kind];
+  return {
+    key, label: SALES[key].label, one: SALES[key].one,
+    record: {
+      id: row.id, clickup_id: row.clickup_id, name: row.name, status: row.status, status_type: row.status_type, closed: row.closed,
+      priority: row.priority || null, due_at: row.due_at || null, updated_at: row.clickup_updated_at, created_at: row.clickup_created_at,
+      description: String(row.description || '').slice(0, 20000), tags: row.tags || [],
+      assignees: (row.assignees || []).map((a) => a.name).filter(Boolean),
+      url: safeUrl(row.url),
+      fields: (row.custom_fields || []).map((f) => showField(f, refs)).filter((f) => f.text || (f.refs && f.refs.length))
+    },
+    statuses: list.statuses || [],
+    related: [...related.values()].sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)),
+    activity: comments.map((c) => ({
+      at: c.posted_at, author: c.author_name || '', log: c.is_log === true, ai: c.log_ai === true,
+      what: c.is_log ? c.log_what : null, who: c.is_log ? c.log_who : null,
+      text: String(c.body || '').slice(0, 4000)
+    })),
+    work,
+    tags: NOTE_TAGS,
+    can_write: clickupAvailable()
+  };
+}
+
+/* ---------- writes (through ClickUp, then copied back) ---------- */
+
+async function audit(db, session, action, entityId, detail) {
+  try {
+    await db.insert('core', 'audit_log', { actor_person_id: session.personId || null, tool: 'sales', action, entity: 'task', entity_id: entityId ? String(entityId) : null, detail: detail || {} });
+  } catch (e) {
+    console.error('sales audit failed', action, e && e.message);
+  }
+}
+
+/** Runs a ClickUp write; ClickUp's refusal becomes a plain answer. */
+async function write(path, init, refused) {
+  try {
+    return await cu(path, init);
+  } catch (e) {
+    if (e.status === 429) throw json(503, { error: 'ClickUp is busy. Try again in a minute.' });
+    if (e.status === 401) throw json(502, { error: 'ClickUp rejected MKC Core’s token. A super admin can check it in the Admin Console.' });
+    throw json(502, { error: refused });
+  }
+}
+
+/** Who the activity line names: the person's name, without the characters the CRM's format uses. */
+const signer = (session) => clean(String(session.fullName || session.email || 'MKC Core').replace(/[|—\n]/g, ' '), 60).trim() || 'MKC Core';
+
+async function postComment(row, textOut, db) {
+  const posted = await write(`/task/${encodeURIComponent(row.clickup_id)}/comment`, { method: 'POST', body: { comment_text: textOut, notify_all: false } }, 'ClickUp did not save the note.');
+  const commentId = String((posted && (posted.id || posted.hist_id)) || '');
+  await refreshComments(row, { latestOnly: true });
+  const [back] = commentId ? await db.select('core', 'task_comments', `select=clickup_comment_id&clickup_comment_id=eq.${encodeURIComponent(commentId)}`) || [] : [];
+  return Boolean(back);
+}
+
+/**
+ * A change to a record: { id, change: status | priority | due | next_action, value }.
+ * A status change also posts the CRM's "[LOG] Status → x" line, as the CRM does.
+ */
+export async function updateRecord(session, body, db = REAL) {
+  requireSales(session);
+  if (!clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so changes can’t be saved.' });
+  const { row, list } = await findRecord(String(body.id || ''), db);
+  if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
+  const change = String(body.change || '');
+  const value = clean(body.value, 120);
+  let stamp = null;
+
+  if (change === 'status') {
+    const names = (list.statuses || []).map((s) => s.name);
+    const hit = names.find((n) => n.toLowerCase() === value.toLowerCase());
+    if (!hit) throw bad(`“${value}” isn’t a status on ${list.name}.`);
+    await write(`/task/${encodeURIComponent(row.clickup_id)}`, { method: 'PUT', body: { status: hit } }, 'ClickUp refused the status change.');
+    stamp = `[LOG] Status → ${hit} — ${signer(session)} | ${logStamp()}`;
+  } else if (change === 'priority') {
+    if (!Object.hasOwn(PRIORITY, value)) throw bad('Priority must be urgent, high, normal, low or none.');
+    await write(`/task/${encodeURIComponent(row.clickup_id)}`, { method: 'PUT', body: { priority: PRIORITY[value] } }, 'ClickUp refused the change.');
+  } else if (change === 'due') {
+    if (value && (!DAY_RE.test(value) || Number.isNaN(Date.parse(value)))) throw bad('Give the due date as YYYY-MM-DD, or leave it empty to clear it.');
+    await write(`/task/${encodeURIComponent(row.clickup_id)}`, { method: 'PUT', body: value ? { due_date: Date.parse(`${value}T17:00:00Z`), due_date_time: false } : { due_date: null } }, 'ClickUp refused the change.');
+  } else if (change === 'next_action') {
+    const ms = value ? nyMidnight(value) : null;
+    if (value && !ms) throw bad('Give the date as YYYY-MM-DD.');
+    // The field's id comes from the list, since an empty field isn't in the copy.
+    const fields = ((await write(`/list/${encodeURIComponent(list.clickup_list_id)}/field`, {}, 'ClickUp did not list the fields.')) || {}).fields || [];
+    const f = fields.find((x) => /^next action date$/i.test(String(x.name || '').trim()) && x.type === 'date');
+    if (!f) throw bad(`${list.name} has no Next Action Date field.`);
+    await write(`/task/${encodeURIComponent(row.clickup_id)}/field/${encodeURIComponent(f.id)}`, value ? { method: 'POST', body: { value: ms, value_options: { time: false } } } : { method: 'DELETE' }, 'ClickUp refused the date.');
+  } else {
+    throw bad('That change can’t be made here.');
+  }
+
+  const fresh = await mirrorTask(row.clickup_id);
+  const now = fresh.row || null;
+  let logged = null;
+  if (stamp) {
+    try { logged = await postComment(row, stamp, db); } catch { logged = false; }
+  }
+  await audit(db, session, `sales.${change}`, row.clickup_id, { value, list: list.kind });
+  let verified = false;
+  if (now) {
+    if (change === 'status') verified = String(now.status).toLowerCase() === value.toLowerCase();
+    else if (change === 'priority') verified = String(now.priority || 'none') === value;
+    else if (change === 'due') verified = (now.due_at ? String(now.due_at).slice(0, 10) : '') === value;
+    else {
+      const f = (now.custom_fields || []).find((x) => /^next action date$/i.test(String(x.name || '').trim()));
+      verified = (f ? nyDayOf(f.value) : '') === value;
+    }
+  }
+  return { done: true, verified, logged, status: now ? now.status : null };
+}
+
+/** A note in the CRM's own format: "#call [2026-12-10] Left a message — Name | stamp". */
+export function noteText({ tag, day, text, response }, who, stamp = logStamp()) {
+  const t = NOTE_TAGS.includes(tag) ? tag : '#note';
+  const d = DAY_RE.test(String(day || '')) ? ` [${day}]` : '';
+  const body = cleanBlock(String(text || ''), 3000).trim().replace(/\s*\n\s*/g, ' ');
+  const reply = cleanBlock(String(response || ''), 1000).trim();
+  return `${t}${d} ${body} — ${who} | ${stamp}${reply ? `\n\nResponse: ${reply}` : ''}`;
+}
+
+/** Logs activity on a record: { id, tag?, day?, text, response? }. */
+export async function addNote(session, body, db = REAL) {
+  requireSales(session);
+  if (!clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so notes can’t be saved.' });
+  const { row, list } = await findRecord(String(body.id || ''), db);
+  if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
+  if (!String(body.text || '').trim()) throw bad('Write what happened.');
+  const textOut = noteText(body, signer(session));
+  const verified = await postComment(row, textOut, db);
+  await audit(db, session, 'sales.note', row.clickup_id, { tag: NOTE_TAGS.includes(body.tag) ? body.tag : '#note', list: list.kind });
+  return { done: true, verified, text: textOut };
+}

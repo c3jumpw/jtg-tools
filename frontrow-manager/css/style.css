@@ -484,3 +484,14 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .wk-people { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
 .wk-field-row { display: grid; grid-template-columns: 1fr 130px 1fr auto; gap: 8px; align-items: center; }
 @media (max-width: 900px) { .wk-item { grid-template-columns: 1fr; } .wk-item-side { position: static; } .wk-field-row { grid-template-columns: 1fr 1fr; } }
+
+/* Sales (js/sales.js): the CRM's lists and records in MKC Core */
+.sl-total { font-weight: 700; font-size: 13px; margin: -4px 0 8px; color: var(--steel); }
+.sl-fields { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 6px 14px; margin: 0; }
+.sl-fields dt { font-weight: 600; color: var(--steel); font-size: 13px; }
+.sl-fields dd { margin: 0; overflow-wrap: anywhere; }
+.sl-desc { margin-top: 14px; }
+.sl-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sl-feed { margin-top: 14px; max-height: 640px; overflow-y: auto; }
+.sl-log { background: var(--paper); }
+@media (max-width: 600px) { .sl-fields { grid-template-columns: 1fr; } .sl-fields dd { margin-bottom: 6px; } }

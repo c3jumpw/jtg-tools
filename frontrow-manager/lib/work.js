@@ -222,7 +222,7 @@ export async function itemDetail(session, itemId, db = REAL) {
   const comments = await db.select('core', 'work_comments', `select=id,author_person_id,author_name,body,is_log,created_at&item_id=eq.${item.id}&order=created_at.asc&limit=200`) || [];
   const links = await db.select('core', 'work_links', `select=id,core_task_id,company_id,other_item_id,relation,created_at&item_id=eq.${item.id}`) || [];
   const taskIds = links.map((l) => l.core_task_id).filter(Boolean);
-  const records = taskIds.length ? await db.select('core', 'tasks', `select=id,name,status,url,list_id&id=in.(${taskIds.join(',')})`) || [] : [];
+  const records = taskIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,status,url,list_id&id=in.(${taskIds.join(',')})`) || [] : [];
   const listIds = [...new Set(records.map((r) => r.list_id))];
   const lists = listIds.length ? await db.select('core', 'lists', `select=id,name,kind&id=in.(${listIds.join(',')})`) || [] : [];
   const children = await db.select('core', 'work_items', `select=id,title,status,closed&parent_id=eq.${item.id}&archived=eq.false&order=sort.asc`) || [];
@@ -241,7 +241,7 @@ export async function itemDetail(session, itemId, db = REAL) {
     links: links.map((l) => {
       const r = records.find((x) => x.id === l.core_task_id);
       const list = r && lists.find((x) => x.id === r.list_id);
-      return { ...l, record: r ? { name: r.name, status: r.status, url: r.url, list: list ? list.name : '', kind: list ? list.kind : '' } : null };
+      return { ...l, record: r ? { clickup_id: r.clickup_id, name: r.name, status: r.status, url: r.url, list: list ? list.name : '', kind: list ? list.kind : '' } : null };
     })
   };
 }

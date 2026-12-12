@@ -59,6 +59,13 @@ const ms = (v) => { const n = Number(v); return n > 0 ? new Date(n).toISOString(
 const text = (v, max) => String(v == null ? '' : v).slice(0, max);
 const WEEK = 7 * 864e5;
 
+/** "12/10/2026 | 4:05 PM" in New York, as the CRM stamps its activity lines. */
+export function logStamp(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true })
+    .formatToParts(now).map((x) => [x.type, x.value]));
+  return `${p.month}/${p.day}/${p.year} | ${p.hour}:${p.minute} ${String(p.dayPeriod || '').toUpperCase()}`;
+}
+
 /* ---------- reading ClickUp's shapes ---------- */
 
 const OFFICE_NAMES = [

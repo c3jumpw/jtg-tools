@@ -1,0 +1,39 @@
+import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
+import { requireSession } from '../lib/auth.js';
+import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
+
+/* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
+ * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
+ * Reads come from MKC Core's copy; writes go to ClickUp, are copied straight
+ * back and read back, so the old CRM app shows the same thing.
+ *
+ *   GET ?view=summary                 records and open records per list
+ *   GET ?view=list&key=               leads | pipeline | contacts | companies | crm-tasks
+ *   GET ?view=record&id=              one record by its ClickUp id: fields,
+ *                                     activity, related records, linked work
+ *
+ *   POST { op: 'update', id, change: status | priority | due | next_action, value }
+ *   POST { op: 'note', id, tag?, day?, text, response? }   the CRM's Log Activity
+ *
+ * Every write goes in core.audit_log (tool 'sales'). */
+
+export default route(async (request) => {
+  if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+  const session = await requireSession(request);
+  if (request.method === 'GET') {
+    const url = new URL(request.url);
+    const view = url.searchParams.get('view') || 'summary';
+    if (view === 'summary') return json(200, await salesSummary(session));
+    if (view === 'list') return json(200, await salesList(session, url.searchParams.get('key') || ''));
+    if (view === 'record') return json(200, await salesRecord(session, url.searchParams.get('id') || ''));
+    return json(400, { error: 'Unknown view.' });
+  }
+  if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
+  if (rateLimited(`sales:${session.email}`, 60, 60_000)) return json(429, { error: 'Too many changes at once. Try again in a minute.' });
+  const { body, error } = await readJson(request, 20_000);
+  if (error) return error;
+  const op = String(body.op || '');
+  if (op === 'update') return json(200, await updateRecord(session, body));
+  if (op === 'note') return json(200, await addNote(session, body));
+  return json(400, { error: 'Unknown op.' });
+});

@@ -1,0 +1,237 @@
+/* MKC Core's Sales screens: the CRM's Leads, Pipeline (a list or a board),
+ * Contacts, Accounts and CRM tasks, and one record with its fields,
+ * activity, related records and the Work items about it.
+ *
+ * app.js passes its helpers in (the same kit as js/work.js). All data comes
+ * from /api/sales; a new work item about a record goes through /api/work.
+ * Changes are saved in ClickUp and copied straight back, so the old CRM app
+ * shows the same thing. */
+
+export const SALES_KEYS = ['leads', 'pipeline', 'contacts', 'companies', 'crm-tasks'];
+/** Which Sales page a copied CRM list's records open on. */
+export const SALES_KEY_OF = { crm_leads: 'leads', crm_pipeline: 'pipeline', crm_contacts: 'contacts', crm_accounts: 'companies', crm_tasks: 'crm-tasks' };
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const PRI = ['urgent', 'high', 'normal', 'low'];
+const TAG_WORDS = { '#note': 'Note', '#call': 'Call', '#email': 'Email', '#meeting': 'Meeting', '#follow-up': 'Follow-up', '#task-complete': 'Task complete' };
+const VIEW = { board: localStorage.getItem('sales.pipeline') !== 'list', closed: false };
+
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const dot = (color) => ({ class: 'wk-dot', style: `background:${HEX.test(color || '') ? color : '#87909e'}`, 'aria-hidden': 'true' });
+const colorOf = (statuses, name) => ((statuses || []).find((s) => String(s.name).toLowerCase() === String(name || '').toLowerCase()) || {}).color;
+const money = (n) => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+export async function viewSales(main, seq, x, key, id) {
+  if (!SALES_KEYS.includes(key)) key = 'leads';
+  if (id) return viewRecord(main, seq, x, key, id);
+  return viewList(main, seq, x, key);
+}
+
+/** A field's value: a link where it is one, the related records as links, else text. */
+function cell(x, f, closed) {
+  const { h } = x;
+  if (!f) return '';
+  if (f.refs && f.refs.length) {
+    return f.refs.map((r, i) => [i ? ', ' : '', r.key ? h('a', { href: `#/${r.key}/${encodeURIComponent(r.id)}` }, r.name) : h('span', { class: 'muted' }, r.name)]).flat();
+  }
+  if (f.day) return h('span', { class: `wk-due${!closed && f.day < today() ? ' wk-late' : ''}` }, f.text);
+  if (f.href) return h('a', /^https?:/.test(f.href) ? { href: f.href, target: '_blank', rel: 'noopener noreferrer' } : { href: f.href }, f.text);
+  return f.text;
+}
+
+/* ---------- a list (and the pipeline board) ---------- */
+
+async function viewList(main, seq, x, key) {
+  const { h, fill, pageHead } = x;
+  let d;
+  try { d = await x.api(`/api/sales?view=list&key=${encodeURIComponent(key)}`); }
+  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  document.title = `${d.label} · MKC Core`;
+  const statuses = d.statuses || [];
+  const closedType = (name) => { const s = statuses.find((st) => st.name === name); return s ? s.type === 'closed' : false; };
+
+  const search = h('input', { type: 'search', placeholder: `Find a ${d.one}`, 'aria-label': `Find a ${d.one}` });
+  const status = h('select', { 'aria-label': 'Status' }, [h('option', { value: '' }, 'Every status'), ...statuses.map((s) => h('option', { value: s.name }, s.name))]);
+  const closedBox = h('input', { type: 'checkbox', checked: VIEW.closed });
+  const body = h('div', {});
+  const isBoard = () => key === 'pipeline' && VIEW.board;
+
+  function shown() {
+    const q = search.value.trim().toLowerCase();
+    return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q)));
+  }
+
+  function draw() {
+    const rows = shown();
+    count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}`;
+    if (!rows.length) { fill(body, h('div', { class: 'empty' }, d.records.length ? 'Nothing matches.' : `No ${d.one}s yet.`)); return; }
+    if (isBoard()) {
+      const cols = statuses.filter((s) => (VIEW.closed || status.value || s.type !== 'closed') && (!status.value || s.name === status.value));
+      fill(body, h('div', { class: 'wk-board' }, cols.map((s) => {
+        const col = rows.filter((r) => r.status === s.name);
+        const total = col.reduce((n, r) => n + (r.amount || 0), 0);
+        return h('section', { class: 'wk-col', 'aria-label': s.name }, [
+          h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
+          total ? h('div', { class: 'sl-total' }, money(total)) : null,
+          ...col.map((r) => h('article', { class: 'wk-card' }, [
+            h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name),
+            r.cells['Company/Account Name'] ? h('div', { class: 'muted' }, r.cells['Company/Account Name'].text) : null,
+            h('div', { class: 'wk-meta' }, [
+              r.amount ? h('b', {}, money(r.amount)) : null,
+              r.cells['Next Action'] ? h('span', {}, r.cells['Next Action'].text) : null,
+              r.cells['Next Action Date'] ? cell(x, r.cells['Next Action Date'], r.closed) : null
+            ])
+          ]))
+        ]);
+      })));
+      return;
+    }
+    fill(body, h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+      h('thead', {}, h('tr', {}, ['Name', 'Status', ...d.columns, 'Updated'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', {}, [
+        h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
+        h('td', { 'data-label': 'Status' }, [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
+        ...d.columns.map((c) => h('td', { 'data-label': c }, cell(x, r.cells[c], r.closed || closedType(r.status)))),
+        h('td', { 'data-label': 'Updated' }, x.fmtDate(r.updated_at, false))
+      ])))
+    ]))), rows.length > 500 ? h('p', { class: 'muted' }, `Showing the 500 most recently changed. Search to find the rest.`) : null);
+  }
+
+  const count = h('span', { class: 'muted' });
+  search.addEventListener('input', draw);
+  status.addEventListener('change', draw);
+  closedBox.addEventListener('change', () => { VIEW.closed = closedBox.checked; draw(); });
+  const seg = key === 'pipeline' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [[true, 'Board'], [false, 'List']].map(([b, l]) => h('button', {
+    type: 'button', 'aria-pressed': String(VIEW.board === b),
+    onclick: (e) => { VIEW.board = b; localStorage.setItem('sales.pipeline', b ? 'board' : 'list'); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
+  }, l))) : null;
+  const totalOpen = d.records.filter((r) => !r.closed).length;
+  const pipelineSum = key === 'pipeline' ? d.records.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
+  fill(main,
+    pageHead(d.label, d.copied
+      ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; changes save to ClickUp.`
+      : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
+    h('div', { class: 'toolbar' }, [search, status, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    body
+  );
+  draw();
+}
+
+/* ---------- one record ---------- */
+
+async function send(x, body, msg) {
+  try {
+    const r = await x.api('/api/sales', { method: 'POST', body });
+    if (msg) x.toast(r && r.verified === false ? `${msg} ClickUp took it, but MKC Core’s copy hasn’t caught up yet.` : msg);
+    return r;
+  } catch (e) { x.fail(e); return null; }
+}
+
+async function viewRecord(main, seq, x, key, id) {
+  const { h, fill, pageHead, field, badge, fmtDate } = x;
+  let d;
+  try { d = await x.api(`/api/sales?view=record&id=${encodeURIComponent(id)}`); }
+  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  const r = d.record;
+  document.title = `${r.name} · ${d.label} · MKC Core`;
+  const can = d.can_write;
+  const upd = async (change, value, msg = 'Saved.') => { const res = await send(x, { op: 'update', id: r.clickup_id, change, value }, msg); if (res) x.renderApp(); return res; };
+
+  const status = h('select', { disabled: !can, value: r.status, onchange: (e) => upd('status', e.target.value, 'Status changed and logged.') },
+    (d.statuses.length ? d.statuses : [{ name: r.status }]).map((s) => h('option', { value: s.name }, s.name)));
+  const pri = h('select', { disabled: !can, value: r.priority || 'none', onchange: (e) => upd('priority', e.target.value) }, [h('option', { value: 'none' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  const nextField = r.fields.find((f) => f.name === 'Next Action Date');
+  const nextIn = h('input', { type: 'date', disabled: !can, value: nextField ? nextField.day : '', onchange: (e) => upd('next_action', e.target.value, e.target.value ? 'Next action date saved.' : 'Next action date cleared.') });
+  const dueIn = h('input', { type: 'date', disabled: !can, value: r.due_at ? String(r.due_at).slice(0, 10) : '', onchange: (e) => upd('due', e.target.value) });
+
+  // The CRM's Log Activity: a tag, an optional date, what happened and what they said.
+  const tag = h('select', { 'aria-label': 'Kind of activity' }, d.tags.map((t) => h('option', { value: t }, TAG_WORDS[t] || t)));
+  const day = h('input', { type: 'date', 'aria-label': 'When it happened (optional)' });
+  const note = h('textarea', { rows: 3, maxlength: 3000, placeholder: 'What happened?', 'aria-label': 'What happened' });
+  const reply = h('input', { type: 'text', maxlength: 1000, placeholder: 'Their response (optional)', 'aria-label': 'Their response' });
+  const logForm = can ? h('form', {
+    class: 'stack',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!note.value.trim()) { x.toast('Write what happened.', 'err'); return; }
+      const btn = e.currentTarget.querySelector('button[type=submit]');
+      btn.disabled = true;
+      const res = await send(x, { op: 'note', id: r.clickup_id, tag: tag.value, day: day.value, text: note.value, response: reply.value }, 'Activity logged.');
+      btn.disabled = false;
+      if (res) x.renderApp();
+    }
+  }, [h('div', { class: 'wk-inline' }, [tag, day]), note, reply, h('div', {}, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Log activity'))]) : h('p', { class: 'muted' }, 'MKC Core can’t reach ClickUp right now, so activity can’t be logged.');
+
+  const activity = h('section', { class: 'card', 'aria-labelledby': 'sl-act' }, [
+    h('h2', { id: 'sl-act' }, `Activity (${d.activity.length}${d.activity.length === 100 ? '+' : ''})`),
+    logForm,
+    d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
+      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, ` · ${fmtDate(a.at)}`]),
+      h('div', { class: 'sl-text' }, a.log ? a.what : a.text)
+    ]))) : h('p', { class: 'muted' }, 'No activity yet.')
+  ]);
+
+  const details = h('section', { class: 'card', 'aria-labelledby': 'sl-det' }, [
+    h('h2', { id: 'sl-det' }, 'Details'),
+    r.fields.length ? h('dl', { class: 'sl-fields' }, r.fields.flatMap((f) => [h('dt', {}, f.name), h('dd', {}, cell(x, f, r.closed))])) : h('p', { class: 'muted' }, 'No fields filled in.'),
+    r.description ? h('div', { class: 'sl-desc' }, [h('span', { class: 'wk-label' }, 'Description'), h('div', { class: 'sl-text' }, r.description)]) : null
+  ]);
+
+  const related = h('section', { class: 'card', 'aria-labelledby': 'sl-rel' }, [
+    h('h2', { id: 'sl-rel' }, 'Related'),
+    d.related.length ? h('ul', { class: 'wk-list' }, d.related.map((x2) => h('li', {}, [h('a', { href: `#/${x2.key}/${encodeURIComponent(x2.id)}` }, x2.name), h('span', { class: 'muted' }, x2.label)]))) : h('p', { class: 'muted' }, 'Nothing linked in the CRM.')
+  ]);
+
+  const work = h('section', { class: 'card', 'aria-labelledby': 'sl-work' }, [
+    h('h2', { id: 'sl-work' }, 'Work about this'),
+    d.work.length ? h('ul', { class: 'wk-list' }, d.work.map((w) => h('li', {}, [h('a', { href: `#/work/i/${w.id}` }, w.title), h('span', { class: 'muted' }, `${w.status}${w.due_at ? ` · due ${fmtDate(w.due_at, false)}` : ''}`)]))) : h('p', { class: 'muted' }, 'No work items yet.'),
+    h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newWork(x, r, d.one) }, 'New work item')
+  ]);
+
+  fill(main,
+    pageHead(r.name, [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''], [
+      r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null
+    ].filter(Boolean), [h('a', { href: `#/${key}` }, d.label), ' › ', r.name]),
+    h('div', { class: 'wk-item' }, [
+      h('div', { class: 'wk-item-main' }, [details, activity]),
+      h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
+        h('section', { class: 'card' }, [
+          field('Status', status, 'Saved in ClickUp and logged, as the CRM does.'),
+          key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
+          field('Priority', pri),
+          r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
+          h('p', { class: 'muted' }, `Changed in ClickUp ${fmtDate(r.updated_at)}.`)
+        ]),
+        related, work
+      ])
+    ])
+  );
+}
+
+/** A Work item about this record, in a project the person picks, linked back to it. */
+async function newWork(x, r, one) {
+  const { h, field, modal } = x;
+  let spaces;
+  try { spaces = (await x.api('/api/work?view=spaces')).spaces || []; } catch (e) { x.fail(e); return; }
+  const projects = spaces.flatMap((s) => (s.projects || []).map((p) => ({ id: p.id, label: `${s.name} › ${p.name}` })));
+  if (!projects.length) { x.toast('There’s no Work project to add it to yet.', 'err'); return; }
+  const project = h('select', {}, projects.map((p) => h('option', { value: p.id }, p.label)));
+  const title = h('input', { type: 'text', maxlength: 300, value: `Follow up: ${r.name}` });
+  const due = h('input', { type: 'date' });
+  modal({
+    title: 'New work item',
+    sub: `It links back to this ${one}, and shows here and on the item.`,
+    body: [field('Project', project), field('Title', title), field('Due', due, null, '(optional)')],
+    submitLabel: 'Add',
+    onSubmit: async () => {
+      const body = { op: 'create', project: project.value, title: title.value, assignees: x.me().personId ? [x.me().personId] : [] };
+      if (due.value) body.due = due.value;
+      const made = await x.api('/api/work', { method: 'POST', body });
+      await x.api('/api/work', { method: 'POST', body: { op: 'link', id: made.item.id, record: r.id, relation: 'about' } });
+      x.toast('Added to Work and linked.');
+      x.renderApp();
+    }
+  });
+}
