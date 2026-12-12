@@ -247,7 +247,8 @@ async function viewProject(main, seq, x, id, openId) {
   const pid = d.project.id;
   const statuses = d.project.statuses;
   const pref = prefs(pid);
-  const fold = new Set(pref.fold || []);
+  // Folded groups are kept as "<group by>:<group>"; older saved folds were statuses.
+  const fold = new Set((pref.fold || []).map((k) => (/^(status|assignee|priority|due):/.test(k) ? k : `status:${k}`)));
   const me = x.me().personId;
   const top = d.items.filter((i) => !i.parent_id);
   const subs = (i) => d.items.filter((c) => c.parent_id === i.id).length;
@@ -269,8 +270,14 @@ async function viewProject(main, seq, x, id, openId) {
   ]);
   whose.value = pref.whose && (pref.whose === 'me' || pref.whose === 'none' || people.includes(pref.whose)) ? pref.whose : '';
   const closedBox = h('input', { type: 'checkbox', checked: Boolean(pref.closed) });
+  const groupSel = h('select', { 'aria-label': 'Group by' }, [['status', 'Group: status'], ['assignee', 'Group: assignee'], ['priority', 'Group: priority'], ['due', 'Group: due date']].map(([v, l]) => h('option', { value: v }, l)));
+  groupSel.value = ['status', 'assignee', 'priority', 'due'].includes(pref.group) ? pref.group : 'status';
+  const sortSel = h('select', { 'aria-label': 'Sort by' }, [['', 'Sort: as added'], ['due', 'Sort: due date'], ['priority', 'Sort: priority'], ['title', 'Sort: title'], ['newest', 'Sort: newest']].map(([v, l]) => h('option', { value: v }, l)));
+  sortSel.value = ['due', 'priority', 'title', 'newest'].includes(pref.sort) ? pref.sort : '';
+  const picked = new Set();
+  const bulk = h('div', { class: 'wk-bulk', role: 'region', 'aria-label': 'Change the selected items', hidden: true });
   const body = h('div', {});
-  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked });
+  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value });
 
   const statusSelect = (i) => h('select', { class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
     statuses.map((s) => h('option', { value: s.name }, s.name)));
@@ -332,6 +339,8 @@ async function viewProject(main, seq, x, id, openId) {
 
   function draw() {
     const items = shown();
+    if (VIEW.mode === 'board') picked.clear();
+    drawBulk();
     count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
     if (VIEW.mode === 'board') {
       fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
@@ -362,19 +371,30 @@ async function viewProject(main, seq, x, id, openId) {
       })));
       return;
     }
-    fill(body, ...shownStatuses().map((s) => {
-      const group = items.filter((i) => i.status === s.name);
-      const folded = fold.has(s.name);
+    // The list, in groups as ClickUp does: by status (the default), assignee, priority or due date.
+    const groups = groupsOf(items);
+    fill(body, ...groups.map((g) => {
+      const group = sortItems(g.items);
+      const fkey = `${groupSel.value}:${g.key}`;
+      const folded = fold.has(fkey);
       const toggle = h('button', {
         type: 'button', class: 'wk-fold', 'aria-expanded': String(!folded),
-        onclick: () => { if (fold.has(s.name)) fold.delete(s.name); else fold.add(s.name); remember(); draw(); }
-      }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(group.length))]);
-      return h('section', { class: 'card wk-group', 'aria-label': s.name }, [
+        onclick: () => { if (fold.has(fkey)) fold.delete(fkey); else fold.add(fkey); remember(); draw(); }
+      }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), g.color !== undefined ? h('span', dot(g.color)) : null, ` ${g.name} `, h('span', { class: 'muted' }, String(group.length))]);
+      const allBox = h('input', {
+        type: 'checkbox', 'aria-label': `Select every item in ${g.name}`, checked: group.length > 0 && group.every((i) => picked.has(i.id)),
+        onchange: (e) => { group.forEach((i) => (e.target.checked ? picked.add(i.id) : picked.delete(i.id))); draw(); }
+      });
+      return h('section', { class: 'card wk-group', 'aria-label': g.name }, [
         h('h3', {}, toggle),
         folded ? null : [
           group.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable wk-table' }, [
-            h('thead', {}, h('tr', {}, ['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t)))),
-            h('tbody', {}, group.map((i) => h('tr', { class: i.id === openId ? 'wk-open' : null }, [
+            h('thead', {}, h('tr', {}, [h('th', { class: 'wk-pick' }, allBox), ...['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t))])),
+            h('tbody', {}, group.map((i) => h('tr', { class: [i.id === openId ? 'wk-open' : '', picked.has(i.id) ? 'wk-picked' : ''].join(' ').trim() || null }, [
+              h('td', { class: 'wk-pick', 'data-label': 'Select' }, h('input', {
+                type: 'checkbox', 'aria-label': `Select ${i.title}`, checked: picked.has(i.id),
+                onchange: (e) => { if (e.target.checked) picked.add(i.id); else picked.delete(i.id); draw(); }
+              })),
               h('td', { 'data-label': 'Item' }, [
                 h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
                 subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
@@ -387,16 +407,78 @@ async function viewProject(main, seq, x, id, openId) {
               h('td', { 'data-label': 'Status' }, statusSelect(i))
             ])))
           ])) : null,
-          quickAdd(s)
+          g.status ? quickAdd(g.status) : null
         ]
       ].flat());
     }));
+  }
+
+  /** The groups the list shows. Grouped by status, every status shows (so you can add to it); otherwise only groups with items. */
+  function groupsOf(items) {
+    const by = groupSel.value;
+    if (by === 'assignee') {
+      const ids = [...new Set(items.flatMap((i) => i.assignee_ids || []))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+      const out = ids.map((pId) => ({ key: pId, name: nameOf(pId), items: items.filter((i) => (i.assignee_ids || []).includes(pId)) }));
+      const none = items.filter((i) => !(i.assignee_ids || []).length);
+      return none.length ? [...out, { key: 'none', name: 'Unassigned', items: none }] : out;
+    }
+    if (by === 'priority') {
+      return [...PRI, null].map((p) => ({ key: p || 'none', name: p ? p[0].toUpperCase() + p.slice(1) : 'No priority', items: items.filter((i) => (i.priority || null) === p) })).filter((g) => g.items.length);
+    }
+    if (by === 'due') {
+      const now = new Date(); const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const t1 = new Date(t0.getTime() + 864e5); const t7 = new Date(t0.getTime() + 7 * 864e5);
+      const when = (i) => { if (!i.due_at) return 'none'; const d2 = new Date(i.due_at); return d2 < t0 ? 'late' : d2 < t1 ? 'today' : d2 < t7 ? 'week' : 'later'; };
+      return [['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['later', 'Later'], ['none', 'No due date']]
+        .map(([k, n]) => ({ key: k, name: n, items: items.filter((i) => when(i) === k) })).filter((g) => g.items.length);
+    }
+    return shownStatuses().map((st) => ({ key: st.name, name: st.name, color: st.color, status: st, items: items.filter((i) => i.status === st.name) }));
+  }
+
+  /** The order inside a group: as added, or by due date, priority, title or newest. */
+  function sortItems(list) {
+    const by = sortSel.value;
+    if (!by) return list;
+    const rank = (i) => (i.priority ? PRI.indexOf(i.priority) : PRI.length);
+    const due = (i) => (i.due_at ? new Date(i.due_at).getTime() : Infinity);
+    const cmp = {
+      due: (a, b) => due(a) - due(b),
+      priority: (a, b) => rank(a) - rank(b) || due(a) - due(b),
+      title: (a, b) => a.title.localeCompare(b.title),
+      newest: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    }[by];
+    return cmp ? [...list].sort(cmp) : list;
+  }
+
+  /** ClickUp's bulk bar: what you change here applies to every ticked item. */
+  function drawBulk() {
+    const ids = [...picked].filter((pk) => top.some((i) => i.id === pk));
+    if (!ids.length) { fill(bulk); bulk.hidden = true; return; }
+    bulk.hidden = false;
+    const apply = async (change, value, label) => {
+      let done = 0;
+      for (const pk of ids) { if (await send(x, { op: 'update', id: pk, change, value })) done += 1; }
+      x.toast(`${label} on ${done} item${done === 1 ? '' : 's'}.`);
+      picked.clear();
+      x.renderApp();
+    };
+    fill(bulk,
+      h('strong', {}, `${ids.length} selected`),
+      h('select', { 'aria-label': 'Set the status of the selected items', onchange: (e) => e.target.value && apply('status', e.target.value, 'Status changed') },
+        [h('option', { value: '' }, 'Status…'), ...statuses.map((st) => h('option', { value: st.name }, st.name))]),
+      h('select', { 'aria-label': 'Set the priority of the selected items', onchange: (e) => e.target.value && apply('priority', e.target.value === 'none' ? null : e.target.value, 'Priority changed') },
+        [h('option', { value: '' }, 'Priority…'), ...PRI.map((p) => h('option', { value: p }, p)), h('option', { value: 'none' }, 'No priority')]),
+      h('label', { class: 'wk-bulk-due' }, ['Due ', h('input', { type: 'date', 'aria-label': 'Set the due date of the selected items', onchange: (e) => apply('due', e.target.value, e.target.value ? 'Due date set' : 'Due date cleared') })]),
+      h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
+    );
   }
 
   const count = h('span', { class: 'muted' });
   search.addEventListener('input', draw);
   whose.addEventListener('change', () => { remember(); draw(); });
   closedBox.addEventListener('change', () => { remember(); draw(); });
+  groupSel.addEventListener('change', () => { remember(); draw(); });
+  sortSel.addEventListener('change', () => { remember(); draw(); });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board']].map(([m, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.mode === m),
     onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
@@ -406,7 +488,8 @@ async function viewProject(main, seq, x, id, openId) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, whose, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, whose, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    bulk,
     body
   );
   draw();
