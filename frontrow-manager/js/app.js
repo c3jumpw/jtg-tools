@@ -371,8 +371,8 @@ async function signOut() {
 // Frontrow live in the Admin Console (super admins), not here.
 const NAV_GROUPS = [
   { id: 'day', label: 'My day' },
-  { id: 'sales', label: 'Sales' },
-  { id: 'clients', label: 'Clients' },
+  { id: 'sales', label: 'Sales & Operations' },
+  { id: 'clients', label: 'Client Management' },
   { id: 'team', label: 'Team' }
 ];
 
