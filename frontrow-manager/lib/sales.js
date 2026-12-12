@@ -163,7 +163,7 @@ export async function salesList(session, key, db = REAL) {
       amount: amount && Number.isFinite(Number(amount.value)) ? Number(amount.value) : null,
       cells,
       // Everything a search box should match, lower case.
-      find: [r.name, r.status, ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
+      find: [r.name, r.status, ...(r.assignees || []).map((a) => a.name), ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
     };
   });
   const coreFirst = await outboxReady(db);
