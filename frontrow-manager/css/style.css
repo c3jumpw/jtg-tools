@@ -581,3 +581,9 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 .sl-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
 .sl-sort:hover { color: var(--link); }
 .sl-sort-mark { font-size: 10px; }
+
+/* My work in groups by when it's due */
+.wk-mine-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.wk-mine-head select { max-width: 200px; }
+.wk-mine-group h3 { margin: 14px 0 6px; font-size: 14px; }
+.wk-mine-late h3 .wk-fold { color: var(--danger); }
