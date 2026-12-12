@@ -1,0 +1,114 @@
+/* A month calendar for MKC Core's Work (js/work.js), as in ClickUp's
+ * Calendar view: items on the day they're due, a month at a time, with
+ * Previous, Next and Today. Where the page allows it, an item can be
+ * dragged to another day, or from the No due date tray onto a day. */
+
+/** The browser's own day of a date as YYYY-MM-DD, or '' with none. */
+export function dayKey(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The weeks shown for a month: Sunday to Saturday, from the week holding the 1st to the week holding the last day. */
+export function monthWeeks(year, month) {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - first.getDay());
+  const last = new Date(year, month + 1, 0);
+  const weeks = [];
+  for (let d = start; d <= last;) {
+    const week = [];
+    for (let n = 0; n < 7; n++) {
+      week.push({ key: dayKey(d), day: d.getDate(), inMonth: d.getMonth() === month });
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    }
+    weeks.push(week);
+  }
+  return weeks;
+}
+
+/** The value to save as the new due date when an item moves to a day: the day alone, or the day at the item's own time. */
+export function movedDue(item, key) {
+  if (!item.due_at || !item.due_has_time) return key;
+  const t = new Date(item.due_at);
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d, t.getHours(), t.getMinutes()).toISOString();
+}
+
+// The month each calendar was on, kept while the app is open.
+const MONTH = new Map();
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** A month calendar. opts: scope (which calendar), items, chip(item) → element, onMove(item, dayKey or null to clear)
+ *  when dragging is allowed, redraw() to draw it again after the month changes, and undated: true to show a No due date tray. */
+export function monthCalendar(x, opts) {
+  const { h } = x;
+  const now = new Date();
+  const at = MONTH.get(opts.scope) || { y: now.getFullYear(), m: now.getMonth() };
+  const go = (y, m) => { const d = new Date(y, m, 1); MONTH.set(opts.scope, { y: d.getFullYear(), m: d.getMonth() }); opts.redraw(); };
+  const today = dayKey(now);
+  const byDay = new Map();
+  for (const i of opts.items) {
+    const k = dayKey(i.due_at);
+    if (!k) continue;
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(i);
+  }
+  const drag = typeof opts.onMove === 'function';
+  const find = (id) => opts.items.find((i) => i.id === id);
+  const card = (i) => {
+    const el = opts.chip(i);
+    if (drag) {
+      el.setAttribute('draggable', 'true');
+      el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-work-item', i.id); e.dataTransfer.effectAllowed = 'move'; });
+    }
+    return el;
+  };
+  const dropOn = (el, key) => {
+    if (!drag) return;
+    el.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-work-item')) { e.preventDefault(); el.classList.add('cal-drop'); } });
+    el.addEventListener('dragleave', () => el.classList.remove('cal-drop'));
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.classList.remove('cal-drop');
+      const item = find(e.dataTransfer.getData('text/x-work-item'));
+      if (item && dayKey(item.due_at) !== key) opts.onMove(item, key || null);
+    });
+  };
+  const tray = (el) => { dropOn(el, ''); return el; };
+  const title = new Date(at.y, at.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const weeks = monthWeeks(at.y, at.m);
+  const shownKeys = new Set(weeks.flat().map((c) => c.key));
+  const inView = opts.items.filter((i) => shownKeys.has(dayKey(i.due_at))).length;
+  const undated = opts.undated ? opts.items.filter((i) => !i.due_at) : [];
+  return h('div', { class: 'cal' }, [
+    h('div', { class: 'cal-head' }, [
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': 'Previous month', onclick: () => go(at.y, at.m - 1) }, '‹'),
+      h('h3', { 'aria-live': 'polite' }, [title, ' ', h('span', { class: 'muted' }, `${inView} due`)]),
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': 'Next month', onclick: () => go(at.y, at.m + 1) }, '›'),
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => go(now.getFullYear(), now.getMonth()) }, 'Today')
+    ]),
+    h('div', { class: 'cal-wrap' }, h('table', { class: 'cal-grid' }, [
+      h('thead', {}, h('tr', {}, WEEKDAYS.map((d) => h('th', { scope: 'col' }, d)))),
+      h('tbody', {}, weeks.map((w) => h('tr', {}, w.map((c) => {
+        const list = byDay.get(c.key) || [];
+        const label = new Date(`${c.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+        const td = h('td', {
+          class: `cal-day${c.inMonth ? '' : ' cal-out'}${c.key === today ? ' cal-today' : ''}${list.length ? '' : ' cal-empty'}`,
+          'aria-label': `${label}, ${list.length} due`
+        }, [
+          h('div', { class: 'cal-num' }, [h('span', { class: 'cal-wd' }, `${WEEKDAYS[new Date(`${c.key}T12:00:00`).getDay()]} `), String(c.day)]),
+          ...list.map(card)
+        ]);
+        dropOn(td, c.key);
+        return td;
+      }))))
+    ])),
+    opts.undated ? tray(h('section', { class: 'cal-undated', 'aria-label': 'No due date' }, [
+      h('h3', {}, ['No due date ', h('span', { class: 'muted' }, String(undated.length))]),
+      undated.length ? h('div', { class: 'cal-tray' }, undated.map(card)) : h('div', { class: 'muted' }, 'Every item shown has a due date.'),
+      drag ? h('p', { class: 'muted cal-hint' }, 'Drag an item onto a day to give it that due date, or back here to clear it.') : null
+    ])) : null
+  ]);
+}
