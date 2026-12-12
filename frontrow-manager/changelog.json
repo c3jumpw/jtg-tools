@@ -502,6 +502,21 @@
         "The pencil shows when you point at a row, and always on a phone or tablet.",
         "Sub-items opened under an item can be renamed the same way."
       ]
+    },
+    {
+      "id": "mkc-core-sales-sort",
+      "date": "2026-12-12",
+      "version": "3.4",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Sort Sales lists by any column",
+      "summary": "In Leads, Contacts, CRM tasks and the Pipeline list, click a column's heading to sort by it, and click again to reverse it, as in ClickUp. Click a third time to go back to the most recently changed first.",
+      "details": [
+        "MKC Core remembers each list's sort in this browser.",
+        "Empty cells always sort to the bottom."
+      ]
     }
   ]
 }

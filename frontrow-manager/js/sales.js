@@ -95,13 +95,59 @@ async function viewList(main, seq, x, key) {
     });
   };
 
+  // Click a column's heading to sort by it, again to reverse, as in ClickUp. Kept per list in this browser.
+  const SORT_KEY = `sales.sort.${key}`;
+  let sort = (() => { try { return JSON.parse(localStorage.getItem(SORT_KEY)) || null; } catch { return null; } })();
+  const PRI_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
+  /** What a row sorts by in a column: a number, a day (YYYY-MM-DD) or text; empty cells sort last. */
+  function sortValue(r, col) {
+    if (col === 'Name') return r.name || '';
+    if (col === 'Status') { const n = statuses.findIndex((st) => st.name === r.status); return n < 0 ? statuses.length : n; }
+    if (col === 'Priority') return r.priority ? PRI_RANK[r.priority] ?? 4 : null;
+    if (col === 'Updated') return r.updated_at || null;
+    if (col === 'Due' || col === dateCol) return dayOfRow(r) || null;
+    const f = r.cells[col];
+    if (!f) return null;
+    if (f.day) return f.day;
+    const text = f.refs && f.refs.length ? f.refs.map((rf) => rf.name).join(', ') : String(f.text ?? '');
+    const num = /^[-$€£\s\d.,%]+$/.test(text) && /\d/.test(text) ? Number(text.replace(/[^\d.-]/g, '')) : NaN;
+    return Number.isFinite(num) ? num : (text || null);
+  }
+  function sorted(rows) {
+    if (!sort) return rows;
+    const dir = sort.dir === 'desc' ? -1 : 1;
+    return [...rows].sort((a, b) => {
+      const va = sortValue(a, sort.col); const vb = sortValue(b, sort.col);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true });
+      return c * dir;
+    });
+  }
+  /** A column heading that sorts the list when clicked. */
+  function head(col) {
+    const on = sort && sort.col === col;
+    const label = on ? `${col}, sorted ${sort.dir === 'desc' ? 'high to low' : 'low to high'}. Click to reverse` : `Sort by ${col}`;
+    return h('th', { 'aria-sort': on ? (sort.dir === 'desc' ? 'descending' : 'ascending') : null }, h('button', {
+      type: 'button', class: 'sl-sort', 'aria-label': label, title: label,
+      onclick: () => {
+        // Dates you just changed and "Updated" read best newest first; everything else starts low to high.
+        const first = col === 'Updated' ? 'desc' : 'asc';
+        sort = !on ? { col, dir: first } : (sort.dir === first ? { col, dir: first === 'asc' ? 'desc' : 'asc' } : null);
+        if (sort) localStorage.setItem(SORT_KEY, JSON.stringify(sort)); else localStorage.removeItem(SORT_KEY);
+        draw();
+      }
+    }, [col, h('span', { class: 'sl-sort-mark', 'aria-hidden': 'true' }, on ? (sort.dir === 'desc' ? ' ▼' : ' ▲') : '')]));
+  }
+
   function shown() {
     const q = search.value.trim().toLowerCase();
     return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q)));
   }
 
   function draw() {
-    const rows = shown();
+    const rows = isBoard() ? shown() : sorted(shown());
     count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}`;
     if (!rows.length) { fill(body, h('div', { class: 'empty' }, d.records.length ? 'Nothing matches.' : `No ${d.one}s yet.`)); return; }
     if (isBoard()) {
@@ -141,7 +187,7 @@ async function viewList(main, seq, x, key) {
       return;
     }
     fill(body, h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head))),
       h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', {}, [
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
         h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
@@ -150,7 +196,7 @@ async function viewList(main, seq, x, key) {
         can && key === 'crm-tasks' ? h('td', { 'data-label': 'Due' }, dateInput(r)) : null,
         h('td', { 'data-label': 'Updated' }, x.fmtDate(r.updated_at, false))
       ])))
-    ]))), rows.length > 500 ? h('p', { class: 'muted' }, `Showing the 500 most recently changed. Search to find the rest.`) : null);
+    ]))), rows.length > 500 ? h('p', { class: 'muted' }, sort ? `Showing the first 500 in this order. Search to find the rest.` : `Showing the 500 most recently changed. Search to find the rest.`) : null);
   }
 
   const count = h('span', { class: 'muted' });
