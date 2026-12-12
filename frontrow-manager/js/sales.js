@@ -20,6 +20,7 @@ const VIEW = { board: localStorage.getItem('sales.pipeline') !== 'list', closed:
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const dot = (color) => ({ class: 'wk-dot', style: `background:${HEX.test(color || '') ? color : '#87909e'}`, 'aria-hidden': 'true' });
 const colorOf = (statuses, name) => ((statuses || []).find((s) => String(s.name).toLowerCase() === String(name || '').toLowerCase()) || {}).color;
+const longDay = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const money = (n) => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 /** An account's CRM record inside its Accounts page (the Account tab), with no page heading of its own. */
@@ -62,6 +63,37 @@ async function viewList(main, seq, x, key) {
   const closedBox = h('input', { type: 'checkbox', checked: VIEW.closed });
   const body = h('div', {});
   const isBoard = () => key === 'pipeline' && VIEW.board;
+  const can = Boolean(d.can_write);
+  const dateCol = key === 'crm-tasks' ? 'Due' : (d.columns.includes('Next Action Date') ? 'Next Action Date' : null);
+
+  /** A change made right in the list, as on the record: saved, then shown without reloading the list. */
+  async function change(r, what, value, msg) {
+    const res = await send(x, { op: 'update', id: r.clickup_id, change: what, value }, msg);
+    if (res) {
+      if (what === 'status') { r.status = value; r.closed = closedType(value); }
+      else if (what === 'priority') r.priority = value === 'none' ? null : value;
+      else if (what === 'due') r.due_at = value || null;
+      else if (what === 'next_action') {
+        if (value) r.cells['Next Action Date'] = { name: 'Next Action Date', type: 'date', day: value, text: longDay(value) };
+        else delete r.cells['Next Action Date'];
+      }
+    }
+    draw();
+  }
+  const statusSelect = (r) => h('select', { class: 'wk-status', 'aria-label': `Status of ${r.name}`, value: r.status, onchange: (e) => change(r, 'status', e.target.value, 'Status changed and logged.') },
+    (statuses.some((s) => s.name === r.status) ? statuses : [{ name: r.status }, ...statuses]).map((s) => h('option', { value: s.name }, s.name)));
+  const priSelect = (r) => h('select', { class: `wk-cell wk-pri-${r.priority || 'none'}`, 'aria-label': `Priority of ${r.name}`, value: r.priority || 'none', onchange: (e) => change(r, 'priority', e.target.value, 'Priority changed.') },
+    [h('option', { value: 'none' }, '—'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  const dayOfRow = (r) => (key === 'crm-tasks' ? (r.due_at ? String(r.due_at).slice(0, 10) : '') : ((r.cells['Next Action Date'] || {}).day || ''));
+  const dateInput = (r) => {
+    const day = dayOfRow(r);
+    return h('input', {
+      type: 'date', class: `wk-cell${!r.closed && day && day < today() ? ' wk-late' : ''}`, 'aria-label': `${dateCol} of ${r.name}`, value: day,
+      onchange: (e) => key === 'crm-tasks'
+        ? change(r, 'due', e.target.value, e.target.value ? 'Due date saved.' : 'Due date cleared.')
+        : change(r, 'next_action', e.target.value, e.target.value ? 'Next action date saved.' : 'Next action date cleared.')
+    });
+  };
 
   function shown() {
     const q = search.value.trim().toLowerCase();
@@ -77,28 +109,45 @@ async function viewList(main, seq, x, key) {
       fill(body, h('div', { class: 'wk-board' }, cols.map((s) => {
         const col = rows.filter((r) => r.status === s.name);
         const total = col.reduce((n, r) => n + (r.amount || 0), 0);
-        return h('section', { class: 'wk-col', 'aria-label': s.name }, [
+        const section = h('section', {
+          class: 'wk-col', 'aria-label': s.name,
+          ondragover: (e) => { if (can && e.dataTransfer.types.includes('text/x-sales-record')) { e.preventDefault(); section.classList.add('wk-drop'); } },
+          ondragleave: () => section.classList.remove('wk-drop'),
+          ondrop: (e) => {
+            e.preventDefault();
+            section.classList.remove('wk-drop');
+            const rec = d.records.find((r) => r.clickup_id === e.dataTransfer.getData('text/x-sales-record'));
+            if (rec && rec.status !== s.name) change(rec, 'status', s.name, `Moved to ${s.name} and logged.`);
+          }
+        }, [
           h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
           total ? h('div', { class: 'sl-total' }, money(total)) : null,
-          ...col.map((r) => h('article', { class: 'wk-card' }, [
+          ...col.map((r) => h('article', {
+            class: 'wk-card', draggable: can ? 'true' : null,
+            ondragstart: (e) => { e.dataTransfer.setData('text/x-sales-record', r.clickup_id); e.dataTransfer.effectAllowed = 'move'; }
+          }, [
             h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name),
             r.cells['Company/Account Name'] ? h('div', { class: 'muted' }, r.cells['Company/Account Name'].text) : null,
             h('div', { class: 'wk-meta' }, [
               r.amount ? h('b', {}, money(r.amount)) : null,
               r.cells['Next Action'] ? h('span', {}, r.cells['Next Action'].text) : null,
               r.cells['Next Action Date'] ? cell(x, r.cells['Next Action Date'], r.closed) : null
-            ])
+            ]),
+            can ? statusSelect(r) : null
           ]))
         ]);
+        return section;
       })));
       return;
     }
     fill(body, h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Status', ...d.columns, 'Updated'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', {}, [
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
-        h('td', { 'data-label': 'Status' }, [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
-        ...d.columns.map((c) => h('td', { 'data-label': c }, cell(x, r.cells[c], r.closed || closedType(r.status)))),
+        h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
+        can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
+        ...d.columns.map((c) => h('td', { 'data-label': c }, can && c === dateCol ? dateInput(r) : cell(x, r.cells[c], r.closed || closedType(r.status)))),
+        can && key === 'crm-tasks' ? h('td', { 'data-label': 'Due' }, dateInput(r)) : null,
         h('td', { 'data-label': 'Updated' }, x.fmtDate(r.updated_at, false))
       ])))
     ]))), rows.length > 500 ? h('p', { class: 'muted' }, `Showing the 500 most recently changed. Search to find the rest.`) : null);

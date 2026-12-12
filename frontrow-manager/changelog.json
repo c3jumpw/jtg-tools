@@ -442,6 +442,21 @@
         "The list stays in view behind the panel, with the open item highlighted.",
         "A panel's address can be copied and shared like any other page."
       ]
+    },
+    {
+      "id": "mkc-core-lists-inline",
+      "date": "2026-12-12",
+      "version": "3.0",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Change assignees in Work lists, and edit Sales lists in place",
+      "summary": "In a Work project's list, click the people in a row to tick who it's assigned to. In Sales (Leads, Pipeline, Contacts and CRM tasks), change a record's status, priority and next action date or due date right in the list, and drag deals between stages on the Pipeline board.",
+      "details": [
+        "Sales changes made in a list save and log exactly as on the record, and go on to ClickUp so the CRM shows them.",
+        "An assignee menu saves when you close it, with Done, Escape or a click elsewhere."
+      ]
     }
   ]
 }

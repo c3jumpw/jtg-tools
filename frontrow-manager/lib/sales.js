@@ -166,7 +166,9 @@ export async function salesList(session, key, db = REAL) {
       find: [r.name, r.status, ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
     };
   });
-  return { key, label: s.label, one: s.one, copied: true, core_first: await outboxReady(db), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
+  const coreFirst = await outboxReady(db);
+  // Rows can be changed right in the list when a change can be saved (as on a record).
+  return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
 }
 
 async function findRecord(clickupId, db) {

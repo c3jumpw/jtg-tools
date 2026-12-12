@@ -88,17 +88,17 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board: change priority, due date and status right in the list, fold a status away, show just your items, type a title under any status to add one, and drag cards across the board. Click an item and it opens in a panel beside the list, so you keep your place; Escape or × closes it, and Open full page gives it the whole screen. The panel shows an item’s checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
+    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board: change assignees, priority, due date and status right in the list, fold a status away, show just your items, type a title under any status to add one, and drag cards across the board. Click an item and it opens in a panel beside the list, so you keep your place; Escape or × closes it, and Open full page gives it the whole screen. The panel shows an item’s checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
   },
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
-    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, and open a record for its details, activity and related records. Changes save in MKC Core first and reach the CRM moments later.'
+    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, change a record’s status, priority and next action or due date right in the list, and open a record for its details, activity and related records. Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
     id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
     title: 'Pipeline',
-    body: 'Your open deals as a board by stage, with each stage’s total, or as a list. Turn on Show closed to see won and lost deals too.'
+    body: 'Your open deals as a board by stage, with each stage’s total, or as a list. Drag a deal to another stage to move it. Turn on Show closed to see won and lost deals too.'
   },
   {
     id: 'sales-record', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['tab:crm'],
