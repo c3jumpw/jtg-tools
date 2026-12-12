@@ -592,6 +592,20 @@
         "Work projects can show just the items that are overdue, due today, due in the next 7 days or have no due date.",
         "Press / on a Sales or Work list to jump to its search box."
       ]
+    },
+    {
+      "id": "mkc-core-sales-bundle-2",
+      "date": "2026-12-12",
+      "version": "3.10",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work through Sales follow-ups faster",
+      "summary": "A Sales record now has Previous and Next buttons that move through the list you opened it from, in the order you filtered and sorted it. When you log a call, email, meeting or note, you can set the next action date (or a CRM task's due date) in the same step.",
+      "details": [
+        "The Pipeline list's count shows the open total of the deals you're looking at."
+      ]
     }
   ]
 }

@@ -215,7 +215,10 @@ async function viewList(main, seq, x, key) {
     const rows = isBoard() ? shown() : sorted(shown());
     drawBulk(rows);
     drawChips();
-    count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}`;
+    // The record page's Previous and Next follow this list as it is filtered and sorted now.
+    try { sessionStorage.setItem(`sales.order.${key}`, JSON.stringify(rows.slice(0, 500).map((r) => r.clickup_id))); } catch { /* storage full or off */ }
+    const openSum = key === 'pipeline' ? rows.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
+    count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}${openSum ? ` · ${money(openSum)} open` : ''}`;
     if (!rows.length) { fill(body, h('div', { class: 'empty' }, d.records.length ? 'Nothing matches.' : `No ${d.one}s yet.`)); return; }
     if (isBoard()) {
       const cols = statuses.filter((s) => (VIEW.closed || status.value || s.type !== 'closed') && (!status.value || s.name === status.value));
@@ -352,6 +355,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
   const day = h('input', { type: 'date', 'aria-label': 'When it happened (optional)' });
   const note = h('textarea', { rows: 3, maxlength: 3000, placeholder: 'What happened?', 'aria-label': 'What happened' });
   const reply = h('input', { type: 'text', maxlength: 1000, placeholder: 'Their response (optional)', 'aria-label': 'Their response' });
+  // Most calls end with the next follow-up, so it can be set in the same step.
+  const followWord = key === 'crm-tasks' ? 'New due date' : 'Next action date';
+  const follow = h('input', { type: 'date', 'aria-label': `${followWord} (optional)` });
   const logForm = can ? h('form', {
     class: 'stack',
     onsubmit: async (e) => {
@@ -359,11 +365,18 @@ async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
       if (!note.value.trim()) { x.toast('Write what happened.', 'err'); return; }
       const btn = e.currentTarget.querySelector('button[type=submit]');
       btn.disabled = true;
-      const res = await send(x, { op: 'note', id: r.clickup_id, tag: tag.value, day: day.value, text: note.value, response: reply.value }, 'Activity logged.');
+      const res = await send(x, { op: 'note', id: r.clickup_id, tag: tag.value, day: day.value, text: note.value, response: reply.value }, follow.value ? null : 'Activity logged.');
+      let next = null;
+      if (res && follow.value) {
+        next = await send(x, { op: 'update', id: r.clickup_id, change: key === 'crm-tasks' ? 'due' : 'next_action', value: follow.value }, null);
+        x.toast(next ? `Activity logged and ${followWord.toLowerCase()} set.` : 'Activity logged, but the date didn’t save.', next ? undefined : 'err');
+      }
       btn.disabled = false;
       if (res) x.renderApp();
     }
-  }, [h('div', { class: 'wk-inline' }, [tag, day]), note, reply, h('div', {}, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Log activity'))]) : h('p', { class: 'muted' }, 'MKC Core can’t reach ClickUp right now, so activity can’t be logged.');
+  }, [h('div', { class: 'wk-inline' }, [tag, day]), note, reply,
+    h('label', { class: 'wk-inline sl-follow' }, [`${followWord} `, follow, h('span', { class: 'muted' }, '(optional)')]),
+    h('div', {}, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Log activity'))]) : h('p', { class: 'muted' }, 'MKC Core can’t reach ClickUp right now, so activity can’t be logged.');
 
   // Changes saved here that ClickUp hasn't had yet, or refused.
   const ob = d.outbox || { waiting: 0, failed: [] };
@@ -401,10 +414,23 @@ async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
 
   const statusLine = [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''];
   const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null;
+  // Previous and Next, in the order the list was last shown (filtered and sorted), to work through follow-ups one by one.
+  let order = [];
+  try { order = JSON.parse(sessionStorage.getItem(`sales.order.${key}`) || '[]'); } catch { order = []; }
+  const at = Array.isArray(order) ? order.indexOf(r.clickup_id) : -1;
+  const step = (n, label, arrowFirst) => {
+    const target = at >= 0 ? order[at + n] : null;
+    const text = arrowFirst ? `← ${label}` : `${label} →`;
+    return target ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/${key}/${encodeURIComponent(target)}`, 'aria-label': `${label} ${d.one}` }, text)
+      : h('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: true }, text);
+  };
+  const nav = !embedded && at >= 0 && order.length > 1 ? h('div', { class: 'sl-nav', role: 'group', 'aria-label': `Move through the ${d.label} list` }, [
+    step(-1, 'Previous', true), h('span', { class: 'muted' }, `${at + 1} of ${order.length}`), step(1, 'Next', false)
+  ]) : null;
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
-      : pageHead(r.name, statusLine, [openIn].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
+      : pageHead(r.name, statusLine, [nav, openIn].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
       h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [

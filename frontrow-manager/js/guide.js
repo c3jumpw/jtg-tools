@@ -103,7 +103,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-record', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['tab:crm'],
     title: 'A lead, deal, contact or account',
-    body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
+    body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity, setting the next action date in the same step. Previous and Next move through the list you came from, in the order it was filtered and sorted. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
   },
   {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
