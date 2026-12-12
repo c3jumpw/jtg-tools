@@ -191,24 +191,52 @@ async function viewHome(main, seq, x, spaceList, openId) {
     h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
     h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at))
   ]);
+  // My work in groups by when it's due, as ClickUp's Home does, with a filter by where it came from.
+  const from = h('select', { 'aria-label': 'Show items from' }, [['', 'From everywhere'], ['work', 'Work'], ['crm', 'CRM'], ['office', 'Office']].map(([v, l]) => h('option', { value: v }, l)));
+  from.value = ['work', 'crm', 'office'].includes(localStorage.getItem('work.mine.from')) ? localStorage.getItem('work.mine.from') : '';
+  const mineFold = new Set(JSON.parse(localStorage.getItem('work.mine.fold') || '[]'));
+  const mineBody = h('div', {});
+  const mineHead = h('h2', { id: 'wk-mine' });
+  const mineSection = h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [h('div', { class: 'wk-mine-head' }, [mineHead, items.length ? from : null]), mineBody]);
+  const drawMine = () => {
+    const list = items.filter((i) => !from.value || i.source === from.value);
+    mineHead.textContent = `My work (${list.length})`;
+    if (!list.length) { fill(mineBody, h('div', { class: 'empty' }, items.length ? 'Nothing from there is assigned to you.' : 'Nothing open is assigned to you.')); return; }
+    fill(mineBody, ...dueGroups(list).map((g) => {
+      const folded = mineFold.has(g.key);
+      return h('div', { class: `wk-mine-group wk-mine-${g.key}` }, [
+        h('h3', {}, h('button', {
+          type: 'button', class: 'wk-fold', 'aria-expanded': String(!folded),
+          onclick: () => { if (mineFold.has(g.key)) mineFold.delete(g.key); else mineFold.add(g.key); localStorage.setItem('work.mine.fold', JSON.stringify([...mineFold])); drawMine(); }
+        }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), ` ${g.name} `, h('span', { class: 'muted' }, String(g.items.length))])),
+        folded ? null : h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+          h('thead', {}, h('tr', {}, ['Item', 'From', 'Status', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
+          h('tbody', {}, g.items.map(row))
+        ]))
+      ]);
+    }));
+  };
+  from.addEventListener('change', () => { localStorage.setItem('work.mine.from', from.value); drawMine(); });
+  drawMine();
   fill(main,
     pageHead('Work', 'Your tasks and projects in MKC Core. CRM and office tasks assigned to you show here too.', [
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project')
     ]),
-    h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [
-      h('h2', { id: 'wk-mine' }, `My work (${items.length})`),
-      items.length
-        ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-          h('thead', {}, h('tr', {}, ['Item', 'From', 'Status', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, items.map(row))
-        ]))
-        : h('div', { class: 'empty' }, 'Nothing open is assigned to you.')
-    ]),
+    mineSection,
     ...(spaces.spaces || []).map((s) => h('section', { class: 'wk-space', 'aria-label': s.name }, [
       h('h2', {}, [h('a', { href: `#/work/s/${s.id}` }, s.name), s.private ? badge('Private', 'archived') : null]),
       s.projects.length ? h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => projectCard(x, p))) : h('div', { class: 'empty' }, 'No projects yet.')
     ]))
   );
+}
+
+/** Items in ClickUp's Home groups: Overdue, Today, Next 7 days, Later and No due date (only groups with items). */
+function dueGroups(items) {
+  const now = new Date(); const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const t1 = new Date(t0.getTime() + 864e5); const t7 = new Date(t0.getTime() + 7 * 864e5);
+  const when = (i) => { if (!i.due_at) return 'none'; const d = new Date(i.due_at); return d < t0 ? 'late' : d < t1 ? 'today' : d < t7 ? 'week' : 'later'; };
+  return [['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['later', 'Later'], ['none', 'No due date']]
+    .map(([key, name]) => ({ key, name, items: items.filter((i) => when(i) === key) })).filter((g) => g.items.length);
 }
 
 function newProject(x, spaces, chosen) {

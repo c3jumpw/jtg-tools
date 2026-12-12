@@ -517,6 +517,21 @@
         "MKC Core remembers each list's sort in this browser.",
         "Empty cells always sort to the bottom."
       ]
+    },
+    {
+      "id": "mkc-core-my-work-due",
+      "date": "2026-12-12",
+      "version": "3.5",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "My work is grouped by when things are due",
+      "summary": "On the Work page, My work now groups what's assigned to you into Overdue, Today, Next 7 days, Later and No due date, as ClickUp's Home does. Show items from everywhere, or just Work, CRM or Office.",
+      "details": [
+        "Fold a group away with its arrow; MKC Core remembers it and your filter in this browser.",
+        "Overdue is marked in red so it stands out."
+      ]
     }
   ]
 }
