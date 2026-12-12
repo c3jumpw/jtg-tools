@@ -19,7 +19,7 @@
 --   client-activity   [LOG] on a CRM account          core.task_comments + core.outbox 'note' (as Sales)
 --   entity-work       the list a playbook names       the brand space's project (by id, ClickUp list id or space)
 --   cleanup           Clean-up Projects               Super Admin › Digital Team · Clean-up Projects
---   run-log           Run Log (one line per run)      no item: the office's own run log (office_log_run)
+--   run-log           Run Log (one line per run)      no item here: the office's own run log (office_runs, Office MKP)
 --   waiting           tag waiting-on-mk               tag waiting-on-mk on core.work_items.tags
 --
 -- How the assistants reach it: they already have the Supabase connector, so
