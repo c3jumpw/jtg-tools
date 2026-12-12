@@ -561,3 +561,11 @@ tr.wk-open td { background: var(--blue-tint); }
 .sl-feed { margin-top: 14px; max-height: 640px; overflow-y: auto; }
 .sl-log { background: var(--paper); }
 @media (max-width: 600px) { .sl-fields { grid-template-columns: 1fr; } .sl-fields dd { margin-bottom: 6px; } }
+
+/* Sub-items that open inside a project's list */
+.wk-subtoggle { margin-left: 8px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.wk-subtoggle[aria-expanded="true"] { background: var(--blue-tint); }
+tr.wk-sub > td:nth-child(2) { padding-left: 28px; }
+.wk-sub-mark { color: var(--dim); }
+tr.wk-subadd-row .wk-subadd { margin: 0; }
+tr.wk-subadd-row input { width: 100%; max-width: 420px; }
