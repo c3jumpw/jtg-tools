@@ -394,6 +394,22 @@
         "Managers also see the CRM accounts that have no client portal yet, at the bottom of the Accounts page.",
         "Account managers and advisors still see only the accounts assigned to them."
       ]
+    },
+    {
+      "id": "mkc-core-work-sidebar",
+      "date": "2026-12-12",
+      "version": "2.7",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work has a sidebar of your spaces and projects",
+      "summary": "Like ClickUp, Work now keeps a sidebar of the spaces and projects you can see, with how many items are open in each, beside every Work page.",
+      "details": [
+        "Open a space for its projects, how many items are open in each status, and every open item in it.",
+        "Project cards show their open items by status.",
+        "Projects still open as a list or a board."
+      ]
     }
   ]
 }
