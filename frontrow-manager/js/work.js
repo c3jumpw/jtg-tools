@@ -192,7 +192,9 @@ async function viewHome(main, seq, x, spaceList, openId) {
   const row = (i) => h('tr', {}, [
     h('td', { 'data-label': 'Item' }, i.source === 'work'
       ? h('a', { href: `#/work/m/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)
-      : (i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : i.title)),
+      : i.record && /^[a-z-]+$/.test(i.record.key)
+        ? h('a', { href: `#/${i.record.key}/${encodeURIComponent(i.record.id)}` }, i.title)
+        : (i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : i.title)),
     h('td', { 'data-label': 'From' }, [badge(src[i.source][0], src[i.source][1]), h('span', { class: 'muted' }, ` ${i.where}`)]),
     h('td', { 'data-label': 'Status' }, i.status),
     h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
@@ -226,7 +228,7 @@ async function viewHome(main, seq, x, spaceList, openId) {
   from.addEventListener('change', () => { localStorage.setItem('work.mine.from', from.value); drawMine(); });
   drawMine();
   fill(main,
-    pageHead('Work', 'Your tasks and projects in MKC Core. CRM and office tasks assigned to you show here too.', [
+    pageHead('Work', 'Your tasks and projects in MKC Core. Your CRM tasks, lead and deal follow-ups, and office tasks show here too.', [
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project')
     ]),
     mineSection,

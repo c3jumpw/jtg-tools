@@ -13,8 +13,8 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const future = () => new Date(Date.now() + 86400000).toISOString();
 const P = { boss: 'bbbbbbbb-0000-4000-8000-000000000001', mgr: 'bbbbbbbb-0000-4000-8000-000000000002', am: 'bbbbbbbb-0000-4000-8000-000000000003', gone: 'bbbbbbbb-0000-4000-8000-000000000004' };
 const S = { sa: 'cccccccc-0000-4000-8000-000000000001', jtg: 'cccccccc-0000-4000-8000-000000000002' };
-const L = { crm: 'dddddddd-0000-4000-8000-000000000001', office: 'dddddddd-0000-4000-8000-000000000002' };
-const T = { deal: 'eeeeeeee-0000-4000-8000-000000000001', crmTask: 'eeeeeeee-0000-4000-8000-000000000002', officeTask: 'eeeeeeee-0000-4000-8000-000000000003' };
+const L = { crm: 'dddddddd-0000-4000-8000-000000000001', office: 'dddddddd-0000-4000-8000-000000000002', leads: 'dddddddd-0000-4000-8000-000000000003' };
+const T = { deal: 'eeeeeeee-0000-4000-8000-000000000001', crmTask: 'eeeeeeee-0000-4000-8000-000000000002', officeTask: 'eeeeeeee-0000-4000-8000-000000000003', lead1: 'eeeeeeee-0000-4000-8000-000000000004', lead2: 'eeeeeeee-0000-4000-8000-000000000005', lead3: 'eeeeeeee-0000-4000-8000-000000000006' };
 const as = (who) => `__Host-frontrow_mgr_sid=${who}-token`;
 
 function world() {
@@ -37,12 +37,17 @@ function world() {
       'core.work_spaces': [space(S.sa, 'super-admin', 'Super Admin', true, 0), space(S.jtg, 'jtg', 'JTG', false, 2)],
       'core.lists': [
         { id: L.crm, clickup_list_id: '901', name: 'Master CRM Tasks', kind: 'crm_tasks', active: true, statuses: [] },
-        { id: L.office, clickup_list_id: '902', name: 'Requests', kind: 'office_requests', active: true, statuses: [] }
+        { id: L.office, clickup_list_id: '902', name: 'Requests', kind: 'office_requests', active: true, statuses: [] },
+        { id: L.leads, clickup_list_id: '903', name: 'Leads', kind: 'crm_leads', active: true, statuses: [] }
       ],
       'core.tasks': [
         task(T.deal, L.crm, 'Acme rebrand (deal)'),
         task(T.crmTask, L.crm, 'Call Acme back', { assignee_ids: [P.mgr], due_at: '2026-12-20T12:00:00.000Z', status_type: 'custom', status: 'in progress' }),
-        task(T.officeTask, L.office, 'IRIS · Spring flyer', { assignee_ids: [P.boss] })
+        task(T.officeTask, L.office, 'IRIS · Spring flyer', { assignee_ids: [P.boss] }),
+        // Invented sample leads: one follow-up for Morgan (Dec 19 in New York), one with no date, one someone else's.
+        task(T.lead1, L.leads, 'Harbor Bakery', { assignee_ids: [P.mgr], custom_fields: [{ name: 'Next Action Date', type: 'date', value: String(Date.UTC(2026, 11, 19, 5)) }] }),
+        task(T.lead2, L.leads, 'No date yet', { assignee_ids: [P.mgr], custom_fields: [] }),
+        task(T.lead3, L.leads, 'Not Morgan’s', { assignee_ids: [P.boss], custom_fields: [{ name: 'Next Action Date', type: 'date', value: String(Date.UTC(2026, 11, 19, 5)) }] })
       ]
     }
   });
@@ -185,15 +190,20 @@ test('My work: native items and copied CRM and office tasks, soonest due first, 
   const mine = (await res.json()).items;
   assert.deepEqual(mine.map((i) => [i.source, i.title]), [
     ['work', 'Send JTG invoice'],
+    ['crm', 'Harbor Bakery'],
     ['crm', 'Call Acme back'],
     ['work', 'Someday']
   ]);
-  assert.equal(mine[1].status_type, 'active');
+  assert.equal(mine[2].status_type, 'active');
+  assert.deepEqual(mine[2].record, { key: 'crm-tasks', id: mine[2].record.id }, 'a CRM task opens on its Core Sales page');
+  assert.equal(mine[1].due_at, '2026-12-19T12:00:00.000Z', 'a lead shows by its next action date, in New York');
+  assert.equal(mine[1].where, 'Leads · next action');
+  assert.equal(mine[1].record.key, 'leads');
   assert.equal(mine[0].where, 'JTG › JTG admin');
 
   res = await call(h, '/api/work?view=mine', { cookie: as('boss') });
   const boss = (await res.json()).items;
-  assert.deepEqual(boss.map((i) => i.source), ['office']);
+  assert.deepEqual(boss.map((i) => [i.source, i.title]), [['crm', 'Not Morgan’s'], ['office', 'IRIS · Spring flyer']], 'each person sees only their own follow-ups');
   assert.ok(b.db['core.work_items'].length === 3);
 });
 

@@ -260,6 +260,14 @@ export async function itemDetail(session, itemId, db = REAL) {
 }
 
 const FEED_KINDS = ['crm_tasks', 'office_requests', 'office_cleanup', 'office_daily_sync', 'staff_home'];
+// Leads and deals show in My work by their next action date, as follow-ups, and open in Core's Sales pages.
+const FOLLOW_KINDS = { crm_leads: 'leads', crm_pipeline: 'pipeline' };
+const NY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** A ClickUp date field (ms) as a day-only due date, the way Work keeps one (noon UTC of the New York day). */
+function followDue(ms) {
+  const n = Number(ms);
+  return n > 0 ? `${NY_DAY.format(new Date(n))}T12:00:00.000Z` : null;
+}
 
 /** Everything open that the person owes: native items assigned to them, plus
  *  the copied CRM and office tasks with them as an assignee. Soonest due first. */
@@ -283,11 +291,31 @@ export async function myWork(session, db = REAL) {
   }
   const lists = await db.select('core', 'lists', `select=id,name,kind&active=eq.true&kind=in.(${FEED_KINDS.join(',')})`) || [];
   if (lists.length) {
-    const copied = await db.select('core', 'tasks', `select=id,list_id,name,status,status_type,priority,due_at,url,assignee_ids&list_id=in.(${lists.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=2000`) || [];
+    const copied = await db.select('core', 'tasks', `select=id,clickup_id,list_id,name,status,status_type,priority,due_at,url,assignee_ids&list_id=in.(${lists.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=2000`) || [];
     for (const t of copied) {
       if (!(t.assignee_ids || []).includes(me)) continue;
       const l = lists.find((x) => x.id === t.list_id);
-      out.push({ source: l.kind === 'crm_tasks' ? 'crm' : 'office', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: t.due_at, where: l.name, url: t.url || null });
+      const crm = l.kind === 'crm_tasks';
+      out.push({
+        source: crm ? 'crm' : 'office', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: t.due_at, where: l.name, url: t.url || null,
+        // A CRM task opens on its Core Sales page, so it can be changed and logged there.
+        record: crm && t.clickup_id ? { key: 'crm-tasks', id: t.clickup_id } : null
+      });
+    }
+  }
+  const follow = await db.select('core', 'lists', `select=id,name,kind&active=eq.true&kind=in.(${Object.keys(FOLLOW_KINDS).join(',')})`) || [];
+  if (follow.length) {
+    const recs = await db.select('core', 'tasks', `select=id,clickup_id,list_id,name,status,status_type,priority,url,assignee_ids,custom_fields&list_id=in.(${follow.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [];
+    for (const t of recs) {
+      if (!(t.assignee_ids || []).includes(me)) continue;
+      const next = (t.custom_fields || []).find((f) => f && f.name === 'Next Action Date');
+      const due = next ? followDue(next.value) : null;
+      if (!due) continue;
+      const l = follow.find((x) => x.id === t.list_id);
+      out.push({
+        source: 'crm', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: due,
+        where: `${l.name} · next action`, url: t.url || null, record: t.clickup_id ? { key: FOLLOW_KINDS[l.kind], id: t.clickup_id } : null
+      });
     }
   }
   out.sort((a, b) => (a.due_at ? 0 : 1) - (b.due_at ? 0 : 1) || String(a.due_at || '').localeCompare(String(b.due_at || '')) || a.title.localeCompare(b.title));
