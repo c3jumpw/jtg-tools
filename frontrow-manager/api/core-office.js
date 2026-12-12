@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { select, insert, json, route, rateLimited, clientIp, readJson, clean, cleanBlock } from '../lib/core.js';
 import { cu, clickupAvailable, clickupConfig } from '../lib/clickup.js';
 import { mirrorTask, refreshComments, mirrorConfig, okClickUpId, logStamp } from '../lib/mirror.js';
+import { isItemId, teamFromWork, readItem, updateItem, commentItem, createRequest } from '../lib/office-desk.js';
 
 /* The MKC office's one door to MKC Core (office = mkp-office.mkcworkspace.com,
  * repo c3jumpw/mkp-tools, folder office). Server to server: the office's
@@ -24,6 +25,15 @@ import { mirrorTask, refreshComments, mirrorConfig, okClickUpId, logStamp } from
  *   POST { op: 'account', name, branch?, description? }  a new CRM account
  *   Every write takes { actor } (who approved it: "MK", an assistant's code)
  *   for the audit log.
+ *
+ * Which system: the office's routing map (office_routes) says ClickUp or
+ * MKC Core. While it says ClickUp, all of the above works as described. When
+ * it says MKC Core, the office adds { system: 'core' }: 'team' then answers
+ * from the Work space (lib/office-desk.js: the Digital Team projects, each
+ * assistant's home and waiting[], everything marked waiting-on-mk) and
+ * 'create' files the request in Digital Team · Requests. A uuid id always
+ * means a Work space item, whatever the system, and 'task', 'update' and
+ * 'comment' on it change MKC Core only (no ClickUp call).
  *
  * Phase 1: reads come from MKC Core; writes go to ClickUp (still the source
  * of truth), the task is copied straight back into Core, and the answer is
@@ -74,6 +84,14 @@ async function findTask(id) {
   return row || null;
 }
 
+/** MK's open tasks due within 7 days, in the copied lists. */
+async function myTodos() {
+  const week = new Date(Date.now() + 7 * 864e5).toISOString();
+  const owner = mirrorConfig().owner;
+  const dated = await select('core', 'tasks', `select=${TASK_COLS}&gone=eq.false&closed=eq.false&due_at=lt.${week}&order=due_at.asc&limit=500`) || [];
+  return dated.filter((t) => (t.assignees || []).some((a) => String(a.clickup_id) === owner));
+}
+
 async function record(action, entityId, detail) {
   try {
     await insert('core', 'audit_log', { actor_person_id: null, tool: 'office', action, entity: 'task', entity_id: entityId ? String(entityId) : null, detail: { actor_type: 'office', ...detail } });
@@ -105,6 +123,38 @@ export default route(async (request) => {
   const actor = clean(body.actor, 60) || 'office';
   const id = String(body.id || '');
 
+  const system = body.system === 'core' ? 'core' : 'clickup';
+
+  if (op === 'team' && system === 'core') {
+    const desk = await teamFromWork({});
+    if (!desk) return json(503, { message: 'MKC Core’s office projects aren’t set up yet (sql/011).' });
+    const lists = await activeLists();
+    const byId = new Map(lists.map((l) => [l.id, l]));
+    return json(200, {
+      linked: true, source: 'mkc-core', system,
+      tasks: desk.tasks, staff: desk.staff, waiting: desk.waiting,
+      todos: (await myTodos()).map((t) => slim(t, byId.get(t.list_id))),
+      todos_scope: 'Only lists MKC Core copies so far (the CRM and the office).',
+      more: false
+    });
+  }
+
+  if (isItemId(id) && ['task', 'update', 'comment'].includes(op)) {
+    if (op === 'task') {
+      const got = await readItem(id);
+      return got ? json(200, { linked: true, ...got }) : json(404, { message: 'That item isn’t in MKC Core.' });
+    }
+    const out = op === 'update'
+      ? await updateItem({ id, change: String(body.change || ''), value: body.value, actor })
+      : await commentItem({ id, text: body.text, actor });
+    return json(out.status, out.body);
+  }
+
+  if (op === 'create' && system === 'core') {
+    const out = await createRequest({ name: body.name, description: body.description, actor });
+    return json(out.status, out.body);
+  }
+
   if (op === 'team') {
     const lists = await activeLists();
     const byId = new Map(lists.map((l) => [l.id, l]));
@@ -112,10 +162,7 @@ export default route(async (request) => {
     const tasks = team.length
       ? await select('core', 'tasks', `select=${TASK_COLS}&list_id=in.(${team.join(',')})&gone=eq.false&order=clickup_updated_at.desc&limit=500`) || []
       : [];
-    const week = new Date(Date.now() + 7 * 864e5).toISOString();
-    const owner = mirrorConfig().owner;
-    const dated = await select('core', 'tasks', `select=${TASK_COLS}&gone=eq.false&closed=eq.false&due_at=lt.${week}&order=due_at.asc&limit=500`) || [];
-    const todos = dated.filter((t) => (t.assignees || []).some((a) => String(a.clickup_id) === owner));
+    const todos = await myTodos();
     // Home lists: the ids the office's registry names, then every "Staff · Name (CODE)" list.
     const homes = new Map();
     for (const h of (Array.isArray(body.homes) ? body.homes : []).slice(0, 12)) {

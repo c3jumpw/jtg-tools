@@ -40,7 +40,7 @@ export const MAP = {
     },
     {
       id: 'manager', kind: 'app', x: 940, y: 205, w: 320, h: 340, title: 'Frontrow Manager',
-      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync, then MKC Core’s copy, 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC', 'MKC Core: ClickUp webhooks in (core-hook), the office’s door (core-office)'],
+      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync, then MKC Core’s copy, 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC', 'MKC Core: ClickUp webhooks in (core-hook), the office’s door (core-office), which answers from the Work space once the office switches to MKC Core'],
       routes: ['accounts', 'activity', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'core-hook', 'core-office', 'core-sync', 'daily', 'dashboard', 'demo', 'orgs', 'replies', 'requests', 'settings', 'sync', 'system-map', 'team', 'updates', 'view', 'work', 'sales'],
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'CLIENT_FROM_EMAIL', 'FRONTROW_URL', 'SITE_URL', 'PORTAL_ADMIN_EMAILS', 'CRON_SECRET', 'GEMINI_API_KEY', 'OFFICE_CORE_KEY']
     },

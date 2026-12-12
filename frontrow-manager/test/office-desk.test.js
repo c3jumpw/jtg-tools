@@ -1,0 +1,169 @@
+/* MKC Core: the office's desk in the Work space (lib/office-desk.js, wired
+ * into api/core-office.js; tables from sql/011). The office door answers from
+ * the Work space when the office says { system: 'core' }, and a uuid id always
+ * means a Work space item. Nothing here calls ClickUp. All data is invented.
+ * The SQL functions in sql/011 are checked against a real Postgres by
+ * test/office-desk/load.sh. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeBackend, fakeClickUp, install, call } from './fake-postgrest.js';
+
+Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
+
+const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
+const KEY = 'office-door-key-for-tests-0123456789abcdef';
+const door = (body, key = KEY) => ({ method: 'POST', body, headers: { authorization: `Bearer ${key}` } });
+
+const SPACE = '30b970de-0000-4000-8000-000000000001';
+const PR = {
+  requests: 'bbbbbbbb-0000-4000-8000-000000000001', sync: 'bbbbbbbb-0000-4000-8000-000000000002',
+  reports: 'bbbbbbbb-0000-4000-8000-000000000003', cleanup: 'bbbbbbbb-0000-4000-8000-000000000004',
+  cos: 'bbbbbbbb-0000-4000-8000-000000000005', other: 'bbbbbbbb-0000-4000-8000-000000000009'
+};
+const IT = {
+  req: 'cccccccc-0000-4000-8000-000000000001', sync: 'cccccccc-0000-4000-8000-000000000002',
+  home: 'cccccccc-0000-4000-8000-000000000003', waitingElsewhere: 'cccccccc-0000-4000-8000-000000000004',
+  notOurs: 'cccccccc-0000-4000-8000-000000000005', done: 'cccccccc-0000-4000-8000-000000000006'
+};
+const REQ_STATUSES = [{ name: 'not started', type: 'open' }, { name: 'in progress', type: 'active' }, { name: 'in review', type: 'done' }, { name: 'completed', type: 'closed' }];
+const TASK_STATUSES = [{ name: 'to do', type: 'open' }, { name: 'in progress', type: 'active' }, { name: 'waiting', type: 'active' }, { name: 'in review', type: 'done' }, { name: 'done', type: 'closed' }];
+
+const now = Date.now();
+const iso = (ms) => new Date(ms).toISOString();
+function item(id, project, title, extra = {}) {
+  return {
+    id, project_id: project, parent_id: null, title, body: '', status: 'not started', status_type: 'open', closed: false, priority: null,
+    due_at: null, due_has_time: false, tags: [], fields: {}, sort: 0, completed_at: null, source: 'native', clickup_id: null,
+    archived: false, created_at: iso(now - 864e5), updated_at: iso(now - 3600e3), ...extra
+  };
+}
+const project = (id, name, kind, statuses) => ({ id, space_id: SPACE, name, kind, statuses, description: '', fields: [], clickup_list_id: null, sort: 0, archived: false });
+
+function world({ places = true } = {}) {
+  const b = fakeBackend({
+    sqlPath: SQL,
+    clickup: fakeClickUp({ tasks: [], lists: [] }),
+    seed: {
+      'core.work_spaces': [{ id: SPACE, slug: 'super-admin', name: 'Super Admin', private: true, sort: 0 }],
+      'core.work_projects': [
+        project(PR.requests, 'Digital Team · Requests', 'requests', REQ_STATUSES),
+        project(PR.sync, 'Digital Team · Daily Sync', 'requests', REQ_STATUSES),
+        project(PR.reports, 'Digital Team · Reports', 'requests', REQ_STATUSES),
+        project(PR.cleanup, 'Digital Team · Clean-up Projects', 'tasks', TASK_STATUSES),
+        project(PR.cos, 'Staff · Rowan (COS)', 'tasks', TASK_STATUSES),
+        project(PR.other, 'Some JTG project', 'tasks', TASK_STATUSES)
+      ],
+      'core.office_places': places ? [
+        { key: 'requests', project_id: PR.requests }, { key: 'daily-sync', project_id: PR.sync },
+        { key: 'reports', project_id: PR.reports }, { key: 'cleanup', project_id: PR.cleanup }, { key: 'home:cos', project_id: PR.cos }
+      ] : [],
+      'core.work_items': [
+        item(IT.req, PR.requests, 'COS · Book the venue', { tags: ['waiting-on-mk'], fields: { office_bot: 'cos', office_route: 'request' } }),
+        item(IT.sync, PR.sync, 'Midday sweep · Sat Dec 12', { tags: ['sync'] }),
+        item(IT.home, PR.cos, 'COS · Weekly scorecard', { status: 'to do', due_at: iso(now + 2 * 864e5) }),
+        item(IT.waitingElsewhere, PR.other, 'Sign the JTG brief', { status: 'to do', tags: ['waiting-on-mk'], fields: { office_bot: 'tech' } }),
+        item(IT.notOurs, PR.other, 'Someone else’s task', { status: 'to do' }),
+        item(IT.done, PR.requests, 'COS · Old ask', { status: 'completed', status_type: 'closed', closed: true, tags: ['waiting-on-mk'] })
+      ],
+      'core.lists': [{ id: 'dddddddd-0000-4000-8000-000000000001', clickup_list_id: '1600400000011903', name: 'Requests', kind: 'office_requests', active: true, statuses: [] }],
+      'core.tasks': [
+        { id: 'eeeeeeee-0000-4000-8000-000000000001', clickup_id: 'cu1', list_id: 'dddddddd-0000-4000-8000-000000000001', name: 'THEO · Still in ClickUp', status: 'to do', closed: false, gone: false, archived: false, tags: ['waiting-on-mk'], url: 'https://app.clickup.com/t/cu1', assignees: [] }
+      ]
+    }
+  });
+  install(b, { CLICKUP_API_TOKEN: 'pk_test', OFFICE_CORE_KEY: KEY, SITE_URL: 'https://manager.test', CORE_CLICKUP_PACE_MS: '0' });
+  return b;
+}
+const office = async () => (await import('../api/core-office.js')).default;
+let H;
+const post = async (body) => { const res = await call(H, '/api/core-office', door({ actor: 'MK', ...body })); return { status: res.status, body: await res.json() }; };
+
+test('team, on MKC Core: the Digital Team projects under the office\'s list names, the homes and waiting[]', async () => {
+  const b = world();
+  H = await office();
+  const calls = b.clickup.edits.length;
+  const { status, body } = await post({ op: 'team', system: 'core' });
+  assert.equal(status, 200);
+  assert.equal(body.system, 'core');
+  const byId = Object.fromEntries(body.tasks.map((t) => [t.id, t]));
+  assert.equal(byId[IT.req].list.name, 'Requests', 'the office finds Requests by list name, as with ClickUp');
+  assert.equal(byId[IT.sync].list.name, 'Daily Sync');
+  assert.equal(byId[IT.req].url, `https://manager.test/#/work/p/${PR.requests}/${IT.req}`);
+  assert.equal(byId[IT.notOurs], undefined, 'only the office places');
+  assert.deepEqual(body.staff.map((s) => [s.code, s.tasks.map((t) => t.id)]), [['cos', [IT.home]]]);
+  assert.equal(typeof body.staff[0].tasks[0].due_date, 'string', 'dates in ms, as the office reads them');
+  const waiting = body.waiting.map((w) => [w.id, w.source]).sort();
+  assert.deepEqual(waiting, [[IT.req, 'core'], [IT.waitingElsewhere, 'core'], ['cu1', 'clickup']].sort(), 'open items only, from both the Work space and the ClickUp copy');
+  assert.equal(b.clickup.edits.length, calls, 'nothing asked of ClickUp');
+});
+
+test('team without system:"core" still answers from the ClickUp copy, as before', async () => {
+  world();
+  H = await office();
+  const { status, body } = await post({ op: 'team' });
+  assert.equal(status, 200);
+  assert.equal(body.system, undefined);
+  assert.deepEqual(body.tasks.map((t) => t.id), ['cu1']);
+});
+
+test('team on MKC Core before sql/011 is set up says so instead of answering half', async () => {
+  world({ places: false });
+  H = await office();
+  const { status, body } = await post({ op: 'team', system: 'core' });
+  assert.equal(status, 503);
+  assert.match(body.message, /sql\/011/);
+});
+
+test('a uuid opens a Work space item, whatever the system', async () => {
+  world();
+  H = await office();
+  const { status, body } = await post({ op: 'task', id: IT.req });
+  assert.equal(status, 200);
+  assert.deepEqual(body.item.statuses, ['not started', 'in progress', 'in review', 'completed']);
+  assert.equal(body.item.kind, 'requests');
+  assert.equal(body.item.bot, 'cos');
+  assert.equal((await post({ op: 'task', id: 'cccccccc-0000-4000-8000-0000000000ff' })).status, 404);
+});
+
+test('approved changes on a Work space item land in MKC Core only, and are read back', async () => {
+  const b = world();
+  H = await office();
+  const calls = b.clickup.edits.length;
+  let res = await post({ op: 'update', id: IT.req, change: 'status', value: 'In Progress' });
+  assert.deepEqual([res.status, res.body.verified, res.body.now.status], [200, true, 'in progress']);
+  res = await post({ op: 'update', id: IT.req, change: 'status', value: 'shipped' });
+  assert.equal(res.status, 400);
+  assert.match(res.body.message, /not started, in progress, in review, completed/);
+  res = await post({ op: 'update', id: IT.req, change: 'due_date', value: '2026-12-24' });
+  assert.deepEqual([res.body.verified, res.body.now.due], [true, '2026-12-24']);
+  res = await post({ op: 'update', id: IT.req, change: 'priority', value: 'high' });
+  assert.deepEqual([res.body.verified, res.body.now.priority], [true, 'high']);
+  res = await post({ op: 'update', id: IT.req, change: 'status', value: 'completed' });
+  const row = b.db['core.work_items'].find((i) => i.id === IT.req);
+  assert.equal(row.closed, true, 'a closed status closes it');
+  assert.ok(row.completed_at);
+
+  res = await post({ op: 'comment', id: IT.req, text: 'Venue booked for the 20th.' });
+  assert.deepEqual([res.status, res.body.verified], [200, true]);
+  const note = b.db['core.work_comments'].find((c) => c.item_id === IT.req);
+  assert.deepEqual([note.author_name, note.body], ['MK', 'Venue booked for the 20th.']);
+
+  assert.equal((await post({ op: 'update', id: IT.notOurs, change: 'status', value: 'done' })).status, 403, 'not the office\'s item');
+  assert.equal((await post({ op: 'comment', id: IT.notOurs, text: 'hi' })).status, 403);
+  assert.equal((await post({ op: 'update', id: IT.waitingElsewhere, change: 'status', value: 'in progress' })).status, 200, 'an item an assistant filed elsewhere is the office\'s');
+  assert.equal(b.clickup.edits.length, calls, 'nothing asked of ClickUp');
+  const actions = b.db['core.audit_log'].filter((a) => a.tool === 'office').map((a) => a.action);
+  assert.ok(actions.includes('office.update') && actions.includes('office.comment'));
+});
+
+test('create on MKC Core files the request in Digital Team · Requests', async () => {
+  const b = world();
+  H = await office();
+  const calls = b.clickup.edits.length;
+  const res = await post({ op: 'create', system: 'core', name: 'Order new cards', description: 'For the spring show.' });
+  assert.equal(res.status, 200);
+  const row = b.db['core.work_items'].find((i) => i.id === res.body.id);
+  assert.deepEqual([row.project_id, row.status, row.title], [PR.requests, 'not started', 'Order new cards']);
+  assert.equal((await post({ op: 'create', system: 'core', name: '' })).status, 400);
+  assert.equal(b.clickup.edits.length, calls, 'nothing asked of ClickUp');
+});
