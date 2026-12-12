@@ -362,6 +362,22 @@
       "announce": false,
       "title": "Menu sections renamed",
       "summary": "In the menu, Sales is now Sales & Operations and Clients is now Client Management. The pages in them haven't changed."
+    },
+    {
+      "id": "mkc-core-sales-first",
+      "date": "2026-12-12",
+      "version": "2.5",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Sales changes save in MKC Core first",
+      "summary": "A status, priority, due date, next action date or note you change in Sales is now saved in MKC Core straight away, then sent on to ClickUp, so the CRM still shows the same thing. If ClickUp is slow or down, nothing is lost: the change waits and goes through when ClickUp answers.",
+      "details": [
+        "A record shows any change still waiting for ClickUp, and any change ClickUp refused, with the reason.",
+        "A note waiting for ClickUp is marked Not in ClickUp yet in the activity.",
+        "Super admins see how many changes are waiting in the Admin Console, under MKC Core, and Copy now sends them."
+      ]
     }
   ]
 }

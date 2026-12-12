@@ -2436,7 +2436,8 @@ async function settingsCore(body, seq) {
   copyBtn.onclick = () => busy(copyBtn, 'Copying…', async () => {
     const r = await api('/api/core-sync', { method: 'POST', body: { op: 'run' } });
     const k = r.counts || {};
-    toast(`Copied ${k.lists || 0} lists and ${k.tasks || 0} tasks${k.commentTasksLeft ? `; comments for ${k.commentTasksLeft} tasks wait for the next pass` : ''}.`);
+    const o = r.outbox || {};
+    toast(`${o.sent ? `Sent ${o.sent} Sales ${o.sent === 1 ? 'change' : 'changes'} to ClickUp. ` : ''}Copied ${k.lists || 0} lists and ${k.tasks || 0} tasks${k.commentTasksLeft ? `; comments for ${k.commentTasksLeft} tasks wait for the next pass` : ''}.`);
   });
   hookBtn.onclick = () => busy(hookBtn, 'Checking…', async () => {
     const r = await api('/api/core-sync', { method: 'POST', body: { op: 'webhooks' } });
@@ -2446,7 +2447,12 @@ async function settingsCore(body, seq) {
   fill(body,
     h('section', { class: 'card' }, [
       h('h2', {}, 'Copy of ClickUp work'),
-      h('p', { class: 'sub' }, 'MKC’s own database keeps a copy of the CRM lists and the MKC office’s team lists, with every comment. ClickUp is still where changes are made; the copy follows within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'),
+      h('p', { class: 'sub' }, d.outbox && d.outbox.ready
+        ? 'MKC’s own database keeps the CRM lists and the MKC office’s team lists, with every comment. Changes made in Sales are saved here first and sent on to ClickUp; changes made in ClickUp follow within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'
+        : 'MKC’s own database keeps a copy of the CRM lists and the MKC office’s team lists, with every comment. ClickUp is still where changes are made; the copy follows within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'),
+      d.outbox && d.outbox.ready && (d.outbox.waiting || d.outbox.failed)
+        ? h('div', { class: `note${d.outbox.failed ? ' warn' : ''}` }, `${d.outbox.waiting ? `${d.outbox.waiting} Sales ${d.outbox.waiting === 1 ? 'change is' : 'changes are'} waiting to reach ClickUp; Copy now sends them. ` : ''}${d.outbox.failed ? `ClickUp refused ${d.outbox.failed} ${d.outbox.failed === 1 ? 'change' : 'changes'}; each record shows which.` : ''}`)
+        : null,
       d.connected ? null : h('div', { class: 'note warn' }, 'ClickUp isn’t connected (CLICKUP_API_TOKEN), so nothing can be copied.'),
       last
         ? h('p', {}, [runBadge(last.status), ' ', `Last pass ${fmtDate(last.started_at)}: ${c.lists || 0} lists, ${c.tasks || 0} tasks, ${c.comments || 0} comments (${c.logs || 0} activity lines)${c.gone ? `, ${c.gone} no longer in ClickUp` : ''}.`,

@@ -93,7 +93,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:companies', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
-    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, and open a record for its details, activity and related records. Changes save to ClickUp.'
+    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, and open a record for its details, activity and related records. Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
     id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
@@ -148,7 +148,7 @@ export const GUIDE_STEPS = [
   {
     id: 'settings-core', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-10', covers: ['settings:core'],
     title: 'MKC Core',
-    body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, copy now, and check that ClickUp sends changes as they happen.'
+    body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, how many Sales changes are waiting to reach ClickUp, copy now, and check that ClickUp sends changes as they happen.'
   },
   {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
