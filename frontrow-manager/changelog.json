@@ -563,6 +563,20 @@
         "Search also finds records by who they’re assigned to.",
         "Pipeline cards show who each deal is assigned to."
       ]
+    },
+    {
+      "id": "mkc-core-sales-when",
+      "date": "2026-12-12",
+      "version": "3.8",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "See overdue and upcoming follow-ups",
+      "summary": "Leads, Contacts, CRM tasks and the Pipeline can now show just the records whose next action (or, for CRM tasks, due date) is overdue, today or in the next 7 days, or has no date yet. Each list remembers your choice in this browser.",
+      "details": [
+        "Closed records stay hidden unless Show closed is on."
+      ]
     }
   ]
 }

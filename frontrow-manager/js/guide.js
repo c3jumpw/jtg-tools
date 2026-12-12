@@ -93,7 +93,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
-    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status or by who it’s assigned to, click a column’s heading to sort by it, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and open a record for its details, activity and related records. Changes save in MKC Core first and reach the CRM moments later.'
+    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, by who it’s assigned to or by when its next action is due, click a column’s heading to sort by it, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and open a record for its details, activity and related records. Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
     id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
