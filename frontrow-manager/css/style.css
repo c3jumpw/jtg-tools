@@ -576,3 +576,8 @@ tr.wk-subadd-row input { width: 100%; max-width: 420px; }
 tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 @media (hover: none) { .wk-rename { opacity: 1; } }
 .wk-title-input { min-width: 220px; padding: 2px 6px; font: inherit; }
+
+/* Sales lists: click a column heading to sort */
+.sl-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
+.sl-sort:hover { color: var(--link); }
+.sl-sort-mark { font-size: 10px; }
