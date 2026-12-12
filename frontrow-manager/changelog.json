@@ -682,6 +682,21 @@
         "Work items in private spaces show only for super admins, as in the Work space.",
         "Escape closes the search."
       ]
+    },
+    {
+      "id": "mkc-core-saved-views",
+      "date": "2026-12-12",
+      "version": "3.16",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Saved views in Work and Sales lists",
+      "summary": "Set a Work project's or Sales list's filters, grouping and sort the way you like, open Views in the toolbar and choose Save this view, then give it a name such as My overdue leads. Pick it from Views later to put those settings back in one click; the menu shows which view is on, and you can delete it from there.",
+      "details": [
+        "Views are kept in this browser, up to 20 for each list.",
+        "Each Work project and each Sales list has its own views."
+      ]
     }
   ]
 }

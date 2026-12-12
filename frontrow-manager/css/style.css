@@ -613,3 +613,4 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 .sr-list a { display: block; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: inherit; }
 .sr-list a:hover, .sr-list a:focus { background: var(--blue-tint); outline: none; }
 .sr-title { font-weight: 600; }
+.vw-menu { max-width: 200px; }
