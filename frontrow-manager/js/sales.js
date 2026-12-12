@@ -28,10 +28,34 @@ export function viewAccountRecord(body, seq, x, clickupId) {
   return viewRecord(body, seq, x, 'companies', clickupId, { embedded: true });
 }
 
-export async function viewSales(main, seq, x, key, id) {
+export async function viewSales(main, seq, x, key, id, sub) {
   if (!SALES_KEYS.includes(key)) key = 'leads';
+  // #/<list>/p/<record> shows the list with the record in a panel beside it, as Work does.
+  if (id === 'p' && sub && key !== 'companies') {
+    await viewList(main, seq, x, key, sub);
+    if (!x.stale(seq)) await openPanel(main, seq, x, key, sub);
+    return;
+  }
+  PANEL_FOR = null;
   if (id) return viewRecord(main, seq, x, key, id);
   return viewList(main, seq, x, key);
+}
+
+let PANEL_FOR = null;
+
+/** A record beside its list, ClickUp's side panel. Escape or × closes it (js/work.js handles Escape for every .wk-panel). */
+async function openPanel(main, seq, x, key, id) {
+  const { h } = x;
+  const back = `#/${key}`;
+  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  const panel = h('aside', { class: 'wk-panel', 'aria-label': 'Record', 'data-close': back }, body);
+  main.appendChild(panel);
+  await viewRecord(body, seq, x, key, id, { panel: { back } });
+  if (x.stale(seq) || PANEL_FOR === id) return;
+  // Move the focus to the record the first time it opens, not after each save.
+  PANEL_FOR = id;
+  const title = panel.querySelector('h1');
+  if (title) { title.setAttribute('tabindex', '-1'); title.focus(); }
 }
 
 /** A field's value: a link where it is one, the related records as links, else text. */
@@ -48,7 +72,7 @@ function cell(x, f, closed) {
 
 /* ---------- a list (and the pipeline board) ---------- */
 
-async function viewList(main, seq, x, key) {
+async function viewList(main, seq, x, key, openId = null) {
   const { h, fill, pageHead } = x;
   let d;
   try { d = await x.api(`/api/sales?view=list&key=${encodeURIComponent(key)}`); }
@@ -239,10 +263,10 @@ async function viewList(main, seq, x, key) {
           h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
           total ? h('div', { class: 'sl-total' }, money(total)) : null,
           ...col.map((r) => h('article', {
-            class: 'wk-card', draggable: can ? 'true' : null,
+            class: `wk-card${r.clickup_id === openId ? ' wk-open' : ''}`, draggable: can ? 'true' : null,
             ondragstart: (e) => { e.dataTransfer.setData('text/x-sales-record', r.clickup_id); e.dataTransfer.effectAllowed = 'move'; }
           }, [
-            h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name),
+            h('a', { href: `#/${key}/p/${encodeURIComponent(r.clickup_id)}`, 'aria-current': r.clickup_id === openId ? 'true' : null }, r.name),
             r.cells['Company/Account Name'] ? h('div', { class: 'muted' }, r.cells['Company/Account Name'].text) : null,
             h('div', { class: 'wk-meta' }, [
               r.amount ? h('b', {}, money(r.amount)) : null,
@@ -262,9 +286,9 @@ async function viewList(main, seq, x, key) {
         type: 'checkbox', 'aria-label': `Select every ${d.one} shown`, checked: rows.length > 0 && rows.slice(0, 500).every((r) => picked.has(r.clickup_id)),
         onchange: (e) => { rows.slice(0, 500).forEach((r) => (e.target.checked ? picked.add(r.clickup_id) : picked.delete(r.clickup_id))); draw(); }
       })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...(hasPeople ? ['Assigned to'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head)])),
-      h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: picked.has(r.clickup_id) ? 'wk-picked' : null }, [
+      h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: [picked.has(r.clickup_id) ? 'wk-picked' : '', r.clickup_id === openId ? 'wk-open' : ''].join(' ').trim() || null }, [
         can ? h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(r)) : null,
-        h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
+        h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/p/${encodeURIComponent(r.clickup_id)}`, 'aria-current': r.clickup_id === openId ? 'true' : null }, r.name)),
         h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
         can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
         hasPeople ? h('td', { 'data-label': 'Assigned to' }, (r.assignees || []).length ? r.assignees.join(', ') : h('span', { class: 'muted' }, '—')) : null,
@@ -331,7 +355,7 @@ async function send(x, body, msg) {
   } catch (e) { x.fail(e); return null; }
 }
 
-async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
+async function viewRecord(main, seq, x, key, id, { embedded = false, panel = null } = {}) {
   const { h, fill, pageHead, field, badge, fmtDate } = x;
   let d;
   try { d = await x.api(`/api/sales?view=record&id=${encodeURIComponent(id)}`); }
@@ -421,7 +445,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
   const step = (n, label, arrowFirst) => {
     const target = at >= 0 ? order[at + n] : null;
     const text = arrowFirst ? `← ${label}` : `${label} →`;
-    return target ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/${key}/${encodeURIComponent(target)}`, 'aria-label': `${label} ${d.one}` }, text)
+    return target ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/${key}/${panel ? 'p/' : ''}${encodeURIComponent(target)}`, 'aria-label': `${label} ${d.one}` }, text)
       : h('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: true }, text);
   };
   const nav = !embedded && at >= 0 && order.length > 1 ? h('div', { class: 'sl-nav', role: 'group', 'aria-label': `Move through the ${d.label} list` }, [
@@ -430,7 +454,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
-      : pageHead(r.name, statusLine, [nav, openIn].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
+      : pageHead(r.name, statusLine, [nav, openIn,
+        panel ? h('a', { class: 'btn btn-link', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, 'Open full page') : null,
+        panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
       h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
