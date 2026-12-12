@@ -193,7 +193,7 @@ function parseHash() {
   const parts = (location.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
   // Old #/settings links (bookmarks, the tour before Dec 2026) open the Admin Console.
   if (parts[0] === 'settings') parts[0] = 'admin';
-  return { route: parts[0] || 'dashboard', a: parts[1] || null, b: parts[2] || null };
+  return { route: parts[0] || 'dashboard', a: parts[1] || null, b: parts[2] || null, c: parts[3] || null };
 }
 
 let current = parseHash();
@@ -474,7 +474,7 @@ function renderApp() {
     changelog: () => viewChangelog(main, seq),
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq),
-    work: () => viewWork(main, seq, WORK_KIT, current.a, current.b),
+    work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a)])),
     companies: () => openCrmAccount(main, seq, current.a)
   };

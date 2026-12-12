@@ -18,7 +18,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 let PEOPLE = null;
 const VIEW = { mode: localStorage.getItem('work.mode') === 'board' ? 'board' : 'list' };
 
-export async function viewWork(main, seq, x, a, b) {
+export async function viewWork(main, seq, x, a, b, c) {
   const { api } = x;
   let spaces;
   try {
@@ -30,10 +30,42 @@ export async function viewWork(main, seq, x, a, b) {
   // The page sits beside the sidebar; each view fills `content`.
   const content = x.h('div', { class: 'wk-content' }, x.h('div', { class: 'loading' }, 'Loading…'));
   x.fill(main, x.h('div', { class: 'wk-layout' }, [sidebar(x, spaces, a, b), content]));
-  if (a === 'p' && b) return viewProject(content, seq, x, b);
-  if (a === 'i' && b) return viewItem(content, seq, x, b);
-  if (a === 's' && b) return viewSpace(content, seq, x, spaces, b);
-  return viewHome(content, seq, x, spaces);
+  if (a === 'i' && b) { PANEL_FOR = null; return viewItem(content, seq, x, b); }
+  // An item can open in a side panel beside a project (#/work/p/<project>/<item>),
+  // a space (#/work/s/<space>/<item>) or My work (#/work/m/<item>), as in ClickUp.
+  const open = a === 'm' ? b : (a === 'p' || a === 's') ? c : null;
+  const back = a === 'p' && b ? `#/work/p/${b}` : a === 's' && b ? `#/work/s/${b}` : '#/work';
+  if (a === 'p' && b) await viewProject(content, seq, x, b, open);
+  else if (a === 's' && b) await viewSpace(content, seq, x, spaces, b, open);
+  else await viewHome(content, seq, x, spaces, open);
+  if (!open) { PANEL_FOR = null; return; }
+  if (!x.stale(seq)) await openPanel(content, seq, x, open, back);
+}
+
+let PANEL_FOR = null;
+
+/** The item beside the page, ClickUp's side panel. The page stays as it is behind it. */
+async function openPanel(content, seq, x, id, back) {
+  const { h } = x;
+  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  const panel = h('aside', { class: 'wk-panel', 'aria-label': 'Item', 'data-close': back }, body);
+  content.appendChild(panel);
+  await viewItem(body, seq, x, id, { back });
+  if (x.stale(seq) || PANEL_FOR === id) return;
+  // Move the focus to the item the first time it opens, not after each save.
+  PANEL_FOR = id;
+  const title = panel.querySelector('h1');
+  if (title) { title.setAttribute('tabindex', '-1'); title.focus(); }
+}
+
+// Escape closes the side panel, unless a pop-up is open or you're typing.
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.querySelector('.modal-back')) return;
+    if (e.target && e.target.matches && e.target.matches('textarea, input[type=text], input[type=number], input:not([type])')) return;
+    const p = document.querySelector('.wk-panel');
+    if (p) { e.preventDefault(); location.hash = p.getAttribute('data-close'); }
+  });
 }
 
 /** The spaces and projects this person can see, as in ClickUp's sidebar. */
@@ -44,7 +76,7 @@ function sidebar(x, spaces, a, b) {
   return h('details', { class: 'wk-nav', open: wide || null }, [
     h('summary', {}, 'Spaces and projects'),
     h('nav', { 'aria-label': 'Work spaces' }, [
-      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a ? 'page' : null }, 'My work'),
+      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' ? 'page' : null }, 'My work'),
       ...spaces.map((s) => h('div', { class: 'wk-nav-space' }, [
         h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
         s.projects.length ? h('ul', {}, s.projects.map((p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
@@ -70,7 +102,7 @@ function projectCard(x, p) {
 
 /* ---------- a space: its projects and what's open in them ---------- */
 
-async function viewSpace(main, seq, x, spaces, id) {
+async function viewSpace(main, seq, x, spaces, id, openId) {
   const { h, fill, pageHead, badge } = x;
   const s = spaces.find((sp) => sp.id === id);
   if (!s) { fill(main, h('div', { class: 'empty' }, 'That space isn’t there, or you can’t see it.')); return; }
@@ -96,8 +128,8 @@ async function viewSpace(main, seq, x, spaces, id) {
       h('h3', {}, [h('a', { href: `#/work/p/${d.project.id}` }, d.project.name), ' ', h('span', { class: 'muted' }, String(items.length))]),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
         h('thead', {}, h('tr', {}, ['Item', 'Status', 'Assignees', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
-        h('tbody', {}, items.map((i) => h('tr', {}, [
-          h('td', { 'data-label': 'Item' }, h('a', { href: `#/work/i/${i.id}` }, i.title)),
+        h('tbody', {}, items.map((i) => h('tr', { class: i.id === openId ? 'wk-open' : null }, [
+          h('td', { 'data-label': 'Item' }, h('a', { href: `#/work/s/${s.id}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)),
           h('td', { 'data-label': 'Status' }, [h('span', dot(color(i.status))), ` ${i.status}`]),
           h('td', { 'data-label': 'Assignees' }, (i.assignee_ids || []).map(nameOf).join(', ')),
           h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
@@ -134,7 +166,7 @@ async function send(x, body, msg) {
 
 /* ---------- home: My work + spaces ---------- */
 
-async function viewHome(main, seq, x, spaceList) {
+async function viewHome(main, seq, x, spaceList, openId) {
   const { h, fill, pageHead, badge } = x;
   document.title = 'Work · MKC Core';
   let mine; const spaces = { spaces: spaceList };
@@ -145,7 +177,7 @@ async function viewHome(main, seq, x, spaceList) {
   const src = { work: ['Work', 'blue'], crm: ['CRM', 'published'], office: ['Office', 'archived'] };
   const row = (i) => h('tr', {}, [
     h('td', { 'data-label': 'Item' }, i.source === 'work'
-      ? h('a', { href: `#/work/i/${i.id}` }, i.title)
+      ? h('a', { href: `#/work/m/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)
       : (i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : i.title)),
     h('td', { 'data-label': 'From' }, [badge(src[i.source][0], src[i.source][1]), h('span', { class: 'muted' }, ` ${i.where}`)]),
     h('td', { 'data-label': 'Status' }, i.status),
@@ -198,7 +230,7 @@ const savePrefs = (pid, p) => localStorage.setItem(`work.p.${pid}`, JSON.stringi
 // After a quick add, the same status's add box takes the focus again, so a list can be typed in one after another.
 let QUICK = null;
 
-async function viewProject(main, seq, x, id) {
+async function viewProject(main, seq, x, id, openId) {
   const { h, fill, pageHead, badge } = x;
   let d;
   try { d = await x.api(`/api/work?view=project&id=${encodeURIComponent(id)}`); }
@@ -290,10 +322,10 @@ async function viewProject(main, seq, x, id) {
         }, [
           h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
           ...col.map((i) => h('article', {
-            class: 'wk-card', draggable: 'true',
+            class: `wk-card${i.id === openId ? ' wk-open' : ''}`, draggable: 'true',
             ondragstart: (e) => { e.dataTransfer.setData('text/x-work-item', i.id); e.dataTransfer.effectAllowed = 'move'; }
           }, [
-            h('a', { href: `#/work/i/${i.id}` }, i.title),
+            h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
             h('div', { class: 'wk-meta' }, [i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : null, dueLabel(x, i.due_at, i.due_has_time), who(i) ? h('span', { class: 'muted' }, who(i)) : null, subs(i) ? h('span', { class: 'muted' }, `${subs(i)} sub-items`) : null]),
             statusSelect(i)
           ])),
@@ -315,9 +347,9 @@ async function viewProject(main, seq, x, id) {
         folded ? null : [
           group.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable wk-table' }, [
             h('thead', {}, h('tr', {}, ['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t)))),
-            h('tbody', {}, group.map((i) => h('tr', {}, [
+            h('tbody', {}, group.map((i) => h('tr', { class: i.id === openId ? 'wk-open' : null }, [
               h('td', { 'data-label': 'Item' }, [
-                h('a', { href: `#/work/i/${i.id}` }, i.title),
+                h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
                 subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
                 i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
                 ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
@@ -381,7 +413,7 @@ function newItem(x, project, parent) {
       if (parent) body.parent = parent;
       const r = await x.api('/api/work', { method: 'POST', body });
       x.toast('Added.');
-      if (parent) x.renderApp(); else location.hash = `#/work/i/${r.item.id}`;
+      if (parent) x.renderApp(); else location.hash = `#/work/p/${project.id}/${r.item.id}`;
     }
   });
 }
@@ -413,14 +445,14 @@ function editFields(x, project) {
 
 /* ---------- one item ---------- */
 
-async function viewItem(main, seq, x, id) {
+async function viewItem(main, seq, x, id, panel = null) {
   const { h, fill, pageHead, badge, field, fmtDate } = x;
   let d;
   try { d = await x.api(`/api/work?view=item&id=${encodeURIComponent(id)}`); }
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   const i = d.item;
-  document.title = `${i.title} · Work · MKC Core`;
+  if (!panel) document.title = `${i.title} · Work · MKC Core`;
   const upd = async (change, value, msg = 'Saved.') => { const r = await send(x, { op: 'update', id: i.id, change, value }, msg); if (r) x.renderApp(); return r; };
   const me = x.me();
 
@@ -467,7 +499,7 @@ async function viewItem(main, seq, x, id) {
 
   const subs = h('section', { class: 'card', 'aria-labelledby': 'wk-subs' }, [
     h('h2', { id: 'wk-subs' }, `Sub-items (${d.children.length})`),
-    h('ul', { class: 'wk-list' }, d.children.map((c) => h('li', {}, [h('a', { href: `#/work/i/${c.id}` }, c.title), h('span', { class: 'muted' }, ` · ${c.status}`)]))),
+    h('ul', { class: 'wk-list' }, d.children.map((c) => h('li', {}, [h('a', { href: panel ? `#/work/p/${d.project.id}/${c.id}` : `#/work/i/${c.id}` }, c.title), h('span', { class: 'muted' }, ` · ${c.status}`)]))),
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newItem(x, d.project, i.id) }, 'Add a sub-item')
   ]);
 
@@ -491,7 +523,9 @@ async function viewItem(main, seq, x, id) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renameItem(x, i, upd) }, 'Rename'),
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } }, watching ? 'Stop watching' : 'Watch'),
       i.clickup_url ? h('a', { class: 'btn btn-link', href: i.clickup_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null,
-      h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = `#/work/p/${d.project.id}`; } }, 'Archive')
+      h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }, 'Archive'),
+      panel ? h('a', { class: 'btn btn-link', href: `#/work/i/${i.id}` }, 'Open full page') : null,
+      panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, d.project.name)]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [

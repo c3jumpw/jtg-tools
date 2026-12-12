@@ -88,7 +88,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board: change priority, due date and status right in the list, fold a status away, show just your items, type a title under any status to add one, and drag cards across the board. Open an item for its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
+    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board: change priority, due date and status right in the list, fold a status away, show just your items, type a title under any status to add one, and drag cards across the board. Click an item and it opens in a panel beside the list, so you keep your place; Escape or × closes it, and Open full page gives it the whole screen. The panel shows an item’s checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
   },
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
