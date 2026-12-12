@@ -58,13 +58,19 @@ async function openPanel(content, seq, x, id, back) {
   if (title) { title.setAttribute('tabindex', '-1'); title.focus(); }
 }
 
-// Escape closes the side panel, unless a pop-up is open or you're typing.
+// Escape closes an open assignee menu, else the side panel, unless a pop-up is open or you're typing.
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.querySelector('.modal-back')) return;
+    const menu = document.querySelector('details.wk-assign[open]');
+    if (menu) { e.preventDefault(); menu.open = false; const sm = menu.querySelector('summary'); if (sm) sm.focus(); return; }
     if (e.target && e.target.matches && e.target.matches('textarea, input[type=text], input[type=number], input:not([type])')) return;
     const p = document.querySelector('.wk-panel');
     if (p) { e.preventDefault(); location.hash = p.getAttribute('data-close'); }
+  });
+  // A click outside an open assignee menu closes it (and saves it).
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.wk-assign[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
   });
 }
 
@@ -141,6 +147,7 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
 }
 
 const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
+const initials = (name) => String(name).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 const dot = (color) => {
   const c = HEX.test(color || '') ? color : '#87909e';
   return { class: 'wk-dot', style: `background:${c}`, 'aria-hidden': 'true' };
@@ -269,6 +276,26 @@ async function viewProject(main, seq, x, id, openId) {
     statuses.map((s) => h('option', { value: s.name }, s.name)));
   const priSelect = (i) => h('select', { class: `wk-cell wk-pri-${i.priority || 'none'}`, 'aria-label': `Priority of ${i.title}`, value: i.priority || '', onchange: (e) => save(i, 'priority', e.target.value || null, 'Priority changed.') },
     [h('option', { value: '' }, '—'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  /** ClickUp's assignee picker in a row: the people's initials, and a menu of
+   *  everyone to tick. The change saves when the menu closes. */
+  const assigneeCell = (i) => {
+    const chosen = new Set(i.assignee_ids || []);
+    const boxes = [...(PEOPLE || new Map()).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([pId, name]) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: pId, checked: chosen.has(pId) }), ` ${name}`]));
+    const menu = h('details', { class: 'wk-assign' });
+    menu.append(
+      h('summary', { 'aria-label': `Assignees of ${i.title}: ${who(i) || 'nobody yet'}. Change`, title: who(i) || 'Nobody yet' },
+        chosen.size ? [...chosen].map((pId) => h('span', { class: 'wk-av' }, initials(nameOf(pId)))) : [h('span', { class: 'wk-av wk-av-none' }, '+')]),
+      h('div', { class: 'wk-assign-menu' }, [...boxes, h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { menu.open = false; } }, 'Done')])
+    );
+    menu.addEventListener('toggle', () => {
+      if (menu.open) { document.querySelectorAll('details.wk-assign[open]').forEach((m) => { if (m !== menu) m.open = false; }); return; }
+      const now = boxes.map((l) => l.querySelector('input')).filter((b) => b.checked).map((b) => b.value);
+      if (now.length === chosen.size && now.every((pId) => chosen.has(pId))) return;
+      save(i, 'assignees', now, 'Assignees saved.');
+    });
+    return menu;
+  };
   const dueInput = (i) => h('input', {
     type: 'date', class: `wk-cell${!i.closed && i.due_at && new Date(i.due_at) < new Date() ? ' wk-late' : ''}`, 'aria-label': `Due date of ${i.title}`, value: dayOf(i.due_at),
     onchange: (e) => save(i, 'due', e.target.value, e.target.value ? 'Due date saved.' : 'Due date cleared.')
@@ -354,7 +381,7 @@ async function viewProject(main, seq, x, id, openId) {
                 i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
                 ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
               ]),
-              h('td', { 'data-label': 'Assignees' }, who(i)),
+              h('td', { 'data-label': 'Assignees' }, assigneeCell(i)),
               h('td', { 'data-label': 'Priority' }, priSelect(i)),
               h('td', { 'data-label': 'Due' }, dueInput(i)),
               h('td', { 'data-label': 'Status' }, statusSelect(i))

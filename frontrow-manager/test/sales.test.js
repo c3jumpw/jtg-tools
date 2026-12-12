@@ -223,6 +223,7 @@ test('without ClickUp, changes still save in Core, wait, survive a fresh copy, a
   const api = await sales();
   process.env.CLICKUP_API_TOKEN = '';
   assert.equal((await get('mgr', 'view=record&id=lead1')).body.can_write, true);
+  assert.equal((await get('mgr', 'view=list&key=leads')).body.can_write, true, 'the list can be changed in place too');
   let out = await (await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'status', value: 'pre-engagement' }))).json();
   assert.deepEqual([out.saved, out.state, out.status], ['core', 'pending', 'pre-engagement']);
   out = await (await call(api, '/api/sales', post('mgr', { op: 'note', id: 'lead1', tag: '#call', text: 'Left a message.' }))).json();
@@ -261,6 +262,7 @@ test('before sql/010 is applied, changes go the old way: ClickUp first, then cop
   assert.equal(lead.core_first, false);
   process.env.CLICKUP_API_TOKEN = '';
   assert.equal((await get('mgr', 'view=record&id=lead1')).body.can_write, false);
+  assert.equal((await get('mgr', 'view=list&key=leads')).body.can_write, false, 'no in-list changes either');
   assert.equal((await call(api, '/api/sales', post('mgr', { op: 'note', id: 'lead1', text: 'Hello' }))).status, 503);
   process.env.CLICKUP_API_TOKEN = 'pk_test';
 });
