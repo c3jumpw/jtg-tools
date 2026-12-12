@@ -548,6 +548,21 @@
         "If any don't save, MKC Core says how many.",
         "My work's groups now line up their columns."
       ]
+    },
+    {
+      "id": "mkc-core-sales-assignee",
+      "date": "2026-12-12",
+      "version": "3.7",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "See one person’s Sales records",
+      "summary": "Leads, Contacts, CRM tasks and the Pipeline now have an Assigned to filter, so you can see just one person’s records, or the ones no one is assigned to. Each list remembers your choice in this browser.",
+      "details": [
+        "Search also finds records by who they’re assigned to.",
+        "Pipeline cards show who each deal is assigned to."
+      ]
     }
   ]
 }

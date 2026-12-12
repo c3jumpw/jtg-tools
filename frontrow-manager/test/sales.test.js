@@ -40,6 +40,7 @@ function tasks() {
   return [
     {
       id: 'lead1', name: 'Jordan Avila', list: { id: L.leads }, status: { status: 'nurturing', type: 'custom' }, date_updated: String(now - 864e5), url: 'https://app.clickup.com/t/lead1',
+      assignees: [{ id: 901, username: 'Robin Vale', email: 'robin@example.com' }],
       custom_fields: [
         { id: 'f-email', name: 'Primary Contact Email', type: 'email', value: 'jordan@sunrise.example.com' },
         { id: 'f-phone', name: 'Phone', type: 'phone', value: '+1 (404) 555-0110' },
@@ -133,6 +134,8 @@ test('lists: managers and super admins see every record with its columns; others
   assert.equal(lead.cells['Lead Source'].text, 'Referral');
   assert.equal(lead.cells[NEXT].day, '2026-12-20');
   assert.ok(lead.find.includes('jordan avila') && lead.find.includes('referral'));
+  assert.deepEqual(lead.assignees, ['Robin Vale'], 'who it is assigned to, for the Assigned to filter');
+  assert.ok(lead.find.includes('robin vale'), 'search finds a record by who it is assigned to');
   assert.equal(body.statuses.length, 3);
 
   const deals = (await get('boss', 'view=list&key=pipeline')).body;

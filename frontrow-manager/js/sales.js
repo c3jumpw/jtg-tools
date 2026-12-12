@@ -60,6 +60,11 @@ async function viewList(main, seq, x, key) {
 
   const search = h('input', { type: 'search', placeholder: `Find a ${d.one}`, 'aria-label': `Find a ${d.one}` });
   const status = h('select', { 'aria-label': 'Status' }, [h('option', { value: '' }, 'Every status'), ...statuses.map((s) => h('option', { value: s.name }, s.name))]);
+  // Show one person's records, as ClickUp's Assignee filter does. Kept per list in this browser.
+  const WHO_KEY = `sales.who.${key}`;
+  const people = [...new Set(d.records.flatMap((r) => r.assignees || []))].sort((a, b) => a.localeCompare(b));
+  const who = h('select', { 'aria-label': 'Assigned to' }, [h('option', { value: '' }, 'Anyone'), h('option', { value: '-' }, 'No one assigned'), ...people.map((p) => h('option', { value: p }, p))]);
+  who.value = [...people, '-'].includes(localStorage.getItem(WHO_KEY)) ? localStorage.getItem(WHO_KEY) : '';
   const closedBox = h('input', { type: 'checkbox', checked: VIEW.closed });
   const body = h('div', {});
   const isBoard = () => key === 'pipeline' && VIEW.board;
@@ -180,7 +185,9 @@ async function viewList(main, seq, x, key) {
 
   function shown() {
     const q = search.value.trim().toLowerCase();
-    return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q)));
+    const a = who.value;
+    return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q))
+      && (!a || (a === '-' ? !(r.assignees || []).length : (r.assignees || []).includes(a))));
   }
 
   function draw() {
@@ -215,7 +222,8 @@ async function viewList(main, seq, x, key) {
             h('div', { class: 'wk-meta' }, [
               r.amount ? h('b', {}, money(r.amount)) : null,
               r.cells['Next Action'] ? h('span', {}, r.cells['Next Action'].text) : null,
-              r.cells['Next Action Date'] ? cell(x, r.cells['Next Action Date'], r.closed) : null
+              r.cells['Next Action Date'] ? cell(x, r.cells['Next Action Date'], r.closed) : null,
+              r.assignees && r.assignees.length ? h('span', { class: 'muted' }, r.assignees.join(', ')) : null
             ]),
             can ? statusSelect(r) : null
           ]))
@@ -244,6 +252,7 @@ async function viewList(main, seq, x, key) {
   const count = h('span', { class: 'muted' });
   search.addEventListener('input', draw);
   status.addEventListener('change', draw);
+  who.addEventListener('change', () => { if (who.value) localStorage.setItem(WHO_KEY, who.value); else localStorage.removeItem(WHO_KEY); draw(); });
   closedBox.addEventListener('change', () => { VIEW.closed = closedBox.checked; draw(); });
   const seg = key === 'pipeline' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [[true, 'Board'], [false, 'List']].map(([b, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.board === b),
@@ -255,7 +264,7 @@ async function viewList(main, seq, x, key) {
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
-    h('div', { class: 'toolbar' }, [search, status, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
     bulk,
     body
   );
