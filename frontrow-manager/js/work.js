@@ -8,6 +8,7 @@
  * plumbing without importing app.js. All data comes from /api/work. */
 
 import { SALES_KEY_OF } from './sales.js';
+import { viewsMenu } from './views.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -503,6 +504,7 @@ async function viewProject(main, seq, x, id, openId) {
     if (VIEW.mode === 'board') picked.clear();
     drawBulk();
     drawChips();
+    views.refresh();
     count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
     if (VIEW.mode === 'board') {
       fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
@@ -660,6 +662,14 @@ async function viewProject(main, seq, x, id, openId) {
   closedBox.addEventListener('change', () => { remember(); draw(); });
   groupSel.addEventListener('change', () => { remember(); draw(); });
   sortSel.addEventListener('change', () => { remember(); draw(); });
+  // Saved views: this project's filters, grouping and sort under a name (js/views.js).
+  const views = viewsMenu(x, `work.${pid}`,
+    () => ({ q: search.value.trim(), whose: whose.value, due: dueSel.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value }),
+    (v) => {
+      search.value = String(v.q || ''); whose.value = v.whose || ''; dueSel.value = v.due || ''; closedBox.checked = Boolean(v.closed);
+      groupSel.value = v.group || 'status'; if (!groupSel.value) groupSel.value = 'status'; sortSel.value = v.sort || '';
+      remember(); draw();
+    });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board']].map(([m, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.mode === m),
     onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
@@ -669,7 +679,7 @@ async function viewProject(main, seq, x, id, openId) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count, lateBtn, clearBtn]),
+    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
     body
   );
