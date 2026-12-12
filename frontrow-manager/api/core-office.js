@@ -127,7 +127,7 @@ export default route(async (request) => {
 
   if (op === 'team' && system === 'core') {
     const desk = await teamFromWork({});
-    if (!desk) return json(503, { message: 'MKC Core’s office projects aren’t set up yet (sql/011).' });
+    if (!desk) return json(503, { message: 'MKC Core’s office projects aren’t set up yet (sql/012).' });
     const lists = await activeLists();
     const byId = new Map(lists.map((l) => [l.id, l]));
     return json(200, {

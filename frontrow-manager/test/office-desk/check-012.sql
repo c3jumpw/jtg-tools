@@ -1,5 +1,5 @@
 -- idempotent re-run
-\i ../../sql/011_core_office_desk.sql
+\i ../../sql/012_core_office_desk.sql
 -- seed CRM account copy + a brand project
 insert into core.lists (clickup_list_id, name, kind) values ('901710481777','Companies & Accounts','crm_accounts');
 insert into core.tasks (clickup_id, list_id, name, tags) select 'acc1', id, 'Acme Plumbing', '{}' from core.lists where kind='crm_accounts';

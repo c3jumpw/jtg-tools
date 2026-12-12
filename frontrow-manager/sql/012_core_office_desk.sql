@@ -1,6 +1,6 @@
--- 011: MKC Core — the office's desk in the Work space (where the assistants file work).
+-- 012: MKC Core — the office's desk in the Work space (where the assistants file work).
 --
--- NOT APPLIED. Waiting on MK's go-ahead. Additive only: one small table,
+-- Applied to MKC-Admin on 2026-12-12 with MK's go-ahead (migration core_office_desk_012). Additive only: one small table,
 -- four projects in the private Super Admin space (empty, plus five empty bot
 -- home projects), and a handful of functions. Nothing existing changes, and
 -- nothing here touches the ClickUp copy (007) or the Sales queue (010)
@@ -221,7 +221,7 @@ begin
   else
     raise exception 'office: unknown route "%"', r;
   end if;
-  if pid is null then raise exception 'office: the place for route % is missing (sql/011)', r; end if;
+  if pid is null then raise exception 'office: the place for route % is missing (sql/012)', r; end if;
 
   if t = '' then raise exception 'office: an item needs a title'; end if;
   if upper(left(t, length(prefix))) <> upper(prefix) then t := prefix || t; end if;
@@ -333,7 +333,7 @@ declare
 begin
   if t = '' or line = '' then raise exception 'office: a proposal needs the check-in''s title and a line'; end if;
   select project_id into pid from core.office_places where key = 'daily-sync';
-  if pid is null then raise exception 'office: the Daily Sync project is missing (sql/011)'; end if;
+  if pid is null then raise exception 'office: the Daily Sync project is missing (sql/012)'; end if;
   select id into item from core.work_items
     where project_id = pid and title = t and not closed and not archived and created_at > now() - interval '2 days'
     order by created_at desc limit 1;

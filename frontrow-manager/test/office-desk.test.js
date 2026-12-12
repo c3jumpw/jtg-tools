@@ -1,8 +1,8 @@
 /* MKC Core: the office's desk in the Work space (lib/office-desk.js, wired
- * into api/core-office.js; tables from sql/011). The office door answers from
+ * into api/core-office.js; tables from sql/012). The office door answers from
  * the Work space when the office says { system: 'core' }, and a uuid id always
  * means a Work space item. Nothing here calls ClickUp. All data is invented.
- * The SQL functions in sql/011 are checked against a real Postgres by
+ * The SQL functions in sql/012 are checked against a real Postgres by
  * test/office-desk/load.sh. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -106,12 +106,12 @@ test('team without system:"core" still answers from the ClickUp copy, as before'
   assert.deepEqual(body.tasks.map((t) => t.id), ['cu1']);
 });
 
-test('team on MKC Core before sql/011 is set up says so instead of answering half', async () => {
+test('team on MKC Core before sql/012 is set up says so instead of answering half', async () => {
   world({ places: false });
   H = await office();
   const { status, body } = await post({ op: 'team', system: 'core' });
   assert.equal(status, 503);
-  assert.match(body.message, /sql\/011/);
+  assert.match(body.message, /sql\/012/);
 });
 
 test('a uuid opens a Work space item, whatever the system', async () => {

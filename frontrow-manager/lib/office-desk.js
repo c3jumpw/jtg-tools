@@ -1,6 +1,6 @@
 import { select, insert, patch, clean, cleanBlock, UUID_RE } from './core.js';
 
-/* MKC Core — the office's desk in the Work space (sql/011_core_office_desk.sql).
+/* MKC Core — the office's desk in the Work space (sql/012_core_office_desk.sql).
  *
  * The MKC office keeps its routing map in its own database (office_routes).
  * While that map says ClickUp, the office door (api/core-office.js) answers
@@ -8,7 +8,7 @@ import { select, insert, patch, clean, cleanBlock, UUID_RE } from './core.js';
  * office sends { system: 'core' } and the door answers from the Work space
  * instead: the Digital Team projects, each assistant's home project, and the
  * items marked as waiting on MK. The assistants file into the same projects
- * with the core.office_* functions in sql/011.
+ * with the core.office_* functions in sql/012.
  *
  * Items made in the Work space have uuid ids; ClickUp's copy has ClickUp ids.
  * A uuid always means a Work space item, whichever system the office is on,
@@ -35,7 +35,7 @@ const siteUrl = () => String(process.env.SITE_URL || 'https://frontrow-manager.m
 /** Where an item opens in the Manager's Work space. */
 export const itemUrl = (item) => `${siteUrl()}/#/work/p/${item.project_id}/${item.id}`;
 
-/** The office places: { key → project id }, and back. [] before sql/011. */
+/** The office places: { key → project id }, and back. [] before sql/012. */
 export async function places(db = DB) {
   let rows = [];
   try {
@@ -201,7 +201,7 @@ export async function createRequest({ name, description, actor }, db = DB) {
   if (!title) return { status: 400, body: { message: 'A request needs a title.' } };
   const pl = await places(db);
   const pid = pl.byKey.get('requests');
-  if (!pid) return { status: 503, body: { message: 'MKC Core’s Requests project isn’t set up yet (sql/011).' } };
+  if (!pid) return { status: 503, body: { message: 'MKC Core’s Requests project isn’t set up yet (sql/012).' } };
   const [project] = await db.select('core', 'work_projects', `select=statuses&id=eq.${pid}`) || [];
   const first = statusesOf(project)[0] || { name: 'not started', type: 'open' };
   const [row] = await db.insert('core', 'work_items', [{
