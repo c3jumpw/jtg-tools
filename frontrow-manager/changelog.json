@@ -378,6 +378,22 @@
         "A note waiting for ClickUp is marked Not in ClickUp yet in the activity.",
         "Super admins see how many changes are waiting in the Admin Console, under MKC Core, and Copy now sends them."
       ]
+    },
+    {
+      "id": "mkc-core-one-accounts-page",
+      "date": "2026-12-12",
+      "version": "2.6",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Clients and Accounts are now one Accounts page",
+      "summary": "Clients is now called Accounts, under Client Management. Each account's page holds its client portal (updates, people, staff and settings), and for managers its CRM record too, on a new Account tab.",
+      "details": [
+        "Sales & Operations no longer has its own Accounts list. Links to a CRM account open its Accounts page.",
+        "Managers also see the CRM accounts that have no client portal yet, at the bottom of the Accounts page.",
+        "Account managers and advisors still see only the accounts assigned to them."
+      ]
     }
   ]
 }

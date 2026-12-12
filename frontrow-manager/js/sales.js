@@ -22,6 +22,11 @@ const dot = (color) => ({ class: 'wk-dot', style: `background:${HEX.test(color |
 const colorOf = (statuses, name) => ((statuses || []).find((s) => String(s.name).toLowerCase() === String(name || '').toLowerCase()) || {}).color;
 const money = (n) => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
+/** An account's CRM record inside its Accounts page (the Account tab), with no page heading of its own. */
+export function viewAccountRecord(body, seq, x, clickupId) {
+  return viewRecord(body, seq, x, 'companies', clickupId, { embedded: true });
+}
+
 export async function viewSales(main, seq, x, key, id) {
   if (!SALES_KEYS.includes(key)) key = 'leads';
   if (id) return viewRecord(main, seq, x, key, id);
@@ -135,14 +140,15 @@ async function send(x, body, msg) {
   } catch (e) { x.fail(e); return null; }
 }
 
-async function viewRecord(main, seq, x, key, id) {
+async function viewRecord(main, seq, x, key, id, { embedded = false } = {}) {
   const { h, fill, pageHead, field, badge, fmtDate } = x;
   let d;
   try { d = await x.api(`/api/sales?view=record&id=${encodeURIComponent(id)}`); }
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   const r = d.record;
-  document.title = `${r.name} · ${d.label} · MKC Core`;
+  if (!r) { fill(main, h('div', { class: 'empty' }, 'MKC Core hasn’t copied this account’s CRM record yet.')); return; }
+  if (!embedded) document.title = `${r.name} · ${d.label} · MKC Core`;
   const can = d.can_write;
   const upd = async (change, value, msg = 'Saved.') => { const res = await send(x, { op: 'update', id: r.clickup_id, change, value }, msg); if (res) x.renderApp(); return res; };
 
@@ -205,10 +211,12 @@ async function viewRecord(main, seq, x, key, id) {
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newWork(x, r, d.one) }, 'New work item')
   ]);
 
+  const statusLine = [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''];
+  const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null;
   fill(main,
-    pageHead(r.name, [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''], [
-      r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null
-    ].filter(Boolean), [h('a', { href: `#/${key}` }, d.label), ' › ', r.name]),
+    embedded
+      ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
+      : pageHead(r.name, statusLine, [openIn].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
       h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [

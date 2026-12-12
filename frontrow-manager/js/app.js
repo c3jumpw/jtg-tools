@@ -9,7 +9,7 @@
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork } from './work.js';
-import { viewSales, SALES_KEYS } from './sales.js';
+import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -380,14 +380,14 @@ function navItems() {
   return [
     { id: 'dashboard', label: 'Dashboard', icon: '◧', group: 'day' },
     rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
-    // The CRM's lists, read from MKC Core's copy (js/sales.js). The 'accounts'
-    // route is Portal users, so the CRM's Accounts list is 'companies'.
+    // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
+    // Accounts and the portal's clients are one Accounts page (route
+    // 'clients'); the old 'companies' route opens an account there.
     rank() >= RANK.manager ? { id: 'leads', label: 'Leads', icon: '☆', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', icon: '▥', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', icon: '☺', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'companies', label: 'Accounts', icon: '▦', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM tasks', icon: '☑', group: 'sales' } : null,
-    { id: 'clients', label: 'Clients', icon: '▤', group: 'clients' },
+    { id: 'clients', label: 'Accounts', icon: '▤', group: 'clients' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉', group: 'clients' } : null,
     { id: 'accounts', label: 'Portal users', icon: '◉', group: 'clients' },
     { id: 'orgs', label: 'Organizations', icon: '◆', group: 'clients' },
@@ -404,6 +404,7 @@ function navGroups(items) {
 }
 
 function activeNav() {
+  if (current.route === 'companies') return 'clients';
   return ['compose', 'edit', 'add'].includes(current.route) ? (current.route === 'add' ? 'accounts' : 'clients') : current.route;
 }
 
@@ -460,7 +461,7 @@ function renderApp() {
 
   const seq = ++state.renderSeq;
   const views = {
-    clients: () => (current.a ? viewClient(main, seq, current.a, current.b || 'updates') : viewClients(main, seq)),
+    clients: () => (current.a ? viewClient(main, seq, current.a, current.b || '') : viewClients(main, seq)),
     compose: () => viewComposer(main, seq, { companyId: current.a }),
     edit: () => viewComposer(main, seq, { updateId: current.a }),
     prompts: () => viewPrompts(main, seq, current.a),
@@ -474,7 +475,8 @@ function renderApp() {
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b),
-    ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a)]))
+    ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a)])),
+    companies: () => openCrmAccount(main, seq, current.a)
   };
   (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
@@ -489,7 +491,7 @@ function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
   fill(main, 
     h('div', { class: 'err-box', role: 'alert' }, (err && err.message) || 'Something went wrong.'),
-    h('p', {}, h('a', { href: '#/clients' }, '← Back to clients'))
+    h('p', {}, h('a', { href: '#/clients' }, '← Back to accounts'))
   );
 }
 
@@ -610,33 +612,51 @@ async function runSyncNow(btn) {
 /* ---------- Clients ---------- */
 
 async function viewClients(main, seq) {
-  document.title = 'Clients · MKC Core';
-  let data; let sync = null;
+  document.title = 'Accounts · MKC Core';
+  let data; let sync = null; let crm = null;
   try {
-    [data, sync] = await Promise.all([api('/api/companies'), can('manageClients') ? api('/api/sync').catch(() => null) : Promise.resolve(null)]);
+    [data, sync, crm] = await Promise.all([
+      api('/api/companies'),
+      can('manageClients') ? api('/api/sync').catch(() => null) : Promise.resolve(null),
+      // Managers also see the CRM's accounts that have no client portal yet.
+      rank() >= RANK.manager ? api('/api/sales?view=list&key=companies').catch(() => null) : Promise.resolve(null)
+    ]);
   } catch (e) { if (!stale(seq)) showError(main, e); return; }
   if (stale(seq)) return;
   const companies = data.companies || [];
+  const inPortal = new Set(companies.map((c) => c.clickupAccountId).filter(Boolean));
+  const crmOnly = crm && crm.copied ? crm.records.filter((r) => !inPortal.has(r.clickup_id)) : [];
 
   const actions = [];
   if (can('manageClients') && sync && sync.connected) {
     const b = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => runSyncNow(b) }, 'Sync from ClickUp');
     actions.push(b);
   }
-  if (can('manageClients')) actions.push(h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openClientModal() }, '+ Add client'));
-  const head = pageHead('Clients', can('seeAll') ? 'Every client, by organization and branch.' : 'The clients assigned to you.', actions);
+  if (can('manageClients')) actions.push(h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openClientModal() }, '+ Add account'));
+  const head = pageHead('Accounts', can('seeAll') ? 'Every account: its CRM record and its client portal, by organization and branch.' : 'The accounts assigned to you.', actions);
+  const crmSection = crmOnly.length ? h('section', { class: 'card group', style: 'padding:6px 8px' }, [
+    h('div', { class: 'group-head' }, [h('h2', {}, 'In the CRM only'), h('span', { class: 'muted group-count' }, `${crmOnly.length} account${crmOnly.length === 1 ? '' : 's'} with no client portal: their Branch in ClickUp matches no organization`)]),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+      h('thead', {}, h('tr', {}, ['Account', 'Status', 'Assigned'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, crmOnly.map((r) => h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a')) return; location.hash = `#/companies/${encodeURIComponent(r.clickup_id)}`; } }, [
+        h('td', { class: 'primary-cell' }, h('a', { href: `#/companies/${encodeURIComponent(r.clickup_id)}` }, r.name)),
+        h('td', { 'data-label': 'Status' }, r.status),
+        h('td', { 'data-label': 'Assigned' }, r.assignees.length ? r.assignees.join(', ') : h('span', { class: 'muted' }, '—'))
+      ])))
+    ]))
+  ]) : null;
 
   if (companies.length === 0) {
-    fill(main, head, syncLine(sync), h('div', { class: 'empty' }, can('manageClients')
-      ? ['No clients yet. Sync from ClickUp, or add one by hand.']
-      : 'No clients are assigned to you yet. Ask a manager to assign you.'));
+    fill(main, head, syncLine(sync), crmSection || h('div', { class: 'empty' }, can('manageClients')
+      ? ['No accounts yet. Sync from ClickUp, or add one by hand.']
+      : 'No accounts are assigned to you yet. Ask a manager to assign you.'));
     return;
   }
 
   let orgFilter = 'all';
   let branchFilter = 'all';
   let showInactive = false;
-  const search = h('input', { type: 'search', placeholder: 'Search clients', 'aria-label': 'Search clients' });
+  const search = h('input', { type: 'search', placeholder: 'Search accounts', 'aria-label': 'Search accounts' });
   const branchSel = h('select', { 'aria-label': 'Branch', style: 'max-width:220px', hidden: true, onchange: (e) => { branchFilter = e.target.value; apply(); } });
   const inactiveToggle = h('input', { type: 'checkbox', id: 'show-inactive', onchange: (e) => { showInactive = e.target.checked; apply(); } });
   const inactiveCount = companies.filter((c) => !c.active).length;
@@ -671,7 +691,7 @@ async function viewClients(main, seq) {
         org ? h('span', { class: 'group-link' }, [h('span', { class: 'muted' }, org.portalUrl.replace(/^https:\/\//, '')), copyButton(org.portalUrl, 'Copy portal link')]) : null
       ]),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-        h('thead', {}, h('tr', {}, ['Client', 'Branch', 'People', 'Drafts', 'Last published', 'Owner'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ['Account', 'Branch', 'People', 'Drafts', 'Last published', 'Owner'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, rows)
       ]))
     ]);
@@ -691,7 +711,7 @@ async function viewClients(main, seq) {
         if (ok) { n++; shown++; }
       }
       g.section.hidden = n === 0;
-      g.section.querySelector('.group-count').textContent = `${n} client${n === 1 ? '' : 's'}`;
+      g.section.querySelector('.group-count').textContent = `${n} account${n === 1 ? '' : 's'}`;
     }
     countLine.textContent = `Showing ${shown} of ${total}`;
   }
@@ -722,9 +742,21 @@ async function viewClients(main, seq) {
     h('div', { class: 'toolbar' }, [search, seg, branchSel,
       inactiveCount ? h('label', { for: 'show-inactive', class: 'check' }, [inactiveToggle, ` Show inactive (${inactiveCount})`]) : null,
       countLine]),
-    h('div', { class: 'stack' }, groups.map((g) => g.section))
+    h('div', { class: 'stack' }, [...groups.map((g) => g.section), crmSection])
   );
   apply();
+}
+
+/** An old CRM Accounts link (#/companies/<ClickUp id>): open that account's page,
+ *  or, for an account with no client portal, its CRM record on its own. */
+async function openCrmAccount(main, seq, clickupId) {
+  if (!clickupId) { replaceRoute('#/clients'); renderApp(); return; }
+  let data;
+  try { data = await api('/api/companies'); } catch (e) { if (!stale(seq)) showError(main, e); return; }
+  if (stale(seq)) return;
+  const c = (data.companies || []).find((x) => x.clickupAccountId === clickupId);
+  if (c) { replaceRoute(`#/clients/${c.id}/crm`); renderApp(); return; }
+  viewSales(main, seq, WORK_KIT, 'companies', clickupId);
 }
 
 function orgAndBranchFields(orgId, branchId, { disabled = false } = {}) {
@@ -773,17 +805,20 @@ async function viewClient(main, seq, companyId, tab) {
   const br = branchOf(c.organizationId, c.branchId);
   document.title = `${c.name} · MKC Core`;
 
+  // The CRM record of this account (js/sales.js), for those who see Sales.
+  const crmTab = rank() >= RANK.manager && c.clickupAccountId && !c.demo;
   const tabs = [
+    crmTab ? { id: 'crm', label: 'Account' } : null,
     { id: 'updates', label: 'Updates' },
     { id: 'people', label: 'People' },
     { id: 'staff', label: 'Staff' },
     can('manageClients') ? { id: 'settings', label: 'Settings' } : null
   ].filter(Boolean);
   if (tab === 'contacts') tab = 'people';
-  if (!tabs.some((t) => t.id === tab)) tab = 'updates';
+  if (!tabs.some((t) => t.id === tab)) tab = tabs[0].id;
 
   const actions = can('edit') ? [h('a', { class: 'btn btn-primary', href: `#/compose/${c.id}` }, '+ New update')] : [];
-  const head = pageHead(c.name, null, actions, [h('a', { href: '#/clients' }, 'Clients'), h('span', { 'aria-hidden': 'true' }, '›'), h('span', {}, c.name)]);
+  const head = pageHead(c.name, null, actions, [h('a', { href: '#/clients' }, 'Accounts'), h('span', { 'aria-hidden': 'true' }, '›'), h('span', {}, c.name)]);
   head.querySelector('h1').append(' ', orgBadge(org), c.demo ? badge('Demo', 'gem') : '', c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '', dueBadge(c.cadence, c.lastPublishedAt) || '');
   const meta = h('div', { class: 'client-meta' }, [
     br ? h('span', {}, `Branch: ${br.name}`) : null,
@@ -795,9 +830,10 @@ async function viewClient(main, seq, companyId, tab) {
 
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main, head, meta, inactiveNote,
-    h('nav', { class: 'tabs', 'aria-label': 'Client sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, t.label))),
+    h('nav', { class: 'tabs', 'aria-label': 'Account sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, t.label))),
     body);
 
+  if (tab === 'crm') return viewAccountRecord(body, seq, WORK_KIT, c.clickupAccountId);
   if (tab === 'updates') return tabUpdates(body, seq, c);
   if (tab === 'people') return tabPeople(body, seq, c);
   if (tab === 'staff') return tabStaff(body, c, detail.staff);
@@ -1737,7 +1773,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   }
 
   const crumbs = [
-    h('a', { href: '#/clients' }, 'Clients'), h('span', { 'aria-hidden': 'true' }, '›'),
+    h('a', { href: '#/clients' }, 'Accounts'), h('span', { 'aria-hidden': 'true' }, '›'),
     h('a', { href: `#/clients/${company.id}` }, company.name), h('span', { 'aria-hidden': 'true' }, '›'),
     h('span', {}, doc.id ? 'Edit update' : 'New update')
   ];
