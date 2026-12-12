@@ -335,6 +335,36 @@ async function viewProject(main, seq, x, id, openId) {
     type: 'checkbox', 'aria-label': `Select ${i.title}`, checked: picked.has(i.id),
     onchange: (e) => { if (e.target.checked) picked.add(i.id); else picked.delete(i.id); draw(); }
   });
+  /** The item's title, with a pencil to rename it right in the list, as in ClickUp.
+   *  Enter or a click elsewhere saves; Escape puts the old title back. */
+  function titleCell(i) {
+    const link = h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title);
+    const wrap = h('span', { class: 'wk-title' });
+    const edit = () => {
+      const input = h('input', { type: 'text', class: 'wk-title-input', maxlength: 300, value: i.title, 'aria-label': `Rename ${i.title}` });
+      let done = false;
+      const finish = async (keep) => {
+        if (done) return;
+        done = true;
+        const title = input.value.trim();
+        if (!keep || !title || title === i.title) { fill(wrap, link, pencil); pencil.focus(); return; }
+        input.disabled = true;
+        if (!(await save(i, 'title', title, 'Renamed.'))) { done = false; input.disabled = false; input.focus(); }
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(true));
+      fill(wrap, input);
+      input.focus();
+      input.select();
+    };
+    const pencil = h('button', { type: 'button', class: 'wk-rename', 'aria-label': `Rename ${i.title}`, title: 'Rename', onclick: edit }, '✎');
+    fill(wrap, link, pencil);
+    return wrap;
+  }
+
   /** One row of the list: an item, or (sub) a sub-item shown under it. */
   function row(i, sub) {
     const n = sub ? 0 : subs(i);
@@ -346,7 +376,7 @@ async function viewProject(main, seq, x, id, openId) {
       h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(i)),
       h('td', { 'data-label': sub ? 'Sub-item' : 'Item' }, [
         sub ? h('span', { class: 'wk-sub-mark', 'aria-hidden': 'true' }, '↳ ') : null,
-        h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
+        titleCell(i),
         toggle,
         i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
         ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
