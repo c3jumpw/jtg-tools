@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { select, insert, patch, remove } from './core.js';
 import { cu, dropdownName, labelNames } from './clickup.js';
+import { overlayPending } from './local-change.js';
 
 /* MKC Core, phase 1: the copy of ClickUp work (sql/007_core_work_mirror.sql).
  *
@@ -24,8 +25,11 @@ import { cu, dropdownName, labelNames } from './clickup.js';
  * Webhooks are scoped to the copied lists and the office folder only, so
  * events from other spaces (personal ones included) never reach MKC Core.
  *
- * ClickUp stays the source of truth in phase 1: this file only reads it.
- * The office door is the one place that writes, and only on MK's approval.
+ * This file only reads ClickUp. Changes made in MKC Core's Sales screens
+ * are saved in Core first and sent on by lib/outbox.js; until they arrive,
+ * each copy puts them back on top (overlayPending), so ClickUp's older
+ * value never undoes them. The office door writes through ClickUp, and only
+ * on MK's approval.
  */
 
 const DB = { select, insert, patch, remove };
@@ -300,7 +304,8 @@ async function upsertTasks(tasks, listRow, people, db) {
   });
   const saved = [];
   for (const part of chunk(rows, 100)) saved.push(...(await db.insert('core', 'tasks', part, { onConflict: 'clickup_id' }) || []));
-  return saved;
+  // Changes made in MKC Core that ClickUp doesn't have yet stay on top (sql/010).
+  return await overlayPending(saved, db);
 }
 
 /** Replaces the links of the given tasks. */
@@ -325,7 +330,8 @@ export async function refreshComments(taskRow, { db = DB, env = process.env, lat
     // A comment deleted in ClickUp goes here too.
     const keep = new Set(rows.map((r) => r.clickup_comment_id));
     const have = await db.select('core', 'task_comments', `select=clickup_comment_id&task_id=eq.${taskRow.id}`) || [];
-    const drop = have.map((r) => r.clickup_comment_id).filter((id) => !keep.has(id));
+    // Notes saved in MKC Core that ClickUp hasn't had yet ("core:…") stay.
+    const drop = have.map((r) => r.clickup_comment_id).filter((id) => !keep.has(id) && !String(id).startsWith('core:'));
     for (const part of chunk(drop, 100)) await db.remove('core', 'task_comments', `clickup_comment_id=${inList(part)}`);
   }
   if (!latestOnly) await db.patch('core', 'tasks', `id=eq.${taskRow.id}`, { comments_stale: !complete, comments_synced_at: now });

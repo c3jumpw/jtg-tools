@@ -7,6 +7,7 @@ import { runSync, importFromClickUp } from '../lib/sync.js';
 import { clickupAvailable } from '../lib/clickup.js';
 import { describeContacts } from '../lib/invites.js';
 import { runMirror, registerWebhooks, hookEndpoint } from '../lib/mirror.js';
+import { flush } from '../lib/outbox.js';
 
 /* ClickUp sync.
  *
@@ -29,8 +30,13 @@ export default route(async (request) => {
     // Then MKC Core's nightly pass, in the time this function has left. Its
     // own failure is recorded in core.mirror_runs and never undoes the sync.
     let core = null;
+    // Sales changes saved in MKC Core that ClickUp hasn't had yet go first (lib/outbox.js).
+    let outbox = null;
+    try { outbox = await flush({ limit: 200, deadline: started + 120_000 }); }
+    catch (e) { console.error('MKC Core outbox failed', e && e.message); }
     try {
       core = await runMirror({ kind: 'full', deadline: started + 250_000 });
+      core.outbox = outbox;
     } catch (e) {
       console.error('MKC Core nightly pass failed', e && e.message);
       core = { status: 'failed' };

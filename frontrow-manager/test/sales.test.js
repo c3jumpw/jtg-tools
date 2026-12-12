@@ -1,5 +1,6 @@
 /* MKC Core's Sales screens (lib/sales.js, api/sales.js): the CRM's lists read
- * from MKC Core's copy, and changes made through ClickUp and copied back.
+ * from MKC Core's copy, and changes saved in Core first and sent on to
+ * ClickUp (lib/outbox.js), or, before sql/010, made in ClickUp and copied back.
  * Runs against the fake PostgREST and a fake ClickUp. All data is invented. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,8 @@ import { fakeBackend, fakeClickUp, install, call } from './fake-postgrest.js';
 
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
 const { showField, nyMidnight, nyDayOf, noteText, SALES, KEY_OF } = await import('../lib/sales.js');
-const { runMirror } = await import('../lib/mirror.js');
+const { runMirror, mirrorTask } = await import('../lib/mirror.js');
+const { flush, forgetReady } = await import('../lib/outbox.js');
 
 const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -80,6 +82,7 @@ function world({ token = 'pk_test' } = {}) {
     }
   });
   install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', CLICKUP_API_TOKEN: token, SITE_URL: 'https://manager.test', GEMINI_API_KEY: '', CORE_CLICKUP_PACE_MS: '0' });
+  forgetReady();
   return b;
 }
 const sales = async () => (await import('../api/sales.js')).default;
@@ -157,15 +160,18 @@ test('a record: fields, activity, related records both ways, and no unsafe links
   assert.equal((await get('am', 'view=record&id=lead1')).status, 403);
 });
 
-test('a status change saves in ClickUp, is copied back, and is logged as the CRM logs it', async () => {
+test('a status change saves in Core first, reaches ClickUp, and is logged as the CRM logs it', async () => {
   const b = world();
   await runMirror({});
   const api = await sales();
   let res = await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'status', value: 'Pre-Engagement' }));
   assert.equal(res.status, 200);
   const out = await res.json();
-  assert.deepEqual([out.done, out.verified, out.logged, out.status], [true, true, true, 'pre-engagement']);
+  assert.deepEqual([out.done, out.saved, out.state, out.verified, out.logged, out.status], [true, 'core', 'sent', true, true, 'pre-engagement']);
   assert.equal(task(b, 'lead1').status, 'pre-engagement', 'MKC Core’s copy shows it at once');
+  assert.equal(b.clickup.store.get('lead1').status.status, 'pre-engagement', 'and ClickUp has it');
+  assert.deepEqual(b.db['core.outbox'].map((e) => [e.change, e.state]), [['status', 'sent'], ['note', 'sent']]);
+  assert.equal(b.db['core.task_comments'].filter((c) => c.clickup_comment_id.startsWith('core:')).length, 0, 'the log line has ClickUp’s own id now');
   assert.match(b.clickup.comments.at(-1).text, /^\[LOG\] Status → pre-engagement — Morgan Manager \| \d\d\/\d\d\/\d{4} \| \d{1,2}:\d\d [AP]M$/);
   const audit = b.db['core.audit_log'].at(-1);
   assert.deepEqual([audit.tool, audit.action, audit.entity_id], ['sales', 'sales.status', 'lead1']);
@@ -189,7 +195,12 @@ test('the next action date is set and cleared in ClickUp, and read back', async 
   assert.equal(out.verified, true);
   assert.equal(task(b, 'lead1').custom_fields.find((f) => f.name === NEXT), undefined);
   const res = await call(api, '/api/sales', post('mgr', { op: 'update', id: 'con1', change: 'next_action', value: '2027-01-15' }));
-  assert.equal(res.status, 400, 'a list without the field says so');
+  const refused = await res.json();
+  assert.deepEqual([res.status, refused.state], [200, 'failed'], 'a list without the field: ClickUp can’t take it');
+  assert.match(refused.error, /no Next Action Date field/);
+  assert.equal(task(b, 'con1').custom_fields.find((f) => f.name === NEXT), undefined, 'so Core shows what ClickUp holds');
+  const con = (await get('mgr', 'view=record&id=con1')).body;
+  assert.deepEqual(con.outbox.failed.map((f) => f.change), ['next_action'], 'and the record says what didn’t go through');
 });
 
 test('notes post in the CRM’s format and show in the record’s activity', async () => {
@@ -206,14 +217,51 @@ test('notes post in the CRM’s format and show in the record’s activity', asy
   assert.equal(b.db['core.audit_log'].at(-1).action, 'sales.note');
 });
 
-test('without ClickUp, records still read but nothing can be changed', async () => {
-  world();
+test('without ClickUp, changes still save in Core, wait, survive a fresh copy, and go through later', async () => {
+  const b = world();
   await runMirror({});
+  const api = await sales();
   process.env.CLICKUP_API_TOKEN = '';
+  assert.equal((await get('mgr', 'view=record&id=lead1')).body.can_write, true);
+  let out = await (await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'status', value: 'pre-engagement' }))).json();
+  assert.deepEqual([out.saved, out.state, out.status], ['core', 'pending', 'pre-engagement']);
+  out = await (await call(api, '/api/sales', post('mgr', { op: 'note', id: 'lead1', tag: '#call', text: 'Left a message.' }))).json();
+  assert.equal(out.state, 'pending');
+  assert.equal(b.clickup.edits.length + b.clickup.comments.length, 0, 'nothing reached ClickUp');
+  let lead = (await get('mgr', 'view=record&id=lead1')).body;
+  assert.equal(lead.record.status, 'pre-engagement');
+  assert.equal(lead.outbox.waiting, 3, 'the status, its log line and the note');
+  assert.deepEqual(lead.activity.slice(0, 2).map((a) => a.waiting), [true, true]);
+
+  // ClickUp is back. A copy from ClickUp (a webhook, the nightly pass) arrives
+  // before the queue is sent: Core keeps its change and its notes.
+  process.env.CLICKUP_API_TOKEN = 'pk_test';
+  await runMirror({});
+  await mirrorTask('lead1');
+  assert.equal(task(b, 'lead1').status, 'pre-engagement');
+  assert.equal(b.db['core.task_comments'].filter((c) => c.clickup_comment_id.startsWith('core:')).length, 2);
+
+  const sent = await flush({});
+  assert.deepEqual(sent, { sent: 3, waiting: 0, failed: 0 });
+  assert.equal(b.clickup.store.get('lead1').status.status, 'pre-engagement');
+  assert.deepEqual(b.clickup.comments.map((c) => c.text.split(' ')[0]), ['[LOG]', '#call'], 'in the order they were made');
+  lead = (await get('mgr', 'view=record&id=lead1')).body;
+  assert.deepEqual([lead.outbox.waiting, lead.activity.some((a) => a.waiting)], [0, false]);
+});
+
+test('before sql/010 is applied, changes go the old way: ClickUp first, then copied back', async () => {
+  const b = world();
+  delete b.schema['core.outbox'];
+  await runMirror({});
+  const api = await sales();
+  const out = await (await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'status', value: 'pre-engagement' }))).json();
+  assert.deepEqual([out.saved, out.verified, out.logged], [undefined, true, true]);
+  assert.equal(task(b, 'lead1').status, 'pre-engagement');
   const lead = (await get('mgr', 'view=record&id=lead1')).body;
-  assert.equal(lead.can_write, false);
-  const res = await call(await sales(), '/api/sales', post('mgr', { op: 'note', id: 'lead1', text: 'Hello' }));
-  assert.equal(res.status, 503);
+  assert.equal(lead.core_first, false);
+  process.env.CLICKUP_API_TOKEN = '';
+  assert.equal((await get('mgr', 'view=record&id=lead1')).body.can_write, false);
+  assert.equal((await call(api, '/api/sales', post('mgr', { op: 'note', id: 'lead1', text: 'Hello' }))).status, 503);
   process.env.CLICKUP_API_TOKEN = 'pk_test';
 });
 
@@ -228,4 +276,40 @@ test('a Work item about a record shows on the record, and only where the person 
   assert.deepEqual(deal.work.map((x) => [x.title, x.where]), [['Follow up: Sunrise website refresh', 'JTG › Admin Tasks']]);
   const item = await (await call(w, `/api/work?view=item&id=${made.item.id}`, { cookie: as('mgr') })).json();
   assert.equal(item.links[0].record.clickup_id, 'deal1', 'the item knows the record, so it can open it in Sales');
+});
+
+test('when ClickUp has a problem the change waits, later changes wait behind it, and it gives up after the last try', async () => {
+  const b = world();
+  await runMirror({});
+  const api = await sales();
+  const real = globalThis.fetch;
+  let down = true;
+  globalThis.fetch = (url, init = {}) => (down && String(url).includes('clickup') && (init.method || 'GET') !== 'GET')
+    ? Promise.resolve(new Response('{"err":"down"}', { status: 502, headers: { 'content-type': 'application/json' } }))
+    : real(url, init);
+  try {
+    let out = await (await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'priority', value: 'high' }))).json();
+    assert.deepEqual([out.state, out.error], ['pending', undefined], 'waiting is not an error');
+    assert.equal(b.db['core.outbox'][0].last_error, 'ClickUp had a problem.');
+    out = await (await call(api, '/api/sales', post('mgr', { op: 'update', id: 'lead1', change: 'due', value: '2027-02-01' }))).json();
+    assert.equal(out.state, 'pending');
+    const [first, second] = b.db['core.outbox'];
+    assert.deepEqual([first.tries, second.tries], [2, 0], 'the second waits behind the first and isn’t tried');
+    assert.ok(Date.parse(first.next_try_at) > Date.now() + 60_000, 'and the next try is pushed back');
+    assert.equal(task(b, 'lead1').priority, 'high', 'MKC Core shows the change meanwhile');
+
+    // The first isn't due yet, so a pass holds the second back behind it.
+    assert.deepEqual(await flush({}), { sent: 0, waiting: 1, failed: 0 });
+    assert.equal(second.tries, 0);
+    // Forced due, the first gives up at its last try, and the second then gets its turn.
+    first.tries = 9; first.next_try_at = new Date(0).toISOString();
+    assert.deepEqual(await flush({}), { sent: 0, waiting: 1, failed: 1 });
+    assert.deepEqual([first.state, second.tries], ['failed', 1]);
+
+    down = false;
+    second.next_try_at = new Date(0).toISOString();
+    assert.deepEqual(await flush({}), { sent: 1, waiting: 0, failed: 0 });
+    const lead = (await get('mgr', 'view=record&id=lead1')).body;
+    assert.deepEqual(lead.outbox.failed.map((f) => f.change), ['priority']);
+  } finally { globalThis.fetch = real; }
 });

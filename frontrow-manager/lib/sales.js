@@ -1,16 +1,22 @@
-import { select, insert, json, clean, cleanBlock } from './core.js';
+import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
-import { mirrorTask, refreshComments, okClickUpId, logStamp } from './mirror.js';
+import { mirrorTask, refreshComments, okClickUpId, logStamp, parseLog } from './mirror.js';
 import { canUseWork, canSeeSpace } from './work.js';
+import { nyMidnight, localPatch, statusOn } from './local-change.js';
+import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
+
+export { nyMidnight };
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks, read from MKC Core's copy of the ClickUp lists
  * (core.tasks, kept fresh by webhooks and the nightly pass in lib/mirror.js).
  *
- * Writes still go to ClickUp, which stays the source of truth while the old
- * CRM app is in use: the change is made in ClickUp, the record is copied
- * straight back into MKC Core and the answer is read back from the copy, so
- * both apps always show the same thing. Activity lines use the CRM's own
+ * Writes are saved in MKC Core first (sql/010_core_sales_first.sql): the
+ * change is made to Core's own record straight away and queued, and
+ * lib/outbox.js sends it on to ClickUp, so the old CRM app keeps showing the
+ * same thing and nothing is lost while ClickUp is slow or down. Until 010
+ * is applied, writes go the old way: to ClickUp first, then copied back.
+ * Activity lines use the CRM's own
  * formats ("#note … — Name | 12/10/2026 | 4:05 PM", "[LOG] Status → x — Name | …"),
  * so a note added here reads the same in the CRM.
  *
@@ -19,7 +25,7 @@ import { canUseWork, canSeeSpace } from './work.js';
  * Every function takes an optional db ({ select, insert }) so tests can pass a fake.
  */
 
-const REAL = { select, insert };
+const REAL = { select, insert, patch, remove };
 
 /** The Sales menu: route key → the copied list and the columns its table shows. */
 export const SALES = {
@@ -57,16 +63,6 @@ export function nyDayOf(msValue) {
   return n > 0 ? NY_DAY.format(new Date(n)) : '';
 }
 
-/** Midnight in New York on a day, in ms: how the CRM saves a date field. */
-export function nyMidnight(day) {
-  if (!DAY_RE.test(String(day || '')) || Number.isNaN(Date.parse(day))) return null;
-  for (const offset of [5, 4]) {
-    const ms = Date.parse(`${day}T0${offset}:00:00Z`);
-    const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms));
-    if (NY_DAY.format(new Date(ms)) === day && Number(hour) === 0) return ms;
-  }
-  return null;
-}
 
 const money = (v) => {
   const n = Number(v);
@@ -170,7 +166,7 @@ export async function salesList(session, key, db = REAL) {
       find: [r.name, r.status, ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
     };
   });
-  return { key, label: s.label, one: s.one, copied: true, list: l.name, statuses: l.statuses || [], columns: s.columns, records };
+  return { key, label: s.label, one: s.one, copied: true, core_first: await outboxReady(db), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
 }
 
 async function findRecord(clickupId, db) {
@@ -221,6 +217,7 @@ export async function salesRecord(session, clickupId, db = REAL) {
   }
 
   const key = KEY_OF[list.kind];
+  const outbox = await recordQueue(row.id, db);
   return {
     key, label: SALES[key].label, one: SALES[key].one,
     record: {
@@ -235,16 +232,21 @@ export async function salesRecord(session, clickupId, db = REAL) {
     related: [...related.values()].sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)),
     activity: comments.map((c) => ({
       at: c.posted_at, author: c.author_name || '', log: c.is_log === true, ai: c.log_ai === true,
+      // Saved in MKC Core, not in ClickUp yet.
+      waiting: String(c.clickup_comment_id || '').startsWith('core:'),
       what: c.is_log ? c.log_what : null, who: c.is_log ? c.log_who : null,
       text: String(c.body || '').slice(0, 4000)
     })),
     work,
     tags: NOTE_TAGS,
-    can_write: clickupAvailable()
+    // Saved in Core first once sql/010 is applied, so ClickUp being down doesn't stop a change.
+    core_first: outbox.core_first,
+    outbox: { waiting: outbox.waiting, failed: outbox.failed },
+    can_write: outbox.core_first || clickupAvailable()
   };
 }
 
-/* ---------- writes (through ClickUp, then copied back) ---------- */
+/* ---------- writes (saved in Core first, then sent to ClickUp) ---------- */
 
 async function audit(db, session, action, entityId, detail) {
   try {
@@ -276,12 +278,88 @@ async function postComment(row, textOut, db) {
   return Boolean(back);
 }
 
+/** Checks a change and returns the value to save, as ClickUp names it. */
+function checkChange(list, change, value) {
+  if (change === 'status') {
+    const s = statusOn(list, value);
+    if (!s) throw bad(`“${value}” isn’t a status on ${list.name}.`);
+    return s.name;
+  }
+  if (change === 'priority') {
+    if (!Object.hasOwn(PRIORITY, value)) throw bad('Priority must be urgent, high, normal, low or none.');
+    return value;
+  }
+  if (change === 'due') {
+    if (value && (!DAY_RE.test(value) || Number.isNaN(Date.parse(value)))) throw bad('Give the due date as YYYY-MM-DD, or leave it empty to clear it.');
+    return value;
+  }
+  if (change === 'next_action') {
+    if (value && !nyMidnight(value)) throw bad('Give the date as YYYY-MM-DD.');
+    return value;
+  }
+  throw bad('That change can’t be made here.');
+}
+
+/** A note or activity line saved in Core before ClickUp has it. Returns its placeholder id. */
+async function localComment(row, body, session, db) {
+  const id = localCommentId();
+  const log = parseLog(body);
+  const at = new Date().toISOString();
+  await db.insert('core', 'task_comments', [{
+    clickup_comment_id: id, task_id: row.id, author_clickup_id: null, author_name: signer(session),
+    author_email: session.email ? String(session.email).toLowerCase() : null, body, posted_at: at,
+    is_log: Boolean(log), log_what: log ? log.what : null, log_who: log ? log.who : null, log_ai: log ? log.ai : false, log_when: log ? log.when : null,
+    synced_at: at
+  }]);
+  return id;
+}
+
+/** Sends what this record has waiting, then a few older changes from other records. Never throws. */
+async function sendOn(row, db) {
+  try { await flush({ db, taskId: row.id, limit: 10, deadline: Date.now() + 15_000 }); } catch (e) { console.error('sales: send to ClickUp failed', e && e.message); }
+  try { await flush({ db, limit: 5, deadline: Date.now() + 8_000 }); } catch (e) { console.error('sales: older changes failed', e && e.message); }
+}
+
+/** Where one queued change stands: sent, pending or failed (with ClickUp's reason). */
+async function stateOf(entry, db) {
+  if (!entry || !entry.id) return { state: 'pending' };
+  const [e] = await db.select('core', 'outbox', `select=state,last_error&id=eq.${entry.id}`) || [];
+  return e ? { state: e.state, error: e.state === 'failed' ? e.last_error || '' : undefined } : { state: 'pending' };
+}
+
 /**
  * A change to a record: { id, change: status | priority | due | next_action, value }.
  * A status change also posts the CRM's "[LOG] Status → x" line, as the CRM does.
+ * Saved in MKC Core first, then sent to ClickUp (or, before sql/010, the old way).
  */
 export async function updateRecord(session, body, db = REAL) {
   requireSales(session);
+  if (!(await outboxReady(db))) return updateViaClickUp(session, body, db);
+  const { row, list } = await findRecord(String(body.id || ''), db);
+  if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
+  const change = String(body.change || '');
+  const value = checkChange(list, change, clean(body.value, 120));
+
+  const cols = localPatch(row, list, change, value);
+  if (cols) await db.patch('core', 'tasks', `id=eq.${row.id}`, { ...cols, updated_at: new Date().toISOString() });
+  const entry = await queue({ task: row, change, payload: { value }, personId: session.personId || null }, db);
+  let logged = null;
+  if (change === 'status') {
+    const line = `[LOG] Status → ${value} — ${signer(session)} | ${logStamp()}`;
+    const commentId = await localComment(row, line, session, db);
+    await queue({ task: row, change: 'note', payload: { text: line, comment_id: commentId }, personId: session.personId || null }, db);
+    logged = true;
+  }
+  await audit(db, session, `sales.${change}`, row.clickup_id, { value, list: list.kind, saved: 'core' });
+  await sendOn(row, db);
+
+  const { state, error } = await stateOf(entry, db);
+  const [now] = await db.select('core', 'tasks', `select=status&id=eq.${row.id}`) || [];
+  return { done: true, saved: 'core', state, error, verified: state === 'sent', logged, status: now ? now.status : null };
+}
+
+/** The old way, before sql/010: the change is made in ClickUp, then copied back. */
+async function updateViaClickUp(session, body, db) {
   if (!clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so changes can’t be saved.' });
   const { row, list } = await findRecord(String(body.id || ''), db);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
@@ -342,14 +420,23 @@ export function noteText({ tag, day, text, response }, who, stamp = logStamp()) 
   return `${t}${d} ${body} — ${who} | ${stamp}${reply ? `\n\nResponse: ${reply}` : ''}`;
 }
 
-/** Logs activity on a record: { id, tag?, day?, text, response? }. */
+/** Logs activity on a record: { id, tag?, day?, text, response? }. Saved in Core first, then sent to ClickUp. */
 export async function addNote(session, body, db = REAL) {
   requireSales(session);
-  if (!clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so notes can’t be saved.' });
+  const coreFirst = await outboxReady(db);
+  if (!coreFirst && !clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so notes can’t be saved.' });
   const { row, list } = await findRecord(String(body.id || ''), db);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   if (!String(body.text || '').trim()) throw bad('Write what happened.');
   const textOut = noteText(body, signer(session));
+  if (coreFirst) {
+    const commentId = await localComment(row, textOut, session, db);
+    const entry = await queue({ task: row, change: 'note', payload: { text: textOut, comment_id: commentId }, personId: session.personId || null }, db);
+    await audit(db, session, 'sales.note', row.clickup_id, { tag: NOTE_TAGS.includes(body.tag) ? body.tag : '#note', list: list.kind, saved: 'core' });
+    await sendOn(row, db);
+    const { state, error } = await stateOf(entry, db);
+    return { done: true, saved: 'core', state, error, verified: state === 'sent', text: textOut };
+  }
   const verified = await postComment(row, textOut, db);
   await audit(db, session, 'sales.note', row.clickup_id, { tag: NOTE_TAGS.includes(body.tag) ? body.tag : '#note', list: list.kind });
   return { done: true, verified, text: textOut };
