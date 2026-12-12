@@ -606,6 +606,21 @@
       "details": [
         "The Pipeline list's count shows the open total of the deals you're looking at."
       ]
+    },
+    {
+      "id": "mkc-core-my-work-follow-ups",
+      "date": "2026-12-12",
+      "version": "3.11",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Your lead and deal follow-ups in My work",
+      "summary": "My work on the Work page now lists the leads and deals assigned to you that have a next action date, in the Overdue, Today, Next 7 days and Later groups with your other work. A CRM task, lead or deal in My work opens on its page in MKC Core, where you can change it and log activity, instead of in ClickUp.",
+      "details": [
+        "Leads and deals with no next action date stay out of My work; set one to see it there.",
+        "The From filter's CRM option shows CRM tasks and these follow-ups together."
+      ]
     }
   ]
 }
