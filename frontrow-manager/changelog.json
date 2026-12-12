@@ -577,6 +577,21 @@
       "details": [
         "Closed records stay hidden unless Show closed is on."
       ]
+    },
+    {
+      "id": "mkc-core-sales-bundle-1",
+      "date": "2026-12-12",
+      "version": "3.9",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Quicker filters in Sales and Work, and who has each Sales record",
+      "summary": "Sales lists now show who each record is assigned to, and you can sort by it. A red count shows how many open records have a next action (or due date) that has passed; click it to see just those. Clear filters puts a list back to everything, and each list remembers its status filter.",
+      "details": [
+        "Work projects can show just the items that are overdue, due today, due in the next 7 days or have no due date.",
+        "Press / on a Sales or Work list to jump to its search box."
+      ]
     }
   ]
 }

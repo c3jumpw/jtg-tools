@@ -68,6 +68,13 @@ if (typeof document !== 'undefined') {
     const p = document.querySelector('.wk-panel');
     if (p) { e.preventDefault(); location.hash = p.getAttribute('data-close'); }
   });
+  // "/" jumps to the list's search box, as in ClickUp and most web apps, unless you're typing or a pop-up is open.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal-back')) return;
+    if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    const box = document.querySelector('main .toolbar input[type=search]');
+    if (box) { e.preventDefault(); box.focus(); box.select(); }
+  });
   // A click outside an open assignee menu closes it (and saves it).
   document.addEventListener('click', (e) => {
     document.querySelectorAll('details.wk-assign[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
@@ -230,13 +237,19 @@ async function viewHome(main, seq, x, spaceList, openId) {
   );
 }
 
-/** Items in ClickUp's Home groups: Overdue, Today, Next 7 days, Later and No due date (only groups with items). */
-function dueGroups(items) {
+/** When an item is due, in this browser's day: late, today, week (the next 6 days), later or none. */
+function dueWhen(i) {
+  if (!i.due_at) return 'none';
   const now = new Date(); const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const t1 = new Date(t0.getTime() + 864e5); const t7 = new Date(t0.getTime() + 7 * 864e5);
-  const when = (i) => { if (!i.due_at) return 'none'; const d = new Date(i.due_at); return d < t0 ? 'late' : d < t1 ? 'today' : d < t7 ? 'week' : 'later'; };
+  const d = new Date(i.due_at);
+  return d < t0 ? 'late' : d < t1 ? 'today' : d < t7 ? 'week' : 'later';
+}
+
+/** Items in ClickUp's Home groups: Overdue, Today, Next 7 days, Later and No due date (only groups with items). */
+function dueGroups(items) {
   return [['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['later', 'Later'], ['none', 'No due date']]
-    .map(([key, name]) => ({ key, name, items: items.filter((i) => when(i) === key) })).filter((g) => g.items.length);
+    .map(([key, name]) => ({ key, name, items: items.filter((i) => dueWhen(i) === key) })).filter((g) => g.items.length);
 }
 
 function newProject(x, spaces, chosen) {
@@ -288,7 +301,7 @@ async function viewProject(main, seq, x, id, openId) {
     return r;
   };
 
-  const search = h('input', { type: 'search', placeholder: 'Filter by title or tag', 'aria-label': 'Filter items' });
+  const search = h('input', { type: 'search', placeholder: 'Filter by title or tag  ( / )', 'aria-label': 'Filter items', 'aria-keyshortcuts': '/' });
   const people = [...new Set(top.flatMap((i) => i.assignee_ids || []))].filter((p) => p !== me).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const whose = h('select', { 'aria-label': 'Whose items' }, [
     h('option', { value: '' }, 'Everyone'),
@@ -297,6 +310,8 @@ async function viewProject(main, seq, x, id, openId) {
     ...people.map((p) => h('option', { value: p }, nameOf(p)))
   ]);
   whose.value = pref.whose && (pref.whose === 'me' || pref.whose === 'none' || people.includes(pref.whose)) ? pref.whose : '';
+  const dueSel = h('select', { 'aria-label': 'Due' }, [['', 'Any due date'], ['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['none', 'No due date']].map(([v, l]) => h('option', { value: v }, l)));
+  dueSel.value = ['late', 'today', 'week', 'none'].includes(pref.due) ? pref.due : '';
   const closedBox = h('input', { type: 'checkbox', checked: Boolean(pref.closed) });
   const groupSel = h('select', { 'aria-label': 'Group by' }, [['status', 'Group: status'], ['assignee', 'Group: assignee'], ['priority', 'Group: priority'], ['due', 'Group: due date']].map(([v, l]) => h('option', { value: v }, l)));
   groupSel.value = ['status', 'assignee', 'priority', 'due'].includes(pref.group) ? pref.group : 'status';
@@ -305,7 +320,7 @@ async function viewProject(main, seq, x, id, openId) {
   const picked = new Set();
   const bulk = h('div', { class: 'wk-bulk', role: 'region', 'aria-label': 'Change the selected items', hidden: true });
   const body = h('div', {});
-  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened] });
+  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, due: dueSel.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened] });
 
   const statusSelect = (i) => h('select', { class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
     statuses.map((s) => h('option', { value: s.name }, s.name)));
@@ -440,6 +455,7 @@ async function viewProject(main, seq, x, id, openId) {
     const w = whose.value;
     return top.filter((i) => (closedBox.checked || !i.closed)
       && (!q || i.title.toLowerCase().includes(q) || (i.tags || []).some((t) => t.includes(q)))
+      && (!dueSel.value || (dueSel.value === 'week' ? ['today', 'week'].includes(dueWhen(i)) : dueWhen(i) === dueSel.value))
       && (!w || (w === 'me' ? (i.assignee_ids || []).includes(me) : w === 'none' ? !(i.assignee_ids || []).length : (i.assignee_ids || []).includes(w))));
   }
 
@@ -516,13 +532,7 @@ async function viewProject(main, seq, x, id, openId) {
     if (by === 'priority') {
       return [...PRI, null].map((p) => ({ key: p || 'none', name: p ? p[0].toUpperCase() + p.slice(1) : 'No priority', items: items.filter((i) => (i.priority || null) === p) })).filter((g) => g.items.length);
     }
-    if (by === 'due') {
-      const now = new Date(); const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const t1 = new Date(t0.getTime() + 864e5); const t7 = new Date(t0.getTime() + 7 * 864e5);
-      const when = (i) => { if (!i.due_at) return 'none'; const d2 = new Date(i.due_at); return d2 < t0 ? 'late' : d2 < t1 ? 'today' : d2 < t7 ? 'week' : 'later'; };
-      return [['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['later', 'Later'], ['none', 'No due date']]
-        .map(([k, n]) => ({ key: k, name: n, items: items.filter((i) => when(i) === k) })).filter((g) => g.items.length);
-    }
+    if (by === 'due') return dueGroups(items);
     return shownStatuses().map((st) => ({ key: st.name, name: st.name, color: st.color, status: st, items: items.filter((i) => i.status === st.name) }));
   }
 
@@ -567,6 +577,7 @@ async function viewProject(main, seq, x, id, openId) {
   const count = h('span', { class: 'muted' });
   search.addEventListener('input', draw);
   whose.addEventListener('change', () => { remember(); draw(); });
+  dueSel.addEventListener('change', () => { remember(); draw(); });
   closedBox.addEventListener('change', () => { remember(); draw(); });
   groupSel.addEventListener('change', () => { remember(); draw(); });
   sortSel.addEventListener('change', () => { remember(); draw(); });
@@ -579,7 +590,7 @@ async function viewProject(main, seq, x, id, openId) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, whose, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
     bulk,
     body
   );

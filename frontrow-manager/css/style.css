@@ -595,3 +595,6 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
   .wk-mine-group th:nth-child(3) { width: 15%; }
   .wk-mine-group th:nth-child(4), .wk-mine-group th:nth-child(5) { width: 12%; }
 }
+
+/* Sales lists: the overdue count that filters to those records */
+.sl-late { color: var(--danger, #c0392b); font-weight: 600; }

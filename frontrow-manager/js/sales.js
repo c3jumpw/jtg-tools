@@ -58,11 +58,14 @@ async function viewList(main, seq, x, key) {
   const statuses = d.statuses || [];
   const closedType = (name) => { const s = statuses.find((st) => st.name === name); return s ? s.type === 'closed' : false; };
 
-  const search = h('input', { type: 'search', placeholder: `Find a ${d.one}`, 'aria-label': `Find a ${d.one}` });
+  const search = h('input', { type: 'search', placeholder: `Find a ${d.one}  ( / )`, 'aria-label': `Find a ${d.one}`, 'aria-keyshortcuts': '/' });
   const status = h('select', { 'aria-label': 'Status' }, [h('option', { value: '' }, 'Every status'), ...statuses.map((s) => h('option', { value: s.name }, s.name))]);
+  const STATUS_KEY = `sales.status.${key}`;
+  status.value = statuses.some((st) => st.name === localStorage.getItem(STATUS_KEY)) ? localStorage.getItem(STATUS_KEY) : '';
   // Show one person's records, as ClickUp's Assignee filter does. Kept per list in this browser.
   const WHO_KEY = `sales.who.${key}`;
   const people = [...new Set(d.records.flatMap((r) => r.assignees || []))].sort((a, b) => a.localeCompare(b));
+  const hasPeople = people.length > 0;
   const who = h('select', { 'aria-label': 'Assigned to' }, [h('option', { value: '' }, 'Anyone'), h('option', { value: '-' }, 'No one assigned'), ...people.map((p) => h('option', { value: p }, p))]);
   who.value = [...people, '-'].includes(localStorage.getItem(WHO_KEY)) ? localStorage.getItem(WHO_KEY) : '';
   // Show records whose next action (due date for CRM tasks) is overdue, today or this week. Kept per list in this browser.
@@ -117,6 +120,7 @@ async function viewList(main, seq, x, key) {
     if (col === 'Status') { const n = statuses.findIndex((st) => st.name === r.status); return n < 0 ? statuses.length : n; }
     if (col === 'Priority') return r.priority ? PRI_RANK[r.priority] ?? 4 : null;
     if (col === 'Updated') return r.updated_at || null;
+    if (col === 'Assigned to') return (r.assignees || []).join(', ') || null;
     if (col === 'Due' || col === dateCol) return dayOfRow(r) || null;
     const f = r.cells[col];
     if (!f) return null;
@@ -210,6 +214,7 @@ async function viewList(main, seq, x, key) {
   function draw() {
     const rows = isBoard() ? shown() : sorted(shown());
     drawBulk(rows);
+    drawChips();
     count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}`;
     if (!rows.length) { fill(body, h('div', { class: 'empty' }, d.records.length ? 'Nothing matches.' : `No ${d.one}s yet.`)); return; }
     if (isBoard()) {
@@ -253,12 +258,13 @@ async function viewList(main, seq, x, key) {
       h('thead', {}, h('tr', {}, [can ? h('th', { class: 'wk-pick' }, h('input', {
         type: 'checkbox', 'aria-label': `Select every ${d.one} shown`, checked: rows.length > 0 && rows.slice(0, 500).every((r) => picked.has(r.clickup_id)),
         onchange: (e) => { rows.slice(0, 500).forEach((r) => (e.target.checked ? picked.add(r.clickup_id) : picked.delete(r.clickup_id))); draw(); }
-      })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head)])),
+      })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...(hasPeople ? ['Assigned to'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head)])),
       h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: picked.has(r.clickup_id) ? 'wk-picked' : null }, [
         can ? h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(r)) : null,
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
         h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
         can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
+        hasPeople ? h('td', { 'data-label': 'Assigned to' }, (r.assignees || []).length ? r.assignees.join(', ') : h('span', { class: 'muted' }, '—')) : null,
         ...d.columns.map((c) => h('td', { 'data-label': c }, can && c === dateCol ? dateInput(r) : cell(x, r.cells[c], r.closed || closedType(r.status)))),
         can && key === 'crm-tasks' ? h('td', { 'data-label': 'Due' }, dateInput(r)) : null,
         h('td', { 'data-label': 'Updated' }, x.fmtDate(r.updated_at, false))
@@ -267,8 +273,25 @@ async function viewList(main, seq, x, key) {
   }
 
   const count = h('span', { class: 'muted' });
+  // How many open records have a next action (due date for CRM tasks) that has passed; a click shows just those.
+  const lateBtn = h('button', { type: 'button', class: 'btn btn-link btn-sm sl-late', hidden: true, onclick: () => { when.value = 'late'; when.dispatchEvent(new Event('change')); } });
+  const clearBtn = h('button', {
+    type: 'button', class: 'btn btn-link btn-sm', hidden: true,
+    onclick: () => {
+      search.value = ''; status.value = ''; who.value = ''; when.value = '';
+      [STATUS_KEY, WHO_KEY, WHEN_KEY].forEach((k) => localStorage.removeItem(k));
+      draw();
+    }
+  }, 'Clear filters');
+  function drawChips() {
+    const late = dateCol ? d.records.filter((r) => !r.closed && dayOfRow(r) && dayOfRow(r) < today()).length : 0;
+    lateBtn.hidden = !late || when.value === 'late';
+    lateBtn.textContent = `${late} overdue`;
+    lateBtn.setAttribute('aria-label', `Show the ${late} ${late === 1 ? d.one : `${d.one}s`} whose ${key === 'crm-tasks' ? 'due date' : 'next action date'} has passed`);
+    clearBtn.hidden = !(search.value || status.value || who.value || when.value);
+  }
   search.addEventListener('input', draw);
-  status.addEventListener('change', draw);
+  status.addEventListener('change', () => { if (status.value) localStorage.setItem(STATUS_KEY, status.value); else localStorage.removeItem(STATUS_KEY); draw(); });
   when.addEventListener('change', () => { if (when.value) localStorage.setItem(WHEN_KEY, when.value); else localStorage.removeItem(WHEN_KEY); draw(); });
   who.addEventListener('change', () => { if (who.value) localStorage.setItem(WHO_KEY, who.value); else localStorage.removeItem(WHO_KEY); draw(); });
   closedBox.addEventListener('change', () => { VIEW.closed = closedBox.checked; draw(); });
@@ -282,7 +305,7 @@ async function viewList(main, seq, x, key) {
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
-    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count, lateBtn, clearBtn]),
     bulk,
     body
   );
