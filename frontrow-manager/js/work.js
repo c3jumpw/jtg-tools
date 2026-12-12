@@ -465,6 +465,7 @@ async function viewProject(main, seq, x, id, openId) {
     const items = shown();
     if (VIEW.mode === 'board') picked.clear();
     drawBulk();
+    drawChips();
     count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
     if (VIEW.mode === 'board') {
       fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
@@ -513,7 +514,7 @@ async function viewProject(main, seq, x, id, openId) {
         h('h3', {}, toggle),
         folded ? null : [
           group.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable wk-table' }, [
-            h('thead', {}, h('tr', {}, [h('th', { class: 'wk-pick' }, allBox), ...['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t))])),
+            h('thead', {}, h('tr', {}, [h('th', { class: 'wk-pick' }, allBox), ...['Item', 'Assignees', 'Priority', 'Due', 'Status'].map(headCell)])),
             h('tbody', {}, group.flatMap((i) => [row(i, false), ...(opened.has(i.id) ? [...kids(i).map((c) => row(c, true)), subAdd(i)] : [])]))
           ])) : null,
           g.status ? quickAdd(g.status) : null
@@ -553,6 +554,18 @@ async function viewProject(main, seq, x, id, openId) {
     return cmp ? [...list].sort(cmp) : list;
   }
 
+  /** A column heading. Item, Priority and Due sort the list when clicked (the same as the Sort menu); a second click goes back to as added. */
+  function headCell(t) {
+    const by = { Item: 'title', Priority: 'priority', Due: 'due' }[t];
+    if (!by) return h('th', {}, t);
+    const on = sortSel.value === by;
+    const label = on ? `${t}, sorted. Click to go back to the order added` : `Sort by ${t.toLowerCase()}`;
+    return h('th', { 'aria-sort': on ? 'ascending' : null }, h('button', {
+      type: 'button', class: 'sl-sort', 'aria-label': label, title: label,
+      onclick: () => { sortSel.value = on ? '' : by; remember(); draw(); }
+    }, [t, h('span', { class: 'sl-sort-mark', 'aria-hidden': 'true' }, on ? ' ▲' : '')]));
+  }
+
   /** ClickUp's bulk bar: what you change here applies to every ticked item. */
   function drawBulk() {
     const ids = [...picked].filter((pk) => d.items.some((i) => i.id === pk));
@@ -565,18 +578,45 @@ async function viewProject(main, seq, x, id, openId) {
       picked.clear();
       x.renderApp();
     };
+    // Adds the person to each item's assignees, keeping the people already on it.
+    const addPerson = async (pId) => {
+      let done = 0;
+      for (const pk of ids) {
+        const item = d.items.find((i) => i.id === pk);
+        const now = item.assignee_ids || [];
+        if (now.includes(pId) || await send(x, { op: 'update', id: pk, change: 'assignees', value: [...now, pId] })) done += 1;
+      }
+      x.toast(`${nameOf(pId)} assigned to ${done} item${done === 1 ? '' : 's'}.`);
+      picked.clear();
+      x.renderApp();
+    };
     fill(bulk,
       h('strong', {}, `${ids.length} selected`),
       h('select', { 'aria-label': 'Set the status of the selected items', onchange: (e) => e.target.value && apply('status', e.target.value, 'Status changed') },
         [h('option', { value: '' }, 'Status…'), ...statuses.map((st) => h('option', { value: st.name }, st.name))]),
       h('select', { 'aria-label': 'Set the priority of the selected items', onchange: (e) => e.target.value && apply('priority', e.target.value === 'none' ? null : e.target.value, 'Priority changed') },
         [h('option', { value: '' }, 'Priority…'), ...PRI.map((p) => h('option', { value: p }, p)), h('option', { value: 'none' }, 'No priority')]),
+      PEOPLE && PEOPLE.size ? h('select', { 'aria-label': 'Add a person to the selected items', onchange: (e) => e.target.value && addPerson(e.target.value) },
+        [h('option', { value: '' }, 'Assign…'), ...[...PEOPLE.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([pId, name]) => h('option', { value: pId }, name))]) : null,
       h('label', { class: 'wk-bulk-due' }, ['Due ', h('input', { type: 'date', 'aria-label': 'Set the due date of the selected items', onchange: (e) => apply('due', e.target.value, e.target.value ? 'Due date set' : 'Due date cleared') })]),
       h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
     );
   }
 
   const count = h('span', { class: 'muted' });
+  // How many open items are overdue; a click shows just those. Clear filters puts the list back to everything.
+  const lateBtn = h('button', { type: 'button', class: 'btn btn-link btn-sm sl-late', hidden: true, onclick: () => { dueSel.value = 'late'; remember(); draw(); } });
+  const clearBtn = h('button', {
+    type: 'button', class: 'btn btn-link btn-sm', hidden: true,
+    onclick: () => { search.value = ''; whose.value = ''; dueSel.value = ''; remember(); draw(); }
+  }, 'Clear filters');
+  function drawChips() {
+    const late = top.filter((i) => !i.closed && dueWhen(i) === 'late').length;
+    lateBtn.hidden = !late || dueSel.value === 'late';
+    lateBtn.textContent = `${late} overdue`;
+    lateBtn.setAttribute('aria-label', `Show the ${late} overdue item${late === 1 ? '' : 's'}`);
+    clearBtn.hidden = !(search.value || whose.value || dueSel.value);
+  }
   search.addEventListener('input', draw);
   whose.addEventListener('change', () => { remember(); draw(); });
   dueSel.addEventListener('change', () => { remember(); draw(); });
@@ -592,7 +632,7 @@ async function viewProject(main, seq, x, id, openId) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count, lateBtn, clearBtn]),
     bulk,
     body
   );

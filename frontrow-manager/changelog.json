@@ -621,6 +621,21 @@
         "Leads and deals with no next action date stay out of My work; set one to see it there.",
         "The From filter's CRM option shows CRM tasks and these follow-ups together."
       ]
+    },
+    {
+      "id": "mkc-core-work-lists-catch-up",
+      "date": "2026-12-12",
+      "version": "3.12",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work lists sort by column, show what's overdue and assign in bulk",
+      "summary": "In a Work list, click the Item, Priority or Due heading to sort by it, and click it again to go back to the order added. A red overdue count shows how many open items are past due, and a click shows just those. Clear filters resets the search, Whose items and Due filters. Tick several items and pick a person under Assign to add them to every one.",
+      "details": [
+        "Assigning in bulk keeps the people already on each item.",
+        "The heading you sort by and the Sort menu stay in step, and the choice is remembered for that list."
+      ]
     }
   ]
 }
