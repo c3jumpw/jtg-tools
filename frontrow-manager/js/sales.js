@@ -65,6 +65,12 @@ async function viewList(main, seq, x, key) {
   const people = [...new Set(d.records.flatMap((r) => r.assignees || []))].sort((a, b) => a.localeCompare(b));
   const who = h('select', { 'aria-label': 'Assigned to' }, [h('option', { value: '' }, 'Anyone'), h('option', { value: '-' }, 'No one assigned'), ...people.map((p) => h('option', { value: p }, p))]);
   who.value = [...people, '-'].includes(localStorage.getItem(WHO_KEY)) ? localStorage.getItem(WHO_KEY) : '';
+  // Show records whose next action (due date for CRM tasks) is overdue, today or this week. Kept per list in this browser.
+  const WHEN_KEY = `sales.when.${key}`;
+  const when = h('select', { 'aria-label': key === 'crm-tasks' ? 'Due' : 'Next action date' }, [
+    ['', key === 'crm-tasks' ? 'Any due date' : 'Any next action'], ['late', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['none', 'No date']
+  ].map(([v, l]) => h('option', { value: v }, l)));
+  when.value = ['late', 'today', 'week', 'none'].includes(localStorage.getItem(WHEN_KEY)) ? localStorage.getItem(WHEN_KEY) : '';
   const closedBox = h('input', { type: 'checkbox', checked: VIEW.closed });
   const body = h('div', {});
   const isBoard = () => key === 'pipeline' && VIEW.board;
@@ -186,7 +192,18 @@ async function viewList(main, seq, x, key) {
   function shown() {
     const q = search.value.trim().toLowerCase();
     const a = who.value;
-    return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q))
+    const t = today();
+    const week = new Date(Date.parse(`${t}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+    const dayOk = (r) => {
+      if (!dateCol || !when.value) return true;
+      const day = dayOfRow(r);
+      if (when.value === 'none') return !day;
+      if (!day) return false;
+      if (when.value === 'late') return day < t;
+      if (when.value === 'today') return day === t;
+      return day >= t && day <= week;
+    };
+    return d.records.filter((r) => dayOk(r) && (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q))
       && (!a || (a === '-' ? !(r.assignees || []).length : (r.assignees || []).includes(a))));
   }
 
@@ -252,6 +269,7 @@ async function viewList(main, seq, x, key) {
   const count = h('span', { class: 'muted' });
   search.addEventListener('input', draw);
   status.addEventListener('change', draw);
+  when.addEventListener('change', () => { if (when.value) localStorage.setItem(WHEN_KEY, when.value); else localStorage.removeItem(WHEN_KEY); draw(); });
   who.addEventListener('change', () => { if (who.value) localStorage.setItem(WHO_KEY, who.value); else localStorage.removeItem(WHO_KEY); draw(); });
   closedBox.addEventListener('change', () => { VIEW.closed = closedBox.checked; draw(); });
   const seg = key === 'pipeline' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [[true, 'Board'], [false, 'List']].map(([b, l]) => h('button', {
@@ -264,7 +282,7 @@ async function viewList(main, seq, x, key) {
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
-    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
     bulk,
     body
   );
