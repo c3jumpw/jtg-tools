@@ -487,6 +487,8 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 
 /* Sales (js/sales.js): the CRM's lists and records in MKC Core */
 .sl-total { font-weight: 700; font-size: 13px; margin: -4px 0 8px; color: var(--steel); }
+.sl-embed-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.sl-embed-head .sub { color: var(--steel); font-size: 14px; }
 .sl-fields { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 6px 14px; margin: 0; }
 .sl-fields dt { font-weight: 600; color: var(--steel); font-size: 13px; }
 .sl-fields dd { margin: 0; overflow-wrap: anywhere; }
