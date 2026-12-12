@@ -67,7 +67,7 @@ async function viewList(main, seq, x, key) {
   const dateCol = key === 'crm-tasks' ? 'Due' : (d.columns.includes('Next Action Date') ? 'Next Action Date' : null);
 
   /** A change made right in the list, as on the record: saved, then shown without reloading the list. */
-  async function change(r, what, value, msg) {
+  async function change(r, what, value, msg, redraw = true) {
     const res = await send(x, { op: 'update', id: r.clickup_id, change: what, value }, msg);
     if (res) {
       if (what === 'status') { r.status = value; r.closed = closedType(value); }
@@ -78,7 +78,8 @@ async function viewList(main, seq, x, key) {
         else delete r.cells['Next Action Date'];
       }
     }
-    draw();
+    if (redraw) draw();
+    return res;
   }
   const statusSelect = (r) => h('select', { class: 'wk-status', 'aria-label': `Status of ${r.name}`, value: r.status, onchange: (e) => change(r, 'status', e.target.value, 'Status changed and logged.') },
     (statuses.some((s) => s.name === r.status) ? statuses : [{ name: r.status }, ...statuses]).map((s) => h('option', { value: s.name }, s.name)));
@@ -141,6 +142,42 @@ async function viewList(main, seq, x, key) {
     }, [col, h('span', { class: 'sl-sort-mark', 'aria-hidden': 'true' }, on ? (sort.dir === 'desc' ? ' ▼' : ' ▲') : '')]));
   }
 
+  // Tick records to change their status, priority or date together, as in ClickUp. Each change saves and logs as on the record.
+  const picked = new Set();
+  const bulk = h('div', { class: 'wk-bulk', role: 'region', 'aria-label': `Change the selected ${d.one}s`, hidden: true });
+  const pickBox = (r) => h('input', {
+    type: 'checkbox', 'aria-label': `Select ${r.name}`, checked: picked.has(r.clickup_id),
+    onchange: (e) => { if (e.target.checked) picked.add(r.clickup_id); else picked.delete(r.clickup_id); draw(); }
+  });
+  function drawBulk(rows) {
+    const ids = [...picked].filter((pk) => rows.some((r) => r.clickup_id === pk));
+    if (!can || isBoard() || !ids.length) { fill(bulk); bulk.hidden = true; return; }
+    bulk.hidden = false;
+    const apply = async (what, value, label) => {
+      bulk.querySelectorAll('select, input, button').forEach((el) => { el.disabled = true; });
+      let done = 0;
+      for (const pk of ids) {
+        const r = d.records.find((rec) => rec.clickup_id === pk);
+        if (r && await change(r, what, value, null, false)) done += 1;
+      }
+      x.toast(`${label} on ${done} ${done === 1 ? d.one : `${d.one}s`}${done < ids.length ? `; ${ids.length - done} didn’t save` : ''}.`, done < ids.length ? 'err' : undefined);
+      picked.clear();
+      draw();
+    };
+    fill(bulk,
+      h('strong', {}, `${ids.length} selected`),
+      h('select', { 'aria-label': `Set the status of the selected ${d.one}s`, onchange: (e) => e.target.value && apply('status', e.target.value, 'Status changed and logged') },
+        [h('option', { value: '' }, 'Status…'), ...statuses.map((st) => h('option', { value: st.name }, st.name))]),
+      h('select', { 'aria-label': `Set the priority of the selected ${d.one}s`, onchange: (e) => e.target.value && apply('priority', e.target.value, 'Priority changed') },
+        [h('option', { value: '' }, 'Priority…'), ...PRI.map((p) => h('option', { value: p }, p)), h('option', { value: 'none' }, 'No priority')]),
+      dateCol ? h('label', { class: 'wk-bulk-due' }, [`${dateCol} `, h('input', {
+        type: 'date', 'aria-label': `Set the ${dateCol} of the selected ${d.one}s`,
+        onchange: (e) => apply(key === 'crm-tasks' ? 'due' : 'next_action', e.target.value, e.target.value ? `${dateCol} set` : `${dateCol} cleared`)
+      })]) : null,
+      h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
+    );
+  }
+
   function shown() {
     const q = search.value.trim().toLowerCase();
     return d.records.filter((r) => (VIEW.closed || status.value || !r.closed) && (!status.value || r.status === status.value) && (!q || r.find.includes(q)));
@@ -148,6 +185,7 @@ async function viewList(main, seq, x, key) {
 
   function draw() {
     const rows = isBoard() ? shown() : sorted(shown());
+    drawBulk(rows);
     count.textContent = `${rows.length} ${rows.length === 1 ? d.one : `${d.one}s`}`;
     if (!rows.length) { fill(body, h('div', { class: 'empty' }, d.records.length ? 'Nothing matches.' : `No ${d.one}s yet.`)); return; }
     if (isBoard()) {
@@ -187,8 +225,12 @@ async function viewList(main, seq, x, key) {
       return;
     }
     fill(body, h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head))),
-      h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', {}, [
+      h('thead', {}, h('tr', {}, [can ? h('th', { class: 'wk-pick' }, h('input', {
+        type: 'checkbox', 'aria-label': `Select every ${d.one} shown`, checked: rows.length > 0 && rows.slice(0, 500).every((r) => picked.has(r.clickup_id)),
+        onchange: (e) => { rows.slice(0, 500).forEach((r) => (e.target.checked ? picked.add(r.clickup_id) : picked.delete(r.clickup_id))); draw(); }
+      })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head)])),
+      h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: picked.has(r.clickup_id) ? 'wk-picked' : null }, [
+        can ? h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(r)) : null,
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, r.name)),
         h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
         can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
@@ -214,6 +256,7 @@ async function viewList(main, seq, x, key) {
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
     h('div', { class: 'toolbar' }, [search, status, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
+    bulk,
     body
   );
   draw();
