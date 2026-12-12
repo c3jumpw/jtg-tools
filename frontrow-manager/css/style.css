@@ -492,6 +492,20 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .wk-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: grid; gap: 6px; }
 .wk-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
 .wk-status { max-width: 100%; }
+.wk-fold { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; text-transform: capitalize; }
+.wk-fold:hover { background: #ECEEF2; }
+.wk-chev { width: 12px; color: var(--steel); }
+.wk-quick { margin-top: 8px; }
+.wk-quick input { width: 100%; border: 1px dashed var(--line); background: transparent; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 14px; }
+.wk-quick input:focus { border-style: solid; background: #fff; }
+.wk-cell { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 14px; max-width: 150px; }
+.wk-cell:hover, .wk-cell:focus { border-color: var(--line); background: #fff; }
+.wk-cell.wk-late { color: var(--danger); font-weight: 700; }
+.wk-pri-urgent { color: var(--danger); font-weight: 700; }
+.wk-pri-high { color: #B26A00; font-weight: 600; }
+.wk-pri-none { color: var(--steel); }
+.wk-card[draggable=true] { cursor: grab; }
+.wk-col.wk-drop { outline: 2px dashed var(--blue-deep); outline-offset: -4px; }
 .wk-item { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .wk-item-main { display: grid; gap: 14px; }
 .wk-item-side { position: sticky; top: 12px; }
