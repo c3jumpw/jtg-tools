@@ -697,6 +697,22 @@
         "Views are kept in this browser, up to 20 for each list.",
         "Each Work project and each Sales list has its own views."
       ]
+    },
+    {
+      "id": "mkc-core-calendar",
+      "date": "2026-12-12",
+      "version": "3.17",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Calendar view in Work",
+      "summary": "Open a Work project and choose Calendar beside List and Board to see its items on the days they're due, a month at a time. Drag an item to another day to move its due date, or from the No due date tray onto a day to give it one. My work has a Calendar too, showing everything due that's assigned to you, CRM follow-ups included.",
+      "details": [
+        "Previous, Next and Today move between months, and the calendar remembers the month while the app is open.",
+        "The project's filters still apply, so a saved view can be shown as a calendar.",
+        "On a phone, the calendar lists the days that have something due."
+      ]
     }
   ]
 }

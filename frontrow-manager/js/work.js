@@ -1,6 +1,6 @@
 /* MKC Core's Work space in MKC Core: a sidebar of the spaces and projects
- * you can see (as in ClickUp), My work, a space's page, list and board
- * views, and one item with everything ClickUp kept on a task
+ * you can see (as in ClickUp), My work, a space's page, list, board and
+ * calendar views, and one item with everything ClickUp kept on a task
  * (status, priority, dates, assignees, watchers, tags, custom fields,
  * checklist, time, repeats, sub-items, CRM links, comments).
  *
@@ -9,6 +9,7 @@
 
 import { SALES_KEY_OF } from './sales.js';
 import { viewsMenu } from './views.js';
+import { monthCalendar, movedDue } from './calendar.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -17,7 +18,7 @@ const FIELD_TYPES = [['text', 'Text'], ['number', 'Number'], ['money', 'Money'],
 const HEX = /^#[0-9a-f]{6}$/i;
 
 let PEOPLE = null;
-const VIEW = { mode: localStorage.getItem('work.mode') === 'board' ? 'board' : 'list' };
+const VIEW = { mode: ['board', 'calendar'].includes(localStorage.getItem('work.mode')) ? localStorage.getItem('work.mode') : 'list' };
 
 export async function viewWork(main, seq, x, a, b, c) {
   const { api } = x;
@@ -227,12 +228,14 @@ async function viewHome(main, seq, x, spaceList, openId) {
   if (x.stale(seq)) return;
   const items = mine.items || [];
   const src = { work: ['Work', 'blue'], crm: ['CRM', 'published'], office: ['Office', 'archived'] };
+  // Where an item opens: Work items in the panel, CRM records on their Sales page, office tasks in ClickUp.
+  const link = (i, attrs = {}) => (i.source === 'work'
+    ? h('a', { ...attrs, href: `#/work/m/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)
+    : i.record && /^[a-z-]+$/.test(i.record.key)
+      ? h('a', { ...attrs, href: `#/${i.record.key}/${encodeURIComponent(i.record.id)}` }, i.title)
+      : (i.url ? h('a', { ...attrs, href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : h('span', attrs, i.title)));
   const row = (i) => h('tr', {}, [
-    h('td', { 'data-label': 'Item' }, i.source === 'work'
-      ? h('a', { href: `#/work/m/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)
-      : i.record && /^[a-z-]+$/.test(i.record.key)
-        ? h('a', { href: `#/${i.record.key}/${encodeURIComponent(i.record.id)}` }, i.title)
-        : (i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : i.title)),
+    h('td', { 'data-label': 'Item' }, link(i)),
     h('td', { 'data-label': 'From' }, [badge(src[i.source][0], src[i.source][1]), h('span', { class: 'muted' }, ` ${i.where}`)]),
     h('td', { 'data-label': 'Status' }, i.status),
     h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
@@ -244,11 +247,27 @@ async function viewHome(main, seq, x, spaceList, openId) {
   const mineFold = new Set(JSON.parse(localStorage.getItem('work.mine.fold') || '[]'));
   const mineBody = h('div', {});
   const mineHead = h('h2', { id: 'wk-mine' });
-  const mineSection = h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [h('div', { class: 'wk-mine-head' }, [mineHead, items.length ? from : null]), mineBody]);
+  // My work as a list in due groups, or as a month calendar of what's due (js/calendar.js).
+  let mineMode = localStorage.getItem('work.mine.mode') === 'calendar' ? 'calendar' : 'list';
+  const mineSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'My work view' }, [['list', 'List'], ['calendar', 'Calendar']].map(([m, l]) => h('button', {
+    type: 'button', 'aria-pressed': String(mineMode === m),
+    onclick: (e) => { mineMode = m; localStorage.setItem('work.mine.mode', m); mineSeg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); drawMine(); }
+  }, l)));
+  const mineSection = h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [h('div', { class: 'wk-mine-head' }, [mineHead, items.length ? from : null, items.length ? mineSeg : null]), mineBody]);
   const drawMine = () => {
     const list = items.filter((i) => !from.value || i.source === from.value);
     mineHead.textContent = `My work (${list.length})`;
     if (!list.length) { fill(mineBody, h('div', { class: 'empty' }, items.length ? 'Nothing from there is assigned to you.' : 'Nothing open is assigned to you.')); return; }
+    if (mineMode === 'calendar') {
+      const undated = list.filter((i) => !i.due_at).length;
+      fill(mineBody,
+        monthCalendar(x, {
+          scope: 'mine', items: list, redraw: drawMine,
+          chip: (i) => link(i, { class: `cal-item cal-src-${i.source}`, title: [i.title, i.where, i.status].filter(Boolean).join(' · ') })
+        }),
+        undated ? h('p', { class: 'muted cal-hint' }, `${undated} item${undated === 1 ? ' has' : 's have'} no due date, so ${undated === 1 ? 'it shows' : 'they show'} only in the list.`) : null);
+      return;
+    }
     fill(mineBody, ...dueGroups(list).map((g) => {
       const folded = mineFold.has(g.key);
       return h('div', { class: `wk-mine-group wk-mine-${g.key}` }, [
@@ -501,11 +520,23 @@ async function viewProject(main, seq, x, id, openId) {
 
   function draw() {
     const items = shown();
-    if (VIEW.mode === 'board') picked.clear();
+    if (VIEW.mode !== 'list') picked.clear();
     drawBulk();
     drawChips();
     views.refresh();
     count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
+    if (VIEW.mode === 'calendar') {
+      // The month calendar (js/calendar.js): drag an item to another day, or from No due date onto a day, to set its due date.
+      fill(body, monthCalendar(x, {
+        scope: `work.${pid}`, items, undated: true, redraw: draw,
+        onMove: (i, day) => save(i, 'due', day ? movedDue(i, day) : '', day ? 'Due date moved.' : 'Due date cleared.'),
+        chip: (i) => h('a', {
+          class: `cal-item${i.closed ? ' cal-closed' : ''}${i.id === openId ? ' wk-open' : ''}`, href: `#/work/p/${pid}/${i.id}`,
+          'aria-current': i.id === openId ? 'true' : null, title: [i.title, i.status, i.priority, who(i)].filter(Boolean).join(' · ')
+        }, [i.priority ? h('span', { class: `cal-pri cal-pri-${i.priority}`, 'aria-hidden': 'true' }) : null, i.title])
+      }));
+      return;
+    }
     if (VIEW.mode === 'board') {
       fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
         const col = items.filter((i) => i.status === s.name);
@@ -670,7 +701,7 @@ async function viewProject(main, seq, x, id, openId) {
       groupSel.value = v.group || 'status'; if (!groupSel.value) groupSel.value = 'status'; sortSel.value = v.sort || '';
       remember(); draw();
     });
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board']].map(([m, l]) => h('button', {
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board'], ['calendar', 'Calendar']].map(([m, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.mode === m),
     onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
   }, l)));
