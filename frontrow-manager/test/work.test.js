@@ -270,3 +270,28 @@ test('ClickUp features: checklist, time, watchers, custom fields, estimates, rep
   res = await call(h, '/api/work?view=people', { cookie: as('mgr') });
   assert.deepEqual((await res.json()).people.map((p) => p.name), ['Avery Account', 'Bea Boss', 'Morgan Manager']);
 });
+
+test('search: Work items in spaces you can see and Sales records by name, open first', async () => {
+  world();
+  const h = await work();
+  const { searchTerm } = await import('../lib/search.js');
+  assert.equal(searchTerm(' acme*,(x) '), 'acme x', 'filter characters are taken out');
+  const jtg = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  const sa = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'super-admin', name: 'SA', kind: 'tasks' }))).json()).project;
+  await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Email Acme the invoice' }));
+  await call(h, '/api/work', post('boss', { op: 'create', project: sa.id, title: 'Acme secret plan' }));
+
+  let res = await call(h, '/api/work?view=search&q=acme', { cookie: as('mgr') });
+  assert.equal(res.status, 200);
+  let r = await res.json();
+  assert.deepEqual(r.work.map((i) => [i.title, i.where]), [['Email Acme the invoice', 'JTG › JTG admin']], 'a private space stays hidden from a manager');
+  assert.deepEqual(r.sales.map((s) => [s.name, s.key]).sort(), [['Acme rebrand (deal)', 'crm-tasks'], ['Call Acme back', 'crm-tasks']]);
+
+  r = await (await call(h, '/api/work?view=search&q=ACME', { cookie: as('boss') })).json();
+  assert.equal(r.work.length, 2, 'a super admin sees every space, and case does not matter');
+
+  r = await (await call(h, '/api/work?view=search&q=a', { cookie: as('mgr') })).json();
+  assert.deepEqual([r.work.length, r.sales.length], [0, 0], 'one letter finds nothing');
+  res = await call(h, '/api/work?view=search&q=acme', { cookie: as('am') });
+  assert.equal(res.status, 403);
+});

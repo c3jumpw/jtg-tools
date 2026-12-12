@@ -8,7 +8,7 @@
  */
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
-import { viewWork } from './work.js';
+import { viewWork, openSearch } from './work.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 
 const app = document.getElementById('app');
@@ -219,6 +219,14 @@ window.addEventListener('hashchange', () => {
   lastHash = location.hash;
   current = parseHash();
   if (state.me) renderApp();
+});
+
+// Ctrl+K or ⌘K opens search (js/work.js) for those who see Work and Sales.
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k' && state.me && rank() >= RANK.manager) {
+    e.preventDefault();
+    openSearch(WORK_KIT);
+  }
 });
 
 window.addEventListener('beforeunload', (e) => {
