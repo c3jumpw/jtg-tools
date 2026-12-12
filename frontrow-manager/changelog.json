@@ -532,6 +532,22 @@
         "Fold a group away with its arrow; MKC Core remembers it and your filter in this browser.",
         "Overdue is marked in red so it stands out."
       ]
+    },
+    {
+      "id": "mkc-core-sales-bulk",
+      "date": "2026-12-12",
+      "version": "3.6",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Change many Sales records at once",
+      "summary": "In Leads, Contacts, CRM tasks and the Pipeline list, tick several records, or tick the top box for every one shown, then set their status, priority or next action date (due date for CRM tasks) together, as in ClickUp.",
+      "details": [
+        "Each record's change saves and logs exactly as it would on the record, and goes on to ClickUp so the CRM shows it.",
+        "If any don't save, MKC Core says how many.",
+        "My work's groups now line up their columns."
+      ]
     }
   ]
 }

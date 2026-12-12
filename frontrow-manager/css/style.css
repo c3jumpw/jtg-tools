@@ -587,3 +587,11 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 .wk-mine-head select { max-width: 200px; }
 .wk-mine-group h3 { margin: 14px 0 6px; font-size: 14px; }
 .wk-mine-late h3 .wk-fold { color: var(--danger); }
+/* My work: the same column widths in every group */
+@media (min-width: 760px) {
+  .wk-mine-group table { table-layout: fixed; width: 100%; }
+  .wk-mine-group th:nth-child(1) { width: 34%; }
+  .wk-mine-group th:nth-child(2) { width: 27%; }
+  .wk-mine-group th:nth-child(3) { width: 15%; }
+  .wk-mine-group th:nth-child(4), .wk-mine-group th:nth-child(5) { width: 12%; }
+}
