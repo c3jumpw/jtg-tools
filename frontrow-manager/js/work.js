@@ -191,6 +191,13 @@ function newProject(x, spaces, chosen) {
 
 /* ---------- a project: list or board ---------- */
 
+// Per-person settings for a project's page, kept in this browser: which
+// status groups are folded, whose items show, and whether closed ones do.
+const prefs = (pid) => { try { return JSON.parse(localStorage.getItem(`work.p.${pid}`)) || {}; } catch { return {}; } };
+const savePrefs = (pid, p) => localStorage.setItem(`work.p.${pid}`, JSON.stringify(p));
+// After a quick add, the same status's add box takes the focus again, so a list can be typed in one after another.
+let QUICK = null;
+
 async function viewProject(main, seq, x, id) {
   const { h, fill, pageHead, badge } = x;
   let d;
@@ -198,64 +205,139 @@ async function viewProject(main, seq, x, id) {
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   document.title = `${d.project.name} · Work · MKC Core`;
+  const pid = d.project.id;
   const statuses = d.project.statuses;
+  const pref = prefs(pid);
+  const fold = new Set(pref.fold || []);
+  const me = x.me().personId;
   const top = d.items.filter((i) => !i.parent_id);
   const subs = (i) => d.items.filter((c) => c.parent_id === i.id).length;
-  const search = h('input', { type: 'search', placeholder: 'Filter by title or tag', 'aria-label': 'Filter items' });
-  const body = h('div', {});
   const who = (i) => (i.assignee_ids || []).map(nameOf).join(', ');
+  const save = async (i, change, value, msg) => {
+    const r = await send(x, { op: 'update', id: i.id, change, value }, msg);
+    if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is on the list.');
+    if (r) x.renderApp();
+    return r;
+  };
 
-  const statusSelect = (i) => h('select', {
-    class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status,
-    onchange: async (e) => {
-      const r = await send(x, { op: 'update', id: i.id, change: 'status', value: e.target.value }, 'Status changed.');
-      if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is on the list.');
-      if (r) x.renderApp();
-    }
-  }, statuses.map((s) => h('option', { value: s.name }, s.name)));
+  const search = h('input', { type: 'search', placeholder: 'Filter by title or tag', 'aria-label': 'Filter items' });
+  const people = [...new Set(top.flatMap((i) => i.assignee_ids || []))].filter((p) => p !== me).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const whose = h('select', { 'aria-label': 'Whose items' }, [
+    h('option', { value: '' }, 'Everyone'),
+    me ? h('option', { value: 'me' }, 'Me') : null,
+    h('option', { value: 'none' }, 'Unassigned'),
+    ...people.map((p) => h('option', { value: p }, nameOf(p)))
+  ]);
+  whose.value = pref.whose && (pref.whose === 'me' || pref.whose === 'none' || people.includes(pref.whose)) ? pref.whose : '';
+  const closedBox = h('input', { type: 'checkbox', checked: Boolean(pref.closed) });
+  const body = h('div', {});
+  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked });
+
+  const statusSelect = (i) => h('select', { class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
+    statuses.map((s) => h('option', { value: s.name }, s.name)));
+  const priSelect = (i) => h('select', { class: `wk-cell wk-pri-${i.priority || 'none'}`, 'aria-label': `Priority of ${i.title}`, value: i.priority || '', onchange: (e) => save(i, 'priority', e.target.value || null, 'Priority changed.') },
+    [h('option', { value: '' }, '—'), ...PRI.map((p) => h('option', { value: p }, p))]);
+  const dueInput = (i) => h('input', {
+    type: 'date', class: `wk-cell${!i.closed && i.due_at && new Date(i.due_at) < new Date() ? ' wk-late' : ''}`, 'aria-label': `Due date of ${i.title}`, value: dayOf(i.due_at),
+    onchange: (e) => save(i, 'due', e.target.value, e.target.value ? 'Due date saved.' : 'Due date cleared.')
+  });
+
+  /** ClickUp's "+ Add task": type a title and press Enter to add it in this status. */
+  function quickAdd(status) {
+    const input = h('input', { type: 'text', maxlength: 300, placeholder: '+ Add item', 'aria-label': `Add an item in ${status.name}` });
+    const form = h('form', {
+      class: 'wk-quick',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const title = input.value.trim();
+        if (!title) return;
+        input.disabled = true;
+        const payload = { op: 'create', project: pid, title, status: status.name, assignees: whose.value === 'me' && me ? [me] : (whose.value && whose.value !== 'none' ? [whose.value] : []) };
+        const r = await send(x, payload);
+        input.disabled = false;
+        if (r) { QUICK = { pid, status: status.name }; x.renderApp(); }
+      }
+    }, [input]);
+    if (QUICK && QUICK.pid === pid && QUICK.status === status.name) { QUICK = null; setTimeout(() => input.focus(), 0); }
+    return form;
+  }
+
+  const shownStatuses = () => statuses.filter((s) => closedBox.checked || s.type !== 'closed');
+  function shown() {
+    const q = search.value.trim().toLowerCase();
+    const w = whose.value;
+    return top.filter((i) => (closedBox.checked || !i.closed)
+      && (!q || i.title.toLowerCase().includes(q) || (i.tags || []).some((t) => t.includes(q)))
+      && (!w || (w === 'me' ? (i.assignee_ids || []).includes(me) : w === 'none' ? !(i.assignee_ids || []).length : (i.assignee_ids || []).includes(w))));
+  }
 
   function draw() {
-    const q = search.value.trim().toLowerCase();
-    const shown = top.filter((i) => !q || i.title.toLowerCase().includes(q) || (i.tags || []).some((t) => t.includes(q)));
-    if (!shown.length) { fill(body, h('div', { class: 'empty' }, q ? 'Nothing matches.' : 'No items yet. Add the first one.')); return; }
+    const items = shown();
+    count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
     if (VIEW.mode === 'board') {
-      fill(body, h('div', { class: 'wk-board' }, statuses.map((s) => {
-        const col = shown.filter((i) => i.status === s.name);
-        return h('section', { class: 'wk-col', 'aria-label': s.name }, [
+      fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
+        const col = items.filter((i) => i.status === s.name);
+        const section = h('section', {
+          class: 'wk-col', 'aria-label': s.name,
+          ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-work-item')) { e.preventDefault(); section.classList.add('wk-drop'); } },
+          ondragleave: () => section.classList.remove('wk-drop'),
+          ondrop: (e) => {
+            e.preventDefault();
+            section.classList.remove('wk-drop');
+            const item = top.find((i) => i.id === e.dataTransfer.getData('text/x-work-item'));
+            if (item && item.status !== s.name) save(item, 'status', s.name, `Moved to ${s.name}.`);
+          }
+        }, [
           h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
-          ...col.map((i) => h('article', { class: 'wk-card' }, [
+          ...col.map((i) => h('article', {
+            class: 'wk-card', draggable: 'true',
+            ondragstart: (e) => { e.dataTransfer.setData('text/x-work-item', i.id); e.dataTransfer.effectAllowed = 'move'; }
+          }, [
             h('a', { href: `#/work/i/${i.id}` }, i.title),
-            h('div', { class: 'wk-meta' }, [i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : null, dueLabel(x, i.due_at, i.due_has_time), who(i) ? h('span', { class: 'muted' }, who(i)) : null]),
+            h('div', { class: 'wk-meta' }, [i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : null, dueLabel(x, i.due_at, i.due_has_time), who(i) ? h('span', { class: 'muted' }, who(i)) : null, subs(i) ? h('span', { class: 'muted' }, `${subs(i)} sub-items`) : null]),
             statusSelect(i)
-          ]))
+          ])),
+          quickAdd(s)
         ]);
+        return section;
       })));
       return;
     }
-    fill(body, ...statuses.map((s) => {
-      const group = shown.filter((i) => i.status === s.name);
-      if (!group.length) return null;
+    fill(body, ...shownStatuses().map((s) => {
+      const group = items.filter((i) => i.status === s.name);
+      const folded = fold.has(s.name);
+      const toggle = h('button', {
+        type: 'button', class: 'wk-fold', 'aria-expanded': String(!folded),
+        onclick: () => { if (fold.has(s.name)) fold.delete(s.name); else fold.add(s.name); remember(); draw(); }
+      }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(group.length))]);
       return h('section', { class: 'card wk-group', 'aria-label': s.name }, [
-        h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(group.length))]),
-        h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-          h('thead', {}, h('tr', {}, ['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, group.map((i) => h('tr', {}, [
-            h('td', { 'data-label': 'Item' }, [
-              h('a', { href: `#/work/i/${i.id}` }, i.title),
-              subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
-              i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
-              ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
-            ]),
-            h('td', { 'data-label': 'Assignees' }, who(i)),
-            h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
-            h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at, i.due_has_time)),
-            h('td', { 'data-label': 'Status' }, statusSelect(i))
-          ])))
-        ]))
-      ]);
+        h('h3', {}, toggle),
+        folded ? null : [
+          group.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable wk-table' }, [
+            h('thead', {}, h('tr', {}, ['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t)))),
+            h('tbody', {}, group.map((i) => h('tr', {}, [
+              h('td', { 'data-label': 'Item' }, [
+                h('a', { href: `#/work/i/${i.id}` }, i.title),
+                subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
+                i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
+                ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
+              ]),
+              h('td', { 'data-label': 'Assignees' }, who(i)),
+              h('td', { 'data-label': 'Priority' }, priSelect(i)),
+              h('td', { 'data-label': 'Due' }, dueInput(i)),
+              h('td', { 'data-label': 'Status' }, statusSelect(i))
+            ])))
+          ])) : null,
+          quickAdd(s)
+        ]
+      ].flat());
     }));
   }
+
+  const count = h('span', { class: 'muted' });
   search.addEventListener('input', draw);
+  whose.addEventListener('change', () => { remember(); draw(); });
+  closedBox.addEventListener('change', () => { remember(); draw(); });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board']].map(([m, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.mode === m),
     onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
@@ -265,7 +347,7 @@ async function viewProject(main, seq, x, id) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, seg]),
+    h('div', { class: 'toolbar' }, [search, whose, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count]),
     body
   );
   draw();

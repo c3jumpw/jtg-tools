@@ -410,6 +410,22 @@
         "Project cards show their open items by status.",
         "Projects still open as a list or a board."
       ]
+    },
+    {
+      "id": "mkc-core-work-lists",
+      "date": "2026-12-12",
+      "version": "2.8",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work's lists and boards work more like ClickUp",
+      "summary": "In a Work project, change an item's priority, due date or status right in the list, type a title under any status to add an item there, and drag cards between columns on the board.",
+      "details": [
+        "Fold a status group away with its arrow; MKC Core remembers it.",
+        "Show everyone's items, just yours, someone else's or unassigned ones.",
+        "Closed items are hidden until you tick Show closed."
+      ]
     }
   ]
 }
