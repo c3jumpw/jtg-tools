@@ -277,7 +277,7 @@ async function viewProject(main, seq, x, id, openId) {
   const picked = new Set();
   const bulk = h('div', { class: 'wk-bulk', role: 'region', 'aria-label': 'Change the selected items', hidden: true });
   const body = h('div', {});
-  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value });
+  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened] });
 
   const statusSelect = (i) => h('select', { class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
     statuses.map((s) => h('option', { value: s.name }, s.name)));
@@ -326,6 +326,54 @@ async function viewProject(main, seq, x, id, openId) {
     }, [input]);
     if (QUICK && QUICK.pid === pid && QUICK.status === status.name) { QUICK = null; setTimeout(() => input.focus(), 0); }
     return form;
+  }
+
+  // Sub-items open inside the list, under their item, as in ClickUp.
+  const opened = new Set((pref.open || []).filter((oid) => top.some((i) => i.id === oid)));
+  const kids = (i) => d.items.filter((c) => c.parent_id === i.id && (closedBox.checked || !c.closed));
+  const pickBox = (i) => h('input', {
+    type: 'checkbox', 'aria-label': `Select ${i.title}`, checked: picked.has(i.id),
+    onchange: (e) => { if (e.target.checked) picked.add(i.id); else picked.delete(i.id); draw(); }
+  });
+  /** One row of the list: an item, or (sub) a sub-item shown under it. */
+  function row(i, sub) {
+    const n = sub ? 0 : subs(i);
+    const toggle = n ? h('button', {
+      type: 'button', class: 'wk-subtoggle', 'aria-expanded': String(opened.has(i.id)), 'aria-label': `${opened.has(i.id) ? 'Hide' : 'Show'} the ${n} sub-item${n === 1 ? '' : 's'} of ${i.title}`,
+      onclick: () => { if (opened.has(i.id)) opened.delete(i.id); else opened.add(i.id); remember(); draw(); }
+    }, [h('span', { 'aria-hidden': 'true' }, opened.has(i.id) ? '▾' : '▸'), ` ${n}`]) : null;
+    return h('tr', { class: [sub ? 'wk-sub' : '', i.id === openId ? 'wk-open' : '', picked.has(i.id) ? 'wk-picked' : ''].join(' ').trim() || null }, [
+      h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(i)),
+      h('td', { 'data-label': sub ? 'Sub-item' : 'Item' }, [
+        sub ? h('span', { class: 'wk-sub-mark', 'aria-hidden': 'true' }, '↳ ') : null,
+        h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
+        toggle,
+        i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
+        ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
+      ]),
+      h('td', { 'data-label': 'Assignees' }, assigneeCell(i)),
+      h('td', { 'data-label': 'Priority' }, priSelect(i)),
+      h('td', { 'data-label': 'Due' }, dueInput(i)),
+      h('td', { 'data-label': 'Status' }, statusSelect(i))
+    ]);
+  }
+  /** Type a title under an open item and press Enter to add a sub-item to it. */
+  function subAdd(parent) {
+    const input = h('input', { type: 'text', maxlength: 300, placeholder: '+ Add sub-item', 'aria-label': `Add a sub-item to ${parent.title}` });
+    const form = h('form', {
+      class: 'wk-quick wk-subadd',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const title = input.value.trim();
+        if (!title) return;
+        input.disabled = true;
+        const r = await send(x, { op: 'create', project: pid, title, status: parent.status, parent: parent.id, assignees: [] });
+        input.disabled = false;
+        if (r) { QUICK = { pid, sub: parent.id }; x.renderApp(); }
+      }
+    }, [input]);
+    if (QUICK && QUICK.pid === pid && QUICK.sub === parent.id) { QUICK = null; setTimeout(() => input.focus(), 0); }
+    return h('tr', { class: 'wk-sub wk-subadd-row' }, [h('td', { class: 'wk-pick' }), h('td', { colspan: 5 }, form)]);
   }
 
   const shownStatuses = () => statuses.filter((s) => closedBox.checked || s.type !== 'closed');
@@ -390,22 +438,7 @@ async function viewProject(main, seq, x, id, openId) {
         folded ? null : [
           group.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable wk-table' }, [
             h('thead', {}, h('tr', {}, [h('th', { class: 'wk-pick' }, allBox), ...['Item', 'Assignees', 'Priority', 'Due', 'Status'].map((t) => h('th', {}, t))])),
-            h('tbody', {}, group.map((i) => h('tr', { class: [i.id === openId ? 'wk-open' : '', picked.has(i.id) ? 'wk-picked' : ''].join(' ').trim() || null }, [
-              h('td', { class: 'wk-pick', 'data-label': 'Select' }, h('input', {
-                type: 'checkbox', 'aria-label': `Select ${i.title}`, checked: picked.has(i.id),
-                onchange: (e) => { if (e.target.checked) picked.add(i.id); else picked.delete(i.id); draw(); }
-              })),
-              h('td', { 'data-label': 'Item' }, [
-                h('a', { href: `#/work/p/${pid}/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title),
-                subs(i) ? h('span', { class: 'muted' }, ` · ${subs(i)} sub-items`) : null,
-                i.recurrence ? h('span', { class: 'muted', title: `Repeats ${i.recurrence}` }, ' ↻') : null,
-                ...(i.tags || []).slice(0, 3).map((t) => h('span', { class: 'wk-tag' }, t))
-              ]),
-              h('td', { 'data-label': 'Assignees' }, assigneeCell(i)),
-              h('td', { 'data-label': 'Priority' }, priSelect(i)),
-              h('td', { 'data-label': 'Due' }, dueInput(i)),
-              h('td', { 'data-label': 'Status' }, statusSelect(i))
-            ])))
+            h('tbody', {}, group.flatMap((i) => [row(i, false), ...(opened.has(i.id) ? [...kids(i).map((c) => row(c, true)), subAdd(i)] : [])]))
           ])) : null,
           g.status ? quickAdd(g.status) : null
         ]
@@ -452,7 +485,7 @@ async function viewProject(main, seq, x, id, openId) {
 
   /** ClickUp's bulk bar: what you change here applies to every ticked item. */
   function drawBulk() {
-    const ids = [...picked].filter((pk) => top.some((i) => i.id === pk));
+    const ids = [...picked].filter((pk) => d.items.some((i) => i.id === pk));
     if (!ids.length) { fill(bulk); bulk.hidden = true; return; }
     bulk.hidden = false;
     const apply = async (change, value, label) => {

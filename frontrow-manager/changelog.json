@@ -472,6 +472,21 @@
         "MKC Core remembers each project's grouping and sort in this browser.",
         "Tick a group's top box to select everything in it."
       ]
+    },
+    {
+      "id": "mkc-core-work-subitems-inline",
+      "date": "2026-12-12",
+      "version": "3.2",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Open sub-items inside a Work project's list",
+      "summary": "In a Work project's list, an item with sub-items shows how many it has. Click the number to open them right under it, change their assignees, priority, due date and status there, and type a title to add another, as in ClickUp.",
+      "details": [
+        "MKC Core remembers which items you left open in this browser.",
+        "Sub-items can be ticked with other items to change them together."
+      ]
     }
   ]
 }
