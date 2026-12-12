@@ -92,7 +92,7 @@ export const GUIDE_STEPS = [
   },
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:companies', 'nav:crm-tasks'],
-    title: 'Sales: the CRM in MKC Core',
+    title: 'Sales & Operations: the CRM in MKC Core',
     body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, and open a record for its details, activity and related records. Changes save to ClickUp.'
   },
   {

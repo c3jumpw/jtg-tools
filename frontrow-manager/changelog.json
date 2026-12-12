@@ -351,6 +351,17 @@
         "Open a record to change its status, next action date or priority, and to log a call, email, meeting or note in the CRM's own format.",
         "Related leads, deals, contacts and accounts link to each other, and New work item adds a task about the record to Work, linked both ways."
       ]
+    },
+    {
+      "id": "mkc-core-menu-names",
+      "date": "2026-12-12",
+      "version": "2.4",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Menu sections renamed",
+      "summary": "In the menu, Sales is now Sales & Operations and Clients is now Client Management. The pages in them haven't changed."
     }
   ]
 }
