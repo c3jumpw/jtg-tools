@@ -487,6 +487,21 @@
         "MKC Core remembers which items you left open in this browser.",
         "Sub-items can be ticked with other items to change them together."
       ]
+    },
+    {
+      "id": "mkc-core-work-rename-inline",
+      "date": "2026-12-12",
+      "version": "3.3",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Rename Work items right in the list",
+      "summary": "In a Work project's list, click the pencil beside an item's title to rename it in place, as in ClickUp. Press Enter or click elsewhere to save, or Escape to keep the old title.",
+      "details": [
+        "The pencil shows when you point at a row, and always on a phone or tablet.",
+        "Sub-items opened under an item can be renamed the same way."
+      ]
     }
   ]
 }
