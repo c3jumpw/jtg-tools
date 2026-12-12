@@ -638,9 +638,25 @@
       ]
     },
     {
-      "id": "mkc-core-sales-side-panel",
+      "id": "mkc-core-office-desk",
       "date": "2026-12-12",
       "version": "3.13",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": false,
+      "title": "MKC Core is ready to take the office's work",
+      "summary": "MKC Core can now hold the MKC office's work in the Work space, beside the ClickUp copy it reads today. Nothing moves until the office's routing map is switched to MKC Core.",
+      "details": [
+        "A set of Digital Team projects and a home project for each assistant, set up by sql/012.",
+        "The office door answers from those projects when the office says it is on MKC Core, and changes items there without calling ClickUp.",
+        "Items marked waiting on MK are gathered from the Work space and the ClickUp copy together."
+      ]
+    },
+    {
+      "id": "mkc-core-sales-side-panel",
+      "date": "2026-12-12",
+      "version": "3.14",
       "app": "manager",
       "type": "improved",
       "audience": "admin",
