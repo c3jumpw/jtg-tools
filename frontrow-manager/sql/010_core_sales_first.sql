@@ -1,6 +1,7 @@
 -- 010: MKC Core — Sales changes are saved in MKC Core first.
 --
--- NOT YET APPLIED. Apply to MKC-Admin only on MK's go-ahead. Additive only:
+-- Applied to MKC-Admin on 2026-12-12 on MK's go-ahead (migration
+-- core_sales_first_010). Additive only:
 -- one new table in `core`; nothing existing changes. (008 is kept for
 -- another piece of work.)
 --
