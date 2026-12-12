@@ -222,7 +222,7 @@ async function assigneesOf(itemIds, db) {
 /** A project's open items (and the last 30 days' closed ones). */
 export async function projectItems(session, projectId, db = REAL) {
   const { project, space } = await loadProject(session, projectId, db);
-  const items = await db.select('core', 'work_items', `select=id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,updated_at,clickup_id&project_id=eq.${project.id}&archived=eq.false&order=sort.asc&limit=1000`) || [];
+  const items = await db.select('core', 'work_items', `select=id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,created_at,updated_at,clickup_id&project_id=eq.${project.id}&archived=eq.false&order=sort.asc&limit=1000`) || [];
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
   const shown = items.filter((i) => !i.closed || (i.completed_at && i.completed_at >= recent));
   const who = await assigneesOf(shown.map((i) => i.id), db);

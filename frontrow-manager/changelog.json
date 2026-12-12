@@ -457,6 +457,21 @@
         "Sales changes made in a list save and log exactly as on the record, and go on to ClickUp so the CRM shows them.",
         "An assignee menu saves when you close it, with Done, Escape or a click elsewhere."
       ]
+    },
+    {
+      "id": "mkc-core-work-group-sort",
+      "date": "2026-12-12",
+      "version": "3.1",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Group, sort and change many Work items at once",
+      "summary": "In a Work project's list, group items by status, assignee, priority or due date, sort them by due date, priority, title or newest, and tick several to change their status, priority or due date together, as in ClickUp.",
+      "details": [
+        "MKC Core remembers each project's grouping and sort in this browser.",
+        "Tick a group's top box to select everything in it."
+      ]
     }
   ]
 }
