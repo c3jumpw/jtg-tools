@@ -1,4 +1,4 @@
-/* Frontrow backend map, for Settings → System map (super admins only).
+/* Frontrow backend map, for Admin Console → System map (super admins only).
  *
  * The map is data: MAP below. The page, the HTML download and the PDF are all
  * drawn from it by renderMapPage(), so to change the map, change MAP only.
@@ -49,7 +49,7 @@ export const MAP = {
       lines: ['mkp-office.mkcworkspace.com', 'Vercel: mkp-tools-office · repo c3jumpw/mkp-tools', 'MK’s assistants. Reads the team’s lists and makes the changes MK approves, through MKC Core’s office door (server to server, OFFICE_CORE_KEY)', 'Its own data and Mission Control stay in the mkp-tools project']
     },
     { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['To clients: sign-in links, new-update emails, replies, weekly summaries. To the team: sign-in links, client replies, tasks done, reviews, due reminders, report drafts.'] },
-    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['Short writing help only: titles, summaries, email notes, reply drafts, tidying ClickUp activity. Level set in Settings → AI drafting. Key: GEMINI_API_KEY.'] }
+    { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['Short writing help only: titles, summaries, email notes, reply drafts, tidying ClickUp activity. Level set in Admin Console → AI drafting. Key: GEMINI_API_KEY.'] }
   ],
   groups: [{ title: 'Outside services', x: 0, y: 616, w: 1530, h: 180 }],
   // from/to: a node id with a side (top | right | bottom | left), or [x, y]

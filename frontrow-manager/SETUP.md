@@ -66,7 +66,10 @@ app in this repo).
   The tour runs the first time someone signs in with a role; **What's new**
   shows announced changes that apply to them, once (`changelog.json`).
 - **Change log** (managers and super admins): every change, searchable.
-- **Settings** (super admins):
+- **Menu**: grouped into My day, Clients and Team; each role sees only what it
+  can use (`navItems` in `js/app.js`).
+- **Admin Console** (super admins, from the bottom of the menu; old
+  `#/settings` links open it):
   - *Roles and permissions*: the role table from `lib/access.js`, and who has
     each role.
   - *Demo and testing*: a sample client (invented, `companies.demo`, not in
@@ -103,7 +106,7 @@ Enforced on the server (`lib/access.js`); the browser only hides buttons.
 | `CLICKUP_API_TOKEN` | a **new** ClickUp personal token (see Security) |
 | `CRON_SECRET` | a long random string; Vercel sends it to the daily jobs (ClickUp sync, and reminders, weekly summaries and report drafts) |
 | `GEMINI_API_KEY` | optional; writing help (titles, summaries, email notes, reply drafts). Pages come from Copy prompt |
-| `GEMINI_MODEL_FREE`, `GEMINI_MODEL_STANDARD`, `GEMINI_MODEL_PREMIUM`, `GEMINI_PAUSED` | optional (`GEMINI_PAUSED=1` forces the paused state); the level is chosen in Settings → AI drafting |
+| `GEMINI_MODEL_FREE`, `GEMINI_MODEL_STANDARD`, `GEMINI_MODEL_PREMIUM`, `GEMINI_PAUSED` | optional (`GEMINI_PAUSED=1` forces the paused state); the level is chosen in Admin Console → AI drafting |
 | `STAFF_FROM_EMAIL`, `MANAGER_URL` | optional; sender for team notices (default `FROM_EMAIL`) and the Manager address in them |
 | `OFFICE_CORE_KEY` | a long random string (at least 32 characters) that opens MKC Core's door for the MKC office; the **same value** goes in the office's Vercel project (`mkp-tools-office`). Unset, the door stays shut |
 | `CLICKUP_LIST_LEADS`, `CLICKUP_LIST_PIPELINE`, `CLICKUP_FOLDER_DIGITAL_TEAM`, `CLICKUP_WORKSPACE_ID`, `CLICKUP_OWNER_USER_ID`, `CORE_COMMENT_BUDGET`, `CORE_CLICKUP_PACE_MS` | optional; only if MKC Core's lists change (`lib/mirror.js` has the defaults) |
@@ -111,7 +114,7 @@ Enforced on the server (`lib/access.js`); the browser only hides buttons.
 Daily jobs (`vercel.json` crons): `/api/sync` at 07:17 UTC (the Frontrow
 sync, then MKC Core's nightly copy and a check of its ClickUp webhooks), and `/api/daily`
 at 12:41 UTC (due-update reminders, weekly summaries on the chosen weekday,
-monthly report drafts on the chosen day; switched in Settings →
+monthly report drafts on the chosen day; switched in Admin Console →
 Notifications).
 
 ClickUp list and field ids default to the MKC workspace's
@@ -148,7 +151,7 @@ phase 1 it keeps a read-only copy of ClickUp work (`sql/007_core_work_mirror.sql
   `/api/core-hook`, which checks the signature and copies the task again from
   ClickUp. The nightly job runs a full pass and re-checks the webhooks.
   Tasks that leave ClickUp are marked `gone`, never deleted.
-- **Settings → MKC Core** (super admins): what is copied, the last pass,
+- **Admin Console → MKC Core** (super admins): what is copied, the last pass,
   **Copy now** and **Connect webhooks**.
 - **The office door** (`/api/core-office`, server to server with
   `OFFICE_CORE_KEY`): the MKC office reads the copy and makes the changes MK
@@ -156,7 +159,7 @@ phase 1 it keeps a read-only copy of ClickUp work (`sql/007_core_work_mirror.sql
   new account). Writes still go to ClickUp in phase 1 and are read back from
   the copy.
 
-First run after deploying: Settings → MKC Core → **Copy now** (repeat until
+First run after deploying: Admin Console → MKC Core → **Copy now** (repeat until
 no comments are waiting; ClickUp allows about 100 calls a minute), then
 **Connect webhooks**.
 

@@ -1,12 +1,13 @@
 /* ============================================================
    MKC Core — the team app (work, clients, people). Also runs Frontrow's staff side.
-   Colours and type follow the MKC CRM: navy sidebar, cool grey page,
-   MKC blue for actions and links (passes contrast on white), Montserrat.
+   Colours follow the MKC CRM: navy sidebar, cool grey page,
+   MKC blue for actions and links (passes contrast on white).
+   Type matches ClickUp's app: Inter throughout.
    --coral keeps its name but is now the bright MKC blue used for markers.
    ============================================================ */
 
-/* Montserrat, SIL OFL 1.1 (assets/fonts/OFL-Montserrat.txt), the MKC CRM's font. */
-@font-face { font-family: 'Montserrat'; src: url('../assets/fonts/montserrat-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+/* Inter, SIL OFL 1.1 (assets/fonts/OFL-Inter.txt), the font ClickUp's app uses. */
+@font-face { font-family: 'Inter'; src: url('../assets/fonts/inter-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
   --ink: #161B26;
@@ -27,8 +28,8 @@
   --gem: #5B4BDB;
   --gem-tint: #EEECFC;
 
-  --font-body: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-  --font-display: 'Montserrat', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-display: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 10px;
 }
@@ -88,6 +89,13 @@ a:hover { text-decoration: underline; }
 .sidebar nav a:hover { background: rgba(255,255,255,0.06); color: #fff; }
 .sidebar nav a[aria-current="page"] { background: rgba(255,255,255,0.08); color: #fff; box-shadow: inset 3px 0 0 var(--coral); }
 .sidebar .icon { flex: 0 0 18px; text-align: center; opacity: .85; }
+.sidebar nav { overflow-y: auto; min-height: 0; }
+.sidebar .nav-group + .nav-group { margin-top: 14px; }
+.sidebar .nav-group > div[role="group"] { display: grid; gap: 2px; }
+.sidebar .nav-group-label { padding: 0 12px 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.sidebar .admin-link { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line-dark); color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; }
+.sidebar .admin-link:hover { background: rgba(255,255,255,0.06); text-decoration: none; }
+.sidebar .admin-link[aria-current="page"] { background: rgba(255,255,255,0.08); box-shadow: inset 3px 0 0 var(--coral); }
 .sidebar .foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line-dark); font-size: 12px; color: var(--dim); }
 .sidebar .foot .who { color: #fff; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .sidebar .foot button { background: none; border: none; color: var(--dim); font: 500 12px var(--font-body); cursor: pointer; padding: 6px 0; text-decoration: underline; }

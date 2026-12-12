@@ -307,6 +307,33 @@
       "details": [
         "Main buttons and links are MKC blue, and the MKC Core mark uses the same colors."
       ]
+    },
+    {
+      "id": "mkc-core-admin-console",
+      "date": "2026-12-11",
+      "version": "2.3",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "A grouped menu, and an Admin Console for super admins",
+      "summary": "The menu now comes in groups (My day, Clients and Team), and you see only what your role can use. Super admins open the Admin Console from the bottom of the menu for access, roles and the settings behind MKC Core and Frontrow.",
+      "details": [
+        "The Admin Console holds what Settings held: roles and permissions, demo and testing, notifications, AI drafting, MKC Core’s ClickUp copy and the system map.",
+        "Old links to Settings open the Admin Console.",
+        "The server still checks every action, so only super admins can change anything there."
+      ]
+    },
+    {
+      "id": "mkc-core-clickup-fonts",
+      "date": "2026-12-11",
+      "version": "2.3",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "MKC Core uses ClickUp's font",
+      "summary": "Text across MKC Core is now Inter, the font ClickUp's app uses, so moving between the two feels the same."
     }
   ]
 }

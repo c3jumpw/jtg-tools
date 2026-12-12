@@ -190,6 +190,8 @@ function fail(err) {
 
 function parseHash() {
   const parts = (location.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+  // Old #/settings links (bookmarks, the tour before Dec 2026) open the Admin Console.
+  if (parts[0] === 'settings') parts[0] = 'admin';
   return { route: parts[0] || 'dashboard', a: parts[1] || null, b: parts[2] || null };
 }
 
@@ -363,20 +365,33 @@ async function signOut() {
 
 /* ---------- shell ---------- */
 
+// The everyday menu, in groups. Each person sees only what their role can
+// use, and a group with nothing in it is left out. Settings for MKC Core and
+// Frontrow live in the Admin Console (super admins), not here.
+const NAV_GROUPS = [
+  { id: 'day', label: 'My day' },
+  { id: 'clients', label: 'Clients' },
+  { id: 'team', label: 'Team' }
+];
+
 function navItems() {
   return [
-    { id: 'dashboard', label: 'Dashboard', icon: '◧' },
-    rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓' } : null,
-    { id: 'clients', label: 'Clients', icon: '▤' },
-    { id: 'accounts', label: 'Portal users', icon: '◉' },
-    can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉' } : null,
-    { id: 'orgs', label: 'Organizations', icon: '◆' },
-    { id: 'prompts', label: 'Prompt library', icon: '✎' },
-    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰' } : null,
-    rank() >= RANK.manager ? { id: 'changelog', label: 'Change log', icon: '↻' } : null,
-    isSuper() ? { id: 'settings', label: 'Settings', icon: '⚙' } : null,
-    { id: 'guide', label: 'Guide', icon: '?' }
+    { id: 'dashboard', label: 'Dashboard', icon: '◧', group: 'day' },
+    rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
+    { id: 'clients', label: 'Clients', icon: '▤', group: 'clients' },
+    can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉', group: 'clients' } : null,
+    { id: 'accounts', label: 'Portal users', icon: '◉', group: 'clients' },
+    { id: 'orgs', label: 'Organizations', icon: '◆', group: 'clients' },
+    { id: 'prompts', label: 'Prompt library', icon: '✎', group: 'clients' },
+    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰', group: 'team' } : null,
+    rank() >= RANK.manager ? { id: 'changelog', label: 'Change log', icon: '↻', group: 'team' } : null,
+    { id: 'guide', label: 'Guide', icon: '?', group: 'team' }
   ].filter(Boolean);
+}
+
+/** The menu items in their groups, leaving out empty groups. */
+function navGroups(items) {
+  return NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.id) })).filter((g) => g.items.length);
 }
 
 function activeNav() {
@@ -385,18 +400,27 @@ function activeNav() {
 
 function renderApp() {
   const items = navItems();
-  if (current.route !== 'add' && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
+  const inConsole = current.route === 'admin' && isSuper();
+  if (current.route !== 'add' && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
     h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
-    h('nav', {}, items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null }, [
-      h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label
+    h('nav', {}, navGroups(items).map((g) => h('div', { class: 'nav-group' }, [
+      h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
+      h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null }, [
+        h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label
+      ])))
     ]))),
     h('div', { class: 'foot' }, [
       h('div', { class: 'who' }, me.fullName || me.email),
       h('div', {}, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role)),
+      // Super admins only. The server refuses every Admin Console action to
+      // anyone else, so this link is never the only lock.
+      isSuper() ? h('a', { class: 'admin-link', href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [
+        h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), 'Admin Console'
+      ]) : null,
       h('button', { type: 'button', onclick: signOut }, 'Sign out')
     ])
   ]);
@@ -408,10 +432,11 @@ function renderApp() {
       location.hash = `#/${e.target.value}`;
     }
   }, [
-    ...items.map((i) => h('option', { value: i.id }, i.label)),
+    ...navGroups(items).map((g) => h('optgroup', { label: g.label }, g.items.map((i) => h('option', { value: i.id }, i.label)))),
+    isSuper() ? h('optgroup', { label: 'Super admins' }, h('option', { value: 'admin' }, 'Admin Console')) : null,
     h('option', { value: '__signout' }, 'Sign out')
   ]);
-  mobileSelect.value = active;
+  mobileSelect.value = inConsole ? 'admin' : active;
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
     mobileSelect
@@ -437,7 +462,7 @@ function renderApp() {
     add: () => viewAdd(main, seq, current.a),
     dashboard: () => viewDashboard(main, seq),
     changelog: () => viewChangelog(main, seq),
-    settings: () => viewSettings(main, seq, current.a || 'roles'),
+    admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b)
   };
@@ -1901,14 +1926,14 @@ async function viewTeam(main, seq) {
 /* ---------- roles, preview ---------- */
 
 function rank() { return RANK[state.me && state.me.role] || 0; }
-/** Super admin and not previewing: Settings, demo and the system map. */
+/** Super admin and not previewing: the Admin Console, demo and the system map. */
 function isSuper() { return Boolean(state.me && state.me.realRole === 'super_admin' && !state.me.previewing); }
 
 async function setPreview(role) {
   try {
     await api('/api/auth-me?action=preview', { method: 'POST', body: { role } });
     state.me = await api('/api/auth-me');
-    location.hash = role ? '#/clients' : '#/settings/demo';
+    location.hash = role ? '#/clients' : '#/admin/demo';
     renderApp();
     toast(role ? `Previewing as ${ROLE_LABELS[role]}.` : 'Preview ended.');
   } catch (e) { fail(e); }
@@ -2175,11 +2200,11 @@ function viewGuide(main) {
     }));
 }
 
-/* ---------- Settings (super admins) ---------- */
+/* ---------- Admin Console (super admins) ---------- */
 
-async function viewSettings(main, seq, section) {
-  if (!isSuper()) { location.hash = '#/clients'; return; }
-  document.title = 'Settings · MKC Core';
+async function viewAdmin(main, seq, section) {
+  if (!isSuper()) { location.hash = '#/dashboard'; return; }
+  document.title = 'Admin Console · MKC Core';
   const sections = [
     { id: 'roles', label: 'Roles and permissions' },
     { id: 'demo', label: 'Demo and testing' },
@@ -2191,8 +2216,8 @@ async function viewSettings(main, seq, section) {
   if (!sections.some((x) => x.id === section)) section = 'roles';
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main,
-    pageHead('Settings', 'Super admins only.'),
-    h('nav', { class: 'tabs', 'aria-label': 'Settings sections' }, sections.map((x) => h('a', { href: `#/settings/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, x.label))),
+    pageHead('Admin Console', 'Super admins only: who has access, and the settings behind MKC Core and Frontrow.'),
+    h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, x.label))),
     body);
   if (section === 'roles') return settingsRoles(body, seq);
   if (section === 'demo') return settingsDemo(body, seq);
@@ -2217,7 +2242,7 @@ async function settingsRoles(body, seq) {
         h('thead', {}, h('tr', {}, [h('th', { scope: 'col' }, 'Can'), ...order.map((r) => h('th', { scope: 'col' }, ROLE_LABELS[r]))])),
         h('tbody', {}, [
           ...POWERS.map((p) => h('tr', {}, [h('th', { scope: 'row' }, [h('div', {}, p.label), h('div', { class: 'hint' }, p.help)]), ...order.map((r) => yes(table[r] && table[r][p.id]))])),
-          h('tr', {}, [h('th', { scope: 'row' }, [h('div', {}, 'Settings, demo client, system map'), h('div', { class: 'hint' }, 'This page.')]), ...order.map((r) => yes(r === 'super_admin'))])
+          h('tr', {}, [h('th', { scope: 'row' }, [h('div', {}, 'Admin Console: settings, demo client, system map'), h('div', { class: 'hint' }, 'This page.')]), ...order.map((r) => yes(r === 'super_admin'))])
         ])
       ])),
       h('p', { class: 'hint', style: 'margin-top:10px' }, 'Advisor is stored as “supervisor”; only the name on screen changed.')
@@ -2276,7 +2301,7 @@ async function settingsDemo(body, seq) {
     ]),
     h('section', { class: 'card' }, [
       h('h2', {}, 'Preview the Manager as another role'),
-      h('p', { class: 'sub' }, 'See exactly what a Manager, Account manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and Settings is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
+      h('p', { class: 'sub' }, 'See exactly what a Manager, Account manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and the Admin Console is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
       h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r) }, `Preview as ${ROLE_LABELS[r]}`))),
       d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account manager and Advisor previews have a client to show.')
     ]));
@@ -2381,7 +2406,7 @@ const CORE_KINDS = {
   office_cleanup: 'Office · Clean-up Projects', office_other: 'Office · other', staff_home: 'Office · assistant’s home list', other: 'Other'
 };
 
-/** Settings → MKC Core: the copy of ClickUp work, its webhooks and the office door. */
+/** Admin Console → MKC Core: the copy of ClickUp work, its webhooks and the office door. */
 async function settingsCore(body, seq) {
   let d;
   try { d = await api('/api/core-sync'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
@@ -2395,7 +2420,7 @@ async function settingsCore(body, seq) {
   const busy = async (btn, label, fn) => {
     const was = btn.textContent;
     btn.disabled = true; btn.textContent = label;
-    try { await fn(); viewSettings(document.getElementById('main'), ++state.renderSeq, 'core'); }
+    try { await fn(); viewAdmin(document.getElementById('main'), ++state.renderSeq, 'core'); }
     catch (e) { fail(e); btn.disabled = false; btn.textContent = was; }
   };
   copyBtn.onclick = () => busy(copyBtn, 'Copying…', async () => {
