@@ -8,6 +8,8 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { viewsMenu } from './views.js';
+
 export const SALES_KEYS = ['leads', 'pipeline', 'contacts', 'companies', 'crm-tasks'];
 /** Which Sales page a copied CRM list's records open on. */
 export const SALES_KEY_OF = { crm_leads: 'leads', crm_pipeline: 'pipeline', crm_contacts: 'contacts', crm_accounts: 'companies', crm_tasks: 'crm-tasks' };
@@ -239,6 +241,7 @@ async function viewList(main, seq, x, key, openId = null) {
     const rows = isBoard() ? shown() : sorted(shown());
     drawBulk(rows);
     drawChips();
+    views.refresh();
     // The record page's Previous and Next follow this list as it is filtered and sorted now.
     try { sessionStorage.setItem(`sales.order.${key}`, JSON.stringify(rows.slice(0, 500).map((r) => r.clickup_id))); } catch { /* storage full or off */ }
     const openSum = key === 'pipeline' ? rows.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
@@ -322,6 +325,17 @@ async function viewList(main, seq, x, key, openId = null) {
   when.addEventListener('change', () => { if (when.value) localStorage.setItem(WHEN_KEY, when.value); else localStorage.removeItem(WHEN_KEY); draw(); });
   who.addEventListener('change', () => { if (who.value) localStorage.setItem(WHO_KEY, who.value); else localStorage.removeItem(WHO_KEY); draw(); });
   closedBox.addEventListener('change', () => { VIEW.closed = closedBox.checked; draw(); });
+  // Saved views: this list's filters and sort under a name (js/views.js).
+  const views = viewsMenu(x, `sales.${key}`,
+    () => ({ q: search.value.trim(), status: status.value, who: who.value, when: when.value, closed: closedBox.checked, sort: sort || null }),
+    (v) => {
+      search.value = String(v.q || ''); status.value = v.status || ''; who.value = v.who || ''; when.value = v.when || '';
+      closedBox.checked = Boolean(v.closed); VIEW.closed = closedBox.checked;
+      [[STATUS_KEY, status.value], [WHO_KEY, who.value], [WHEN_KEY, when.value]].forEach(([k, val]) => (val ? localStorage.setItem(k, val) : localStorage.removeItem(k)));
+      sort = v.sort && typeof v.sort.col === 'string' ? { col: v.sort.col, dir: v.sort.dir === 'desc' ? 'desc' : 'asc' } : null;
+      if (sort) localStorage.setItem(SORT_KEY, JSON.stringify(sort)); else localStorage.removeItem(SORT_KEY);
+      draw();
+    });
   const seg = key === 'pipeline' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [[true, 'Board'], [false, 'List']].map(([b, l]) => h('button', {
     type: 'button', 'aria-pressed': String(VIEW.board === b),
     onclick: (e) => { VIEW.board = b; localStorage.setItem('sales.pipeline', b ? 'board' : 'list'); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
@@ -332,7 +346,7 @@ async function viewList(main, seq, x, key, openId = null) {
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
-    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, count, lateBtn, clearBtn]),
+    h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
     body
   );
