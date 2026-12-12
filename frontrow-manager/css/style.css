@@ -602,3 +602,14 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 /* A Sales record: Previous / Next through the list, and the follow-up date while logging */
 .sl-nav { display: inline-flex; align-items: center; gap: 8px; }
 .sl-follow { align-items: center; gap: 8px; font-size: 14px; }
+
+/* Search (Ctrl+K), js/work.js openSearch */
+.wk-nav-search { width: 100%; justify-content: space-between; margin-bottom: 10px; }
+.sr-modal { max-width: 620px; align-self: start; margin-top: 10vh; }
+.sr-modal input[type=search] { width: 100%; font-size: 16px; }
+.sr-results { margin-top: 12px; }
+.sr-results h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--steel); margin: 14px 0 6px; }
+.sr-list { list-style: none; margin: 0; padding: 0; }
+.sr-list a { display: block; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: inherit; }
+.sr-list a:hover, .sr-list a:focus { background: var(--blue-tint); outline: none; }
+.sr-title { font-weight: 600; }

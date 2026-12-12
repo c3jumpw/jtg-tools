@@ -667,6 +667,21 @@
         "The record you have open is highlighted in the list.",
         "Links to a record from My work, Accounts and other records still open its full page."
       ]
+    },
+    {
+      "id": "mkc-core-search",
+      "date": "2026-12-12",
+      "version": "3.15",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Search Work and Sales from any page",
+      "summary": "Press Ctrl K (⌘K on a Mac) on any page, or click Search at the top of the Work sidebar, and type part of a title or name. MKC Core lists the matching Work items and Sales records (leads, deals, contacts, accounts and CRM tasks), open ones first; click one or press Enter for the first match.",
+      "details": [
+        "Work items in private spaces show only for super admins, as in the Work space.",
+        "Escape closes the search."
+      ]
     }
   ]
 }

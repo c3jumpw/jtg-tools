@@ -1,5 +1,6 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
+import { searchAll } from '../lib/search.js';
 import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
@@ -12,6 +13,7 @@ import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject,
  *   GET ?view=people            the team, for assignee pickers
  *   GET ?view=mine              my open work: native items + copied CRM and
  *                               office tasks assigned to me, soonest due first
+ *   GET ?view=search&q=         Work items and Sales records by title or name (lib/search.js)
  *
  *   POST { op: 'project', space, name, kind }             kind: tasks | ideas | content | process | requests
  *   POST { op: 'create', project, title, body?, status?, priority?, due?, assignees?, parent?, tags? }
@@ -39,6 +41,7 @@ export default route(async (request) => {
     if (view === 'item') return json(200, await itemDetail(session, id));
     if (view === 'mine') return json(200, await myWork(session));
     if (view === 'people') return json(200, { people: await teamPeople(session) });
+    if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));
     return json(400, { error: 'Unknown view.' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });

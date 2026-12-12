@@ -81,6 +81,42 @@ if (typeof document !== 'undefined') {
   });
 }
 
+/** Search Work items and Sales records by title or name, as ClickUp's search does. Ctrl+K or ⌘K opens it anywhere (js/app.js). */
+export function openSearch(x) {
+  const { h, fill } = x;
+  if (document.querySelector('.modal-back')) return;
+  const prevFocus = document.activeElement;
+  const input = h('input', { type: 'search', placeholder: 'Search Work items and Sales records', 'aria-label': 'Search Work items and Sales records', autocomplete: 'off' });
+  const out = h('div', { class: 'sr-results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, 'Type two letters or more.'));
+  let timer = null; let asked = 0;
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); };
+  const go = (href) => { close(); location.hash = href; };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Enter' && e.target === input) { e.preventDefault(); const first = out.querySelector('a'); if (first) go(first.getAttribute('href')); }
+  };
+  const row = (href, title, meta) => h('li', {}, h('a', { href, onclick: (e) => { e.preventDefault(); go(href); } }, [h('span', { class: 'sr-title' }, title), h('span', { class: 'muted' }, ` ${meta}`)]));
+  async function look() {
+    const q = input.value.trim();
+    if (q.length < 2) { fill(out, h('p', { class: 'muted' }, 'Type two letters or more.')); return; }
+    const mine = ++asked;
+    let r;
+    try { r = await x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`); }
+    catch (e) { if (mine === asked) fill(out, h('p', { class: 'form-err' }, (e && e.message) || 'Search didn’t work. Try again.')); return; }
+    if (mine !== asked) return;
+    if (!r.work.length && !r.sales.length) { fill(out, h('p', { class: 'muted' }, `Nothing matches “${r.q}”.`)); return; }
+    fill(out,
+      r.work.length ? [h('h3', {}, 'Work'), h('ul', { class: 'sr-list' }, r.work.map((i) => row(`#/work/i/${i.id}`, i.title, `${i.where} · ${i.status}`)))] : null,
+      r.sales.length ? [h('h3', {}, 'Sales'), h('ul', { class: 'sr-list' }, r.sales.map((s) => row(`#/${s.key}/${encodeURIComponent(s.id)}`, s.name, `${s.one} · ${s.status}`)))] : null);
+  }
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
+  const box = h('div', { class: 'modal sr-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' }, [input, out]);
+  const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) close(); } }, box);
+  document.body.appendChild(back);
+  document.addEventListener('keydown', onKey, true);
+  setTimeout(() => input.focus(), 0);
+}
+
 /** The spaces and projects this person can see, as in ClickUp's sidebar. */
 function sidebar(x, spaces, a, b) {
   const { h, badge } = x;
@@ -89,6 +125,7 @@ function sidebar(x, spaces, a, b) {
   return h('details', { class: 'wk-nav', open: wide || null }, [
     h('summary', {}, 'Spaces and projects'),
     h('nav', { 'aria-label': 'Work spaces' }, [
+      h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
       h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' ? 'page' : null }, 'My work'),
       ...spaces.map((s) => h('div', { class: 'wk-nav-space' }, [
         h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
