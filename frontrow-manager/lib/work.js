@@ -176,7 +176,20 @@ export async function spacesFor(session, db = REAL) {
   const spaces = (await db.select('core', 'work_spaces', 'select=*&archived=eq.false&order=sort.asc') || []).filter((s) => canSeeSpace(session, s));
   if (!spaces.length) return [];
   const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc`) || [];
-  return spaces.map((s) => ({ id: s.id, slug: s.slug, name: s.name, private: s.private, projects: projects.filter((p) => p.space_id === s.id).map((p) => ({ ...p, statuses: statusesOf(p) })) }));
+  // How many open top-level items each project has, by status, for the Work sidebar and a space's page.
+  const open = projects.length ? await db.select('core', 'work_items', `select=project_id,status&closed=eq.false&archived=eq.false&parent_id=is.null&project_id=in.(${projects.map((p) => p.id).join(',')})&limit=20000`) || [] : [];
+  const counts = new Map();
+  for (const i of open) {
+    const c = counts.get(i.project_id) || counts.set(i.project_id, {}).get(i.project_id);
+    c[i.status] = (c[i.status] || 0) + 1;
+  }
+  return spaces.map((s) => ({
+    id: s.id, slug: s.slug, name: s.name, private: s.private,
+    projects: projects.filter((p) => p.space_id === s.id).map((p) => {
+      const by = counts.get(p.id) || {};
+      return { ...p, statuses: statusesOf(p), open: Object.values(by).reduce((n, v) => n + v, 0), by_status: by };
+    })
+  }));
 }
 
 /** Loads a project and its space, or throws 404 when it doesn't exist or isn't visible. */
@@ -213,7 +226,7 @@ export async function projectItems(session, projectId, db = REAL) {
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
   const shown = items.filter((i) => !i.closed || (i.completed_at && i.completed_at >= recent));
   const who = await assigneesOf(shown.map((i) => i.id), db);
-  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project) }, space: { slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
+  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
 }
 
 /** One item with its comments, links and assignees. */
@@ -235,7 +248,7 @@ export async function itemDetail(session, itemId, db = REAL) {
     project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project), fields: fieldsOf(project) },
     checklist,
     time: { entries: time, total_min: time.reduce((n, t) => n + (t.minutes || 0), 0) },
-    space: { slug: space.slug, name: space.name },
+    space: { id: space.id, slug: space.slug, name: space.name },
     children,
     comments,
     links: links.map((l) => {

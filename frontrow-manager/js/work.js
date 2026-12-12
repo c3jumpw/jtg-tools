@@ -1,5 +1,6 @@
-/* MKC Core's Work space in MKC Core: My work, spaces and projects,
- * list and board views, and one item with everything ClickUp kept on a task
+/* MKC Core's Work space in MKC Core: a sidebar of the spaces and projects
+ * you can see (as in ClickUp), My work, a space's page, list and board
+ * views, and one item with everything ClickUp kept on a task
  * (status, priority, dates, assignees, watchers, tags, custom fields,
  * checklist, time, repeats, sub-items, CRM links, comments).
  *
@@ -19,13 +20,92 @@ const VIEW = { mode: localStorage.getItem('work.mode') === 'board' ? 'board' : '
 
 export async function viewWork(main, seq, x, a, b) {
   const { api } = x;
-  if (!PEOPLE) {
-    try { PEOPLE = new Map(((await api('/api/work?view=people')).people || []).map((p) => [p.id, p.name])); }
-    catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
-  }
-  if (a === 'p' && b) return viewProject(main, seq, x, b);
-  if (a === 'i' && b) return viewItem(main, seq, x, b);
-  return viewHome(main, seq, x);
+  let spaces;
+  try {
+    const [people, sp] = await Promise.all([PEOPLE ? null : api('/api/work?view=people'), api('/api/work?view=spaces')]);
+    if (people) PEOPLE = new Map((people.people || []).map((p) => [p.id, p.name]));
+    spaces = sp.spaces || [];
+  } catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  if (x.stale(seq)) return;
+  // The page sits beside the sidebar; each view fills `content`.
+  const content = x.h('div', { class: 'wk-content' }, x.h('div', { class: 'loading' }, 'Loading…'));
+  x.fill(main, x.h('div', { class: 'wk-layout' }, [sidebar(x, spaces, a, b), content]));
+  if (a === 'p' && b) return viewProject(content, seq, x, b);
+  if (a === 'i' && b) return viewItem(content, seq, x, b);
+  if (a === 's' && b) return viewSpace(content, seq, x, spaces, b);
+  return viewHome(content, seq, x, spaces);
+}
+
+/** The spaces and projects this person can see, as in ClickUp's sidebar. */
+function sidebar(x, spaces, a, b) {
+  const { h, badge } = x;
+  const here = (kind, id) => (a === kind && b === id ? 'page' : null);
+  const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)').matches : true;
+  return h('details', { class: 'wk-nav', open: wide || null }, [
+    h('summary', {}, 'Spaces and projects'),
+    h('nav', { 'aria-label': 'Work spaces' }, [
+      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a ? 'page' : null }, 'My work'),
+      ...spaces.map((s) => h('div', { class: 'wk-nav-space' }, [
+        h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
+        s.projects.length ? h('ul', {}, s.projects.map((p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
+          h('span', dot(((p.statuses || [])[0] || {}).color)), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
+        ])))) : h('p', { class: 'muted wk-nav-empty' }, 'No projects yet.')
+      ])),
+      h('button', { class: 'btn btn-link wk-nav-new', type: 'button', onclick: () => newProject(x, spaces) }, '+ New project')
+    ])
+  ]);
+}
+
+/** A project's card: its name, its statuses and how many items are open in each. */
+function projectCard(x, p) {
+  const { h } = x;
+  const by = p.by_status || {};
+  return h('a', { class: 'card wk-proj', href: `#/work/p/${p.id}` }, [
+    h('div', { class: 'wk-proj-name' }, p.name),
+    h('div', { class: 'wk-strip', 'aria-hidden': 'true' }, (p.statuses || []).map((st) => h('span', dot(st.color)))),
+    h('div', { class: 'muted' }, p.open ? `${p.open} open` : 'Nothing open'),
+    p.open ? h('ul', { class: 'wk-proj-counts' }, (p.statuses || []).filter((st) => by[st.name]).map((st) => h('li', {}, [h('span', dot(st.color)), ` ${st.name} `, h('b', {}, String(by[st.name]))]))) : null
+  ]);
+}
+
+/* ---------- a space: its projects and what's open in them ---------- */
+
+async function viewSpace(main, seq, x, spaces, id) {
+  const { h, fill, pageHead, badge } = x;
+  const s = spaces.find((sp) => sp.id === id);
+  if (!s) { fill(main, h('div', { class: 'empty' }, 'That space isn’t there, or you can’t see it.')); return; }
+  document.title = `${s.name} · Work · MKC Core`;
+  const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
+  const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} project${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
+    h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New project')
+  ], [h('a', { href: '#/work' }, 'Work'), ' › ', s.name]);
+  if (!s.projects.length) { fill(main, head, h('div', { class: 'empty' }, 'No projects in this space yet.')); return; }
+
+  // Every open item in the space, grouped by project: the projects' own lists, side by side.
+  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  fill(main, head, h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => projectCard(x, p))), h('h2', { class: 'wk-space-h' }, 'Open items'), body);
+  let lists;
+  try { lists = await Promise.all(s.projects.filter((p) => p.open).map((p) => x.api(`/api/work?view=project&id=${encodeURIComponent(p.id)}`))); }
+  catch (e) { if (!x.stale(seq)) x.showError(body, e); return; }
+  if (x.stale(seq)) return;
+  if (!lists.length) { fill(body, h('div', { class: 'empty' }, 'Nothing open in this space.')); return; }
+  fill(body, ...lists.map((d) => {
+    const items = d.items.filter((i) => !i.parent_id && !i.closed);
+    const color = (name) => ((d.project.statuses.find((st) => st.name === name) || {}).color);
+    return h('section', { class: 'card wk-group', 'aria-label': d.project.name }, [
+      h('h3', {}, [h('a', { href: `#/work/p/${d.project.id}` }, d.project.name), ' ', h('span', { class: 'muted' }, String(items.length))]),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
+        h('thead', {}, h('tr', {}, ['Item', 'Status', 'Assignees', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, items.map((i) => h('tr', {}, [
+          h('td', { 'data-label': 'Item' }, h('a', { href: `#/work/i/${i.id}` }, i.title)),
+          h('td', { 'data-label': 'Status' }, [h('span', dot(color(i.status))), ` ${i.status}`]),
+          h('td', { 'data-label': 'Assignees' }, (i.assignee_ids || []).map(nameOf).join(', ')),
+          h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
+          h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at, i.due_has_time))
+        ])))
+      ]))
+    ]);
+  }));
 }
 
 const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
@@ -54,11 +134,11 @@ async function send(x, body, msg) {
 
 /* ---------- home: My work + spaces ---------- */
 
-async function viewHome(main, seq, x) {
+async function viewHome(main, seq, x, spaceList) {
   const { h, fill, pageHead, badge } = x;
   document.title = 'Work · MKC Core';
-  let mine; let spaces;
-  try { [mine, spaces] = await Promise.all([x.api('/api/work?view=mine'), x.api('/api/work?view=spaces')]); }
+  let mine; const spaces = { spaces: spaceList };
+  try { mine = await x.api('/api/work?view=mine'); }
   catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   const items = mine.items || [];
@@ -71,11 +151,6 @@ async function viewHome(main, seq, x) {
     h('td', { 'data-label': 'Status' }, i.status),
     h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
     h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at))
-  ]);
-  const project = (s, p) => h('a', { class: 'card wk-proj', href: `#/work/p/${p.id}` }, [
-    h('div', { class: 'wk-proj-name' }, p.name),
-    h('div', { class: 'wk-strip', 'aria-hidden': 'true' }, (p.statuses || []).map((st) => h('span', dot(st.color)))),
-    h('div', { class: 'muted' }, `${(p.statuses || []).length} statuses`)
   ]);
   fill(main,
     pageHead('Work', 'Your tasks and projects in MKC Core. CRM and office tasks assigned to you show here too.', [
@@ -91,15 +166,16 @@ async function viewHome(main, seq, x) {
         : h('div', { class: 'empty' }, 'Nothing open is assigned to you.')
     ]),
     ...(spaces.spaces || []).map((s) => h('section', { class: 'wk-space', 'aria-label': s.name }, [
-      h('h2', {}, [s.name, s.private ? badge('Private', 'archived') : null]),
-      s.projects.length ? h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => project(s, p))) : h('div', { class: 'empty' }, 'No projects yet.')
+      h('h2', {}, [h('a', { href: `#/work/s/${s.id}` }, s.name), s.private ? badge('Private', 'archived') : null]),
+      s.projects.length ? h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => projectCard(x, p))) : h('div', { class: 'empty' }, 'No projects yet.')
     ]))
   );
 }
 
-function newProject(x, spaces) {
+function newProject(x, spaces, chosen) {
   const { h, field, modal } = x;
   const space = h('select', {}, spaces.map((s) => h('option', { value: s.slug }, s.name)));
+  if (chosen) space.value = chosen;
   const name = h('input', { type: 'text', maxlength: 120 });
   const kind = h('select', {}, [['tasks', 'Tasks and projects'], ['ideas', 'Ideas (Lightbulb)'], ['content', 'Content'], ['process', 'Processes and SOPs'], ['requests', 'Team requests']].map(([v, l]) => h('option', { value: v }, l)));
   modal({
@@ -188,7 +264,7 @@ async function viewProject(main, seq, x, id) {
     pageHead(d.project.name, d.project.description || null, [
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
-    ], [h('a', { href: '#/work' }, 'Work'), ' › ', d.space.name]),
+    ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
     h('div', { class: 'toolbar' }, [search, seg]),
     body
   );
@@ -334,7 +410,7 @@ async function viewItem(main, seq, x, id) {
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } }, watching ? 'Stop watching' : 'Watch'),
       i.clickup_url ? h('a', { class: 'btn btn-link', href: i.clickup_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null,
       h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = `#/work/p/${d.project.id}`; } }, 'Archive')
-    ], [h('a', { href: '#/work' }, 'Work'), ' › ', d.space.name, ' › ', h('a', { href: `#/work/p/${d.project.id}` }, d.project.name)]),
+    ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, d.project.name)]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [
         h('section', { class: 'card' }, [

@@ -88,7 +88,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board; open an item for its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
+    body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board; open an item for its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
   },
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],

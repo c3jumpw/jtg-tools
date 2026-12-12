@@ -133,13 +133,19 @@ test('projects and items: workflow statuses, closing, sub-items, assignees, audi
   const listed = await res.json();
   assert.equal(listed.items.length, 2, 'a just-closed item still shows');
 
+  res = await call(h, '/api/work', post('boss', { op: 'create', project: project.id, title: 'Renew domain' }));
+  res = await call(h, '/api/work?view=spaces', { cookie: as('boss') });
+  const sa = (await res.json()).spaces.find((s) => s.slug === 'super-admin').projects.find((p) => p.id === project.id);
+  assert.deepEqual([sa.open, sa.by_status], [1, { 'to do': 1 }], 'the sidebar counts open top-level items only, by status');
+  assert.equal(listed.project.id, project.id);
+
   res = await call(h, `/api/work?view=project&id=${project.id}`, { cookie: as('mgr') });
   assert.equal(res.status, 404, 'a manager can’t open a Super Admin project');
   res = await call(h, `/api/work?view=item&id=${item.id}`, { cookie: as('mgr') });
   assert.equal(res.status, 404);
 
   const actions = b.db['core.audit_log'].filter((a) => a.tool === 'work').map((a) => a.action);
-  assert.deepEqual(actions, ['project_create', 'create', 'create', 'status', 'assign']);
+  assert.deepEqual(actions, ['project_create', 'create', 'create', 'status', 'assign', 'create']);
   assert.ok(b.db['core.audit_log'].filter((a) => a.tool === 'work').every((a) => a.actor_person_id === P.boss));
 });
 
