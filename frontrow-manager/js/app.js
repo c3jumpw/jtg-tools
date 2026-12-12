@@ -9,6 +9,7 @@
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork } from './work.js';
+import { viewSales, SALES_KEYS } from './sales.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -370,6 +371,7 @@ async function signOut() {
 // Frontrow live in the Admin Console (super admins), not here.
 const NAV_GROUPS = [
   { id: 'day', label: 'My day' },
+  { id: 'sales', label: 'Sales' },
   { id: 'clients', label: 'Clients' },
   { id: 'team', label: 'Team' }
 ];
@@ -378,6 +380,13 @@ function navItems() {
   return [
     { id: 'dashboard', label: 'Dashboard', icon: '◧', group: 'day' },
     rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
+    // The CRM's lists, read from MKC Core's copy (js/sales.js). The 'accounts'
+    // route is Portal users, so the CRM's Accounts list is 'companies'.
+    rank() >= RANK.manager ? { id: 'leads', label: 'Leads', icon: '☆', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', icon: '▥', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', icon: '☺', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'companies', label: 'Accounts', icon: '▦', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM tasks', icon: '☑', group: 'sales' } : null,
     { id: 'clients', label: 'Clients', icon: '▤', group: 'clients' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉', group: 'clients' } : null,
     { id: 'accounts', label: 'Portal users', icon: '◉', group: 'clients' },
@@ -464,7 +473,8 @@ function renderApp() {
     changelog: () => viewChangelog(main, seq),
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq),
-    work: () => viewWork(main, seq, WORK_KIT, current.a, current.b)
+    work: () => viewWork(main, seq, WORK_KIT, current.a, current.b),
+    ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a)]))
   };
   (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
@@ -472,7 +482,7 @@ function renderApp() {
 
 const stale = (seq) => seq !== state.renderSeq;
 
-// What the Work space (js/work.js) borrows from this file.
+// What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
 const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
 
 function showError(main, err) {

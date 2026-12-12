@@ -138,8 +138,14 @@ export function seed() {
       { started_at: day(0), finished_at: day(0), status: 'ok', counts: { companies: 7, activeCompanies: 6, contacts: 8, contactsWithoutEmail: 0, accountsWithoutOrganization: 0 } }
     ],
     // MKC Core's copy of ClickUp work (Settings → MKC Core). Invented lists and tasks.
-    'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: [], active: true, synced_at: day(0) })),
-    'core.tasks': CORE_LISTS.flatMap(([listId], i) => Array.from({ length: [12, 5, 9, 7, 14, 1, 6, 4, 3, 2][i] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(i).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${i}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false }))),
+    'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: SALES_STATUSES[kind] || [], active: true, synced_at: day(0) })),
+    // The CRM lists hold the invented Sales records below; the office lists, plain sample tasks.
+    'core.tasks': [
+      ...salesRecords(),
+      ...CORE_LISTS.slice(5).flatMap(([listId], j) => Array.from({ length: [1, 6, 4, 3, 2][j] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(j + 5).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${j + 5}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false })))
+    ],
+    'core.task_comments': salesActivity(),
+    'core.task_links': salesLinks(),
     ...workSeed(),
     'core.mirror_runs': [
       { kind: 'full', started_at: day(0), finished_at: day(0), status: 'ok', counts: { lists: 10, tasks: 63, comments: 412, logs: 188, gone: 1, commentTasks: 63, commentTasksLeft: 0 } }
@@ -149,6 +155,87 @@ export function seed() {
       { key: 'webhook_seen', value: { at: day(0), event: 'taskUpdated' } }
     ]
   };
+}
+
+// Sales: invented CRM records (Leads, Pipeline, Contacts, Accounts, CRM tasks).
+const st = (name, type, color) => ({ name, type, color });
+const SALES_STATUSES = {
+  crm_leads: [st('pre-engagement', 'open', '#87909e'), st('initial contact made', 'custom', '#1090e0'), st('nurturing', 'custom', '#5f55ee'), st('attention needed', 'custom', '#f76808'), st('ready for pipeline', 'custom', '#008844'), st('churned/disqualified', 'closed', '#a18072')],
+  crm_pipeline: [st('opportunity', 'open', '#87909e'), st('discovery', 'custom', '#1090e0'), st('proposal sent', 'custom', '#5f55ee'), st('negotiation', 'custom', '#f76808'), st('closed / won', 'closed', '#008844'), st('closed / lost', 'closed', '#a18072')],
+  crm_contacts: [st('listed', 'open', '#1090e0'), st('burnt', 'custom', '#a18072'), st('archived', 'closed', '#87909e')],
+  crm_accounts: [st('listed', 'open', '#1090e0'), st('burnt', 'custom', '#a18072'), st('complete', 'closed', '#008844')],
+  crm_tasks: [st('to do', 'open', '#87909e'), st('in progress', 'custom', '#5f55ee'), st('for review', 'custom', '#ee5e99'), st('completed/approved', 'closed', '#008844')]
+};
+const ms = (n) => String(Date.UTC(2026, 11, 7) - n * 864e5 + 5 * 36e5); // midnight in New York, n days before Dec 7
+const SL = CORE_LISTS.slice(0, 5).map(([id]) => id);
+export const SALE = { lead: 'smpl-lead-0', deal: 'smpl-deal-0', account: 'smpl-acct-0', contact: 'smpl-cont-0' };
+const f = (name, type, value) => ({ id: `fld-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name, type, value });
+const rec = (list, n, clickup_id, name, status, type, fields, extra = {}) => ({
+  id: `ce000000-0000-4000-8${String(list).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id, list_id: SL[list], name, description: '', status, status_type: type, closed: type === 'closed',
+  priority: null, due_at: null, assignees: [{ clickup_id: '1', name: 'Morgan Lee', email: 'morgan.lee@example.com' }], assignee_ids: [], tags: [], custom_fields: fields,
+  url: `https://app.clickup.com/t/${clickup_id}`, clickup_created_at: day(40 - n), clickup_updated_at: day(n), archived: false, gone: false, ...extra
+});
+function salesRecords() {
+  const leads = [
+    ['Jordan Avila', 'initial contact made', 'custom', 'jordan@sunrise.example.com', 'Website form', 'JTG', -1],
+    ['Priya Desai', 'nurturing', 'custom', 'priya@cedarlane.example.com', 'Referral', 'MCO', 2],
+    ['Marcus Bell', 'attention needed', 'custom', 'marcus@harborfit.example.com', 'Event', 'JTG', 3],
+    ['Lena Ortiz', 'pre-engagement', 'open', 'lena@maplestreet.example.com', 'Website form', 'UNY', -4],
+    ['Theo Grant', 'ready for pipeline', 'custom', 'theo@quarry.example.com', 'Referral', 'JTG', -2],
+    ['Ava Chen', 'nurturing', 'custom', 'ava@orchid.example.com', 'Instagram', 'MCO', -6],
+    ['Rob Quinn', 'pre-engagement', 'open', 'rob@northwind.example.com', 'Cold outreach', 'JTG', null],
+    ['Sofia Grant', 'churned/disqualified', 'closed', 'sofia@pinecrest.example.com', 'Event', 'UNY', null]
+  ].map(([name, status, type, email, source, branch, next], n) => rec(0, n, n ? `smpl-lead-${n}` : SALE.lead, name, status, type, [
+    f('Primary Contact Email', 'email', email), f('Phone', 'phone', `+1 (404) 555-01${String(10 + n)}`),
+    f('Lead Source', 'labels', [source]), f('Branch', 'labels', [branch]),
+    ...(next === null ? [] : [f('Next Action Date', 'date', ms(next))]),
+    f('Lead Source Notes', 'text', n ? '' : 'Asked about a new booking page after seeing the spring promotion.')
+  ].filter((x) => x.value !== '')));
+  const deals = [
+    ['Sunrise Bakery: website refresh', 'proposal sent', 'custom', 'Sunrise Bakery', 4800, 'Growth', 'Send proposal', -1],
+    ['Harbor Fitness: lead follow-up system', 'discovery', 'custom', 'Harbor Fitness', 2400, 'Starter', 'Discovery call', 2],
+    ['Cedar Lane Dental: monthly marketing', 'negotiation', 'custom', 'Cedar Lane Dental', 9600, 'Premium', 'Contract review', -3],
+    ['Maple Street Realty: listings site', 'opportunity', 'open', 'Maple Street Realty', 3600, 'Growth', 'First meeting', -5],
+    ['Orchid Studio: brand kit', 'opportunity', 'open', 'Orchid Studio', 1200, 'Starter', 'First meeting', -8],
+    ['Northwind Logistics: client portal', 'discovery', 'custom', 'Northwind Logistics', 7200, 'Premium', 'Send questions', 1],
+    ['Quarry Coffee: menu pages', 'closed / won', 'closed', 'Quarry Coffee', 1800, 'Starter', null, null]
+  ].map(([name, status, type, co, amt, plan, next, when], n) => rec(1, n, n ? `smpl-deal-${n}` : SALE.deal, name, status, type, [
+    f('Company/Account Name', 'short_text', co), f('Opportunity', 'currency', String(amt)), f('Plan', 'labels', [plan]),
+    ...(next ? [f('Next Action', 'drop_down', next)] : []), ...(when === null ? [] : [f('Next Action Date', 'date', ms(when))]),
+    ...(n ? [] : [f('Main Contact', 'list_relationship', [SALE.contact]), f('Associated Account', 'list_relationship', [SALE.account])])
+  ]));
+  const contacts = [['Jamie Brooks', 'jamie@brightside.example.com', 'Client'], ['Elena Ortiz', 'dr.ortiz@cedarlane.example.com', 'Client'], ['Dana Whitfield', 'ops@northwind.example.com', 'Prospect'], ['Lee Kim', 'lee@maplestreet.example.com', 'Partner'], ['Ava Chen', 'hello@orchid.example.com', 'Prospect']]
+    .map(([name, email, kind], n) => rec(2, n, n ? `smpl-cont-${n}` : SALE.contact, name, 'listed', 'open', [f('Primary Contact Email', 'email', email), f('Phone', 'phone', `+1 (678) 555-02${10 + n}`), f('Lead/Contact Type', 'labels', [kind]), f('Branch', 'labels', ['JTG'])]));
+  const accounts = [['Sunrise Bakery', 'Food & drink', 'Active client'], ['Cedar Lane Dental', 'Health', 'Active client'], ['Harbor Fitness', 'Fitness', 'Prospect'], ['Northwind Logistics', 'Logistics', 'Prospect'], ['Quarry Coffee', 'Food & drink', 'Active client']]
+    .map(([name, industry, state], n) => rec(3, n, n ? `smpl-acct-${n}` : SALE.account, name, 'listed', 'open', [f('Industry', 'drop_down', industry), f('Account Status', 'drop_down', state), f('Branch', 'labels', ['JTG']), ...(n ? [] : [f('Main Contact', 'list_relationship', [SALE.contact])])]));
+  const tasks = [['Send the Sunrise proposal', 'in progress', 'custom', -1], ['Book a discovery call with Harbor Fitness', 'to do', 'open', 2], ['Check Cedar Lane’s contract edits', 'for review', 'custom', 0]]
+    .map(([name, status, type, due], n) => rec(4, n, `smpl-task-${n}`, name, status, type, n ? [] : [f('Related Account', 'list_relationship', [SALE.account]), f('Related Deal', 'list_relationship', [SALE.deal])], { due_at: day(due) }));
+  return [...leads, ...deals, ...contacts, ...accounts, ...tasks];
+}
+function salesActivity() {
+  const lead = salesRecords()[0].id;
+  const deal = salesRecords().find((r) => r.clickup_id === SALE.deal).id;
+  const c = (n, task_id, body, author, at, log) => ({
+    clickup_comment_id: `smpl-c${n}`, task_id, author_clickup_id: '1', author_name: author, author_email: null, body, posted_at: at,
+    is_log: Boolean(log), log_what: log ? log[0] : null, log_who: log ? log[1] : null, log_ai: log ? Boolean(log[2]) : false, log_when: null
+  });
+  return [
+    c(1, lead, '#call [2026-12-06] Talked through the booking page idea. Wants a quote by Friday. — Morgan Lee | 12/06/2026 | 10:12 AM\n\nResponse: Interested, send pricing', 'Morgan Lee', day(1)),
+    c(2, lead, '[LOG] Status → initial contact made — Morgan Lee | 12/05/2026 | 3:40 PM', 'Morgan Lee', day(2), ['Status → initial contact made', 'Morgan Lee']),
+    c(3, lead, '#email Sent the welcome email and the case study. — Morgan Lee | 12/04/2026 | 9:05 AM', 'Morgan Lee', day(3)),
+    c(4, lead, '[LOG] Lead created from the website form — Nova (AI assistant) | 12/03/2026 | 8:00 AM', 'MKC Admin', day(4), ['Lead created from the website form', 'Nova', true]),
+    c(5, deal, '#meeting Walked through the three page designs. — Morgan Lee | 12/05/2026 | 1:00 PM', 'Morgan Lee', day(2))
+  ];
+}
+function salesLinks() {
+  const id = (cid) => salesRecords().find((r) => r.clickup_id === cid).id;
+  return [
+    { from_task_id: id(SALE.deal), to_clickup_id: SALE.contact, field_name: 'Main Contact' },
+    { from_task_id: id(SALE.deal), to_clickup_id: SALE.account, field_name: 'Associated Account' },
+    { from_task_id: id(SALE.account), to_clickup_id: SALE.contact, field_name: 'Main Contact' },
+    { from_task_id: id('smpl-task-0'), to_clickup_id: SALE.account, field_name: 'Related Account' },
+    { from_task_id: id('smpl-task-0'), to_clickup_id: SALE.deal, field_name: 'Related Deal' }
+  ];
 }
 
 function workSeed() {
@@ -195,6 +282,7 @@ function workSeed() {
     'core.work_time_entries': [
       { id: '34000000-0000-4000-8000-000000000001', item_id: items[0].id, person_id: P.manager.id, minutes: 35, note: 'Numbers and charts', worked_on: day(1).slice(0, 10), created_at: day(1) }
     ],
-    'core.work_watchers': [], 'core.work_comments': [], 'core.work_links': []
+    'core.work_watchers': [], 'core.work_comments': [],
+    'core.work_links': [{ id: '35000000-0000-4000-8000-000000000001', item_id: items[0].id, core_task_id: salesRecords().find((r) => r.clickup_id === SALE.deal).id, company_id: null, other_item_id: null, relation: 'about', created_by: P.manager.id, created_at: day(1) }]
   };
 }

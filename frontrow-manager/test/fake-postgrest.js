@@ -260,8 +260,17 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       created.push(task);
       return send(200, task);
     }
-    if (method === 'POST' && (m = path.match(/^\/task\/([^/]+)\/field\/([^/]+)$/))) {
-      relations.push({ taskId: m[1], fieldId: m[2], value: JSON.parse(init.body).value });
+    if ((method === 'POST' || method === 'DELETE') && (m = path.match(/^\/task\/([^/]+)\/field\/([^/]+)$/))) {
+      const fieldId = decodeURIComponent(m[2]);
+      const value = method === 'DELETE' ? null : JSON.parse(init.body).value;
+      relations.push({ taskId: m[1], fieldId: m[2], value });
+      // Date fields (Sales' next action date) are kept on the task, so a re-read shows them.
+      const t = store.get(decodeURIComponent(m[1]));
+      if (t && fields[fieldId] === 'date') {
+        t.custom_fields = (t.custom_fields || []).filter((x) => x.id !== fieldId);
+        if (value !== null) t.custom_fields.push({ id: fieldId, name: fieldId, type: 'date', value: String(value) });
+        t.date_updated = String(Date.now());
+      }
       return send(200, {});
     }
     return send(404, { err: `fake clickup: no route for ${method} ${path}` });

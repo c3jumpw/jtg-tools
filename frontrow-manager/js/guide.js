@@ -91,6 +91,21 @@ export const GUIDE_STEPS = [
     body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. My work also shows CRM and office tasks assigned to you. Open a project as a list or a board; open an item for its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments.'
   },
   {
+    id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:companies', 'nav:crm-tasks'],
+    title: 'Sales: the CRM in MKC Core',
+    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list, filter by status, and open a record for its details, activity and related records. Changes save to ClickUp.'
+  },
+  {
+    id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
+    title: 'Pipeline',
+    body: 'Your open deals as a board by stage, with each stage’s total, or as a list. Turn on Show closed to see won and lost deals too.'
+  },
+  {
+    id: 'sales-record', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12',
+    title: 'A lead, deal, contact or account',
+    body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity. Related records link to each other, and New work item adds a task about this record to Work.'
+  },
+  {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
     title: 'Access requests',
     body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'

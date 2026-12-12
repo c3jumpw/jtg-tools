@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { select, insert, json, route, rateLimited, clientIp, readJson, clean, cleanBlock } from '../lib/core.js';
 import { cu, clickupAvailable, clickupConfig } from '../lib/clickup.js';
-import { mirrorTask, refreshComments, mirrorConfig, okClickUpId } from '../lib/mirror.js';
+import { mirrorTask, refreshComments, mirrorConfig, okClickUpId, logStamp } from '../lib/mirror.js';
 
 /* The MKC office's one door to MKC Core (office = mkp-office.mkcworkspace.com,
  * repo c3jumpw/mkp-tools, folder office). Server to server: the office's
@@ -63,13 +63,6 @@ function slim(row, list) {
 
 /** The day of a timestamp in New York, YYYY-MM-DD. */
 const nyDay = (iso) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '');
-
-/** "12/10/2026 | 4:05 PM" in New York, as the CRM stamps its activity lines. */
-export function logStamp(now = new Date()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true })
-    .formatToParts(now).map((x) => [x.type, x.value]));
-  return `${p.month}/${p.day}/${p.year} | ${p.hour}:${p.minute} ${String(p.dayPeriod || '').toUpperCase()}`;
-}
 
 async function activeLists() {
   return await select('core', 'lists', 'select=id,clickup_list_id,name,kind,staff_code,statuses&active=eq.true') || [];

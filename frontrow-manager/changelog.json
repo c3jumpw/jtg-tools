@@ -334,6 +334,23 @@
       "announce": false,
       "title": "MKC Core uses ClickUp's font",
       "summary": "Text across MKC Core is now Inter, the font ClickUp's app uses, so moving between the two feels the same."
+    },
+    {
+      "id": "mkc-core-sales",
+      "date": "2026-12-12",
+      "version": "2.4",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Sales: the CRM's records in MKC Core",
+      "summary": "A new Sales group in the menu holds the CRM's Leads, Pipeline, Contacts, Accounts and CRM tasks. They're the same records the CRM shows, and changes made here save to ClickUp, so both stay in step.",
+      "details": [
+        "Search any list, filter by status, and show closed records when you need them.",
+        "Pipeline shows your open deals as a board by stage, with each stage's total.",
+        "Open a record to change its status, next action date or priority, and to log a call, email, meeting or note in the CRM's own format.",
+        "Related leads, deals, contacts and accounts link to each other, and New work item adds a task about the record to Work, linked both ways."
+      ]
     }
   ]
 }

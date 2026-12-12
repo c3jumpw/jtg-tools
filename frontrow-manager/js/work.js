@@ -6,6 +6,8 @@
  * app.js passes its helpers in, so this file shares the look and the API
  * plumbing without importing app.js. All data comes from /api/work. */
 
+import { SALES_KEY_OF } from './sales.js';
+
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
 const REPEAT = [['', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
@@ -315,7 +317,7 @@ async function viewItem(main, seq, x, id) {
     h('h2', { id: 'wk-links' }, 'Linked records'),
     d.links.length ? h('ul', { class: 'wk-list' }, d.links.map((l) => h('li', {}, [
       badge(l.relation.replace('_', ' '), 'archived'), ' ',
-      l.record ? (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another item') : 'A Frontrow client'),
+      l.record ? (SALES_KEY_OF[l.record.kind] && l.record.clickup_id ? h('a', { href: `#/${SALES_KEY_OF[l.record.kind]}/${encodeURIComponent(l.record.clickup_id)}` }, l.record.name) : (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name)) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another item') : 'A Frontrow client'),
       l.record ? h('span', { class: 'muted' }, ` · ${l.record.list}`) : null
     ]))) : h('p', { class: 'muted' }, 'No CRM records or clients linked yet.')
   ]);

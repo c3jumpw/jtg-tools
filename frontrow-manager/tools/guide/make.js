@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO, UP } from '../harness/fixtures.js';
+import { CO, UP, SALE } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
@@ -44,6 +44,9 @@ const SHOTS = {
   prompts: { as: 'am', hash: '#/prompts' },
   requests: { as: 'manager', hash: '#/requests' },
   work: { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('.wk-proj'); } },
+  sales: { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('table.data tbody tr'); } },
+  pipeline: { as: 'manager', hash: '#/pipeline', then: async (page) => { await page.evaluate(() => localStorage.removeItem('sales.pipeline')); await page.waitForSelector('.wk-card'); } },
+  'sales-record': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.waitForSelector('.sl-fields'); } },
   orgs: { as: 'manager', hash: '#/orgs' },
   team: { as: 'boss', hash: '#/team' },
   changelog: { as: 'boss', hash: '#/changelog' },
