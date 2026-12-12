@@ -34,7 +34,8 @@ export const MAP = {
       lines: [
         'frontrow schema: organizations, branches, companies (with rhythm and review), contacts, accounts, sign-in links, client sessions, updates, update reads, update replies, email choices, access requests, staff assignments, staff seen, settings, sync runs',
         'core schema, shared with MKC Admin: people, tool access, staff sessions, magic links, audit log',
-        'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state — the copy of ClickUp work'
+        'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state — the copy of ClickUp work',
+        'MKC Core digital team (core schema): agents, agent activity, agent files and versions; private storage bucket agent-files. Assistants write from their Claude chats through the Supabase connector'
       ]
     },
     {
