@@ -426,6 +426,22 @@
         "Show everyone's items, just yours, someone else's or unassigned ones.",
         "Closed items are hidden until you tick Show closed."
       ]
+    },
+    {
+      "id": "mkc-core-work-panel",
+      "date": "2026-12-12",
+      "version": "2.9",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Work items open in a side panel",
+      "summary": "As in ClickUp, clicking an item in a project, a space or My work opens it in a panel beside the list, so you keep your place. Everything on the item page is there: status, dates, assignees, checklist, time, sub-items, links and comments.",
+      "details": [
+        "Press Escape or × to close the panel, or Open full page for the whole screen.",
+        "The list stays in view behind the panel, with the open item highlighted.",
+        "A panel's address can be copied and shared like any other page."
+      ]
     }
   ]
 }
