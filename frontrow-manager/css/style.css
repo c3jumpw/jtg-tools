@@ -598,3 +598,7 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 
 /* Sales lists: the overdue count that filters to those records */
 .sl-late { color: var(--danger, #c0392b); font-weight: 600; }
+
+/* A Sales record: Previous / Next through the list, and the follow-up date while logging */
+.sl-nav { display: inline-flex; align-items: center; gap: 8px; }
+.sl-follow { align-items: center; gap: 8px; font-size: 14px; }
