@@ -189,6 +189,14 @@ function fail(err) {
 
 /* ---------- router ---------- */
 
+/** The list a page shows, with or without a side panel open on it: a Work project, space or My work, or a Sales list. */
+function listBase(c) {
+  if (c.route === 'work') return c.a === 'p' || c.a === 's' ? `work/${c.a}/${c.b}` : c.a === 'i' ? null : 'work';
+  if (SALES_KEYS.includes(c.route) && c.route !== 'companies') return !c.a || c.a === 'p' ? c.route : null;
+  return null;
+}
+let lastListBase = null;
+
 function parseHash() {
   const parts = (location.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
   // Old #/settings links (bookmarks, the tour before Dec 2026) open the Admin Console.
@@ -475,11 +483,16 @@ function renderApp() {
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
-    ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a)])),
+    ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
   };
-  (views[current.route] || views.clients)();
+  // Opening or closing a side panel, or saving a change in a list, keeps your place in the list; anything else starts at the top.
+  const base = listBase(current);
+  const keep = base && base === lastListBase ? window.scrollY : 0;
+  lastListBase = base;
+  const shown = (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
+  if (keep) Promise.resolve(shown).then(() => { if (!stale(seq)) window.scrollTo(0, keep); }).catch(() => {});
 }
 
 const stale = (seq) => seq !== state.renderSeq;

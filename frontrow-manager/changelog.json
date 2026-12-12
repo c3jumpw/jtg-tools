@@ -636,6 +636,21 @@
         "Assigning in bulk keeps the people already on each item.",
         "The heading you sort by and the Sort menu stay in step, and the choice is remembered for that list."
       ]
+    },
+    {
+      "id": "mkc-core-sales-side-panel",
+      "date": "2026-12-12",
+      "version": "3.13",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Sales records open beside their list, and lists keep your place",
+      "summary": "Click a lead, deal, contact or CRM task in its Sales list or on the Pipeline board and it opens in a panel beside the list, as Work items do, so you can change it, log activity and move on without losing your place. Escape or × closes the panel, Previous and Next move through the list inside it, and Open full page gives the record the whole screen. Opening or closing a panel, or saving a change in a Work or Sales list, no longer jumps you back to the top of the list.",
+      "details": [
+        "The record you have open is highlighted in the list.",
+        "Links to a record from My work, Accounts and other records still open its full page."
+      ]
     }
   ]
 }
