@@ -1,9 +1,8 @@
 -- 013: MKC Core — who outside the managers sees a Work space.
 --
--- NOT applied yet: it waits on MK's yes. Additive only: one new table, no
--- change to any existing row. Until it is applied, the app treats every
--- account manager and supervisor as a member of no space, so merging the
--- code first changes nothing for anyone.
+-- Applied to MKC-Admin on 2026-12-13 on MK's yes. Additive only: one new
+-- table, no change to any existing row. Where it is missing, the app treats
+-- every account manager and supervisor as a member of no space.
 --
 -- Super admins see every space, and managers every shared (not private)
 -- space, as before. An account manager or supervisor sees a shared space only
