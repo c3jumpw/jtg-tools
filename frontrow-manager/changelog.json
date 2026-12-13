@@ -713,6 +713,22 @@
         "The project's filters still apply, so a saved view can be shown as a calendar.",
         "On a phone, the calendar lists the days that have something due."
       ]
+    },
+    {
+      "id": "mkc-core-work-brand-teams",
+      "date": "2026-12-13",
+      "version": "3.19",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Brand teams in Work",
+      "summary": "Account managers and supervisors can now work in MKC Core's Work space. A super admin opens a shared space, such as JTG, chooses Team members and ticks who works there. Those people then see that space's projects and items, can add and update items, and find them in My work, the calendar and search.",
+      "details": [
+        "Managers and super admins still see every shared space; nobody but super admins sees the private Super Admin space.",
+        "Account managers and supervisors don't see Sales, can't add projects and can't change custom fields.",
+        "Until a super admin adds them to a space, Work shows them no spaces."
+      ]
     }
   ]
 }

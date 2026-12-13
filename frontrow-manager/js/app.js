@@ -221,9 +221,9 @@ window.addEventListener('hashchange', () => {
   if (state.me) renderApp();
 });
 
-// Ctrl+K or ⌘K opens search (js/work.js) for those who see Work and Sales.
+// Ctrl+K or ⌘K opens search (js/work.js) for those who see Work (Sales records only for managers and super admins).
 window.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k' && state.me && rank() >= RANK.manager) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k' && state.me && rank() >= RANK.supervisor) {
     e.preventDefault();
     openSearch(WORK_KIT);
   }
@@ -395,7 +395,7 @@ const NAV_GROUPS = [
 function navItems() {
   return [
     { id: 'dashboard', label: 'Dashboard', icon: '◧', group: 'day' },
-    rank() >= RANK.manager ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
+    rank() >= RANK.supervisor ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
     // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
     // Accounts and the portal's clients are one Accounts page (route
     // 'clients'); the old 'companies' route opens an account there.

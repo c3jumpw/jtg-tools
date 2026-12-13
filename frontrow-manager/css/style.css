@@ -653,3 +653,4 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
   .cal-day.cal-empty, .cal-day.cal-out { display: none; }
   .cal-wd { display: inline; }
 }
+.wk-warn { color: var(--warn); font-weight: 600; }

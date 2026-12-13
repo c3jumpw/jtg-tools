@@ -85,15 +85,38 @@ export function kindForClickUpList(name) {
 
 /* ---------- access ---------- */
 
+// Managers and super admins run Work (and Sales, lib/sales.js): new projects, custom fields, every shared space.
 export function canUseWork(session) {
-  return session && (session.role === 'super_admin' || session.role === 'manager');
+  return Boolean(session && (session.role === 'super_admin' || session.role === 'manager'));
+}
+// Account managers and supervisors work in the shared spaces a super admin added them to (core.work_space_members).
+export const TEAM_ROLES = ['account_manager', 'supervisor'];
+export function canOpenWork(session) {
+  return canUseWork(session) || Boolean(session && TEAM_ROLES.includes(session.role));
 }
 export function canSeeSpace(session, space) {
-  if (!canUseWork(session) || !space || space.archived) return false;
-  return !space.private || session.role === 'super_admin';
+  if (!canOpenWork(session) || !space || space.archived) return false;
+  if (session.role === 'super_admin') return true;
+  if (space.private) return false;
+  if (session.role === 'manager') return true;
+  return Boolean(session.workSpaceIds && session.workSpaceIds.has(space.id));
+}
+/** Reads which spaces an account manager or supervisor was added to, once per request, onto the session.
+ *  Before migration 013 is applied the table isn't there, and they are in no space. */
+export async function loadWorkAccess(session, db = REAL) {
+  if (!session || !TEAM_ROLES.includes(session.role) || session.workSpaceIds) return session;
+  let rows = [];
+  if (session.personId && UUID_RE.test(session.personId)) {
+    try { rows = await db.select('core', 'work_space_members', `select=space_id&person_id=eq.${session.personId}`) || []; } catch { rows = []; }
+  }
+  session.workSpaceIds = new Set(rows.map((r) => r.space_id));
+  return session;
 }
 function requireWork(session) {
-  if (!canUseWork(session)) throw json(403, { error: 'The Work space is open to managers and super admins for now.' });
+  if (!canOpenWork(session)) throw json(403, { error: 'Work is open to the MKC team.' });
+}
+function requireManager(session) {
+  if (!canUseWork(session)) throw json(403, { error: 'Only managers and super admins can do that.' });
 }
 
 /* ---------- small helpers ---------- */
@@ -183,8 +206,12 @@ export async function spacesFor(session, db = REAL) {
     const c = counts.get(i.project_id) || counts.set(i.project_id, {}).get(i.project_id);
     c[i.status] = (c[i.status] || 0) + 1;
   }
+  // A super admin sees how many team members each shared space has.
+  let members = [];
+  if (session.role === 'super_admin') { try { members = await db.select('core', 'work_space_members', 'select=space_id') || []; } catch { members = null; } }
   return spaces.map((s) => ({
     id: s.id, slug: s.slug, name: s.name, private: s.private,
+    ...(session.role === 'super_admin' ? { members: members === null ? null : members.filter((m) => m.space_id === s.id).length } : {}),
     projects: projects.filter((p) => p.space_id === s.id).map((p) => {
       const by = counts.get(p.id) || {};
       return { ...p, statuses: statusesOf(p), open: Object.values(by).reduce((n, v) => n + v, 0), by_status: by };
@@ -289,7 +316,8 @@ export async function myWork(session, db = REAL) {
     if (!canSeeSpace(session, s)) continue;
     out.push({ source: 'work', id: i.id, title: i.title, status: i.status, status_type: i.status_type, priority: i.priority, due_at: i.due_at, where: `${s.name} › ${p.name}`, url: null });
   }
-  const lists = await db.select('core', 'lists', `select=id,name,kind&active=eq.true&kind=in.(${FEED_KINDS.join(',')})`) || [];
+  // CRM and office tasks open on Sales pages, which are for managers and super admins.
+  const lists = canUseWork(session) ? await db.select('core', 'lists', `select=id,name,kind&active=eq.true&kind=in.(${FEED_KINDS.join(',')})`) || [] : [];
   if (lists.length) {
     const copied = await db.select('core', 'tasks', `select=id,clickup_id,list_id,name,status,status_type,priority,due_at,url,assignee_ids&list_id=in.(${lists.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=2000`) || [];
     for (const t of copied) {
@@ -333,9 +361,49 @@ async function checkPeople(ids, db) {
   return rows.length === want.length && rows.every((r) => r.active !== false) ? want : null;
 }
 
+/** A shared space's team members, for a super admin: the account managers and supervisors who could be added,
+ *  and who is. ready is false until migration 013 is applied. */
+export async function spaceMembers(session, spaceId, db = REAL) {
+  const space = await sharedSpace(session, spaceId, db);
+  const access = await db.select('core', 'tool_access', `select=person_id,role&tool=eq.frontrow&role=in.(${TEAM_ROLES.join(',')})`) || [];
+  const ids = [...new Set(access.map((a) => a.person_id))].filter((id) => UUID_RE.test(id));
+  const people = ids.length ? await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${ids.join(',')})&active=eq.true&order=full_name.asc`) || [] : [];
+  let chosen = []; let ready = true;
+  try { chosen = (await db.select('core', 'work_space_members', `select=person_id&space_id=eq.${space.id}`) || []).map((r) => r.person_id); } catch { ready = false; }
+  return {
+    space: { id: space.id, name: space.name }, ready,
+    people: people.map((p) => ({ id: p.id, name: p.full_name || p.email, role: (access.find((a) => a.person_id === p.id) || {}).role, member: chosen.includes(p.id) }))
+  };
+}
+
+/** Sets who of the account managers and supervisors works in a shared space. Super admins only. */
+export async function setSpaceMembers(session, body, db = REAL) {
+  const space = await sharedSpace(session, body.space, db);
+  if (!Array.isArray(body.people) || body.people.length > 200) throw bad('Give the list of people.');
+  const want = [...new Set(body.people.map(String))];
+  const { people: allowed } = await spaceMembers(session, space.id, db);
+  if (want.some((id) => !allowed.some((p) => p.id === id))) throw bad('Add account managers and supervisors who are on the team.');
+  let have;
+  try { have = (await db.select('core', 'work_space_members', `select=person_id&space_id=eq.${space.id}`) || []).map((r) => r.person_id); }
+  catch { throw json(409, { error: 'Space members aren’t switched on yet (migration 013).' }); }
+  for (const pid of want) if (!have.includes(pid)) await db.insert('core', 'work_space_members', { space_id: space.id, person_id: pid, added_by: session.personId || null });
+  for (const pid of have) if (!want.includes(pid)) await db.remove('core', 'work_space_members', `space_id=eq.${space.id}&person_id=eq.${pid}`);
+  await audit(db, session, 'space_members', space.id, { from: have.length, to: want.length });
+  return spaceMembers(session, space.id, db);
+}
+
+async function sharedSpace(session, spaceId, db) {
+  if (!session || session.role !== 'super_admin') throw json(403, { error: 'Only super admins choose who works in a space.' });
+  if (!UUID_RE.test(String(spaceId || ''))) throw bad('A valid space is required.');
+  const [space] = await db.select('core', 'work_spaces', `select=*&id=eq.${spaceId}`) || [];
+  if (!space || space.archived) throw json(404, { error: 'Space not found.' });
+  if (space.private) throw bad('The private Super Admin space stays with super admins.');
+  return space;
+}
+
 /** A new project from a workflow template. */
 export async function createProject(session, body, db = REAL) {
-  requireWork(session);
+  requireManager(session);
   const name = clean(body.name, 120);
   const kind = KINDS.includes(body.kind) ? body.kind : 'tasks';
   if (!name) throw bad('Give the project a name.');
@@ -546,6 +614,7 @@ export async function watch(session, body, db = REAL) {
 
 /** Sets a project's custom fields: { project, fields: [{ key?, name, type, options? }] }. */
 export async function setProjectFields(session, body, db = REAL) {
+  requireManager(session);
   const { project } = await loadProject(session, body.project, db);
   if (!Array.isArray(body.fields) || body.fields.length > 20) throw bad('Give up to 20 fields.');
   const out = [];
