@@ -91,7 +91,8 @@ export function openSearch(x) {
   const { h, fill } = x;
   if (document.querySelector('.modal-back')) return;
   const prevFocus = document.activeElement;
-  const input = h('input', { type: 'search', placeholder: 'Search Work items and Sales records', 'aria-label': 'Search Work items and Sales records', autocomplete: 'off' });
+  const what = isLead(x) ? 'Search Work items and Sales records' : 'Search Work items';
+  const input = h('input', { type: 'search', placeholder: what, 'aria-label': what, autocomplete: 'off' });
   const out = h('div', { class: 'sr-results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, 'Type two letters or more.'));
   let timer = null; let asked = 0;
   const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); };
@@ -138,7 +139,7 @@ function sidebar(x, spaces, a, b) {
           h('span', dot(((p.statuses || [])[0] || {}).color)), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
         ])))) : h('p', { class: 'muted wk-nav-empty' }, 'No projects yet.')
       ])),
-      h('button', { class: 'btn btn-link wk-nav-new', type: 'button', onclick: () => newProject(x, spaces) }, '+ New project')
+      isLead(x) ? h('button', { class: 'btn btn-link wk-nav-new', type: 'button', onclick: () => newProject(x, spaces) }, '+ New project') : null
     ])
   ]);
 }
@@ -164,7 +165,8 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   document.title = `${s.name} · Work · MKC Core`;
   const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
   const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} project${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
-    h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New project')
+    isSuperRole(x) && !s.private ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editMembers(x, s) }, s.members === null || s.members === undefined ? 'Team members' : `Team members (${s.members})`) : null,
+    isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New project') : null
   ], [h('a', { href: '#/work' }, 'Work'), ' › ', s.name]);
   if (!s.projects.length) { fill(main, head, h('div', { class: 'empty' }, 'No projects in this space yet.')); return; }
 
@@ -195,6 +197,9 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   }));
 }
 
+// Managers and super admins run Work; account managers and supervisors work in the spaces they were added to.
+const isLead = (x) => ['manager', 'super_admin'].includes((x.me() || {}).role);
+const isSuperRole = (x) => (x.me() || {}).role === 'super_admin';
 const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
 const initials = (name) => String(name).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 const dot = (color) => {
@@ -288,8 +293,9 @@ async function viewHome(main, seq, x, spaceList, openId) {
   from.addEventListener('change', () => { localStorage.setItem('work.mine.from', from.value); drawMine(); });
   drawMine();
   fill(main,
-    pageHead('Work', 'Your tasks and projects in MKC Core. Your CRM tasks, lead and deal follow-ups, and office tasks show here too.', [
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project')
+    pageHead('Work', isLead(x) ? 'Your tasks and projects in MKC Core. Your CRM tasks, lead and deal follow-ups, and office tasks show here too.'
+      : (spaces.spaces || []).length ? 'Your tasks and projects in the MKC Core spaces you work in.' : 'No Work spaces are shared with you yet. A super admin adds you to your brand’s space.', [
+      isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project') : null
     ]),
     mineSection,
     ...(spaces.spaces || []).map((s) => h('section', { class: 'wk-space', 'aria-label': s.name }, [
@@ -720,7 +726,7 @@ async function viewProject(main, seq, x, id, openId) {
   }, l)));
   fill(main,
     pageHead(d.project.name, d.project.description || null, [
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields'),
+      isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields') : null,
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
     h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
@@ -739,6 +745,31 @@ function moveMenu(x, fromId, label, onPick) {
     h('option', { value: '' }, 'Move to…'),
     ...groups.map(([sp, ps]) => h('optgroup', { label: sp.name }, ps.map((p) => h('option', { value: p.id }, p.name))))
   ]);
+}
+
+/** A super admin picks which account managers and supervisors work in a shared space. */
+async function editMembers(x, space) {
+  const { h, modal } = x;
+  let d;
+  try { d = await x.api(`/api/work?view=members&id=${encodeURIComponent(space.id)}`); } catch (e) { x.fail(e); return; }
+  const ROLE = { account_manager: 'Account manager', supervisor: 'Supervisor' };
+  const boxes = d.people.map((p) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: p.id, checked: p.member, disabled: !d.ready }), ` ${p.name} `, h('span', { class: 'muted' }, ROLE[p.role] || '')]));
+  modal({
+    title: `Team members: ${space.name}`,
+    body: [
+      h('p', { class: 'muted' }, 'Managers and super admins already see every shared space. Tick the account managers and supervisors who work in this one: they see its projects and items, and only Work items in My work and search. They can’t see Sales or the private Super Admin space, add projects or change custom fields.'),
+      d.ready ? null : h('p', { class: 'wk-warn' }, 'Space members switch on once the database change (migration 013) is applied.'),
+      boxes.length ? h('div', { class: 'wk-people' }, boxes) : h('div', { class: 'empty' }, 'Nobody on the team is an account manager or supervisor yet. Give someone that role under People first.')
+    ],
+    submitLabel: d.ready && boxes.length ? 'Save' : 'Close',
+    onSubmit: async () => {
+      if (!d.ready || !boxes.length) return;
+      const people = boxes.map((l) => l.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+      await x.api('/api/work', { method: 'POST', body: { op: 'members', space: space.id, people } });
+      x.toast('Team members saved.');
+      x.renderApp();
+    }
+  });
 }
 
 function personPicker(x, chosen) {

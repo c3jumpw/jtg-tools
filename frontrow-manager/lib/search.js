@@ -1,5 +1,5 @@
 import { select, json } from './core.js';
-import { canUseWork, canSeeSpace } from './work.js';
+import { canUseWork, canOpenWork, canSeeSpace } from './work.js';
 import { SALES, KEY_OF } from './sales.js';
 
 /* MKC Core's search: Work items in the spaces a person can see, and the
@@ -18,7 +18,7 @@ export function searchTerm(q) {
 const openFirst = (rows) => [...rows.filter((r) => !r.closed), ...rows.filter((r) => r.closed)];
 
 export async function searchAll(session, q, db = REAL) {
-  if (!canUseWork(session)) throw json(403, { error: 'Search is open to managers and super admins for now.' });
+  if (!canOpenWork(session)) throw json(403, { error: 'Search is open to the MKC team.' });
   const term = searchTerm(q);
   if (term.length < 2) return { q: term, work: [], sales: [] };
   const like = `ilike.*${encodeURIComponent(term)}*`;
@@ -39,8 +39,8 @@ export async function searchAll(session, q, db = REAL) {
     }
   }
 
-  // Sales: the copied CRM lists, by record name.
-  const lists = await db.select('core', 'lists', `select=id,kind&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
+  // Sales: the copied CRM lists, by record name, for managers and super admins (Sales is theirs).
+  const lists = !canUseWork(session) ? [] : await db.select('core', 'lists', `select=id,kind&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
   let sales = [];
   if (lists.length) {
     const rows = await db.select('core', 'tasks', `select=clickup_id,name,status,closed,list_id,clickup_updated_at&gone=eq.false&archived=eq.false&list_id=in.(${lists.map((l) => l.id).join(',')})&name=${like}&order=clickup_updated_at.desc&limit=60`) || [];

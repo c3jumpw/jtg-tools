@@ -84,7 +84,7 @@ test('ClickUp import mapping: list kinds, statuses by name then by type, fields'
   assert.equal(statusesOf({ kind: 'nope' }).length, WORKFLOWS.tasks.length);
 });
 
-test('who sees what: super admins every space, managers the shared ones, others none', async () => {
+test('who sees what: super admins every space, managers the shared ones, others only spaces they were added to', async () => {
   world();
   const h = await work();
   let res = await call(h, '/api/work?view=spaces', { cookie: as('boss') });
@@ -93,7 +93,8 @@ test('who sees what: super admins every space, managers the shared ones, others 
   res = await call(h, '/api/work?view=spaces', { cookie: as('mgr') });
   assert.deepEqual((await res.json()).spaces.map((s) => s.slug), ['jtg']);
   res = await call(h, '/api/work?view=spaces', { cookie: as('am') });
-  assert.equal(res.status, 403);
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).spaces, [], 'an account manager added to no space sees none');
   res = await call(h, '/api/work?view=spaces');
   assert.equal(res.status, 401);
   res = await call(h, '/api/work', post('mgr', { op: 'project', space: 'super-admin', name: 'Secret', kind: 'tasks' }));
@@ -292,8 +293,68 @@ test('search: Work items in spaces you can see and Sales records by name, open f
 
   r = await (await call(h, '/api/work?view=search&q=a', { cookie: as('mgr') })).json();
   assert.deepEqual([r.work.length, r.sales.length], [0, 0], 'one letter finds nothing');
-  res = await call(h, '/api/work?view=search&q=acme', { cookie: as('am') });
-  assert.equal(res.status, 403);
+  r = await (await call(h, '/api/work?view=search&q=acme', { cookie: as('am') })).json();
+  assert.deepEqual([r.work.length, r.sales.length], [0, 0], 'an account manager in no space finds nothing, and never Sales records');
+});
+
+test('brand teams: a super admin adds account managers to a shared space; they work there and nowhere else', async () => {
+  const b = world();
+  const h = await work();
+  const jtg = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  const sa = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'super-admin', name: 'SA', kind: 'tasks' }))).json()).project;
+  const item = (await (await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Update the JTG price sheet', assignees: [P.am] }))).json()).item;
+  await call(h, '/api/work', post('boss', { op: 'create', project: sa.id, title: 'Private plan' }));
+
+  let res = await call(h, `/api/work?view=members&id=${S.jtg}`, { cookie: as('mgr') });
+  assert.equal(res.status, 403, 'only super admins choose space members');
+  res = await call(h, `/api/work?view=members&id=${S.sa}`, { cookie: as('boss') });
+  assert.equal(res.status, 400, 'the private space stays with super admins');
+  res = await call(h, `/api/work?view=members&id=${S.jtg}`, { cookie: as('boss') });
+  let m = await res.json();
+  assert.equal(m.ready, true);
+  assert.deepEqual(m.people.map((p) => [p.name, p.role, p.member]), [['Avery Account', 'account_manager', false]], 'only account managers and supervisors are offered');
+
+  res = await call(h, '/api/work', post('boss', { op: 'members', space: S.jtg, people: [P.mgr] }));
+  assert.equal(res.status, 400, 'managers already see shared spaces');
+  res = await call(h, '/api/work', post('boss', { op: 'members', space: S.jtg, people: [P.am] }));
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).people.map((p) => p.member), [true]);
+  res = await call(h, '/api/work?view=spaces', { cookie: as('boss') });
+  assert.equal((await res.json()).spaces.find((s) => s.slug === 'jtg').members, 1);
+
+  res = await call(h, '/api/work?view=spaces', { cookie: as('am') });
+  assert.deepEqual((await res.json()).spaces.map((s) => s.slug), ['jtg']);
+  res = await call(h, '/api/work?view=mine', { cookie: as('am') });
+  m = await res.json();
+  assert.deepEqual(m.items.map((i) => [i.source, i.title]), [['work', 'Update the JTG price sheet']], 'My work holds Work items only, no Sales records');
+  res = await call(h, '/api/work', post('am', { op: 'update', id: item.id, change: 'status', value: 'in progress' }));
+  assert.equal(res.status, 200, 'they can work on items in the space');
+  res = await call(h, '/api/work', post('am', { op: 'create', project: jtg.id, title: 'Ask for the new logo' }));
+  assert.equal(res.status, 200);
+  res = await call(h, '/api/work', post('am', { op: 'project', space: 'jtg', name: 'Mine', kind: 'tasks' }));
+  assert.equal(res.status, 403, 'new projects are for managers');
+  res = await call(h, '/api/work', post('am', { op: 'fields', project: jtg.id, fields: [] }));
+  assert.equal(res.status, 403, 'custom fields are for managers');
+  res = await call(h, `/api/work?view=project&id=${sa.id}`, { cookie: as('am') });
+  assert.equal(res.status, 404, 'the private space doesn’t exist for them');
+  const r = await (await call(h, '/api/work?view=search&q=price', { cookie: as('am') })).json();
+  assert.deepEqual(r.work.map((i) => i.title), ['Update the JTG price sheet']);
+
+  res = await call(h, '/api/work', post('boss', { op: 'members', space: S.jtg, people: [] }));
+  assert.equal(res.status, 200);
+  res = await call(h, '/api/work?view=spaces', { cookie: as('am') });
+  assert.deepEqual((await res.json()).spaces, [], 'taken off the space, they see it no more');
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'space_members'));
+});
+
+test('brand teams before migration 013: account managers are in no space, and nothing breaks', async () => {
+  const { loadWorkAccess, canSeeSpace } = await import('../lib/work.js');
+  const broken = { select: async () => { throw new Error('relation "core.work_space_members" does not exist'); } };
+  const s = await loadWorkAccess({ role: 'account_manager', personId: P.am }, broken);
+  assert.equal(s.workSpaceIds.size, 0);
+  assert.equal(canSeeSpace(s, { id: S.jtg, private: false, archived: false }), false);
+  const m = await loadWorkAccess({ role: 'manager', personId: P.mgr }, broken);
+  assert.equal(canSeeSpace(m, { id: S.jtg, private: false, archived: false }), true, 'managers don’t need the table');
 });
 
 test('duplicate and move: a copy with its checklist unticked; a move takes sub-items and keeps what fits', async () => {

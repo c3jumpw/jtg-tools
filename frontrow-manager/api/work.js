@@ -1,7 +1,7 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
-import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
  * staff only; managers see every space that isn't private, super admins see
@@ -31,7 +31,7 @@ import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject,
 
 export default route(async (request) => {
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
-  const session = await requireSession(request);
+  const session = await loadWorkAccess(await requireSession(request));
   if (request.method === 'GET') {
     const url = new URL(request.url);
     const view = url.searchParams.get('view') || 'spaces';
@@ -41,6 +41,7 @@ export default route(async (request) => {
     if (view === 'item') return json(200, await itemDetail(session, id));
     if (view === 'mine') return json(200, await myWork(session));
     if (view === 'people') return json(200, { people: await teamPeople(session) });
+    if (view === 'members') return json(200, await spaceMembers(session, id));
     if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));
     return json(400, { error: 'Unknown view.' });
   }
@@ -58,6 +59,7 @@ export default route(async (request) => {
   if (op === 'checklist') return json(200, { result: await checklist(session, body) });
   if (op === 'time') return json(200, { result: await trackTime(session, body) });
   if (op === 'watch') return json(200, await watch(session, body));
+  if (op === 'members') return json(200, await setSpaceMembers(session, body));
   if (op === 'fields') return json(200, { project: await setProjectFields(session, body) });
   return json(400, { error: 'Unknown op.' });
 });
