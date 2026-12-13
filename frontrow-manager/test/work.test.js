@@ -356,3 +356,47 @@ test('brand teams before migration 013: account managers are in no space, and no
   const m = await loadWorkAccess({ role: 'manager', personId: P.mgr }, broken);
   assert.equal(canSeeSpace(m, { id: S.jtg, private: false, archived: false }), true, 'managers don’t need the table');
 });
+
+test('duplicate and move: a copy with its checklist unticked; a move takes sub-items and keeps what fits', async () => {
+  const b = world();
+  const h = await work();
+  const jtg = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
+  const ideas = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'jtg', name: 'JTG ideas', kind: 'ideas' }))).json()).project;
+  const sa = (await (await call(h, '/api/work', post('boss', { op: 'project', space: 'super-admin', name: 'SA', kind: 'tasks' }))).json()).project;
+  await call(h, '/api/work', post('boss', { op: 'fields', id: jtg.id, fields: [{ name: 'Budget', type: 'money' }] }));
+  const item = (await (await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Plan the launch', priority: 'high', due: '2026-12-20', assignees: [P.mgr], tags: ['launch'] }))).json()).item;
+  await call(h, '/api/work', post('boss', { op: 'update', id: item.id, change: 'status', value: 'in progress' }));
+  const line = (await (await call(h, '/api/work', post('boss', { op: 'checklist', id: item.id, action: 'add', text: 'Book the room' }))).json()).result;
+  await call(h, '/api/work', post('boss', { op: 'checklist', id: item.id, action: 'toggle', entry: line.id }));
+  await call(h, '/api/work', post('boss', { op: 'comment', id: item.id, text: 'Stays with the original' }));
+  const child = (await (await call(h, '/api/work', post('boss', { op: 'create', project: jtg.id, title: 'Draft the email', parent: item.id }))).json()).item;
+
+  let res = await call(h, '/api/work', post('mgr', { op: 'duplicate', id: item.id }));
+  assert.equal(res.status, 200);
+  const copy = (await res.json()).item;
+  assert.deepEqual([copy.title, copy.status, copy.priority, copy.project_id, copy.tags], ['Plan the launch (copy)', 'in progress', 'high', jtg.id, ['launch']]);
+  assert.deepEqual(copy.assignee_ids, [P.mgr]);
+  assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === copy.id).map((c) => [c.body, c.done]), [['Book the room', false]]);
+  assert.equal(b.db['core.work_comments'].filter((c) => c.item_id === copy.id).length, 0, 'comments stay with the original');
+  assert.equal(b.db['core.work_items'].filter((i) => i.parent_id === copy.id).length, 0, 'sub-items stay with the original');
+
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: child.id, change: 'project', value: ideas.id }));
+  assert.equal(res.status, 400, 'a sub-item moves with its parent');
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'project', value: sa.id }));
+  assert.equal(res.status, 404, 'a manager can’t move an item into a private space');
+
+  const before = b.db['core.work_items'].find((i) => i.id === item.id);
+  before.fields = { budget: 500, gone_field: 'x' };
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: item.id, change: 'project', value: ideas.id }));
+  assert.equal(res.status, 200);
+  const moved = (await res.json()).item;
+  assert.equal(moved.project_id, ideas.id);
+  assert.equal(moved.status, 'idea', 'no status of the same name there, so it takes the first one');
+  assert.deepEqual(moved.fields, {}, 'custom fields the new project doesn’t have are dropped');
+  const kid = b.db['core.work_items'].find((i) => i.id === child.id);
+  assert.deepEqual([kid.project_id, kid.status], [ideas.id, 'idea'], 'its sub-items go with it');
+  res = await call(h, '/api/work', post('boss', { op: 'update', id: copy.id, change: 'project', value: sa.id }));
+  assert.equal((await res.json()).item.status, 'in progress', 'a status of the same name is kept');
+  assert.equal(b.db['core.audit_log'].filter((a) => a.action === 'move').length, 2);
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'duplicate'));
+});

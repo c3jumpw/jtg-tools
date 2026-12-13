@@ -715,6 +715,22 @@
       ]
     },
     {
+      "id": "mkc-core-duplicate-move",
+      "date": "2026-12-13",
+      "version": "3.18",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Duplicate and move Work items",
+      "summary": "Open a Work item and choose Duplicate to make a copy beside it, with the same notes, priority, dates, tags, assignees and checklist. Choose Move to and pick a project to send it there with its sub-items, or tick several items in a list and move them together.",
+      "details": [
+        "A copy starts with its checklist unticked; comments, tracked time and sub-items stay with the original.",
+        "A moved item keeps a status of the same name in the new project, or takes that project's first status.",
+        "Custom fields the new project doesn't have are left behind."
+      ]
+    },
+    {
       "id": "mkc-core-work-brand-teams",
       "date": "2026-12-13",
       "version": "3.19",

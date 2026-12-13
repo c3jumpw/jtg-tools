@@ -18,6 +18,8 @@ const FIELD_TYPES = [['text', 'Text'], ['number', 'Number'], ['money', 'Money'],
 const HEX = /^#[0-9a-f]{6}$/i;
 
 let PEOPLE = null;
+// The spaces and projects this person can see, for Move to menus.
+let SPACES = [];
 const VIEW = { mode: ['board', 'calendar'].includes(localStorage.getItem('work.mode')) ? localStorage.getItem('work.mode') : 'list' };
 
 export async function viewWork(main, seq, x, a, b, c) {
@@ -27,6 +29,7 @@ export async function viewWork(main, seq, x, a, b, c) {
     const [people, sp] = await Promise.all([PEOPLE ? null : api('/api/work?view=people'), api('/api/work?view=spaces')]);
     if (people) PEOPLE = new Map((people.people || []).map((p) => [p.id, p.name]));
     spaces = sp.spaces || [];
+    SPACES = spaces;
   } catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
   if (x.stale(seq)) return;
   // The page sits beside the sidebar; each view fills `content`.
@@ -674,6 +677,16 @@ async function viewProject(main, seq, x, id, openId) {
         [h('option', { value: '' }, 'Priority…'), ...PRI.map((p) => h('option', { value: p }, p)), h('option', { value: 'none' }, 'No priority')]),
       PEOPLE && PEOPLE.size ? h('select', { 'aria-label': 'Add a person to the selected items', onchange: (e) => e.target.value && addPerson(e.target.value) },
         [h('option', { value: '' }, 'Assign…'), ...[...PEOPLE.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([pId, name]) => h('option', { value: pId }, name))]) : null,
+      moveMenu(x, pid, 'Move the selected items to another project', async (to, p) => {
+        const tops = ids.filter((pk) => top.some((i) => i.id === pk));
+        if (!tops.length) { x.toast('Sub-items move with their parent item.'); return; }
+        if (!confirm(`Move ${tops.length} item${tops.length === 1 ? '' : 's'} and ${tops.length === 1 ? 'its' : 'their'} sub-items to ${p ? p.name : 'that project'}?`)) return;
+        let done = 0;
+        for (const pk of tops) { if (await send(x, { op: 'update', id: pk, change: 'project', value: to })) done += 1; }
+        x.toast(`Moved ${done} item${done === 1 ? '' : 's'} to ${p ? p.name : 'the project'}.`);
+        picked.clear();
+        x.renderApp();
+      }),
       h('label', { class: 'wk-bulk-due' }, ['Due ', h('input', { type: 'date', 'aria-label': 'Set the due date of the selected items', onchange: (e) => apply('due', e.target.value, e.target.value ? 'Due date set' : 'Due date cleared') })]),
       h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
     );
@@ -721,6 +734,17 @@ async function viewProject(main, seq, x, id, openId) {
     body
   );
   draw();
+}
+
+/** A "Move to…" menu of the other projects this person can see, by space. */
+function moveMenu(x, fromId, label, onPick) {
+  const { h } = x;
+  const groups = SPACES.map((sp) => [sp, (sp.projects || []).filter((p) => p.id !== fromId)]).filter(([, ps]) => ps.length);
+  if (!groups.length) return null;
+  return h('select', { 'aria-label': label, onchange: (e) => { const v = e.target.value; e.target.value = ''; if (v) onPick(v, SPACES.flatMap((sp) => sp.projects || []).find((p) => p.id === v)); } }, [
+    h('option', { value: '' }, 'Move to…'),
+    ...groups.map(([sp, ps]) => h('optgroup', { label: sp.name }, ps.map((p) => h('option', { value: p.id }, p.name))))
+  ]);
 }
 
 /** A super admin picks which account managers and supervisors work in a shared space. */
@@ -885,6 +909,14 @@ async function viewItem(main, seq, x, id, panel = null) {
     pageHead(i.title, null, [
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renameItem(x, i, upd) }, 'Rename'),
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } }, watching ? 'Stop watching' : 'Watch'),
+      h('button', {
+        class: 'btn btn-secondary', type: 'button',
+        onclick: async () => { const r = await send(x, { op: 'duplicate', id: i.id }, 'Copy made.'); if (r && r.item) location.hash = `#/work/p/${d.project.id}/${r.item.id}`; }
+      }, 'Duplicate'),
+      i.parent_id ? null : moveMenu(x, d.project.id, 'Move this item to another project', async (to, p) => {
+        if (!confirm(`Move “${i.title}”${(d.children || []).length ? ' and its sub-items' : ''} to ${p ? p.name : 'that project'}? It keeps a status of the same name there, or takes that project's first status.`)) return;
+        if (await send(x, { op: 'update', id: i.id, change: 'project', value: to }, `Moved to ${p ? p.name : 'the project'}.`)) location.hash = `#/work/p/${to}/${i.id}`;
+      }),
       i.clickup_url ? h('a', { class: 'btn btn-link', href: i.clickup_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null,
       h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }, 'Archive'),
       panel ? h('a', { class: 'btn btn-link', href: `#/work/i/${i.id}` }, 'Open full page') : null,
