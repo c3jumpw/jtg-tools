@@ -1,7 +1,7 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
-import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+import { spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
  * staff only; managers see every space that isn't private, super admins see
@@ -52,6 +52,7 @@ export default route(async (request) => {
   if (op === 'project') return json(200, { project: await createProject(session, body) });
   if (op === 'create') return json(200, { item: await createItem(session, body) });
   if (op === 'update') return json(200, { item: await updateItem(session, body) });
+  if (op === 'duplicate') return json(200, { item: await duplicateItem(session, body) });
   if (op === 'comment') return json(200, { comment: await addComment(session, body) });
   if (op === 'link') return json(200, { link: await addLink(session, body) });
   if (op === 'checklist') return json(200, { result: await checklist(session, body) });

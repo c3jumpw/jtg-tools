@@ -382,7 +382,7 @@ export async function createItem(session, body, db = REAL) {
   return { ...item, assignee_ids: people };
 }
 
-const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'start', 'estimate', 'recurrence', 'field', 'assignees', 'tags', 'archived'];
+const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'start', 'estimate', 'recurrence', 'field', 'assignees', 'tags', 'archived', 'project'];
 
 /** One change to one item: { change, value }. */
 export async function updateItem(session, body, db = REAL) {
@@ -443,6 +443,7 @@ export async function updateItem(session, body, db = REAL) {
     await audit(db, session, 'assign', item.id, { from: have, to: people });
     return { ...item, assignee_ids: people };
   }
+  if (change === 'project') return moveItem(session, item, project, v, db);
   const [row] = await db.patch('core', 'work_items', `id=eq.${item.id}`, fields);
   await audit(db, session, change === 'status' ? 'status' : 'update', item.id, { change, from: change === 'status' ? item.status : undefined, to: change === 'body' ? '(text)' : v });
   if (change === 'status' && fields.closed && !item.closed && item.recurrence) {
@@ -450,6 +451,49 @@ export async function updateItem(session, body, db = REAL) {
     return { ...row, next_id: next.id };
   }
   return row;
+}
+
+/** The fields an item keeps when it moves to another project: the status of the same name there (or that
+ *  project's first status) and only the custom fields that project also has. */
+export function movedFields(item, to) {
+  const s = findStatus(to, item.status) || statusesOf(to)[0];
+  const keys = new Set(fieldsOf(to).map((f) => f.key));
+  const kept = Object.fromEntries(Object.entries(item.fields || {}).filter(([k]) => keys.has(k)));
+  const out = { project_id: to.id, fields: kept, status: s.name, status_type: s.type, closed: s.type === 'closed' };
+  if (out.closed !== Boolean(item.closed)) out.completed_at = out.closed ? new Date().toISOString() : null;
+  return out;
+}
+
+/** Moves a top-level item, with its sub-items, to another project the person can see. */
+async function moveItem(session, item, from, toId, db) {
+  if (item.parent_id) throw bad('Move the parent item; its sub-items go with it.');
+  const { project: to } = await loadProject(session, toId, db);
+  if (to.id === from.id) return item;
+  const [row] = await db.patch('core', 'work_items', `id=eq.${item.id}`, movedFields(item, to));
+  const kids = await db.select('core', 'work_items', `select=id,status,closed,fields&parent_id=eq.${item.id}`) || [];
+  for (const k of kids) await db.patch('core', 'work_items', `id=eq.${k.id}`, movedFields(k, to));
+  await audit(db, session, 'move', item.id, { from: from.id, to: to.id, sub_items: kids.length });
+  return row;
+}
+
+/** A copy of an item in the same project and status: its notes, priority, dates, tags, custom fields, estimate,
+ *  repeat, assignees and checklist (unticked). Comments, time, links and sub-items stay with the original. */
+export async function duplicateItem(session, body, db = REAL) {
+  const { item } = await loadItem(session, body.id, db);
+  const title = `${item.title} (copy)`.slice(0, 300);
+  const [copy] = await db.insert('core', 'work_items', {
+    project_id: item.project_id, parent_id: item.parent_id || null, title, body: item.body || '',
+    status: item.status, status_type: item.status_type, closed: Boolean(item.closed), completed_at: item.closed ? new Date().toISOString() : null,
+    priority: item.priority || null, due_at: item.due_at || null, due_has_time: Boolean(item.due_has_time), start_at: item.start_at || null,
+    tags: item.tags || [], fields: item.fields || {}, time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence || null,
+    sort: (Number(item.sort) || 0) + 0.5, source: 'native', clickup_id: null, archived: false, created_by: session.personId || null
+  });
+  const who = await db.select('core', 'work_assignees', `select=person_id&item_id=eq.${item.id}`) || [];
+  for (const r of who) await db.insert('core', 'work_assignees', { item_id: copy.id, person_id: r.person_id });
+  const list = await db.select('core', 'work_checklist', `select=body,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
+  for (const c of list) await db.insert('core', 'work_checklist', { item_id: copy.id, body: c.body, done: false, done_by: null, done_at: null, sort: c.sort });
+  await audit(db, session, 'duplicate', copy.id, { from: item.id });
+  return { ...copy, assignee_ids: who.map((r) => r.person_id) };
 }
 
 /** Makes the next one of a repeating item, with its dates moved on and its
