@@ -5,6 +5,7 @@ import { companyStaff, managerUrl } from './notify.js';
 import { dueInfo, CADENCES } from './rhythm.js';
 import { getSettings } from './settings.js';
 import { companyActivity, activityToNotes } from './activity.js';
+import { sendWorkReminders } from './work-reminders.js';
 
 /* The daily job (api/daily.js, Vercel cron). Three things, each skipped
  * when switched off in Settings → Notifications:
@@ -17,6 +18,8 @@ import { companyActivity, activityToNotes } from './activity.js';
  *   reports    on the chosen day of the month, clients marked "monthly
  *              report" get a report draft whose notes are pulled from
  *              ClickUp, and their team is told it's ready
+ *   work       each person gets one email of their Work items overdue or
+ *              due today (lib/work-reminders.js); off until switched on
  *
  * Every step is best effort and counted; one failure never stops the rest. */
 
@@ -118,10 +121,11 @@ export async function startReportDrafts({ db = DB, env = process.env, now = Date
 export async function runDaily({ db = DB, env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
   const s = await getSettings(db);
   const today = nyParts(now);
-  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null };
+  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null, work: null };
   const step = async (name, fn) => { try { result[name] = await fn(); } catch (e) { console.error(`daily ${name} failed`, e); result[name] = { error: e.message }; } };
   if (s.reminders) await step('reminders', () => sendReminders({ db, env, now }));
   if (today.weekday === s.digest_weekday) await step('digests', () => sendDigests({ db, env, now }));
   if (today.day === s.report_day) await step('reports', () => startReportDrafts({ db, env, now, fetchImpl }));
+  if (s.work_reminders) await step('work', () => sendWorkReminders({ db, env, now }));
   return result;
 }

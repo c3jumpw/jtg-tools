@@ -10,6 +10,7 @@ export const SETTING_DEFAULTS = {
   digest_weekday: 1,         // weekly summaries go out on this day (0 Sunday … 6 Saturday, New York time)
   reminders: true,           // email the team when a client's update is due or overdue
   report_day: 1,             // day of the month report drafts are started (1–28)
+  work_reminders: false,     // morning email of each person's Work items overdue or due today
   ai_level: 'standard'       // Gemini level for writing help (titles, summaries, messages, replies, notes)
 };
 
@@ -18,6 +19,7 @@ const VALID = {
   digest_weekday: (v) => Number.isInteger(v) && v >= 0 && v <= 6,
   reminders: (v) => typeof v === 'boolean',
   report_day: (v) => Number.isInteger(v) && v >= 1 && v <= 28,
+  work_reminders: (v) => typeof v === 'boolean',
   ai_level: (v) => MODEL_LEVELS.some((l) => l.id === v)
 };
 

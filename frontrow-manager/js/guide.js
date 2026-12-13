@@ -138,7 +138,7 @@ export const GUIDE_STEPS = [
   {
     id: 'settings-notify', deck: 'settings', min: 4, route: '#/admin/notify', since: '2026-12-07', covers: ['settings:notify'],
     title: 'Notifications',
-    body: 'Team-wide email settings: whether “email the client” starts ticked, which day weekly summaries go out, due-update reminders for the team, and the day monthly report drafts start.'
+    body: 'Team-wide email settings: whether “email the client” starts ticked, which day weekly summaries go out, due-update reminders for the team, the day monthly report drafts start, and a morning email of each person’s Work items that are overdue or due today.'
   },
   {
     id: 'settings-ai', deck: 'settings', min: 4, route: '#/admin/ai', since: '2026-12-07', covers: ['settings:ai'],
