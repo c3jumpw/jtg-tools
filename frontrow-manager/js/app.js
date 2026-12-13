@@ -2462,6 +2462,7 @@ async function settingsNotify(body, seq) {
     h('section', { class: 'card' }, [
       h('h2', {}, 'Reminders and report drafts for the team'),
       check('reminders', 'Email the team when a client’s update is due or overdue', 'Goes by each client’s rhythm (client Settings tab), to the staff assigned to that client and its owner, at most every three days per client.'),
+      check('work_reminders', 'Email each person their Work items that are overdue or due today', 'One email each morning (New York time) to everyone with Work items assigned to them that are overdue or due that day. Nobody with nothing due gets one.'),
       h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Monthly report drafts start on day'), reportDay]),
       h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s ClickUp activity in its notes, and an email to their team.')
     ]));

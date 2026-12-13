@@ -745,6 +745,22 @@
         "Account managers and supervisors don't see Sales, can't add projects and can't change custom fields.",
         "Until a super admin adds them to a space, Work shows them no spaces."
       ]
+    },
+    {
+      "id": "mkc-core-work-reminders",
+      "date": "2026-12-13",
+      "version": "3.20",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Morning email of Work items due",
+      "summary": "MKC Core can now email each person every morning with their Work items that are overdue or due that day, overdue first, with a button to open My work. It starts switched off: a super admin turns it on in Settings, Notifications.",
+      "details": [
+        "It goes out with the other morning emails, around 7:40 AM New York time in winter and 8:40 AM in summer.",
+        "Only open items in active projects count, and only for the people assigned to them.",
+        "Nobody with nothing due gets an email, and nobody gets more than one a day."
+      ]
     }
   ]
 }
