@@ -10,6 +10,7 @@
 import { SALES_KEY_OF } from './sales.js';
 import { viewsMenu } from './views.js';
 import { monthCalendar, movedDue } from './calendar.js';
+import { viewMyWork } from './mywork.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -37,12 +38,13 @@ export async function viewWork(main, seq, x, a, b, c) {
   x.fill(main, x.h('div', { class: 'wk-layout' }, [sidebar(x, spaces, a, b), content]));
   if (a === 'i' && b) { PANEL_FOR = null; return viewItem(content, seq, x, b); }
   // An item can open in a side panel beside a project (#/work/p/<project>/<item>),
-  // a space (#/work/s/<space>/<item>) or My work (#/work/m/<item>), as in ClickUp.
+  // a space (#/work/s/<space>/<item>) or My Work (#/work/m/<item>), as in ClickUp.
+  // My Work's other tabs are #/work/t/<tab> (js/mywork.js).
   const open = a === 'm' ? b : (a === 'p' || a === 's') ? c : null;
   const back = a === 'p' && b ? `#/work/p/${b}` : a === 's' && b ? `#/work/s/${b}` : '#/work';
   if (a === 'p' && b) await viewProject(content, seq, x, b, open);
   else if (a === 's' && b) await viewSpace(content, seq, x, spaces, b, open);
-  else await viewHome(content, seq, x, spaces, open);
+  else await viewMyWork(content, seq, x, { tab: a === 't' ? b : 'today', openId: open });
   if (!open) { PANEL_FOR = null; return; }
   if (!x.stale(seq)) await openPanel(content, seq, x, open, back);
 }
@@ -123,23 +125,52 @@ export function openSearch(x) {
   setTimeout(() => input.focus(), 0);
 }
 
-/** The spaces and projects this person can see, as in ClickUp's sidebar. */
+/** The spaces this person can see, as in ClickUp's sidebar: Space › Folder › List.
+ *  Lightbulb projects fold away under each space (they get their own tool). */
 function sidebar(x, spaces, a, b) {
   const { h, badge } = x;
   const here = (kind, id) => (a === kind && b === id ? 'page' : null);
   const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)').matches : true;
+  const proj = (p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
+    h('span', dot(((p.statuses || [])[0] || {}).color)), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
+  ]));
+  const spaceBlock = (s) => {
+    const lists = s.projects.filter((p) => p.kind !== 'ideas');
+    const bulbs = s.projects.filter((p) => p.kind === 'ideas');
+    const folders = (s.folders || []).map((f) => ({ ...f, projects: lists.filter((p) => p.folder_id === f.id) }));
+    const inFolder = new Set(folders.flatMap((f) => f.projects.map((p) => p.id)));
+    const loose = lists.filter((p) => !inFolder.has(p.id));
+    const openFolder = (f) => f.projects.some((p) => here('p', p.id));
+    return h('div', { class: 'wk-nav-space' }, [
+      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
+      ...folders.map((f) => h('details', { class: 'wk-nav-folder', open: openFolder(f) || null }, [
+        h('summary', {}, [h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
+        f.projects.length ? h('ul', {}, f.projects.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.')
+      ])),
+      loose.length ? h('ul', {}, loose.map(proj)) : null,
+      bulbs.length ? h('details', { class: 'wk-nav-folder wk-nav-bulbs', open: bulbs.some((p) => here('p', p.id)) || null }, [
+        h('summary', {}, [h('span', { class: 'wk-nav-name' }, 'Lightbulbs'), h('span', { class: 'wk-nav-count' }, 'own tool soon')]),
+        h('ul', {}, bulbs.map(proj))
+      ]) : null,
+      !lists.length && !bulbs.length ? h('p', { class: 'muted wk-nav-empty' }, 'No lists yet.') : null
+    ]);
+  };
+  const foldersOn = spaces.some((s) => Array.isArray(s.folders));
   return h('details', { class: 'wk-nav', open: wide || null }, [
-    h('summary', {}, 'Spaces and projects'),
+    h('summary', {}, 'Spaces and lists'),
     h('nav', { 'aria-label': 'Work spaces' }, [
       h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
-      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' ? 'page' : null }, 'My work'),
-      ...spaces.map((s) => h('div', { class: 'wk-nav-space' }, [
-        h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
-        s.projects.length ? h('ul', {}, s.projects.map((p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
-          h('span', dot(((p.statuses || [])[0] || {}).color)), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
-        ])))) : h('p', { class: 'muted wk-nav-empty' }, 'No projects yet.')
-      ])),
-      isLead(x) ? h('button', { class: 'btn btn-link wk-nav-new', type: 'button', onclick: () => newProject(x, spaces) }, '+ New project') : null
+      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox') ? 'page' : null }, 'My Work'),
+      h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, 'Inbox'),
+      ...spaces.map(spaceBlock),
+      isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
+        h('summary', { class: 'btn btn-link wk-nav-new' }, '+ New'),
+        h('div', { class: 'wk-nav-menu' }, [
+          h('button', { type: 'button', onclick: () => newProject(x, spaces) }, 'List (project)'),
+          foldersOn ? h('button', { type: 'button', onclick: () => newFolder(x, spaces) }, 'Folder') : null,
+          isSuperRole(x) ? h('button', { type: 'button', onclick: () => newSpace(x) }, 'Space') : null
+        ])
+      ]) : null
     ])
   ]);
 }
@@ -164,16 +195,35 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   if (!s) { fill(main, h('div', { class: 'empty' }, 'That space isn’t there, or you can’t see it.')); return; }
   document.title = `${s.name} · Work · MKC Core`;
   const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
-  const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} project${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
+  const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} list${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
     isSuperRole(x) && !s.private ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editMembers(x, s) }, s.members === null || s.members === undefined ? 'Team members' : `Team members (${s.members})`) : null,
     isLead(x) && s.archived_projects ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => showArchived(x, s) }, `Archived (${s.archived_projects})`) : null,
-    isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New project') : null
+    isLead(x) && Array.isArray(s.folders) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newFolder(x, spaces, s.id) }, 'New folder') : null,
+    isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New list') : null
   ], [h('a', { href: '#/work' }, 'Work'), ' › ', s.name]);
-  if (!s.projects.length) { fill(main, head, h('div', { class: 'empty' }, 'No projects in this space yet.')); return; }
+  if (!s.projects.length && !(s.folders || []).length) { fill(main, head, h('div', { class: 'empty' }, 'Nothing in this space yet. Make a folder or a list to start.')); return; }
+
+  // The space's lists, folder by folder (sql/014), then those in no folder.
+  const folders = (s.folders || []).map((f) => ({ ...f, projects: s.projects.filter((p) => p.folder_id === f.id) }));
+  const loose = s.projects.filter((p) => !folders.some((f) => f.id === p.folder_id));
+  const groups = [
+    ...folders.map((f) => h('section', { class: 'wk-folder', 'aria-label': f.name }, [
+      h('div', { class: 'wk-folder-head' }, [
+        h('h2', {}, [f.name, ' ', h('span', { class: 'muted' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
+        isLead(x) ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => editFolder(x, f, f.projects.length) }, 'Rename or archive') : null,
+        isLead(x) ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => newProject(x, spaces, s.slug, f.id) }, '+ List here') : null
+      ]),
+      f.projects.length ? h('div', { class: 'wk-proj-grid' }, f.projects.map((p) => projectCard(x, p))) : h('p', { class: 'muted' }, 'Empty. Add a list here, or move one in from its Folder button.')
+    ])),
+    loose.length ? h('section', { class: 'wk-folder', 'aria-label': folders.length ? 'Not in a folder' : 'Lists' }, [
+      folders.length ? h('div', { class: 'wk-folder-head' }, h('h2', {}, 'Not in a folder')) : null,
+      h('div', { class: 'wk-proj-grid' }, loose.map((p) => projectCard(x, p)))
+    ]) : null
+  ];
 
   // Every open item in the space, grouped by project: the projects' own lists, side by side.
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
-  fill(main, head, h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => projectCard(x, p))), h('h2', { class: 'wk-space-h' }, 'Open items'), body);
+  fill(main, head, ...groups, h('h2', { class: 'wk-space-h' }, 'Open items'), body);
   let lists;
   try { lists = await Promise.all(s.projects.filter((p) => p.open).map((p) => x.api(`/api/work?view=project&id=${encodeURIComponent(p.id)}`))); }
   catch (e) { if (!x.stale(seq)) x.showError(body, e); return; }
@@ -201,6 +251,7 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
 // Managers and super admins run Work; account managers and supervisors work in the spaces they were added to.
 const isLead = (x) => ['manager', 'super_admin'].includes((x.me() || {}).role);
 const isSuperRole = (x) => (x.me() || {}).role === 'super_admin';
+const spaceOf = (id) => SPACES.find((s) => s.id === id);
 const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
 const initials = (name) => String(name).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 const dot = (color) => {
@@ -228,84 +279,6 @@ async function send(x, body, msg) {
 
 /* ---------- home: My work + spaces ---------- */
 
-async function viewHome(main, seq, x, spaceList, openId) {
-  const { h, fill, pageHead, badge } = x;
-  document.title = 'Work · MKC Core';
-  let mine; const spaces = { spaces: spaceList };
-  try { mine = await x.api('/api/work?view=mine'); }
-  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
-  if (x.stale(seq)) return;
-  const items = mine.items || [];
-  const src = { work: ['Work', 'blue'], crm: ['CRM', 'published'], office: ['Office', 'archived'] };
-  // Where an item opens: Work items in the panel, CRM records on their Sales page, office tasks in ClickUp.
-  const link = (i, attrs = {}) => (i.source === 'work'
-    ? h('a', { ...attrs, href: `#/work/m/${i.id}`, 'aria-current': i.id === openId ? 'true' : null }, i.title)
-    : i.record && /^[a-z-]+$/.test(i.record.key)
-      ? h('a', { ...attrs, href: `#/${i.record.key}/${encodeURIComponent(i.record.id)}` }, i.title)
-      : (i.url ? h('a', { ...attrs, href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : h('span', attrs, i.title)));
-  const row = (i) => h('tr', {}, [
-    h('td', { 'data-label': 'Item' }, link(i)),
-    h('td', { 'data-label': 'From' }, [badge(src[i.source][0], src[i.source][1]), h('span', { class: 'muted' }, ` ${i.where}`)]),
-    h('td', { 'data-label': 'Status' }, i.status),
-    h('td', { 'data-label': 'Priority' }, i.priority ? badge(i.priority, PRI_CLASS[i.priority]) : ''),
-    h('td', { 'data-label': 'Due' }, dueLabel(x, i.due_at))
-  ]);
-  // My work in groups by when it's due, as ClickUp's Home does, with a filter by where it came from.
-  const from = h('select', { 'aria-label': 'Show items from' }, [['', 'From everywhere'], ['work', 'Work'], ['crm', 'CRM'], ['office', 'Office']].map(([v, l]) => h('option', { value: v }, l)));
-  from.value = ['work', 'crm', 'office'].includes(localStorage.getItem('work.mine.from')) ? localStorage.getItem('work.mine.from') : '';
-  const mineFold = new Set(JSON.parse(localStorage.getItem('work.mine.fold') || '[]'));
-  const mineBody = h('div', {});
-  const mineHead = h('h2', { id: 'wk-mine' });
-  // My work as a list in due groups, or as a month calendar of what's due (js/calendar.js).
-  let mineMode = localStorage.getItem('work.mine.mode') === 'calendar' ? 'calendar' : 'list';
-  const mineSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'My work view' }, [['list', 'List'], ['calendar', 'Calendar']].map(([m, l]) => h('button', {
-    type: 'button', 'aria-pressed': String(mineMode === m),
-    onclick: (e) => { mineMode = m; localStorage.setItem('work.mine.mode', m); mineSeg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); drawMine(); }
-  }, l)));
-  const mineSection = h('section', { class: 'card', 'aria-labelledby': 'wk-mine' }, [h('div', { class: 'wk-mine-head' }, [mineHead, items.length ? from : null, items.length ? mineSeg : null]), mineBody]);
-  const drawMine = () => {
-    const list = items.filter((i) => !from.value || i.source === from.value);
-    mineHead.textContent = `My work (${list.length})`;
-    if (!list.length) { fill(mineBody, h('div', { class: 'empty' }, items.length ? 'Nothing from there is assigned to you.' : 'Nothing open is assigned to you.')); return; }
-    if (mineMode === 'calendar') {
-      const undated = list.filter((i) => !i.due_at).length;
-      fill(mineBody,
-        monthCalendar(x, {
-          scope: 'mine', items: list, redraw: drawMine,
-          chip: (i) => link(i, { class: `cal-item cal-src-${i.source}`, title: [i.title, i.where, i.status].filter(Boolean).join(' · ') })
-        }),
-        undated ? h('p', { class: 'muted cal-hint' }, `${undated} item${undated === 1 ? ' has' : 's have'} no due date, so ${undated === 1 ? 'it shows' : 'they show'} only in the list.`) : null);
-      return;
-    }
-    fill(mineBody, ...dueGroups(list).map((g) => {
-      const folded = mineFold.has(g.key);
-      return h('div', { class: `wk-mine-group wk-mine-${g.key}` }, [
-        h('h3', {}, h('button', {
-          type: 'button', class: 'wk-fold', 'aria-expanded': String(!folded),
-          onclick: () => { if (mineFold.has(g.key)) mineFold.delete(g.key); else mineFold.add(g.key); localStorage.setItem('work.mine.fold', JSON.stringify([...mineFold])); drawMine(); }
-        }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), ` ${g.name} `, h('span', { class: 'muted' }, String(g.items.length))])),
-        folded ? null : h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-          h('thead', {}, h('tr', {}, ['Item', 'From', 'Status', 'Priority', 'Due'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, g.items.map(row))
-        ]))
-      ]);
-    }));
-  };
-  from.addEventListener('change', () => { localStorage.setItem('work.mine.from', from.value); drawMine(); });
-  drawMine();
-  fill(main,
-    pageHead('Work', isLead(x) ? 'Your tasks and projects in MKC Core. Your CRM tasks, lead and deal follow-ups, and office tasks show here too.'
-      : (spaces.spaces || []).length ? 'Your tasks and projects in the MKC Core spaces you work in.' : 'No Work spaces are shared with you yet. A super admin adds you to your brand’s space.', [
-      isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces.spaces || []) }, 'New project') : null
-    ]),
-    mineSection,
-    ...(spaces.spaces || []).map((s) => h('section', { class: 'wk-space', 'aria-label': s.name }, [
-      h('h2', {}, [h('a', { href: `#/work/s/${s.id}` }, s.name), s.private ? badge('Private', 'archived') : null]),
-      s.projects.length ? h('div', { class: 'wk-proj-grid' }, s.projects.map((p) => projectCard(x, p))) : h('div', { class: 'empty' }, 'No projects yet.')
-    ]))
-  );
-}
-
 /** When an item is due, in this browser's day: late, today, week (the next 6 days), later or none. */
 function dueWhen(i) {
   if (!i.due_at) return 'none';
@@ -321,19 +294,108 @@ function dueGroups(items) {
     .map(([key, name]) => ({ key, name, items: items.filter((i) => dueWhen(i) === key) })).filter((g) => g.items.length);
 }
 
-function newProject(x, spaces, chosen) {
+function newProject(x, spaces, chosen, folderId) {
   const { h, field, modal } = x;
   const space = h('select', {}, spaces.map((s) => h('option', { value: s.slug }, s.name)));
   if (chosen) space.value = chosen;
   const name = h('input', { type: 'text', maxlength: 120 });
-  const kind = h('select', {}, [['tasks', 'Tasks and projects'], ['ideas', 'Ideas (Lightbulb)'], ['content', 'Content'], ['process', 'Processes and SOPs'], ['requests', 'Team requests']].map(([v, l]) => h('option', { value: v }, l)));
+  const kind = h('select', {}, [['tasks', 'Tasks and projects'], ['content', 'Content'], ['process', 'Processes and SOPs'], ['requests', 'Team requests'], ['ideas', 'Ideas (Lightbulb)']].map(([v, l]) => h('option', { value: v }, l)));
+  // A folder of the chosen space, when folders are switched on (sql/014).
+  const folder = h('select', {});
+  const folderField = field('Folder', folder, null, '(optional)');
+  const fillFolders = () => {
+    const s = spaces.find((x2) => x2.slug === space.value);
+    const list = (s && s.folders) || [];
+    x.fill(folder, h('option', { value: '' }, 'Not in a folder'), ...list.map((f) => h('option', { value: f.id }, f.name)));
+    if (folderId && list.some((f) => f.id === folderId)) folder.value = folderId;
+    folderField.hidden = !(s && Array.isArray(s.folders) && s.folders.length);
+  };
+  space.addEventListener('change', fillFolders);
+  fillFolders();
   modal({
-    title: 'New project',
-    body: [field('Space', space), field('Name', name), field('Workflow', kind, 'Sets the statuses. You can add custom fields after.')],
+    title: 'New list',
+    sub: 'A list (project) of work with its own statuses. Start it empty and add to it as you go.',
+    body: [field('Space', space), folderField, field('Name', name), field('Workflow', kind, 'Sets the statuses. You can add custom fields after.')],
     submitLabel: 'Create',
     onSubmit: async () => {
       const r = await x.api('/api/work', { method: 'POST', body: { op: 'project', space: space.value, name: name.value, kind: kind.value } });
+      if (folder.value) await x.api('/api/work', { method: 'POST', body: { op: 'project_folder', project: r.project.id, folder: folder.value } });
       location.hash = `#/work/p/${r.project.id}`;
+    }
+  });
+}
+
+/** A new folder in a space, to hold lists. */
+function newFolder(x, spaces, chosenId) {
+  const { h, field, modal } = x;
+  const usable = spaces.filter((s) => Array.isArray(s.folders));
+  const space = h('select', {}, usable.map((s) => h('option', { value: s.id }, s.name)));
+  if (chosenId) space.value = chosenId;
+  const name = h('input', { type: 'text', maxlength: 120 });
+  modal({
+    title: 'New folder',
+    sub: 'Folders group lists inside a space, as in ClickUp: Space › Folder › List.',
+    body: [field('Space', space), field('Name', name)],
+    submitLabel: 'Create',
+    onSubmit: async () => {
+      await x.api('/api/work', { method: 'POST', body: { op: 'folder', space: space.value, name: name.value } });
+      x.toast('Folder made. Add lists to it from New, or from a list’s Folder button.');
+      location.hash = `#/work/s/${space.value}`;
+      x.renderApp();
+    }
+  });
+}
+
+/** A new space (super admins): one per brand or area of work. */
+function newSpace(x) {
+  const { h, field, modal } = x;
+  const name = h('input', { type: 'text', maxlength: 80 });
+  const priv = h('input', { type: 'checkbox' });
+  modal({
+    title: 'New space',
+    sub: 'A space holds the folders and lists of one brand or area of work. It starts empty.',
+    body: [field('Name', name), h('label', { class: 'check-row' }, [priv, ' Private: only super admins see it'])],
+    submitLabel: 'Create',
+    onSubmit: async () => {
+      const r = await x.api('/api/work', { method: 'POST', body: { op: 'space', name: name.value, private: priv.checked } });
+      location.hash = `#/work/s/${r.space.id}`;
+      x.renderApp();
+    }
+  });
+}
+
+/** Puts a list in a folder of its space, or takes it out. */
+function chooseFolder(x, project, space) {
+  const { h, field, modal } = x;
+  const folders = space.folders || [];
+  const sel = h('select', {}, [h('option', { value: '' }, 'Not in a folder'), ...folders.map((f) => h('option', { value: f.id }, f.name))]);
+  sel.value = project.folder_id || '';
+  modal({
+    title: `Folder for “${project.name}”`,
+    body: [folders.length ? field('Folder', sel) : h('p', { class: 'muted' }, `${space.name} has no folders yet. Make one from New › Folder.`)],
+    submitLabel: folders.length ? 'Save' : 'Close',
+    onSubmit: async () => {
+      if (!folders.length) return;
+      await x.api('/api/work', { method: 'POST', body: { op: 'project_folder', project: project.id, folder: sel.value || null } });
+      x.toast(sel.value ? 'Moved into the folder.' : 'Taken out of the folder.');
+      x.renderApp();
+    }
+  });
+}
+
+/** Rename a folder, or archive it once it's empty. */
+function editFolder(x, folder, count) {
+  const { h, field, modal } = x;
+  const name = h('input', { type: 'text', maxlength: 120, value: folder.name });
+  const arch = h('input', { type: 'checkbox', disabled: count ? true : null });
+  modal({
+    title: `Folder: ${folder.name}`,
+    body: [field('Name', name), h('label', { class: 'check-row' }, [arch, count ? ' Archive (move its lists out first)' : ' Archive this empty folder'])],
+    submitLabel: 'Save',
+    onSubmit: async () => {
+      if (arch.checked) await x.api('/api/work', { method: 'POST', body: { op: 'folder', id: folder.id, archived: true } });
+      else if (name.value.trim() !== folder.name) await x.api('/api/work', { method: 'POST', body: { op: 'folder', id: folder.id, name: name.value } });
+      x.renderApp();
     }
   });
 }
@@ -728,7 +790,8 @@ async function viewProject(main, seq, x, id, openId) {
   fill(main,
     pageHead(d.project.name, d.project.description || null, [
       isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields') : null,
-      isLead(x) && !d.project.desk ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => archiveProject(x, d.project, d.space) }, 'Archive project') : null,
+      isLead(x) && spaceOf(d.space.id) && Array.isArray(spaceOf(d.space.id).folders) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => chooseFolder(x, d.project, spaceOf(d.space.id)) }, 'Folder') : null,
+      isLead(x) && !d.project.desk ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => archiveProject(x, d.project, d.space) }, 'Archive list') : null,
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
     h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),

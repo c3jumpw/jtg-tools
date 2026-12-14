@@ -1,6 +1,8 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
+import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
+import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
 import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
@@ -15,10 +17,23 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *                               office tasks assigned to me, soonest due first
  *   GET ?view=search&q=         Work items and Sales records by title or name (lib/search.js)
  *   GET ?view=archived&id=      a space's archived projects (managers and super admins)
+ *   GET ?view=today             My Work in one call (lib/mywork.js): the feed, today's
+ *                               lineup, and for super admins decisions waiting, the
+ *                               digital team and today's Daily Sync
+ *   GET ?view=done              Work items you closed in the last 14 days
+ *   GET ?view=delegated         open Work items you made that others are doing
  *
  *   POST { op: 'project', space, name, kind }             kind: tasks | ideas | content | process | requests
  *   POST { op: 'project_archive', project, archived }     archive (no open items, never an office
  *                                                         desk place) or restore (archived: false)
+ *   POST { op: 'space', name, private? }                  a new space (super admins)
+ *   POST { op: 'folder', space, name }                    a new folder (lib/work-folders.js, sql/014)
+ *   POST { op: 'folder', id, name? | archived? }          rename a folder, or archive an empty one
+ *   POST { op: 'project_folder', project, folder|null }   put a project in a folder, or take it out
+ *   POST { op: 'lineup', action: add | remove | order, ref_id, source, ids }   today's lineup
+ *   POST { op: 'someday', id, on }                        put a Work item away, or bring it back
+ *   POST { op: 'complete', id }                           close a Work item
+ *   POST { op: 'reschedule', moves: [{ source, id, due, change? }] }   many due dates at once
  *   POST { op: 'create', project, title, body?, status?, priority?, due?, assignees?, parent?, tags? }
  *   POST { op: 'update', id, change, value }              change: status | title | body | priority | due | start | estimate |
  *                                                         recurrence | field ({ key, value }) | assignees | tags | archived
@@ -46,6 +61,9 @@ export default route(async (request) => {
     if (view === 'people') return json(200, { people: await teamPeople(session) });
     if (view === 'members') return json(200, await spaceMembers(session, id));
     if (view === 'archived') return json(200, await archivedProjects(session, id));
+    if (view === 'today') return json(200, await today(session));
+    if (view === 'done') return json(200, await myDone(session));
+    if (view === 'delegated') return json(200, await delegated(session));
     if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));
     return json(400, { error: 'Unknown view.' });
   }
@@ -56,6 +74,13 @@ export default route(async (request) => {
   const op = String(body.op || '');
   if (op === 'project') return json(200, { project: await createProject(session, body) });
   if (op === 'project_archive') return json(200, await archiveProject(session, body));
+  if (op === 'space') return json(200, await createSpace(session, body));
+  if (op === 'folder') return json(200, body.id ? await updateFolder(session, body) : await createFolder(session, body));
+  if (op === 'project_folder') return json(200, await setProjectFolder(session, body));
+  if (op === 'lineup') return json(200, await setLineup(session, body));
+  if (op === 'someday') return json(200, await setSomeday(session, body));
+  if (op === 'complete') return json(200, await completeItem(session, body));
+  if (op === 'reschedule') return json(200, await reschedule(session, body));
   if (op === 'create') return json(200, { item: await createItem(session, body) });
   if (op === 'update') return json(200, { item: await updateItem(session, body) });
   if (op === 'duplicate') return json(200, { item: await duplicateItem(session, body) });

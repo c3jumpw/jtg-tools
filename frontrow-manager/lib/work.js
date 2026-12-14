@@ -198,7 +198,10 @@ export async function spacesFor(session, db = REAL) {
   requireWork(session);
   const spaces = (await db.select('core', 'work_spaces', 'select=*&archived=eq.false&order=sort.asc') || []).filter((s) => canSeeSpace(session, s));
   if (!spaces.length) return [];
-  const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc`) || [];
+  // Folders arrive with sql/014; before it, every project is loose in its space.
+  let folders = null;
+  try { folders = await db.select('core', 'work_folders', `select=id,space_id,name,sort&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc,name.asc`) || []; } catch { folders = null; }
+  const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived${folders ? ',folder_id' : ''}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc`) || [];
   // How many open top-level items each project has, by status, for the Work sidebar and a space's page.
   const open = projects.length ? await db.select('core', 'work_items', `select=project_id,status&closed=eq.false&archived=eq.false&parent_id=is.null&project_id=in.(${projects.map((p) => p.id).join(',')})&limit=20000`) || [] : [];
   const counts = new Map();
@@ -216,6 +219,7 @@ export async function spacesFor(session, db = REAL) {
     id: s.id, slug: s.slug, name: s.name, private: s.private,
     ...(session.role === 'super_admin' ? { members: members === null ? null : members.filter((m) => m.space_id === s.id).length } : {}),
     ...(canUseWork(session) ? { archived_projects: archived.filter((a) => a.space_id === s.id).length } : {}),
+    folders: folders === null ? null : folders.filter((f) => f.space_id === s.id).map(({ id, name, sort }) => ({ id, name, sort })),
     projects: projects.filter((p) => p.space_id === s.id).map((p) => {
       const by = counts.get(p.id) || {};
       return { ...p, statuses: statusesOf(p), open: Object.values(by).reduce((n, v) => n + v, 0), by_status: by, ...(desk.has(p.id) ? { desk: desk.get(p.id) } : {}) };
@@ -301,25 +305,35 @@ function followDue(ms) {
   return n > 0 ? `${NY_DAY.format(new Date(n))}T12:00:00.000Z` : null;
 }
 
+/** The New York day an item is due: a day-only date is kept as noon UTC of that day. */
+export function dueDayOf(i) {
+  if (!i || !i.due_at) return null;
+  return i.due_has_time === false ? String(i.due_at).slice(0, 10) : NY_DAY.format(new Date(i.due_at));
+}
+
 /** Everything open that the person owes: native items assigned to them, plus
  *  the copied CRM and office tasks with them as an assignee. Soonest due first. */
-export async function myWork(session, db = REAL) {
+export async function myWork(session, db = REAL, { someday = false } = {}) {
   requireWork(session);
   const me = session.personId;
   if (!me) return { items: [] };
   const mine = await db.select('core', 'work_assignees', `select=item_id&person_id=eq.${me}`) || [];
   const ids = mine.map((r) => r.item_id);
-  const native = ids.length ? await db.select('core', 'work_items', `select=id,project_id,title,status,status_type,closed,priority,due_at,due_has_time,updated_at&id=in.(${ids.join(',')})&closed=eq.false&archived=eq.false`) || [] : [];
+  // someday_at arrives with sql/014; the caller says whether it is there.
+  const native = ids.length ? await db.select('core', 'work_items', `select=id,project_id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,recurrence,updated_at${someday ? ',someday_at' : ''}&id=in.(${ids.join(',')})&closed=eq.false&archived=eq.false`) || [] : [];
   const projIds = [...new Set(native.map((i) => i.project_id))];
-  const projects = projIds.length ? await db.select('core', 'work_projects', `select=id,name,space_id&id=in.(${projIds.join(',')})`) || [] : [];
+  const projects = projIds.length ? await db.select('core', 'work_projects', `select=id,name,space_id,kind,archived&id=in.(${projIds.join(',')})`) || [] : [];
   const spaceIds = [...new Set(projects.map((p) => p.space_id))];
   const spaces = spaceIds.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${spaceIds.join(',')})`) || [] : [];
   const out = [];
   for (const i of native) {
     const p = projects.find((x) => x.id === i.project_id);
     const s = p && spaces.find((x) => x.id === p.space_id);
-    if (!canSeeSpace(session, s)) continue;
-    out.push({ source: 'work', id: i.id, title: i.title, status: i.status, status_type: i.status_type, priority: i.priority, due_at: i.due_at, where: `${s.name} › ${p.name}`, url: null });
+    if (!canSeeSpace(session, s) || p.archived) continue;
+    out.push({
+      source: 'work', id: i.id, title: i.title, status: i.status, status_type: i.status_type, priority: i.priority, due_at: i.due_at, due_day: dueDayOf(i), where: `${s.name} › ${p.name}`, url: null,
+      project_id: p.id, kind: p.kind, parent_id: i.parent_id || null, recurrence: i.recurrence || null, someday: Boolean(i.someday_at)
+    });
   }
   // CRM and office tasks open on Sales pages, which are for managers and super admins.
   const lists = canUseWork(session) ? await db.select('core', 'lists', `select=id,name,kind&active=eq.true&kind=in.(${FEED_KINDS.join(',')})`) || [] : [];
@@ -330,9 +344,12 @@ export async function myWork(session, db = REAL) {
       const l = lists.find((x) => x.id === t.list_id);
       const crm = l.kind === 'crm_tasks';
       out.push({
-        source: crm ? 'crm' : 'office', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: t.due_at, where: l.name, url: t.url || null,
+        source: crm ? 'crm' : 'office', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: t.due_at, due_day: dueDayOf(t), where: l.name, url: t.url || null,
         // A CRM task opens on its Core Sales page, so it can be changed and logged there.
-        record: crm && t.clickup_id ? { key: 'crm-tasks', id: t.clickup_id } : null
+        record: crm && t.clickup_id ? { key: 'crm-tasks', id: t.clickup_id } : null,
+        // How My Work moves its date: a CRM task by its due date (Sales, change 'due').
+        ...(crm && t.clickup_id ? { clickup_id: t.clickup_id, change: 'due' } : {}),
+        list_kind: l.kind
       });
     }
   }
@@ -346,8 +363,11 @@ export async function myWork(session, db = REAL) {
       if (!due) continue;
       const l = follow.find((x) => x.id === t.list_id);
       out.push({
-        source: 'crm', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: due,
-        where: `${l.name} · next action`, url: t.url || null, record: t.clickup_id ? { key: FOLLOW_KINDS[l.kind], id: t.clickup_id } : null
+        source: 'crm', id: t.id, title: t.name, status: t.status, status_type: t.status_type === 'custom' ? 'active' : t.status_type, priority: t.priority, due_at: due, due_day: due.slice(0, 10),
+        where: `${l.name} · next action`, url: t.url || null, record: t.clickup_id ? { key: FOLLOW_KINDS[l.kind], id: t.clickup_id } : null,
+        // A lead or deal moves by its Next Action Date (Sales, change 'next_action').
+        ...(t.clickup_id ? { clickup_id: t.clickup_id, change: 'next_action' } : {}),
+        list_kind: l.kind
       });
     }
   }

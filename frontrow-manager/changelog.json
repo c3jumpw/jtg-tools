@@ -778,6 +778,25 @@
         "The preview also counts items that are due with nobody assigned, since nobody is told about those."
       ],
       "slides": ["work-archived", "notify-preview"]
+    },
+    {
+      "id": "mkc-core-my-work",
+      "date": "2026-12-14",
+      "version": "3.22",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "A new My Work, folders and new spaces",
+      "summary": "My Work now opens on Today: pick up to five things with ☆ as your lineup, see what's overdue as one line with Review one by one and Move all, and see the next 14 days as a chart you can click, drag or spread when one day is too full. Anything with no date waits in the new Inbox, where you give it a day or put it away for Someday. Upcoming, Delegated, Done and Calendar sit beside them. Work also gets folders (Space › Folder › List) and, for super admins, new spaces.",
+      "details": [
+        "Every row has ☆ for today's lineup and ⋯ to move it to today, tomorrow, this week, next week or any day. CRM tasks and follow-ups move through Sales, so their log and ClickUp stay in step.",
+        "Super admins see the decisions waiting on them, routines (repeating items and today's Daily Sync), the digital team and the office's tasks for them beside My Work, so assistants' paperwork stays out of the list.",
+        "Lightbulb lists fold away in the sidebar and stay out of My Work: ideas get their own tool.",
+        "+ New in the sidebar makes a list, a folder or a space. A list's Folder button moves it into a folder; an empty folder can be archived.",
+        "The lineup, Someday and folders switch on once the database change that comes with this update is applied."
+      ],
+      "slides": ["my-work", "my-work-inbox", "work-folders"]
     }
   ]
 }
