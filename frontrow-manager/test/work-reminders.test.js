@@ -91,10 +91,11 @@ test('work reminders: the preview shows the same emails and sends nothing', asyn
     'core.work_items': [
       { id: 'i1', project_id: 'p1', title: 'Write the brief', due_at: '2026-03-08T00:00:00.000Z', due_has_time: false },
       { id: 'i2', project_id: 'p1', title: 'Nobody has this', due_at: '2026-03-09T00:00:00.000Z', due_has_time: false },
-      { id: 'i3', project_id: 'p1', title: 'Demo item', due_at: '2026-03-10T00:00:00.000Z', due_has_time: false }
+      { id: 'i3', project_id: 'p1', title: 'Demo item', due_at: '2026-03-10T00:00:00.000Z', due_has_time: false },
+      { id: 'i9', project_id: 'p9', title: 'An idea with a date', due_at: '2026-03-09T00:00:00.000Z', due_has_time: false }
     ],
-    'core.work_projects': [{ id: 'p1', name: 'Launch', archived: false }],
-    'core.work_assignees': [{ item_id: 'i1', person_id: P.ana }, { item_id: 'i3', person_id: P.bo }],
+    'core.work_projects': [{ id: 'p1', name: 'Launch', archived: false }, { id: 'p9', name: 'Lightbulb', kind: 'ideas', archived: false }],
+    'core.work_assignees': [{ item_id: 'i1', person_id: P.ana }, { item_id: 'i3', person_id: P.bo }, { item_id: 'i9', person_id: P.ana }],
     'core.people': [
       { id: P.ana, full_name: 'Ana Test', email: 'ana@team.test', active: true },
       { id: P.bo, full_name: 'Bo Demo', email: 'bo@demo.example', active: true }
