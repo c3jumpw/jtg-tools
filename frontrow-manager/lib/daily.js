@@ -6,6 +6,8 @@ import { dueInfo, CADENCES } from './rhythm.js';
 import { getSettings } from './settings.js';
 import { companyActivity, activityToNotes } from './activity.js';
 import { sendWorkReminders } from './work-reminders.js';
+import { clickupAvailable } from './clickup.js';
+import { commentPass } from './mirror.js';
 
 /* The daily job (api/daily.js, Vercel cron). Three things, each skipped
  * when switched off in Settings → Notifications:
@@ -127,5 +129,13 @@ export async function runDaily({ db = DB, env = process.env, now = Date.now(), f
   if (today.weekday === s.digest_weekday) await step('digests', () => sendDigests({ db, env, now }));
   if (today.day === s.report_day) await step('reports', () => startReportDrafts({ db, env, now, fetchImpl }));
   if (s.work_reminders) await step('work', () => sendWorkReminders({ db, env, now }));
+  // A second comment pass each morning, after the emails, so ClickUp comments the
+  // nightly pass had no time for don't pile up (lib/mirror.js). Lists kept in MKC Core are left out.
+  if (clickupAvailable(env)) {
+    await step('comments', async () => {
+      const kept = await db.select('core', 'lists', 'select=id&home=eq.core') || [];
+      return commentPass({ db, env, deadline: Date.now() + 150_000, skipLists: kept.map((l) => l.id) });
+    });
+  }
   return result;
 }

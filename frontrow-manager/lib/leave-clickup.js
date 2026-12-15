@@ -1,6 +1,6 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { clickupAvailable } from './clickup.js';
-import { mirrorTask } from './mirror.js';
+import { mirrorTask, commentPass } from './mirror.js';
 import { homeReady, notApplied, isCoreRecord } from './list-home.js';
 
 /* MKC Core — moving copied lists off ClickUp, one at a time (sql/015).
@@ -104,7 +104,7 @@ export async function listsReport(db = DB) {
 }
 
 /** Moves a list off ClickUp: it lives in MKC Core from now on. */
-export async function leaveList(session, { list: id }, db = DB) {
+export async function leaveList(session, { list: id }, db = DB, env = process.env) {
   if (!(await homeReady(db))) throw notReady();
   const l = await listById(id, db);
   if (l.home === 'core') throw json(409, { error: `${l.name} already lives in MKC Core.`, code: 'already' });
@@ -114,9 +114,17 @@ export async function leaveList(session, { list: id }, db = DB) {
   if (q.pending) {
     throw json(409, { error: `${q.pending} ${q.pending === 1 ? 'change' : 'changes'} to ${l.name} still ${q.pending === 1 ? 'waits' : 'wait'} to reach ClickUp. Copy now sends them; then move the list.`, code: 'waiting', waiting: q.pending });
   }
+  // Once it lives here its ClickUp comments are no longer copied, so the ones not copied yet come in first.
+  let comments = null;
+  if (clickupAvailable(env)) {
+    comments = await commentPass({ db, env, lists: [l.id], budget: 1000, deadline: Date.now() + 120_000 });
+    if (comments.commentTasksLeft) {
+      throw json(409, { error: `Comments on ${comments.commentTasksLeft} of ${l.name}’s records haven’t been copied yet${comments.rateLimited ? ' (ClickUp was busy)' : ''}. Try again in a minute; the list stays in ClickUp until then.`, code: 'comments', left: comments.commentTasksLeft });
+    }
+  }
   const at = new Date().toISOString();
   const [saved] = await db.patch('core', 'lists', `id=eq.${l.id}`, { home: 'core', left_clickup_at: at, left_clickup_by: session.personId || null }) || [];
-  await audit(db, session, 'core.list_leave', l.id, { name: l.name, kind: l.kind, records: ids.length, failed: q.failed });
+  await audit(db, session, 'core.list_leave', l.id, { name: l.name, kind: l.kind, records: ids.length, failed: q.failed, comments_copied: comments ? comments.commentTasks : null });
   return { done: true, list: { id: l.id, name: l.name, home: 'core', left_clickup_at: (saved && saved.left_clickup_at) || at }, records: ids.length };
 }
 

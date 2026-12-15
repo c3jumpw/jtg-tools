@@ -344,6 +344,43 @@ export async function refreshComments(taskRow, { db = DB, env = process.env, lat
   return { comments: rows.length, logs: rows.filter((r) => r.is_log).length, complete };
 }
 
+/**
+ * Copies comments for tasks whose comments changed (or were never copied, or
+ * not checked for a week), most recently changed first, until `budget` tasks
+ * or `deadline`. `lists` keeps it to those lists; `skipLists` leaves lists out
+ * (ones that live in MKC Core). Used by the nightly pass, the daily catch-up
+ * (lib/daily.js) and before a list leaves ClickUp (lib/leave-clickup.js).
+ * Returns { commentTasks, commentTasksLeft, comments, logs, rateLimited }.
+ */
+export async function commentPass({ db = DB, env = process.env, deadline = Date.now() + 120_000, budget = null, lists = null, skipLists = [] } = {}) {
+  const cfg = mirrorConfig(env);
+  const max = budget === null ? cfg.commentBudget : budget;
+  // A timestamp holds reserved characters (: and .), so PostgREST wants it quoted inside or=().
+  const weekAgo = new Date(Date.now() - WEEK).toISOString();
+  const where = lists ? `&list_id=in.(${lists.join(',')})` : skipLists.length ? `&list_id=not.in.(${skipLists.join(',')})` : '';
+  const due = lists && !lists.length ? [] : await db.select('core', 'tasks',
+    `select=id,clickup_id&gone=eq.false${where}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
+  // (A record made in MKC Core has no comments in ClickUp to fetch.)
+  for (let i = due.length - 1; i >= 0; i--) if (isCoreRecord(due[i].clickup_id)) due.splice(i, 1);
+  const out = { commentTasks: 0, commentTasksLeft: 0, comments: 0, logs: 0, rateLimited: false };
+  for (const t of due) {
+    if (out.commentTasks >= max || Date.now() > deadline) break;
+    if (out.commentTasks && cfg.paceMs) await new Promise((res) => setTimeout(res, cfg.paceMs));
+    try {
+      const r = await refreshComments(t, { db, env });
+      out.comments += r.comments;
+      out.logs += r.logs;
+    } catch (e) {
+      // ClickUp busy: stop here; the rest wait for the next pass.
+      if (e.status === 429) { out.rateLimited = true; break; }
+      throw e;
+    }
+    out.commentTasks++;
+  }
+  out.commentTasksLeft = due.length - out.commentTasks;
+  return out;
+}
+
 /* ---------- the full pass ---------- */
 
 /**
@@ -386,30 +423,12 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
       }
     }
     // Comments: tasks that changed, then any not checked for a week.
-    // A timestamp holds reserved characters (: and .), so PostgREST wants it quoted inside or=().
-    const weekAgo = new Date(Date.now() - WEEK).toISOString();
-    const notKept = kept.length ? `&list_id=not.in.(${kept.map((l) => l.id).join(',')})` : '';
-    const due = await db.select('core', 'tasks',
-      `select=id,clickup_id&gone=eq.false${notKept}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
-    // (A record made in MKC Core has no comments in ClickUp to fetch.)
-    for (let i = due.length - 1; i >= 0; i--) if (isCoreRecord(due[i].clickup_id)) due.splice(i, 1);
-    let done = 0;
-    for (const t of due) {
-      if (done >= cfg.commentBudget || Date.now() > deadline) break;
-      if (done && cfg.paceMs) await new Promise((res) => setTimeout(res, cfg.paceMs));
-      try {
-        const r = await refreshComments(t, { db, env });
-        counts.comments += r.comments;
-        counts.logs += r.logs;
-      } catch (e) {
-        // ClickUp busy: stop here; the rest wait for the next pass.
-        if (e.status === 429) { counts.rateLimited = true; break; }
-        throw e;
-      }
-      done++;
-    }
-    counts.commentTasks = done;
-    counts.commentTasksLeft = due.length - done;
+    const c = await commentPass({ db, env, deadline, skipLists: kept.map((l) => l.id) });
+    counts.comments += c.comments;
+    counts.logs += c.logs;
+    if (c.rateLimited) counts.rateLimited = true;
+    counts.commentTasks = c.commentTasks;
+    counts.commentTasksLeft = c.commentTasksLeft;
     const status = missing.length || counts.commentTasksLeft ? 'partial' : 'ok';
     if (run.id) await db.patch('core', 'mirror_runs', `id=eq.${run.id}`, { status, counts, finished_at: new Date().toISOString() });
     return { runId: run.id || null, status, counts };

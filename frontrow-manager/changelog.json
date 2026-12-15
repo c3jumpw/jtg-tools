@@ -935,6 +935,22 @@
       "slides": [
         "sales-export"
       ]
+    },
+    {
+      "id": "core-comment-catchup",
+      "date": "2026-12-15",
+      "version": "3.31",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "super",
+      "announce": false,
+      "title": "ClickUp comments keep up, and come along when a list moves",
+      "summary": "MKC Core copied ClickUp comments for at most 150 records a night, and that backlog had been growing. The morning job now runs a second comment pass. Before a list moves off ClickUp, its comments not copied yet come in first, so none are left behind.",
+      "details": [
+        "If ClickUp is too busy to finish that last copy, the list stays in ClickUp and the message says how many records are still waiting; try again in a minute.",
+        "Lists that live in MKC Core are left out of both passes, as before."
+      ],
+      "slides": []
     }
   ]
 }
