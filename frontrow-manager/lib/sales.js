@@ -41,7 +41,7 @@ export const KEY_OF = Object.fromEntries(Object.entries(SALES).map(([k, v]) => [
 /** The activity tags the CRM's Log Activity window offers. */
 export const NOTE_TAGS = ['#note', '#call', '#email', '#meeting', '#follow-up', '#task-complete'];
 const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
-const RELATIONSHIP_TYPES = ['list_relationship', 'relationship', 'tasks'];
+export const RELATIONSHIP_TYPES = ['list_relationship', 'relationship', 'tasks'];
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const bad = (message) => json(400, { error: message });
@@ -108,12 +108,12 @@ export function showField(f, byClickUp = new Map()) {
   return out;
 }
 
-async function salesLists(db) {
+export async function salesLists(db) {
   return await db.select('core', 'lists', `select=*&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
 }
 
 /** Names and kinds for the records some relationship fields point at. */
-async function lookup(ids, lists, db) {
+export async function lookup(ids, lists, db) {
   const want = [...new Set(ids.map(String))].filter((id) => okClickUpId(id) || isCoreRecord(id));
   const out = new Map();
   if (!want.length) return out;

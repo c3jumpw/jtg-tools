@@ -95,6 +95,10 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'sales-export': {
+    as: 'boss', hash: '#/leads',
+    then: async (page) => { await page.waitForSelector('[data-tour="sales-export"]'); await page.waitForSelector('table.data tbody tr'); }
+  },
   'sales-move': {
     as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
     then: async (page) => {

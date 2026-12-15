@@ -348,10 +348,25 @@ async function viewList(main, seq, x, key, openId = null) {
   const totalOpen = d.records.filter((r) => !r.closed).length;
   const pipelineSum = key === 'pipeline' ? d.records.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
   const newBtn = d.copied ? h('button', { class: 'btn btn-primary', type: 'button', 'data-tour': 'sales-new', onclick: () => newRecord(x, key, { onDone: (made) => { location.hash = key === 'companies' ? `#/companies/${encodeURIComponent(made.id)}` : `#/${key}/p/${encodeURIComponent(made.id)}`; } }) }, `New ${d.one}`) : null;
+  // Every record and field as a spreadsheet, archived ones too (lib/sales-export.js).
+  const exportBtn = h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-export', onclick: async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await x.api(`/api/sales?view=export&key=${encodeURIComponent(key)}`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([res.csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = res.filename;
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      x.toast(`Downloaded ${res.count} ${res.count === 1 ? 'record' : 'records'}.`);
+    } catch (err) { x.fail(err); } finally { btn.disabled = false; }
+  } }, 'Download CSV');
   fill(main,
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. ${d.home === 'core' ? 'This list lives in MKC Core: changes stay here, and ClickUp keeps its old copy as an archive' : `The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}`}.`
-      : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`, newBtn ? [newBtn] : null),
+      : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`, newBtn ? [exportBtn, newBtn] : null),
     h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
     body

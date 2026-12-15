@@ -131,6 +131,11 @@ export const GUIDE_STEPS = [
     body: 'Closed won on a deal logs the CRM’s Closed/Won line (deposit, remaining balance, terms, notes), fills its Deposit Amount and Remaining Balance and sets it to Closed / Won. Closed lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
   },
   {
+    id: 'sales-export', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-export'],
+    title: 'Download a list as a spreadsheet',
+    body: 'Download CSV at the top of each Sales list saves every record in it, archived ones too, with all of their fields: dates as days, amounts as numbers, linked records by name. It opens in Excel or Google Sheets, and each download is recorded in the audit log.'
+  },
+  {
     id: 'sales-new', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-14', covers: ['sales-new'],
     title: 'New leads, deals, contacts, accounts and tasks',
     body: 'New lead (or deal, contact, account, CRM task) at the top of each Sales list makes a record: a name, a status and the list’s own fields, with their choices. While the list lives in ClickUp it’s made there too and logged as the CRM does, so the CRM shows it straight away; once the list lives in MKC Core it’s made here only. New CRM task on a record makes a task linked to it, as the CRM links them.'

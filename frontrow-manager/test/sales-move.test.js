@@ -164,3 +164,25 @@ test('Closed won logs the CRM’s line, sets the amounts and the status; Closed 
   res = await send(api, '/api/sales', post({ op: 'close', id: 'lead1', outcome: 'won' }));
   assert.equal(res.status, 400, 'only deals close');
 });
+
+test('Download CSV: every record and field, quoted, with no spreadsheet formulas; audited', async () => {
+  const { b } = world();
+  const api = await sales();
+  await runMirror({});
+  const { csvCell } = await import('../lib/sales-export.js');
+  assert.deepEqual(['=SUM(A1)', '+1 404 555 0100', '-3', '@x', 'a,b', 'say "hi"', 'plain'].map(csvCell), ["'=SUM(A1)", "'+1 404 555 0100", '-3', "'@x", '"a,b"', '"say ""hi"""', 'plain']);
+  taskOf(b, 'lead1').description = 'Met at the fair, wants a call';
+  taskOf(b, 'lead2').custom_fields = [{ id: 'f-type', name: 'Lead/Contact Type', type: 'labels', value: ['Client', 'Supporter'] }, { id: 'f-x', name: 'Formula', type: 'short_text', value: '=HYPERLINK("x")' }];
+  const res = await send(api, '/api/sales?view=export&key=leads', { cookie: as('boss') });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.match(res.body.filename, /^MKC Leads \d{4}-\d{2}-\d{2}\.csv$/);
+  assert.equal(res.body.count, 2);
+  const lines = res.body.csv.replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(lines[0], 'Name,Status,Primary Contact Email,Formula,Lead/Contact Type,Assigned to,Priority,Due,Tags,Created,Updated,Archived,Details,Record ID,Link');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^No Way To Reach,pre-engagement,,"'=HYPERLINK\(""x""\)",Client; Supporter,/);
+  assert.match(lines[2], /^Robin Vale,nurturing,robin@vale\.test,,,.*,No,"Met at the fair, wants a call",lead1,/);
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'sales.export' && a.detail.records === 2));
+  const no = await send(api, '/api/sales?view=export&key=nope', { cookie: as('boss') });
+  assert.equal(no.status, 400);
+});
