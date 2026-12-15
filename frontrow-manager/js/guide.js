@@ -116,6 +116,11 @@ export const GUIDE_STEPS = [
     body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape or × closes it, and Open full page gives it the whole screen). Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
+    id: 'sales-new', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-14', covers: ['sales-new'],
+    title: 'New leads, deals, contacts, accounts and tasks',
+    body: 'New lead (or deal, contact, account, CRM task) at the top of each Sales list makes a record: a name, a status and the list’s own fields, with their choices. While the list lives in ClickUp it’s made there too and logged as the CRM does, so the CRM shows it straight away; once the list lives in MKC Core it’s made here only. New CRM task on a record makes a task linked to it, as the CRM links them.'
+  },
+  {
     id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
     title: 'Pipeline',
     body: 'Your open deals as a board by stage, with each stage’s total, or as a list. Drag a deal to another stage to move it. Turn on Show closed to see won and lost deals too.'

@@ -1,7 +1,7 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { clickupAvailable } from './clickup.js';
 import { mirrorTask } from './mirror.js';
-import { homeReady, notApplied } from './list-home.js';
+import { homeReady, notApplied, isCoreRecord } from './list-home.js';
 
 /* MKC Core — moving copied lists off ClickUp, one at a time (sql/015).
  *
@@ -72,7 +72,7 @@ async function queueOf(ids, db) {
 export async function listsReport(db = DB) {
   const ready = await homeReady(db);
   const lists = await db.select('core', 'lists', 'select=*&order=kind.asc,name.asc') || [];
-  const tasks = await db.select('core', 'tasks', 'select=id,list_id,clickup_updated_at&gone=eq.false&limit=20000') || [];
+  const tasks = await db.select('core', 'tasks', 'select=id,clickup_id,list_id,clickup_updated_at&gone=eq.false&limit=20000') || [];
   const byList = new Map();
   for (const t of tasks) {
     if (!byList.has(t.list_id)) byList.set(t.list_id, []);
@@ -90,12 +90,13 @@ export async function listsReport(db = DB) {
       const mine = byList.get(l.id) || [];
       const q = { pending: 0, failed: 0, kept: 0 };
       for (const e of outbox) if (listOfTask.get(e.task_id) === l.id && e.state in q) q[e.state]++;
-      const last = mine.reduce((m, t) => (t.clickup_updated_at && (!m || t.clickup_updated_at > m) ? t.clickup_updated_at : m), null);
+      const fromClickUp = mine.filter((t) => !isCoreRecord(t.clickup_id));
+      const last = fromClickUp.reduce((m, t) => (t.clickup_updated_at && (!m || t.clickup_updated_at > m) ? t.clickup_updated_at : m), null);
       const who = people.find((p) => p.id === l.left_clickup_by);
       return {
         id: l.id, name: l.name, kind: l.kind, staff_code: l.staff_code || null, active: l.active !== false, synced_at: l.synced_at || null,
         home: l.home === 'core' ? 'core' : 'clickup', left_clickup_at: l.left_clickup_at || null, left_by: who ? (who.full_name || who.email) : null,
-        records: mine.length, waiting: q.pending, failed: q.failed, kept: q.kept,
+        records: mine.length, made_here: mine.length - fromClickUp.length, waiting: q.pending, failed: q.failed, kept: q.kept,
         last_clickup_change: last, strays: strays.filter((s) => s.list_id === l.id).length
       };
     })
@@ -134,8 +135,10 @@ export async function rejoinList(session, { list: id }, db = DB) {
   await db.patch('core', 'lists', `id=eq.${l.id}`, { home: 'clickup', left_clickup_at: null, left_clickup_by: null });
   // Edits made in ClickUp meanwhile come in with the next copy, under the changes just released.
   const open = await db.patch('core', 'clickup_strays', `list_id=eq.${l.id}&resolved_at=is.null`, { resolved_at: now, resolved_by: session.personId || null, resolution: 'rejoined' }) || [];
-  await audit(db, session, 'core.list_rejoin', l.id, { name: l.name, kind: l.kind, released, strays: open.length });
-  return { done: true, list: { id: l.id, name: l.name, home: 'clickup' }, released, strays: open.length };
+  // Records made here while the list lived in MKC Core stay here only (lib/sales-new.js).
+  const madeHere = (await db.select('core', 'tasks', `select=clickup_id&list_id=eq.${l.id}&gone=eq.false&limit=10000`) || []).filter((t) => isCoreRecord(t.clickup_id)).length;
+  await audit(db, session, 'core.list_rejoin', l.id, { name: l.name, kind: l.kind, released, strays: open.length, made_here: madeHere });
+  return { done: true, list: { id: l.id, name: l.name, home: 'clickup' }, released, strays: open.length, made_here: madeHere };
 }
 
 const EVENT_WORDS = {

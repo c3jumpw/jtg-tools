@@ -96,6 +96,17 @@ test('the office panel adds the Work desk to ClickUp’s copy, so it stays right
   assert.match(body.daily[1].url, /#\/work\/p\//, 'a desk entry opens in Work');
 });
 
+test('an office item carried onto the desk (sql/016) counts once, as the desk’s', async () => {
+  const b = world();
+  let { body } = await get(await work(), 'boss', 'today');
+  const before = { open: body.team.find((t) => t.code === 'COS').open, waiting: body.waiting.count };
+  b.db['core.work_items'].push({ id: I(30), project_id: PR.desk, parent_id: null, title: 'Chase · Morning brief', body: 'Carried over from ClickUp.', status: 'in progress', status_type: 'active', closed: false, priority: null, due_at: dayAt(-3), due_has_time: false, start_at: null, tags: ['waiting-on-mk'], fields: { office_bot: 'cos' }, recurrence: null, sort: 0, source: 'clickup', clickup_id: 'home1', archived: false, created_by: null, completed_at: null, created_at: dayAt(-3) });
+  ({ body } = await get(await work(), 'boss', 'today'));
+  assert.equal(body.team.find((t) => t.code === 'COS').open, before.open, 'the copy and the desk item are one item');
+  assert.equal(body.waiting.count, before.waiting, 'and it waits on MK once');
+  assert.equal(body.waiting.items.filter((i) => i.name === 'Chase · Morning brief').length, 1);
+});
+
 test('slugs for new spaces', () => {
   assert.equal(slugFor('Mambay Co'), 'mambay-co');
   assert.equal(slugFor('  Fortune 5 Agency!  '), 'fortune-5-agency');

@@ -4,6 +4,7 @@ import { mirrorTask, refreshComments, okClickUpId, logStamp, parseLog } from './
 import { canUseWork, canSeeSpace } from './work.js';
 import { nyMidnight, localPatch, statusOn } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
+import { isCoreRecord } from './list-home.js';
 
 export { nyMidnight };
 
@@ -113,13 +114,14 @@ async function salesLists(db) {
 
 /** Names and kinds for the records some relationship fields point at. */
 async function lookup(ids, lists, db) {
-  const want = [...new Set(ids.map(String))].filter(okClickUpId);
+  const want = [...new Set(ids.map(String))].filter((id) => okClickUpId(id) || isCoreRecord(id));
   const out = new Map();
   if (!want.length) return out;
   const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
   for (let i = 0; i < want.length; i += 150) {
     const part = want.slice(i, i + 150);
-    const rows = await db.select('core', 'tasks', `select=clickup_id,name,list_id&gone=eq.false&clickup_id=in.(${part.map(encodeURIComponent).join(',')})`) || [];
+    // Quoted: a record made in MKC Core has a ":" in its id, which PostgREST reserves in lists.
+    const rows = await db.select('core', 'tasks', `select=clickup_id,name,list_id&gone=eq.false&clickup_id=in.(${part.map((id) => encodeURIComponent(`"${id}"`)).join(',')})`) || [];
     for (const r of rows) out.set(r.clickup_id, { name: r.name, kind: kindOf.get(r.list_id) || '' });
   }
   return out;
@@ -174,7 +176,8 @@ export async function salesList(session, key, db = REAL) {
 }
 
 async function findRecord(clickupId, db) {
-  if (!okClickUpId(clickupId)) return {};
+  // A ClickUp id, or a record made in MKC Core ("core:…", lib/sales-new.js).
+  if (!okClickUpId(clickupId) && !isCoreRecord(clickupId)) return {};
   const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(clickupId)}&gone=eq.false`) || [];
   if (!row) return {};
   const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];

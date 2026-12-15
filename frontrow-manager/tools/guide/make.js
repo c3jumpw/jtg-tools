@@ -84,6 +84,16 @@ const SHOTS = {
   'settings-demo': { as: 'boss', hash: '#/admin/demo' },
   'settings-ai': { as: 'boss', hash: '#/admin/ai' },
   'settings-core': { as: 'boss', hash: '#/admin/core' },
+  'sales-new': {
+    as: 'boss', hash: '#/contacts',
+    then: async (page) => {
+      await page.waitForSelector('table.data tbody tr');
+      await page.click('[data-tour="sales-new"]');
+      await page.waitForSelector('.modal input[type="text"]');
+      await page.fill('.modal input[type="text"]', 'Jordan Ellis');
+      await page.waitForTimeout(200);
+    }
+  },
   'core-homes': {
     as: 'boss', hash: '#/admin/core',
     then: async (page) => {

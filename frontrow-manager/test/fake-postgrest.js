@@ -146,7 +146,8 @@ function test(value, op) {
   if (kind === 'eq') return v !== null && String(v) === arg;
   if (kind === 'neq') return v === null || String(v) !== arg;
   if (kind === 'is') return arg === 'null' ? v === null : String(v) === arg;
-  if (kind === 'in') return v !== null && arg.replace(/^\(|\)$/g, '').split(',').includes(String(v));
+  // PostgREST lets list values be double-quoted (needed for values holding , . : ( )).
+  if (kind === 'in') return v !== null && arg.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/^"(.*)"$/, '$1')).includes(String(v));
   if (kind === 'ilike') return v !== null && likeToRegex(arg).test(String(v));
   if (kind === 'gte') return v !== null && String(v) >= arg;
   if (kind === 'gt') return v !== null && String(v) > arg;
@@ -165,7 +166,7 @@ function testOr(row, expr) {
 
 /** A small fake ClickUp: tasks by id, list membership, comments, created
  *  tasks, list and folder details, task edits and webhooks. */
-export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists = [] } = {}) {
+export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists = [], fieldDefs = {} } = {}) {
   const store = new Map(tasks.map((t) => [String(t.id), { ...t }]));
   const comments = [];
   const created = [];
@@ -194,6 +195,8 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       return send(200, { tasks: slice, last_page: (page + 1) * 100 >= all.length });
     }
     if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)\/field$/))) {
+      // Full definitions (name, type, choices) when a test gives them: lib/sales-new.js reads these.
+      if (fieldDefs[m[1]]) return send(200, { fields: fieldDefs[m[1]] });
       const ids = (listFields || CU.listFields)[m[1]];
       return ids ? send(200, { fields: ids.map((id) => ({ id, name: id, type: fields[id] || 'short_text' })) }) : send(404, { err: 'List not found' });
     }
@@ -252,10 +255,20 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       const body = JSON.parse(init.body);
       const id = String(nextId++);
       const l = lists.find((x) => String(x.id) === m[1]);
+      const defs = fieldDefs[m[1]] || [];
+      const asTask = (f) => {
+        const d = defs.find((x) => x.id === f.id);
+        if (!d) return { id: f.id, value: f.value, type: fields[f.id] || 'short_text' };
+        // As ClickUp answers: a dropdown's value is its choice's orderindex; labels are choice ids.
+        const value = d.type === 'drop_down' ? ((d.type_config.options || []).find((o) => o.id === f.value) || {}).orderindex : f.value;
+        return { id: d.id, name: d.name, type: d.type, type_config: d.type_config || {}, value };
+      };
+      const prio = { 1: 'urgent', 2: 'high', 3: 'normal', 4: 'low' }[body.priority];
       const task = {
         id, name: body.name, list: { id: m[1] }, ...(l && l.folder ? { folder: { id: l.folder.id } } : {}),
-        status: { status: 'to do', type: 'open' }, markdown_description: body.markdown_content || '', date_updated: String(Date.now()),
-        custom_fields: (body.custom_fields || []).map((f) => ({ id: f.id, value: f.value, type: fields[f.id] || 'short_text' }))
+        status: { status: body.status || 'to do', type: 'open' }, markdown_description: body.markdown_content || '', date_updated: String(Date.now()),
+        ...(prio ? { priority: { priority: prio } } : {}), ...(body.due_date ? { due_date: String(body.due_date) } : {}),
+        custom_fields: (body.custom_fields || []).map(asTask), _comments: []
       };
       store.set(id, task);
       created.push(task);
@@ -267,7 +280,14 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       relations.push({ taskId: m[1], fieldId: m[2], value });
       // Date fields (Sales' next action date) are kept on the task, so a re-read shows them.
       const t = store.get(decodeURIComponent(m[1]));
-      if (t && fields[fieldId] === 'date') {
+      // Fields a test defined for the task's list (fieldDefs) are kept on the task too, as ClickUp shows them.
+      const def = t ? (fieldDefs[String(t.list && t.list.id)] || []).find((x) => x.id === fieldId) : null;
+      if (t && def) {
+        t.custom_fields = (t.custom_fields || []).filter((x) => x.id !== fieldId);
+        const shown = ['list_relationship', 'relationship'].includes(def.type) ? ((value && value.add) || []).map((id) => ({ id })) : value;
+        if (value !== null) t.custom_fields.push({ id: def.id, name: def.name, type: def.type, type_config: def.type_config || {}, value: shown });
+        t.date_updated = String(Date.now());
+      } else if (t && fields[fieldId] === 'date') {
         t.custom_fields = (t.custom_fields || []).filter((x) => x.id !== fieldId);
         if (value !== null) t.custom_fields.push({ id: fieldId, name: fieldId, type: 'date', value: String(value) });
         t.date_updated = String(Date.now());
