@@ -1,11 +1,12 @@
 import { json, readJson, originAllowed, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
-import { threads, thread, act, newCount, settings, connectQuo, disconnectQuo, testQuo, lineAccess } from '../lib/inbox.js';
+import { threads, thread, act, newCount, recordConversations, settings, connectQuo, disconnectQuo, testQuo, lineAccess } from '../lib/inbox.js';
 
 /* Inbox: Quo calls and texts, matched to Sales records (lib/inbox.js).
  *
  *   GET ?filter=new|all|archived&q=     the threads you can see
  *   GET ?thread=<key>                   one thread
+ *   GET ?record=<id>                    a Sales record's conversations (its page)
  *   GET ?op=count                       how many items need you (the menu's number)
  *   GET ?op=settings                    super admins: Quo connection and lines
  *   POST { op: 'log'|'link'|'lead'|'done'|'archive'|'unarchive'|'reply'|'suggest', key, … }
@@ -19,6 +20,7 @@ export default route(async (request) => {
     const op = url.searchParams.get('op');
     if (op === 'count') return json(200, { new: await newCount(session) });
     if (op === 'settings') return json(200, await settings(session));
+    if (url.searchParams.has('record')) return json(200, await recordConversations(session, url.searchParams.get('record')));
     if (url.searchParams.has('thread')) return json(200, await thread(session, url.searchParams.get('thread')));
     return json(200, await threads(session, url.searchParams.get('filter') || 'new', url.searchParams.get('q') || ''));
   }

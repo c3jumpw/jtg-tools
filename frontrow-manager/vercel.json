@@ -65,5 +65,11 @@
       "path": "/api/daily",
       "schedule": "41 12 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/team-directory/:id",
+      "destination": "/api/team-directory?id=:id"
+    }
   ]
 }

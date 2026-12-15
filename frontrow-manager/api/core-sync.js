@@ -1,3 +1,4 @@
+import { cutoverReport } from '../lib/cutover.js';
 import { timingSafeEqual } from 'node:crypto';
 import { select, json, originAllowed, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
@@ -71,7 +72,9 @@ export default route(async (request) => {
       // Each change ClickUp refused, with its record, to send again or drop.
       refused,
       // Whether the office's door is set up (never the key itself).
-      officeDoor: String(process.env.OFFICE_CORE_KEY || '').length >= 32
+      officeDoor: String(process.env.OFFICE_CORE_KEY || '').length >= 32,
+      // The CRM cut-over, step by step (lib/cutover.js): only whether things are set, never a secret.
+      cutover: await cutoverReport({ keys: keys.keys || [], lists: report.lists })
     });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });

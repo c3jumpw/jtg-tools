@@ -2747,6 +2747,19 @@ const coreRefresh = () => viewAdmin(document.getElementById('main'), ++state.ren
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Admin Console → MKC Core → Where each list lives: ClickUp or MKC Core (sql/015, lib/leave-clickup.js). */
+/** The CRM cut-over, step by step (lib/cutover.js): what MKC Core can see done, and what's left. */
+function coreCutoverCard(c) {
+  const mark = { done: ['✓', 'Done'], todo: ['○', 'To do'], later: ['…', 'Later'] };
+  return h('section', { class: 'card', 'data-tour': 'core-cutover' }, [
+    h('h2', {}, 'Retiring the CRM'),
+    h('p', { class: 'sub' }, `${c.done} of ${c.total} steps done. Checked live from MKC Core each time this page opens; the last steps happen outside it.`),
+    h('ol', { class: 'cut-steps' }, c.steps.map((s) => h('li', { class: `cut-${s.state}` }, [
+      h('span', { class: 'cut-mark', 'aria-label': mark[s.state][1] }, mark[s.state][0]),
+      h('div', {}, [h('b', {}, s.title), h('div', { class: 'muted' }, s.detail)])
+    ])))
+  ]);
+}
+
 function coreHomesCard(d) {
   const ready = Boolean(d.homes_ready);
   const changes = (l) => {
@@ -3024,6 +3037,7 @@ async function settingsCore(body, seq) {
         : h('p', { class: 'muted' }, 'Nothing copied yet. Copy now makes the first copy; it can take a few minutes, and the comments of a large workspace come over a few passes.'),
       h('div', { class: 'btn-row start' }, [copyBtn, hookBtn])
     ]),
+    d.cutover ? coreCutoverCard(d.cutover) : null,
     coreHomesCard(d),
     coreKeysCard(d),
     h('section', { class: 'card' }, [

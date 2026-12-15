@@ -1280,3 +1280,25 @@ a[href^="tel:"] { white-space: nowrap; }
 .sl-act-head h2 { margin: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
 .cap-card-head .check-row { margin-bottom: 0; }
+
+/* ---------- Linking records (js/sales.js, Dec 15) ---------- */
+.sl-related li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 8px; }
+.sl-unlink { border: 0; background: none; color: var(--dim); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 6px; }
+.sl-unlink:hover { color: var(--danger); background: var(--danger-tint); }
+.sl-rel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sl-link-results { display: grid; gap: 2px; max-height: 300px; overflow: auto; margin-top: 4px; }
+.sl-link-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.sl-link-row:has(input:checked) { border-color: var(--blue-line); background: var(--blue-tint); }
+.sl-link-row input { width: auto; margin: 0; }
+.sl-convos li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; }
+.sl-convo-last { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-convo-state { grid-column: 1 / -1; font-size: 12px; color: var(--orange-ink); font-weight: 600; }
+
+/* ---------- CRM cut-over checklist (Admin Console → MKC Core, Dec 15) ---------- */
+.cut-steps { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.cut-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.cut-steps .muted { font-size: 13.5px; margin-top: 2px; }
+.cut-mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; background: var(--fill-soft); color: var(--steel); }
+.cut-done .cut-mark { background: var(--success-tint); color: var(--success); }
+.cut-todo { border-color: var(--warn-tint-2); }
+.cut-todo .cut-mark { background: var(--warn-tint); color: var(--warn); }

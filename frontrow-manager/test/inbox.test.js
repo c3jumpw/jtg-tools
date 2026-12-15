@@ -185,6 +185,9 @@ test('Inbox: each person sees their lines and their records; logging, replying, 
   assert.ok(clickup.comments.some((c) => c.taskId === 'lead1' && /^\[LOG\] Inbox: 1 text, 1 call with \+14705550142 — Morgan Lee \| .*\n\nWants a quote for three sites\.\n\n← .* · Hi, can I get a quote\?\n← .* · Incoming call · completed · 40 sec$/s.test(c.text)), JSON.stringify(clickup.comments.at(-1)));
   assert.ok(b.db['core.inbox_items'].filter((i) => i.clickup_id === 'lead1').every((i) => i.logged_at && i.state === 'done'));
   assert.equal((await send('inbox', '/api/inbox', post('mgr', { key: robin.key, op: 'log' }))).status, 400, 'already logged');
+  const onRecord = await send('inbox', '/api/inbox?record=lead1', get('mgr'));
+  assert.deepEqual(onRecord.body.conversations.map((c) => [c.key, c.count, c.new_count, c.unlogged]), [[robin.key, 2, 0, 0]], 'the record’s page lists it');
+  assert.deepEqual((await send('inbox', '/api/inbox?record=lead2', get('mgr'))).body.conversations, []);
 
   // Share the main line with Morgan: now he sees Sam's voicemail and can reply from it.
   assert.equal((await send('inbox', '/api/inbox', post('boss', { op: 'line-people', number: '+14045550100', people: [P.mgr] }))).status, 200);
