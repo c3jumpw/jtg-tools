@@ -149,9 +149,9 @@ function projectCard(x, p) {
   const { h } = x;
   const by = p.by_status || {};
   return h('a', { class: 'card wk-proj', href: `#/work/p/${p.id}` }, [
-    h('div', { class: 'wk-proj-name' }, p.name),
+    h('div', { class: 'wk-proj-name' }, [p.name, p.desk ? [' ', x.badge('Office desk', 'archived')] : null].flat()),
     h('div', { class: 'wk-strip', 'aria-hidden': 'true' }, (p.statuses || []).map((st) => h('span', dot(st.color)))),
-    h('div', { class: 'muted' }, p.open ? `${p.open} open` : 'Nothing open'),
+    h('div', { class: 'muted' }, p.open ? `${p.open} open` : p.desk ? 'Empty until the assistants leave ClickUp' : 'Nothing open'),
     p.open ? h('ul', { class: 'wk-proj-counts' }, (p.statuses || []).filter((st) => by[st.name]).map((st) => h('li', {}, [h('span', dot(st.color)), ` ${st.name} `, h('b', {}, String(by[st.name]))]))) : null
   ]);
 }
@@ -166,6 +166,7 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
   const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} project${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
     isSuperRole(x) && !s.private ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editMembers(x, s) }, s.members === null || s.members === undefined ? 'Team members' : `Team members (${s.members})`) : null,
+    isLead(x) && s.archived_projects ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => showArchived(x, s) }, `Archived (${s.archived_projects})`) : null,
     isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New project') : null
   ], [h('a', { href: '#/work' }, 'Work'), ' › ', s.name]);
   if (!s.projects.length) { fill(main, head, h('div', { class: 'empty' }, 'No projects in this space yet.')); return; }
@@ -727,6 +728,7 @@ async function viewProject(main, seq, x, id, openId) {
   fill(main,
     pageHead(d.project.name, d.project.description || null, [
       isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields') : null,
+      isLead(x) && !d.project.desk ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => archiveProject(x, d.project, d.space) }, 'Archive project') : null,
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
     h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
@@ -748,6 +750,49 @@ function moveMenu(x, fromId, label, onPick) {
 }
 
 /** A super admin picks which account managers and supervisors work in a shared space. */
+/** Archives a project with nothing open in it. Its items go with it and come back if it is restored. */
+async function archiveProject(x, project, space) {
+  if (!confirm(`Archive “${project.name}”? It leaves Work, with its items, until someone restores it from ${space.name} › Archived. Nothing is deleted.`)) return;
+  try {
+    await x.api('/api/work', { method: 'POST', body: { op: 'project_archive', project: project.id, archived: true } });
+  } catch (e) { x.fail(e); return; }
+  x.toast(`Archived “${project.name}”.`);
+  location.hash = `#/work/s/${space.id}`;
+  x.renderApp();
+}
+
+/** A space's archived projects, each with Restore. */
+async function showArchived(x, space) {
+  const { h, modal } = x;
+  let d;
+  try { d = await x.api(`/api/work?view=archived&id=${encodeURIComponent(space.id)}`); } catch (e) { x.fail(e); return; }
+  let close = null;
+  const rows = d.projects.map((p) => h('li', { class: 'wk-arch-row' }, [
+    h('span', {}, [h('b', {}, p.name), ' ', h('span', { class: 'muted' }, `${p.items} item${p.items === 1 ? '' : 's'}`)]),
+    h('button', {
+      class: 'btn btn-secondary btn-sm', type: 'button',
+      onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { await x.api('/api/work', { method: 'POST', body: { op: 'project_archive', project: p.id, archived: false } }); }
+        catch (err) { e.currentTarget.disabled = false; x.fail(err); return; }
+        x.toast(`Restored “${p.name}”.`);
+        if (close) close();
+        x.renderApp();
+      }
+    }, 'Restore')
+  ]));
+  close = modal({
+    title: `Archived projects: ${space.name}`,
+    body: [
+      h('p', { class: 'muted' }, 'Archived projects and their items are out of Work, My work, search and the morning email. Restore one to bring it back as it was.'),
+      rows.length ? h('ul', { class: 'wk-arch' }, rows) : h('div', { class: 'empty' }, 'Nothing archived in this space.')
+    ],
+    submitLabel: 'Close',
+    cancel: false,
+    onSubmit: async () => {}
+  });
+}
+
 async function editMembers(x, space) {
   const { h, modal } = x;
   let d;

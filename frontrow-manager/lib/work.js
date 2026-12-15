@@ -209,12 +209,16 @@ export async function spacesFor(session, db = REAL) {
   // A super admin sees how many team members each shared space has.
   let members = [];
   if (session.role === 'super_admin') { try { members = await db.select('core', 'work_space_members', 'select=space_id') || []; } catch { members = null; } }
+  // Managers and super admins see how many projects each space has archived, to restore them.
+  const archived = canUseWork(session) ? await db.select('core', 'work_projects', `select=space_id&archived=eq.true&space_id=in.(${spaces.map((s) => s.id).join(',')})`) || [] : [];
+  const desk = await officeDeskProjects(db);
   return spaces.map((s) => ({
     id: s.id, slug: s.slug, name: s.name, private: s.private,
     ...(session.role === 'super_admin' ? { members: members === null ? null : members.filter((m) => m.space_id === s.id).length } : {}),
+    ...(canUseWork(session) ? { archived_projects: archived.filter((a) => a.space_id === s.id).length } : {}),
     projects: projects.filter((p) => p.space_id === s.id).map((p) => {
       const by = counts.get(p.id) || {};
-      return { ...p, statuses: statusesOf(p), open: Object.values(by).reduce((n, v) => n + v, 0), by_status: by };
+      return { ...p, statuses: statusesOf(p), open: Object.values(by).reduce((n, v) => n + v, 0), by_status: by, ...(desk.has(p.id) ? { desk: desk.get(p.id) } : {}) };
     })
   }));
 }
@@ -253,7 +257,8 @@ export async function projectItems(session, projectId, db = REAL) {
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
   const shown = items.filter((i) => !i.closed || (i.completed_at && i.completed_at >= recent));
   const who = await assigneesOf(shown.map((i) => i.id), db);
-  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
+  const desk = canUseWork(session) ? (await officeDeskProjects(db)).get(project.id) : null;
+  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
 }
 
 /** One item with its comments, links and assignees. */
@@ -399,6 +404,61 @@ async function sharedSpace(session, spaceId, db) {
   if (!space || space.archived) throw json(404, { error: 'Space not found.' });
   if (space.private) throw bad('The private Super Admin space stays with super admins.');
   return space;
+}
+
+/** The office desk's places (sql/012): project id → place key ("requests",
+ *  "home:cos" …). The MKC office's assistants file there once they leave
+ *  ClickUp, so those projects stay even while they are empty. Empty before sql/012. */
+export async function officeDeskProjects(db = REAL) {
+  try {
+    return new Map((await db.select('core', 'office_places', 'select=key,project_id') || []).map((r) => [r.project_id, r.key]));
+  } catch (e) {
+    if (e && (e.status === 404 || /PGRST205|42P01|does not exist/.test(String(e.body || e.message || '')))) return new Map();
+    throw e;
+  }
+}
+
+/** A project by id with its space, archived or not, for managers and super admins. */
+async function projectForArchive(session, projectId, db) {
+  requireManager(session);
+  if (!UUID_RE.test(String(projectId || ''))) throw bad('A valid project is required.');
+  const [project] = await db.select('core', 'work_projects', `select=*&id=eq.${projectId}`) || [];
+  const [space] = project ? await db.select('core', 'work_spaces', `select=*&id=eq.${project.space_id}`) || [] : [];
+  if (!project || !canSeeSpace(session, space)) throw json(404, { error: 'Project not found.' });
+  return { project, space };
+}
+
+/**
+ * Archives a project, or restores one (body.archived false). Managers and
+ * super admins. Archiving only takes a project with no open items, and never
+ * an office desk place. Its items aren't touched: they leave the lists with
+ * it and come back when it is restored.
+ */
+export async function archiveProject(session, body, db = REAL) {
+  const { project, space } = await projectForArchive(session, body.project, db);
+  const archive = body.archived !== false;
+  if (Boolean(project.archived) === archive) return { project };
+  if (archive) {
+    if ((await officeDeskProjects(db)).has(project.id)) {
+      throw json(409, { error: `“${project.name}” is part of the office desk: the assistants file their work there once they leave ClickUp, so it stays even while it is empty.`, code: 'office_desk' });
+    }
+    const open = await db.select('core', 'work_items', `select=id&project_id=eq.${project.id}&closed=eq.false&archived=eq.false&limit=1`) || [];
+    if (open.length) throw json(409, { error: `“${project.name}” still has open items. Close or move them first.`, code: 'open_items' });
+  }
+  const [row] = await db.patch('core', 'work_projects', `id=eq.${project.id}`, { archived: archive }) || [];
+  await audit(db, session, archive ? 'project_archive' : 'project_restore', project.id, { name: project.name, space: space.slug });
+  return { project: row || { ...project, archived: archive } };
+}
+
+/** A space's archived projects, newest first, with how many items each holds. */
+export async function archivedProjects(session, spaceId, db = REAL) {
+  requireManager(session);
+  if (!UUID_RE.test(String(spaceId || ''))) throw bad('A valid space is required.');
+  const [space] = await db.select('core', 'work_spaces', `select=*&id=eq.${spaceId}`) || [];
+  if (!canSeeSpace(session, space)) throw json(404, { error: 'Space not found.' });
+  const projects = await db.select('core', 'work_projects', `select=id,name,kind,updated_at&space_id=eq.${space.id}&archived=eq.true&order=updated_at.desc`) || [];
+  const items = projects.length ? await db.select('core', 'work_items', `select=project_id&project_id=in.(${projects.map((p) => p.id).join(',')})&limit=20000`) || [] : [];
+  return { space: { id: space.id, name: space.name }, projects: projects.map((p) => ({ ...p, items: items.filter((i) => i.project_id === p.id).length })) };
 }
 
 /** A new project from a workflow template. */

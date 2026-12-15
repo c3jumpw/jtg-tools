@@ -271,7 +271,9 @@ function workSeed() {
     'core.work_projects': [
       proj(WK.jtgTasks, WK.jtg, 'Admin Tasks & Projects', 'tasks', tasks, 0, [{ key: 'client_budget', name: 'Client budget', type: 'money' }]),
       proj(WK.jtgContent, WK.jtg, 'Content Strategy', 'content', content, 1),
-      proj(WK.saTasks, WK.sa, 'Projects & Tasks', 'tasks', tasks, 0)
+      proj(WK.saTasks, WK.sa, 'Projects & Tasks', 'tasks', tasks, 0),
+      // Archived, to show JTG › Archived. Invented.
+      { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) }
     ],
     'core.work_items': items,
     'core.work_assignees': assign.map(([n, who]) => ({ item_id: items[n - 1].id, person_id: P[who].id })),

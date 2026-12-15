@@ -528,7 +528,7 @@ function pageHead(title, sub, actions, crumbs) {
 
 /* ---------- modal ---------- */
 
-function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-primary', onSubmit }) {
+function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-primary', onSubmit, cancel = true }) {
   const prevFocus = document.activeElement;
   const errBox = h('div', { class: 'form-err', role: 'alert' });
   const submitBtn = h('button', { class: `btn ${submitClass}`, type: 'submit' }, submitLabel);
@@ -558,7 +558,8 @@ function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-prim
     h('div', { class: 'form-body' }, body),
     errBox,
     h('div', { class: 'modal-actions' }, [
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: close }, 'Cancel'),
+      // A dialog that only shows something has one button: cancel false.
+      cancel ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: close }, 'Cancel') : null,
       submitBtn
     ])
   ]);
@@ -2463,9 +2464,40 @@ async function settingsNotify(body, seq) {
       h('h2', {}, 'Reminders and report drafts for the team'),
       check('reminders', 'Email the team when a client’s update is due or overdue', 'Goes by each client’s rhythm (client Settings tab), to the staff assigned to that client and its owner, at most every three days per client.'),
       check('work_reminders', 'Email each person their Work items that are overdue or due today', 'One email each morning (New York time) to everyone with Work items assigned to them that are overdue or due that day. Nobody with nothing due gets one.'),
+      h('div', { class: 'set-row' }, h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: previewWorkEmails }, 'Preview today’s Work emails')),
       h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Monthly report drafts start on day'), reportDay]),
       h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s ClickUp activity in its notes, and an email to their team.')
     ]));
+}
+
+/** Who would get the morning Work email today, and what it would say. Nothing is sent. */
+async function previewWorkEmails() {
+  let d;
+  try { d = await api('/api/settings?view=work-preview'); } catch (e) { fail(e); return; }
+  const day = new Date(`${d.today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const n = d.emails.length;
+  modal({
+    title: 'Morning Work emails: preview',
+    sub: `${day} · nothing is sent from here`,
+    body: [
+      h('p', {}, [
+        d.on ? 'Switched on: these go out ' : 'Switched off. If it were on, these would go out ',
+        `${d.sends}, one per person.`
+      ]),
+      n ? null : h('div', { class: 'empty' }, 'Nobody has Work items overdue or due today, so nobody would get one.'),
+      ...d.emails.map((e) => h('section', { class: 'card preview-mail' }, [
+        h('p', { class: 'muted' }, `To ${e.name} <${e.email}>`),
+        h('h3', {}, e.subject),
+        h('p', {}, e.intro),
+        h('ul', {}, e.lines.map((l) => h('li', {}, l)))
+      ])),
+      d.unassigned ? h('p', { class: 'hint' }, `${d.unassigned} item${d.unassigned === 1 ? ' is' : 's are'} overdue or due today with nobody assigned, so nobody is told about ${d.unassigned === 1 ? 'it' : 'them'}.`) : null,
+      ...d.skipped.map((x) => h('p', { class: 'hint' }, `${x.name} has ${x.items} due but no email address that takes mail.`))
+    ],
+    submitLabel: 'Close',
+    cancel: false,
+    onSubmit: async () => {}
+  });
 }
 
 const CORE_KINDS = {

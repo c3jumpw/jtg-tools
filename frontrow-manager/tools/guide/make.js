@@ -28,6 +28,26 @@ const SHOTS = {
   },
   review: { as: 'manager', hash: `#/edit/${UP.review}` },
   'settings-notify': { as: 'boss', hash: '#/admin/notify' },
+  'notify-preview': {
+    as: 'boss', hash: '#/admin/notify',
+    // The sample people's addresses end in example.com, which never takes
+    // mail, so the real preview would list nobody. For the picture only, the
+    // preview answers with an invented email in the same shape.
+    then: async (page) => {
+      await page.route('**/api/settings?view=work-preview', (r) => r.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          on: false, today: new Date().toISOString().slice(0, 10), sends: 'about 7:41 AM New York time (8:41 AM in summer)',
+          emails: [{ name: 'Morgan Lee', email: 'morgan.lee@example.com', overdue: 2, dueToday: 1, subject: 'Your Work today: 2 overdue, 1 due today', intro: 'These Work items assigned to you are overdue or due today:',
+            lines: ['Weekly pipeline review (Admin Tasks & Projects): overdue by 4 days', 'Send the November results to Sunrise Bakery (Admin Tasks & Projects): overdue by 2 days', 'Onboarding checklist for the new advisor (Admin Tasks & Projects): due today'] }],
+          unassigned: 1, skipped: []
+        })
+      }));
+      await page.getByRole('button', { name: 'Preview today’s Work emails' }).click();
+      await page.waitForSelector('.modal .preview-mail');
+      await page.waitForTimeout(200);
+    }
+  },
   clients: { as: 'manager', hash: '#/clients' },
   'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
   composer: {
@@ -44,6 +64,10 @@ const SHOTS = {
   prompts: { as: 'am', hash: '#/prompts' },
   requests: { as: 'manager', hash: '#/requests' },
   work: { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('.wk-proj'); } },
+  'work-archived': {
+    as: 'manager', hash: '#/work/s/30000000-0000-4000-8000-000000000002',
+    then: async (page) => { await page.getByRole('button', { name: /^Archived/ }).click(); await page.waitForSelector('.modal .wk-arch-row'); await page.waitForTimeout(200); }
+  },
   sales: { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('table.data tbody tr'); } },
   pipeline: { as: 'manager', hash: '#/pipeline', then: async (page) => { await page.evaluate(() => localStorage.removeItem('sales.pipeline')); await page.waitForSelector('.wk-card'); } },
   'sales-record': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.waitForSelector('.sl-fields'); } },

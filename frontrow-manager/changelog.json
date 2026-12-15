@@ -761,6 +761,23 @@
         "Only open items in active projects count, and only for the people assigned to them.",
         "Nobody with nothing due gets an email, and nobody gets more than one a day."
       ]
+    },
+    {
+      "id": "mkc-core-archive-and-email-preview",
+      "date": "2026-12-14",
+      "version": "3.21",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Archive finished projects, and preview the morning Work email",
+      "summary": "Managers and super admins can now archive a Work project that has nothing open: open it and choose Archive project. It leaves Work with its items, nothing is deleted, and the space's Archived button lists it with Restore. Super admins can also preview the morning Work email in Settings, Notifications: who would get one today and what it would say, without sending anything.",
+      "details": [
+        "A project with open items can't be archived until they are closed or moved.",
+        "Projects marked Office desk stay even while they're empty: the office's assistants file their work there once they leave ClickUp.",
+        "The preview also counts items that are due with nobody assigned, since nobody is told about those."
+      ],
+      "slides": ["work-archived", "notify-preview"]
     }
   ]
 }

@@ -91,6 +91,11 @@ export const GUIDE_STEPS = [
     body: 'Your tasks and projects in MKC Core, in spaces and projects like ClickUp. Super admins choose which account managers and supervisors work in a shared space with Team members on the space’s page; they then see that space’s projects and items, and nothing of Sales or the private Super Admin space. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac) from any page, finds Work items and Sales records by title or name. The sidebar lists the spaces and projects you can see, with how many items are open in each; open a space to see all its open items. My work also shows CRM and office tasks assigned to you, and your leads and deals by their next action date, each opening on its Sales page, grouped into Overdue, Today, Next 7 days, Later and No due date, and you can show just Work, CRM or Office items. Open a project as a list, a board or a calendar: rename an item and change its assignees, priority, due date and status right in the list, fold a group away, group by status, assignee, priority or due date, sort the list from the Sort menu or by clicking the Item, Priority or Due heading, tick several items to change them together or assign someone to all of them, open an item’s sub-items right under it and add more there, show just your items or the ones due soon or overdue (the red overdue count shows those at a click, and Clear filters starts over), save the filters, grouping and sort you use most as a named view under Views, type a title under any status to add one, drag cards across the board, and drag items to another day on the calendar, or from its No due date tray onto a day. My work has a calendar too, of everything due that’s assigned to you. Click an item and it opens in a panel beside the list, so you keep your place; Escape or × closes it, and Open full page gives it the whole screen. The panel shows an item’s checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Duplicate makes a copy of an item, and Move to sends it, with its sub-items, to another project; tick several items in a list to move them together.'
   },
   {
+    id: 'work-archived', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: ['work-archived'],
+    title: 'Archiving a project',
+    body: 'When a project is finished, a manager or super admin opens it and chooses Archive project. Only a project with nothing open can be archived; it leaves Work with its items, and nothing is deleted. The space’s Archived button lists its archived projects, each with Restore. Projects marked Office desk stay even while they’re empty: the office’s assistants file their work there once they leave ClickUp.'
+  },
+  {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
     body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape or × closes it, and Open full page gives it the whole screen). Changes save in MKC Core first and reach the CRM moments later.'
@@ -139,6 +144,11 @@ export const GUIDE_STEPS = [
     id: 'settings-notify', deck: 'settings', min: 4, route: '#/admin/notify', since: '2026-12-07', covers: ['settings:notify'],
     title: 'Notifications',
     body: 'Team-wide email settings: whether “email the client” starts ticked, which day weekly summaries go out, due-update reminders for the team, the day monthly report drafts start, and a morning email of each person’s Work items that are overdue or due today.'
+  },
+  {
+    id: 'notify-preview', deck: 'settings', min: 4, route: '#/admin/notify', since: '2026-12-14', covers: ['work-email-preview'],
+    title: 'Preview the morning Work emails',
+    body: 'Before switching the morning Work email on, Preview today’s Work emails shows who would get one today and exactly what it would say, plus any items due with nobody assigned. Nothing is sent from the preview.'
   },
   {
     id: 'settings-ai', deck: 'settings', min: 4, route: '#/admin/ai', since: '2026-12-07', covers: ['settings:ai'],

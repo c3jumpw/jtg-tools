@@ -654,3 +654,14 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
   .cal-wd { display: inline; }
 }
 .wk-warn { color: var(--warn); font-weight: 600; }
+
+/* Settings → Notifications: the morning Work email preview */
+.preview-mail { margin: 0 0 12px; padding: 14px 16px; }
+.preview-mail h3 { margin: 4px 0 6px; font-size: 16px; }
+.preview-mail ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.55; }
+.preview-mail p { margin: 0; }
+
+/* Work: a space's archived projects */
+.wk-arch { list-style: none; margin: 0; padding: 0; }
+.wk-arch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
+.wk-arch-row:last-child { border-bottom: 0; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendWorkReminders, dueDay, itemLine } from '../lib/work-reminders.js';
+import { sendWorkReminders, planWorkReminders, dueDay, itemLine } from '../lib/work-reminders.js';
 
 // Invented people and items only.
 const P = { ana: 'aaaaaaaa-0000-4000-8000-000000000001', bo: 'aaaaaaaa-0000-4000-8000-000000000002', cy: 'aaaaaaaa-0000-4000-8000-000000000003' };
@@ -84,4 +84,31 @@ test('work reminders: off in the daily job until a super admin switches them on'
   const on = fakeDb({ 'frontrow.settings': [...base['frontrow.settings'], { key: 'work_reminders', value: true }] });
   const res = await runDaily({ db: on, env: {}, now: NOW });
   assert.deepEqual(res.work, { people: 0, items: 0, emails: 0 });
+});
+
+test('work reminders: the preview shows the same emails and sends nothing', async () => {
+  const db = fakeDb({
+    'core.work_items': [
+      { id: 'i1', project_id: 'p1', title: 'Write the brief', due_at: '2026-03-08T00:00:00.000Z', due_has_time: false },
+      { id: 'i2', project_id: 'p1', title: 'Nobody has this', due_at: '2026-03-09T00:00:00.000Z', due_has_time: false },
+      { id: 'i3', project_id: 'p1', title: 'Demo item', due_at: '2026-03-10T00:00:00.000Z', due_has_time: false }
+    ],
+    'core.work_projects': [{ id: 'p1', name: 'Launch', archived: false }],
+    'core.work_assignees': [{ item_id: 'i1', person_id: P.ana }, { item_id: 'i3', person_id: P.bo }],
+    'core.people': [
+      { id: P.ana, full_name: 'Ana Test', email: 'ana@team.test', active: true },
+      { id: P.bo, full_name: 'Bo Demo', email: 'bo@demo.example', active: true }
+    ]
+  });
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response('{}', { status: 200 }); };
+  let plan;
+  try { plan = await planWorkReminders({ db, env: { RESEND_API_KEY: 'test-key', FROM_EMAIL: 'core@team.test' }, now: NOW }); }
+  finally { globalThis.fetch = realFetch; }
+  assert.equal(calls, 0, 'a preview never sends');
+  assert.equal(plan.today, '2026-03-10');
+  assert.deepEqual(plan.emails.map((e) => [e.person.name, e.subject, e.lines]), [['Ana Test', 'Your Work today: 1 overdue', ['Write the brief (Launch): overdue by 2 days']]]);
+  assert.equal(plan.unassigned, 1, 'items due with nobody assigned are counted, since nobody is told');
+  assert.deepEqual(plan.skipped, [{ name: 'Bo Demo', items: 1, reason: 'No email address that takes mail.' }]);
 });

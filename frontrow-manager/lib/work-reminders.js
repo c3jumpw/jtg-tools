@@ -30,45 +30,69 @@ export function itemLine(item, projectName, today) {
   return `${item.title}${projectName ? ` (${projectName})` : ''}: ${when}`;
 }
 
-export async function sendWorkReminders({ db = DB, env = process.env, now = Date.now() } = {}) {
-  const out = { people: 0, items: 0, emails: 0 };
+/**
+ * Who would get the morning Work email, and what it would say, without
+ * sending anything. The daily job sends exactly this (sendWorkReminders);
+ * Settings → Notifications shows it as a preview.
+ *
+ *   { today, emails: [{ person: { id, name, email }, overdue, dueToday,
+ *     items, subject, intro, lines, url, mail }], unassigned, skipped }
+ *
+ * unassigned counts items due now that nobody is assigned to, so nobody is
+ * told about them; skipped lists people with no address that takes mail.
+ */
+export async function planWorkReminders({ db = DB, env = process.env, now = Date.now() } = {}) {
   const today = nyDay(now);
+  const plan = { today, emails: [], unassigned: 0, skipped: [] };
   // Anything due by the end of tomorrow UTC covers every item due today in New York.
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86400000).toISOString();
   const items = (await db.select('core', 'work_items', `select=id,project_id,title,due_at,due_has_time&closed=eq.false&archived=eq.false&due_at=lt.${until}&order=due_at.asc&limit=5000`) || [])
     .filter((i) => { const d = dueDay(i); return d && d <= today; });
-  if (!items.length) return out;
+  if (!items.length) return plan;
   const projects = await db.select('core', 'work_projects', `select=id,name,archived&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [];
   const project = new Map(projects.filter((p) => !p.archived).map((p) => [p.id, p]));
   const live = items.filter((i) => project.has(i.project_id));
-  if (!live.length) return out;
+  if (!live.length) return plan;
   const assignees = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${live.map((i) => i.id).join(',')})`) || [];
   const byPerson = new Map();
   for (const a of assignees) {
     if (!byPerson.has(a.person_id)) byPerson.set(a.person_id, []);
     byPerson.get(a.person_id).push(a.item_id);
   }
-  if (!byPerson.size) return out;
+  const assigned = new Set(assignees.map((a) => a.item_id));
+  plan.unassigned = live.filter((i) => !assigned.has(i.id)).length;
+  if (!byPerson.size) return plan;
   const people = await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${[...byPerson.keys()].join(',')})&active=eq.true`) || [];
   const itemById = new Map(live.map((i) => [i.id, i]));
   for (const person of people) {
-    if (!person.email || undeliverable(person.email)) continue;
     const mine = byPerson.get(person.id).map((id) => itemById.get(id)).filter(Boolean)
       .sort((a, b) => (dueDay(a) < dueDay(b) ? -1 : dueDay(a) > dueDay(b) ? 1 : String(a.due_at).localeCompare(String(b.due_at))));
     if (!mine.length) continue;
-    out.people++;
-    out.items += mine.length;
+    const name = person.full_name || person.email || 'Someone';
+    if (!person.email || undeliverable(person.email)) { plan.skipped.push({ name, items: mine.length, reason: 'No email address that takes mail.' }); continue; }
     const late = mine.filter((i) => dueDay(i) < today).length;
     const lines = mine.slice(0, MAX_LINES).map((i) => itemLine(i, project.get(i.project_id).name, today));
     if (mine.length > MAX_LINES) lines.push(`and ${mine.length - MAX_LINES} more in My work`);
     const parts = [late ? `${late} overdue` : '', mine.length - late ? `${mine.length - late} due today` : ''].filter(Boolean).join(', ');
-    const mail = staffEmail({
-      title: `Your Work today: ${parts}`,
-      intro: 'These Work items assigned to you are overdue or due today:',
-      lines, url: `${managerUrl(env)}/#/work`, label: 'Open My work'
-    }, env);
-    const err = await sendEmail({ to: person.email, ...mail, from: env.STAFF_FROM_EMAIL || env.FROM_EMAIL, key: `work-due-${person.id}-${today}` }, env);
-    if (err) { console.error('work reminder failed', person.id, err); continue; }
+    const message = { title: `Your Work today: ${parts}`, intro: 'These Work items assigned to you are overdue or due today:', lines, url: `${managerUrl(env)}/#/work`, label: 'Open My work' };
+    plan.emails.push({
+      person: { id: person.id, name, email: person.email },
+      overdue: late, dueToday: mine.length - late, items: mine.length,
+      subject: message.title, intro: message.intro, lines, url: message.url,
+      mail: staffEmail(message, env)
+    });
+  }
+  return plan;
+}
+
+export async function sendWorkReminders({ db = DB, env = process.env, now = Date.now() } = {}) {
+  const out = { people: 0, items: 0, emails: 0 };
+  const plan = await planWorkReminders({ db, env, now });
+  for (const e of plan.emails) {
+    out.people++;
+    out.items += e.items;
+    const err = await sendEmail({ to: e.person.email, ...e.mail, from: env.STAFF_FROM_EMAIL || env.FROM_EMAIL, key: `work-due-${e.person.id}-${plan.today}` }, env);
+    if (err) { console.error('work reminder failed', e.person.id, err); continue; }
     out.emails++;
   }
   return out;

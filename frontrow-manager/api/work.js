@@ -1,7 +1,7 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
-import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
  * staff only; managers see every space that isn't private, super admins see
@@ -14,8 +14,11 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   GET ?view=mine              my open work: native items + copied CRM and
  *                               office tasks assigned to me, soonest due first
  *   GET ?view=search&q=         Work items and Sales records by title or name (lib/search.js)
+ *   GET ?view=archived&id=      a space's archived projects (managers and super admins)
  *
  *   POST { op: 'project', space, name, kind }             kind: tasks | ideas | content | process | requests
+ *   POST { op: 'project_archive', project, archived }     archive (no open items, never an office
+ *                                                         desk place) or restore (archived: false)
  *   POST { op: 'create', project, title, body?, status?, priority?, due?, assignees?, parent?, tags? }
  *   POST { op: 'update', id, change, value }              change: status | title | body | priority | due | start | estimate |
  *                                                         recurrence | field ({ key, value }) | assignees | tags | archived
@@ -42,6 +45,7 @@ export default route(async (request) => {
     if (view === 'mine') return json(200, await myWork(session));
     if (view === 'people') return json(200, { people: await teamPeople(session) });
     if (view === 'members') return json(200, await spaceMembers(session, id));
+    if (view === 'archived') return json(200, await archivedProjects(session, id));
     if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));
     return json(400, { error: 'Unknown view.' });
   }
@@ -51,6 +55,7 @@ export default route(async (request) => {
   if (error) return error;
   const op = String(body.op || '');
   if (op === 'project') return json(200, { project: await createProject(session, body) });
+  if (op === 'project_archive') return json(200, await archiveProject(session, body));
   if (op === 'create') return json(200, { item: await createItem(session, body) });
   if (op === 'update') return json(200, { item: await updateItem(session, body) });
   if (op === 'duplicate') return json(200, { item: await duplicateItem(session, body) });

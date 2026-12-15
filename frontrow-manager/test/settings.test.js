@@ -229,3 +229,16 @@ test('writing help: a rejected key comes back as a clear, non-paused error', asy
   assert.equal(d.paused, false); assert.equal(d.keyProblem, true);
   assert.match(d.error, /Settings → AI drafting/);
 });
+
+test('morning Work email preview: super admins only, and nothing is sent', async () => {
+  world();
+  const settings = (await import('../api/settings.js')).default;
+  assert.equal((await call(settings, '/api/settings?view=work-preview', { cookie: as('am') })).status, 403);
+  const res = await call(settings, '/api/settings?view=work-preview', { cookie: as('boss') });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.on, false, 'off until a super admin switches it on');
+  assert.match(d.today, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(d.sends, /New York/);
+  assert.ok(Array.isArray(d.emails) && Array.isArray(d.skipped));
+});

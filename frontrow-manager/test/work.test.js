@@ -400,3 +400,44 @@ test('duplicate and move: a copy with its checklist unticked; a move takes sub-i
   assert.equal(b.db['core.audit_log'].filter((a) => a.action === 'move').length, 2);
   assert.ok(b.db['core.audit_log'].some((a) => a.action === 'duplicate'));
 });
+
+test('archiving projects: only empty of open items, never an office desk place, and restore brings it back', async () => {
+  const b = world();
+  const api = await work();
+  const make = async (name, space = 'jtg') => (await (await call(api, '/api/work', post('boss', { op: 'project', space, name, kind: 'tasks' }))).json()).project;
+  const empty = await make('Old imports');
+  const busy = await make('Live work');
+  await call(api, '/api/work', post('boss', { op: 'create', project: busy.id, title: 'Still open' }));
+  const desk = await make('Digital Team · Requests', 'super-admin');
+  b.db['core.office_places'] = [{ key: 'requests', project_id: desk.id }];
+
+  // Account managers can't; a busy project or an office desk place is refused, with the reason.
+  assert.equal((await call(api, '/api/work', post('am', { op: 'project_archive', project: empty.id }))).status, 403);
+  let res = await call(api, '/api/work', post('mgr', { op: 'project_archive', project: busy.id }));
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).error, /still has open items/);
+  res = await call(api, '/api/work', post('boss', { op: 'project_archive', project: desk.id }));
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).error, /office desk/);
+
+  // The space shows the desk badge flag and, after archiving, the archived count.
+  let spaces = (await (await call(api, '/api/work?view=spaces', { cookie: as('boss') })).json()).spaces;
+  assert.equal(spaces.find((s) => s.slug === 'super-admin').projects.find((p) => p.id === desk.id).desk, 'requests');
+  res = await call(api, '/api/work', post('mgr', { op: 'project_archive', project: empty.id }));
+  assert.equal(res.status, 200);
+  spaces = (await (await call(api, '/api/work?view=spaces', { cookie: as('mgr') })).json()).spaces;
+  const jtg = spaces.find((s) => s.slug === 'jtg');
+  assert.ok(!jtg.projects.some((p) => p.id === empty.id), 'gone from the space');
+  assert.equal(jtg.archived_projects, 1);
+  assert.equal((await call(api, `/api/work?view=project&id=${empty.id}`, { cookie: as('mgr') })).status, 404);
+
+  const list = await (await call(api, `/api/work?view=archived&id=${S.jtg}`, { cookie: as('mgr') })).json();
+  assert.deepEqual(list.projects.map((p) => [p.name, p.items]), [['Old imports', 0]]);
+  assert.equal((await call(api, `/api/work?view=archived&id=${S.jtg}`, { cookie: as('am') })).status, 403);
+
+  res = await call(api, '/api/work', post('mgr', { op: 'project_archive', project: empty.id, archived: false }));
+  assert.equal(res.status, 200);
+  assert.equal((await call(api, `/api/work?view=project&id=${empty.id}`, { cookie: as('mgr') })).status, 200, 'restored as it was');
+  const actions = b.db['core.audit_log'].filter((a) => a.tool === 'work' && /^project_(archive|restore)$/.test(a.action)).map((a) => a.action);
+  assert.deepEqual(actions, ['project_archive', 'project_restore']);
+});
