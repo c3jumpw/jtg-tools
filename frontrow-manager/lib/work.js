@@ -67,7 +67,7 @@ export const KINDS = Object.keys(WORKFLOWS);
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 export const RELATIONS = ['about', 'blocks', 'blocked_by', 'related'];
 const TYPES = ['open', 'active', 'done', 'closed'];
-export const RECURRENCES = ['daily', 'weekly', 'monthly', 'yearly'];
+export const RECURRENCES = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 export const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
 
 /** A ClickUp task's own page, for items that came from ClickUp. */
@@ -170,15 +170,60 @@ export function fieldValue(def, v) {
   return undefined;
 }
 
-/** The next date in a repeat: a day, a week, a month or a year on. */
-export function nextDate(iso, every) {
+/** Repeats keep the clock time of New York: a 7:40 am item stays at 7:40 am when the clocks change. */
+export const WORK_TZ = 'America/New_York';
+const TZ_PARTS = new Intl.DateTimeFormat('en-US', { timeZone: WORK_TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+/** How far New York's clock is ahead of UTC at a moment, in ms (negative: behind). */
+function tzOffset(ms) {
+  const p = {};
+  for (const x of TZ_PARTS.formatToParts(new Date(ms))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+  const whole = ms - (((ms % 1000) + 1000) % 1000);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - whole;
+}
+/** A month or a year on, kept to the month's last day (Jan 31 → Feb 28). */
+function addMonths(d, n) {
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+}
+
+/** The next date in a repeat: a day, the next weekday, a week, a month or a year on.
+ *  An item with a time of day (hasTime) moves on New York's clock; a day-only item moves on UTC's,
+ *  as it is stored at noon UTC. */
+export function nextDate(iso, every, hasTime = false) {
   if (!iso) return null;
-  const d = new Date(iso);
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  const off = hasTime ? tzOffset(ms) : 0;
+  const d = new Date(ms + off);
   if (every === 'daily') d.setUTCDate(d.getUTCDate() + 1);
+  else if (every === 'weekdays') { do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6); }
   else if (every === 'weekly') d.setUTCDate(d.getUTCDate() + 7);
-  else if (every === 'monthly') d.setUTCMonth(d.getUTCMonth() + 1);
-  else if (every === 'yearly') d.setUTCFullYear(d.getUTCFullYear() + 1);
-  return d.toISOString();
+  else if (every === 'monthly') addMonths(d, 1);
+  else if (every === 'yearly') addMonths(d, 12);
+  else return new Date(ms).toISOString();
+  if (!hasTime) return d.toISOString();
+  let back = d.getTime() - off;
+  const off2 = tzOffset(back);
+  if (off2 !== off) back = d.getTime() - off2;
+  return new Date(back).toISOString();
+}
+
+/** The dates of the next one of a repeating item. An office duty (fields.office_duty) skips the
+ *  dates already gone by, so a missed run doesn't leave the next one in the past. */
+export function nextDates(item, now = Date.now()) {
+  const has = Boolean(item.due_has_time);
+  let due = nextDate(item.due_at, item.recurrence, has);
+  let start = nextDate(item.start_at, item.recurrence, has);
+  if (item.fields && item.fields.office_duty) {
+    for (let k = 0; due && Date.parse(due) <= now && k < 400; k++) {
+      due = nextDate(due, item.recurrence, has);
+      start = nextDate(start, item.recurrence, has);
+    }
+  }
+  return { due_at: due, start_at: start };
 }
 
 const bad = (msg) => json(400, { error: msg });
@@ -518,7 +563,7 @@ export async function createItem(session, body, db = REAL) {
     row.parent_id = parent.id;
   }
   if (body.recurrence) {
-    if (!RECURRENCES.includes(body.recurrence)) throw bad('Repeat daily, weekly, monthly or yearly.');
+    if (!RECURRENCES.includes(body.recurrence)) throw bad('Repeat daily, on weekdays, weekly, monthly or yearly.');
     row.recurrence = body.recurrence;
   }
   if (Array.isArray(body.tags)) row.tags = body.tags.map((t) => clean(t, 40).toLowerCase()).filter(Boolean).slice(0, 12);
@@ -570,7 +615,7 @@ export async function updateItem(session, body, db = REAL) {
     if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 100000)) throw bad('The estimate is a whole number of minutes.');
     fields = { time_estimate_min: n };
   } else if (change === 'recurrence') {
-    if (v !== null && v !== '' && !RECURRENCES.includes(v)) throw bad('Repeat daily, weekly, monthly, yearly or not at all.');
+    if (v !== null && v !== '' && !RECURRENCES.includes(v)) throw bad('Repeat daily, on weekdays, weekly, monthly, yearly or not at all.');
     fields = { recurrence: v || null };
   } else if (change === 'field') {
     const def = fieldsOf(project).find((f) => f.key === (v && v.key));
@@ -645,20 +690,29 @@ export async function duplicateItem(session, body, db = REAL) {
 }
 
 /** Makes the next one of a repeating item, with its dates moved on and its
- *  checklist unticked. Called when the item is closed. */
-async function repeatItem(session, item, project, db) {
+ *  checklist unticked. Called when the item is closed, here and by the office's
+ *  desk (lib/office-desk.js). fields.repeat_of names the one it follows, so a
+ *  second close of the same item doesn't make a second next one. */
+export async function makeNext(item, project, db = REAL, { personId = null } = {}) {
+  const [made] = await db.select('core', 'work_items', `select=id&fields->>repeat_of=eq.${item.id}&limit=1`) || [];
+  if (made) return { ...made, already: true };
   const first = statusesOf(project)[0];
   const [next] = await db.insert('core', 'work_items', {
     project_id: item.project_id, parent_id: item.parent_id || null, title: item.title, body: item.body || '', ...statusFields(first),
-    priority: item.priority || null, due_at: nextDate(item.due_at, item.recurrence), due_has_time: Boolean(item.due_has_time), start_at: nextDate(item.start_at, item.recurrence),
-    tags: item.tags || [], fields: item.fields || {}, time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence,
-    sort: item.sort || 0, source: 'native', clickup_id: null, archived: false, created_by: session.personId || null
+    priority: item.priority || null, ...nextDates(item), due_has_time: Boolean(item.due_has_time),
+    tags: (item.tags || []).filter((t) => t !== 'waiting-on-mk'), fields: { ...(item.fields || {}), repeat_of: item.id }, time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence,
+    sort: item.sort || 0, source: 'native', clickup_id: null, archived: false, created_by: personId || null
   });
   const who = await db.select('core', 'work_assignees', `select=person_id&item_id=eq.${item.id}`) || [];
   for (const r of who) await db.insert('core', 'work_assignees', { item_id: next.id, person_id: r.person_id });
   const list = await db.select('core', 'work_checklist', `select=body,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
   for (const c of list) await db.insert('core', 'work_checklist', { item_id: next.id, body: c.body, done: false, done_by: null, done_at: null, sort: c.sort });
-  await audit(db, session, 'repeat', next.id, { from: item.id, every: item.recurrence });
+  return next;
+}
+
+async function repeatItem(session, item, project, db) {
+  const next = await makeNext(item, project, db, { personId: session.personId });
+  if (!next.already) await audit(db, session, 'repeat', next.id, { from: item.id, every: item.recurrence });
   return next;
 }
 

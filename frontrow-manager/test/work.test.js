@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { fakeBackend, install, call } from './fake-postgrest.js';
 
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
-const { parseDue, mapClickUpStatus, itemFromClickUp, kindForClickUpList, WORKFLOWS, statusesOf, nextDate, fieldValue, clickUpUrl } = await import('../lib/work.js');
+const { parseDue, mapClickUpStatus, itemFromClickUp, kindForClickUpList, WORKFLOWS, statusesOf, nextDate, nextDates, fieldValue, clickUpUrl } = await import('../lib/work.js');
 
 const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -213,6 +213,18 @@ test('ClickUp features: checklist, time, watchers, custom fields, estimates, rep
   const h = await work();
   assert.equal(nextDate('2026-01-31T12:00:00.000Z', 'weekly'), '2026-02-07T12:00:00.000Z');
   assert.equal(nextDate(null, 'daily'), null);
+  // Weekdays skip the weekend; a time of day keeps New York's clock across the change to summer time.
+  assert.equal(nextDate('2026-12-18T22:40:00.000Z', 'weekdays', true), '2026-12-21T22:40:00.000Z', 'Friday → Monday');
+  assert.equal(nextDate('2026-12-15T22:40:00.000Z', 'weekdays', true), '2026-12-16T22:40:00.000Z');
+  assert.equal(nextDate('2027-03-13T12:40:00.000Z', 'daily', true), '2027-03-14T11:40:00.000Z', '7:40 am stays 7:40 am');
+  assert.equal(nextDate('2027-11-06T12:40:00.000Z', 'daily', true), '2027-11-07T13:40:00.000Z', 'and back in November');
+  assert.equal(nextDate('2027-03-13T12:00:00.000Z', 'daily'), '2027-03-14T12:00:00.000Z', 'a day-only item stays at noon UTC');
+  assert.equal(nextDate('2027-01-31T12:00:00.000Z', 'monthly'), '2027-02-28T12:00:00.000Z', 'kept to the month');
+  assert.equal(nextDate('2028-02-29T12:00:00.000Z', 'yearly'), '2029-02-28T12:00:00.000Z');
+  // An office duty skips the runs already missed; anything else moves on one step.
+  const duty = { due_at: '2026-12-01T12:40:00.000Z', due_has_time: true, recurrence: 'weekdays', fields: { office_duty: 'morning-brief' } };
+  assert.equal(nextDates(duty, Date.parse('2026-12-14T20:00:00Z')).due_at, '2026-12-15T12:40:00.000Z');
+  assert.equal(nextDates({ ...duty, fields: {} }, Date.parse('2026-12-14T20:00:00Z')).due_at, '2026-12-02T12:40:00.000Z');
   assert.equal(fieldValue({ type: 'url' }, 'javascript:alert(1)'), undefined, 'only https links');
   assert.equal(fieldValue({ type: 'select', options: ['A'] }, 'B'), undefined);
   assert.equal(clickUpUrl('86e2gktxr'), 'https://app.clickup.com/t/86e2gktxr');
@@ -264,7 +276,7 @@ test('ClickUp features: checklist, time, watchers, custom fields, estimates, rep
   const next = b.db['core.work_items'].find((i) => i.id === done.next_id);
   assert.equal(next.status, 'to do');
   assert.equal(next.due_at, '2026-12-21T12:00:00.000Z');
-  assert.deepEqual(next.fields, { channel: 'Email' });
+  assert.deepEqual(next.fields, { channel: 'Email', repeat_of: item.id });
   assert.deepEqual(b.db['core.work_assignees'].filter((a) => a.item_id === next.id).map((a) => a.person_id), [P.mgr]);
   assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === next.id).map((c) => c.done), [false]);
 

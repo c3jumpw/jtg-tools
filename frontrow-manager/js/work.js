@@ -14,7 +14,7 @@ import { viewMyWork } from './mywork.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
-const REPEAT = [['', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
+const REPEAT = [['', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Mon–Fri)'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 const FIELD_TYPES = [['text', 'Text'], ['number', 'Number'], ['money', 'Money'], ['date', 'Date'], ['select', 'Choice'], ['checkbox', 'Yes / no'], ['url', 'Link']];
 const HEX = /^#[0-9a-f]{6}$/i;
 
