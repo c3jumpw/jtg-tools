@@ -206,6 +206,11 @@ export const GUIDE_STEPS = [
     body: 'Connections lists the keys other MKC services use to reach MKC Core, starting with the CRM’s web-form intake. Make a key shows it once, with where to paste it; MKC Core keeps only a fingerprint and shows the key’s last four characters and when it was last used. Making a new key stops the old one; Revoke stops it at once.'
   },
   {
+    id: 'core-refused', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-15', covers: ['core-refused'],
+    title: 'Changes ClickUp refused',
+    body: 'When ClickUp says no to a change made in Sales (a status its list doesn’t have, say), it’s listed under Copy of ClickUp work with its record and ClickUp’s reason. MKC Core shows ClickUp’s version meanwhile. Try again sends it once more; Drop lets ClickUp’s version stand. A change a later one has replaced can only be dropped.'
+  },
+  {
     id: 'core-homes', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-14', covers: ['core-homes', 'core-leave', 'core-strays'],
     title: 'Moving lists off ClickUp',
     body: 'Where each list lives shows every copied list, and whether it lives in ClickUp or in MKC Core. Move off ClickUp moves one list here: MKC Core stops copying it, changes made here stay here, and ClickUp keeps its copy as the archive. An edit someone still makes in ClickUp is listed as a ClickUp edit, to bring in or dismiss. Back to ClickUp undoes the move and sends the changes made here.'

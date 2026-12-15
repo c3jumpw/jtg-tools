@@ -5,7 +5,7 @@ import { requirePower } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
 import { clickupAvailable } from '../lib/clickup.js';
 import { runMirror, registerWebhooks, getState, hookEndpoint } from '../lib/mirror.js';
-import { flush, queueSummary } from '../lib/outbox.js';
+import { flush, queueSummary, refusedList, retryRefused, dropRefused } from '../lib/outbox.js';
 import { listsReport, leaveList, rejoinList, straysOf, resolveStray } from '../lib/leave-clickup.js';
 import { keysList, createKey, revokeKey } from '../lib/api-keys.js';
 
@@ -47,13 +47,14 @@ export default route(async (request) => {
   if (request.method === 'GET') {
     const url = new URL(request.url);
     if (url.searchParams.get('view') === 'strays') return json(200, await straysOf({ list: url.searchParams.get('list') }));
-    const [runs, report, hooks, seen, outbox, keys] = await Promise.all([
+    const [runs, report, hooks, seen, outbox, keys, refused] = await Promise.all([
       select('core', 'mirror_runs', 'select=id,kind,started_at,finished_at,status,counts,error&order=started_at.desc&limit=5'),
       listsReport(),
       getState('webhooks'),
       getState('webhook_seen'),
       queueSummary(),
-      keysList()
+      keysList(),
+      refusedList()
     ]);
     return json(200, {
       connected: clickupAvailable(),
@@ -67,6 +68,8 @@ export default route(async (request) => {
       lastEvent: seen.at || null,
       // Sales changes saved in Core that ClickUp hasn't had yet, and ones it refused.
       outbox,
+      // Each change ClickUp refused, with its record, to send again or drop.
+      refused,
       // Whether the office's door is set up (never the key itself).
       officeDoor: String(process.env.OFFICE_CORE_KEY || '').length >= 32
     });
@@ -82,9 +85,24 @@ export default route(async (request) => {
   if (body.op === 'stray') return json(200, await resolveStray(session, body));
   if (body.op === 'key_create') return json(200, await createKey(session, body));
   if (body.op === 'key_revoke') return json(200, await revokeKey(session, body));
+  // A refused Sales change: drop it (ClickUp's version stands), or send it again (needs ClickUp, checked in flush).
+  if (body.op === 'refused_drop') {
+    try {
+      const e = await dropRefused(body.id);
+      await audit(session, 'core.outbox_drop', e.id, { task: e.task_id, change: e.change, payload: e.payload, error: e.last_error });
+      return json(200, { done: true });
+    } catch (e) { if (e.status) return json(e.status, { error: e.message }); throw e; }
+  }
 
   if (!clickupAvailable()) return json(503, { error: 'ClickUp isn’t connected yet. Add CLICKUP_API_TOKEN in Vercel, then redeploy.', code: 'clickup_off' });
 
+  if (body.op === 'refused_retry') {
+    try {
+      const r = await retryRefused(body.id);
+      await audit(session, 'core.outbox_retry', r.entry.id, { task: r.entry.task_id, change: r.entry.change, state: r.state });
+      return json(200, { done: true, state: r.state, error: r.error });
+    } catch (e) { if (e.status) return json(e.status, { error: e.message }); throw e; }
+  }
   if (body.op === 'run') {
     const outbox = await flush({ limit: 200, deadline: Date.now() + 60_000 });
     const result = { ...(await runMirror({ kind: 'manual', deadline: Date.now() + 210_000 })), outbox };

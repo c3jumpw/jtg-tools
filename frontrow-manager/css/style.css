@@ -808,6 +808,9 @@ a.mw-title:hover { color: var(--blue-deep); }
 
 /* Admin Console → MKC Core → Connections (sql/017) */
 .core-keys { list-style: none; margin: 0; padding: 0; }
+.core-refused { margin: 12px 0; }
+.core-refused h3 { margin: 0 0 4px; font-size: 15px; }
+.core-refused li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .core-key { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .core-key .btn-row { flex-shrink: 0; }
 .core-key-show { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }

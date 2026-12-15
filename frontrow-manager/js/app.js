@@ -2551,6 +2551,36 @@ function coreHomesCard(d) {
   ]);
 }
 
+const REFUSED_WORDS = { status: 'Status', priority: 'Priority', due: 'Due date', next_action: 'Next action date', note: 'Activity note', name: 'Name', description: 'Details', field: 'Field' };
+
+/** The Sales changes ClickUp refused: each with its record, to send again or drop (lib/outbox.js). */
+function coreRefusedList(rows) {
+  const act = (op, id, btn, done) => async () => {
+    btn.disabled = true;
+    try {
+      const r = await api('/api/core-sync', { method: 'POST', body: { op, id } });
+      toast(done(r), r.state === 'failed' ? 'err' : undefined);
+      viewAdmin(document.getElementById('main'), ++state.renderSeq, 'core');
+    } catch (e) { fail(e); btn.disabled = false; }
+  };
+  return h('div', { class: 'core-refused', 'data-tour': 'core-refused' }, [
+    h('h3', {}, 'Refused by ClickUp'),
+    h('p', { class: 'hint' }, 'MKC Core shows ClickUp’s version of these. Try again sends the change once more, from the start; Drop lets ClickUp’s version stand.'),
+    h('ul', { class: 'wk-list' }, rows.map((r) => {
+      const retry = h('button', { class: 'btn btn-secondary btn-sm', type: 'button' }, 'Try again');
+      const drop = h('button', { class: 'btn btn-link btn-sm', type: 'button' }, 'Drop');
+      retry.onclick = act('refused_retry', r.id, retry, (x) => (x.state === 'sent' ? 'Sent to ClickUp.' : x.state === 'failed' ? `ClickUp refused it again: ${x.error || 'no reason given'}` : 'Sent again; ClickUp gets it as soon as it answers.'));
+      drop.onclick = act('refused_drop', r.id, drop, () => 'Dropped. ClickUp’s version stands.');
+      const what = r.change === 'field' ? `${r.label || 'A field'}` : REFUSED_WORDS[r.change] || r.change;
+      const rec = r.record ? (r.record.key ? h('a', { href: `#/${r.record.key}/${encodeURIComponent(r.record.id)}` }, r.record.name) : r.record.name) : 'a record MKC Core no longer has';
+      return h('li', {}, [
+        h('span', {}, [`${what} on `, rec, r.record && r.record.list ? h('span', { class: 'muted' }, ` (${r.record.list})`) : null, h('br'), h('small', { class: 'muted' }, `${fmtDate(r.at)} · ${r.error || 'No reason given'}`)]),
+        h('span', { class: 'btn-row' }, [retry, drop])
+      ]);
+    }))
+  ]);
+}
+
 /** Admin Console → MKC Core → Connections: keys other MKC services use to call MKC Core (sql/017, lib/api-keys.js). */
 function coreKeysCard(d) {
   const k = d.keys || { ready: false, keys: [] };
@@ -2747,8 +2777,9 @@ async function settingsCore(body, seq) {
         ? 'MKC’s own database keeps the CRM lists and the MKC office’s team lists, with every comment. Changes made in Sales are saved here first and sent on to ClickUp; changes made in ClickUp follow within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'
         : 'MKC’s own database keeps a copy of the CRM lists and the MKC office’s team lists, with every comment. ClickUp is still where changes are made; the copy follows within seconds through webhooks, and a full pass runs every night after the Frontrow sync.'),
       d.outbox && d.outbox.ready && (d.outbox.waiting || d.outbox.failed)
-        ? h('div', { class: `note${d.outbox.failed ? ' warn' : ''}` }, `${d.outbox.waiting ? `${d.outbox.waiting} Sales ${d.outbox.waiting === 1 ? 'change is' : 'changes are'} waiting to reach ClickUp; Copy now sends them. ` : ''}${d.outbox.failed ? `ClickUp refused ${d.outbox.failed} ${d.outbox.failed === 1 ? 'change' : 'changes'}; each record shows which.` : ''}`)
+        ? h('div', { class: `note${d.outbox.failed ? ' warn' : ''}` }, `${d.outbox.waiting ? `${d.outbox.waiting} Sales ${d.outbox.waiting === 1 ? 'change is' : 'changes are'} waiting to reach ClickUp; Copy now sends them. ` : ''}${d.outbox.failed ? `ClickUp refused ${d.outbox.failed} ${d.outbox.failed === 1 ? 'change' : 'changes'}; they’re listed below.` : ''}`)
         : null,
+      (d.refused || []).length ? coreRefusedList(d.refused) : null,
       d.connected ? null : h('div', { class: 'note warn' }, 'ClickUp isn’t connected (CLICKUP_API_TOKEN), so nothing can be copied.'),
       last
         ? h('p', {}, [runBadge(last.status), ' ', `Last pass ${fmtDate(last.started_at)}: ${c.lists || 0} lists, ${c.tasks || 0} tasks, ${c.comments || 0} comments (${c.logs || 0} activity lines)${c.gone ? `, ${c.gone} no longer in ClickUp` : ''}.`,

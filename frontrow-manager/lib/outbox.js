@@ -222,3 +222,56 @@ export async function queueSummary(db = DB) {
   const count = (st) => rows.filter((r) => r.state === st).length;
   return { ready: true, waiting: count('pending'), failed: count('failed'), kept: count('kept') };
 }
+
+/* ---------- refused changes, for the Admin Console ---------- */
+
+const KEY_OF_KIND = { crm_leads: 'leads', crm_pipeline: 'pipeline', crm_contacts: 'contacts', crm_accounts: 'companies', crm_tasks: 'crm-tasks' };
+
+/** The changes ClickUp refused, newest first, each with its record: [{ id, change, label, error, at, tries, record }]. */
+export async function refusedList(db = DB, limit = 50) {
+  if (!(await outboxReady(db))) return [];
+  const rows = await db.select('core', 'outbox', `select=id,task_id,change,payload,last_error,created_at,tries&state=eq.failed&order=created_at.desc&limit=${limit}`) || [];
+  if (!rows.length) return [];
+  const tasks = await db.select('core', 'tasks', `select=id,clickup_id,name,list_id&id=in.(${[...new Set(rows.map((r) => r.task_id))].join(',')})`) || [];
+  const lists = tasks.length ? await db.select('core', 'lists', `select=id,kind,name&id=in.(${[...new Set(tasks.map((t) => t.list_id))].join(',')})`) || [] : [];
+  return rows.map((r) => {
+    const t = tasks.find((x) => x.id === r.task_id);
+    const l = t && lists.find((x) => x.id === t.list_id);
+    const p = r.payload || {};
+    return {
+      id: r.id, change: r.change, label: r.change === 'field' ? p.name || 'A field' : null, error: r.last_error || '', at: r.created_at, tries: r.tries,
+      record: t ? { id: t.clickup_id, name: t.name, list: l ? l.name : '', key: l ? KEY_OF_KIND[l.kind] || null : null } : null
+    };
+  });
+}
+
+async function failedEntry(id, db) {
+  const [e] = /^[0-9a-f-]{36}$/i.test(String(id || '')) ? await db.select('core', 'outbox', `select=*&id=eq.${id}`) || [] : [];
+  if (!e || e.state !== 'failed') throw Object.assign(new Error('That change isn’t waiting on a decision any more.'), { status: 404 });
+  return e;
+}
+const sameThing = (a, b) => a.change === b.change && (a.change !== 'field' || String((a.payload || {}).field_id) === String((b.payload || {}).field_id));
+
+/**
+ * Sends a refused change again, from the start. Not when a later change of the
+ * same kind (the same field) to the record has been made since: sending this
+ * one would undo it. Returns { state, error? }.
+ */
+export async function retryRefused(id, { db = DB, env = process.env } = {}) {
+  const e = await failedEntry(id, db);
+  if (e.change !== 'note') {
+    const later = await db.select('core', 'outbox', `select=change,payload&task_id=eq.${e.task_id}&created_at=gt.${encodeURIComponent(e.created_at)}&state=neq.failed`) || [];
+    if (later.some((x) => sameThing(x, e))) throw Object.assign(new Error('A later change to this record replaced it, so sending it now would undo that. Drop it instead.'), { status: 409 });
+  }
+  await db.patch('core', 'outbox', `id=eq.${e.id}`, { state: 'pending', tries: 0, last_error: null, next_try_at: new Date().toISOString() });
+  try { await flush({ db, env, taskId: e.task_id, limit: 20, deadline: Date.now() + 15_000 }); } catch (err) { console.error('outbox retry: send failed', err && err.message); }
+  const [now] = await db.select('core', 'outbox', `select=state,last_error&id=eq.${e.id}`) || [];
+  return { state: now ? now.state : 'pending', error: now && now.state === 'failed' ? now.last_error || '' : undefined, entry: e };
+}
+
+/** Gives up on a refused change: ClickUp's version stands (MKC Core already shows it). Returns the entry. */
+export async function dropRefused(id, { db = DB } = {}) {
+  const e = await failedEntry(id, db);
+  await db.remove('core', 'outbox', `id=eq.${e.id}`);
+  return e;
+}
