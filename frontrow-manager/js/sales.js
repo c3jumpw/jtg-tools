@@ -8,6 +8,7 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
@@ -482,10 +483,18 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     r.description ? h('div', { class: 'sl-desc' }, [h('span', { class: 'wk-label' }, 'Description'), h('div', { class: 'sl-text' }, r.description)]) : null
   ]);
 
+  const convos = h('section', { class: 'card', 'data-tour': 'sales-conversations', hidden: true });
   const related = h('section', { class: 'card', 'aria-labelledby': 'sl-rel' }, [
     h('h2', { id: 'sl-rel' }, 'Related'),
-    d.related.length ? h('ul', { class: 'wk-list' }, d.related.map((x2) => h('li', {}, [h('a', { href: `#/${x2.key}/${encodeURIComponent(x2.id)}` }, x2.name), h('span', { class: 'muted' }, x2.label)]))) : h('p', { class: 'muted' }, 'Nothing linked in the CRM.'),
-    key !== 'crm-tasks' ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newRecord(x, 'crm-tasks', { link: r, onDone: () => x.renderApp() }) }, 'New CRM task') : null
+    d.related.length ? h('ul', { class: 'wk-list sl-related' }, d.related.map((x2) => h('li', {}, [
+      h('a', { href: `#/${x2.key}/${encodeURIComponent(x2.id)}` }, x2.name), h('span', { class: 'muted' }, x2.label),
+      h('button', { class: 'sl-unlink', type: 'button', title: `Unlink ${x2.name}`, 'aria-label': `Unlink ${x2.name}`, onclick: () => unlinkDialog(x, r, x2) }, '×')
+    ]))) : h('p', { class: 'muted' }, 'Nothing linked in the CRM.'),
+    h('div', { class: 'sl-rel-actions' }, [
+      // Linking (lib/sales-link.js): a deal's contact and account, a contact's deals, a task's record.
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-link', onclick: () => linkDialog(x, r, d.one) }, 'Link a Record'),
+      key !== 'crm-tasks' ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newRecord(x, 'crm-tasks', { link: r, onDone: () => x.renderApp() }) }, 'New CRM task') : null
+    ])
   ]);
 
   const work = h('section', { class: 'card', 'aria-labelledby': 'sl-work' }, [
@@ -538,10 +547,30 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
           r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
           h('p', { class: 'muted' }, `Changed in ClickUp ${fmtDate(r.updated_at)}.`)
         ]),
-        related, work
+        convos, related, work
       ])
     ])
   );
+  if (key !== 'crm-tasks') loadConversations(x, convos, r);
+}
+
+/** The record's texts, calls and voicemails from the Inbox (js/inbox.js), if any. Quiet when there are none. */
+async function loadConversations(x, box, r) {
+  const { h, fill } = x;
+  let d;
+  try { d = await x.api(`/api/inbox?record=${encodeURIComponent(r.clickup_id)}`); } catch { return; }
+  if (!d.conversations.length) return;
+  const when = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  fill(box, [
+    h('h2', {}, 'Conversations'),
+    h('ul', { class: 'wk-list sl-convos' }, d.conversations.map((c) => h('li', {}, [
+      h('a', { href: `#/inbox/all/${encodeURIComponent(c.key)}` }, [inboxPhone(c.contact), c.line_name ? h('span', { class: 'muted' }, ` · via ${c.line_name}`) : null]),
+      h('span', { class: 'muted' }, when(c.last.at)),
+      h('div', { class: 'sl-convo-last' }, [c.last.direction === 'out' ? 'You: ' : '', c.last.body]),
+      c.new_count || c.unlogged ? h('div', { class: 'sl-convo-state' }, [c.new_count ? `${c.new_count} new` : '', c.new_count && c.unlogged ? ' · ' : '', c.unlogged ? `${c.unlogged} not logged` : '']) : null
+    ])))
+  ]);
+  box.hidden = false;
 }
 
 const NY_DAY_OF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -786,6 +815,52 @@ function closeDialog(x, r, outcome) {
         ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, service_date: service.value, invoice: invoice.value, notes: notes.value, archive: archive.checked }
         : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
       x.toast(res.state === 'failed' ? `Saved here, but ClickUp refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
+      x.renderApp();
+    }
+  });
+}
+
+/** Link a Record: find a lead, contact, deal, account or CRM task by name and join it to this one. */
+function linkDialog(x, r, one) {
+  const { h, field, modal, fill } = x;
+  const q = h('input', { type: 'search', placeholder: 'Type a name', 'aria-label': 'Find a record', autocomplete: 'off' });
+  const results = h('div', { class: 'sl-link-results', role: 'radiogroup', 'aria-label': 'Records' }, h('p', { class: 'muted' }, 'Type at least two letters.'));
+  let timer = null, picked = null;
+  const search = async () => {
+    const term = q.value.trim();
+    if (term.length < 2) { fill(results, h('p', { class: 'muted' }, 'Type at least two letters.')); return; }
+    try {
+      const res = await x.api(`/api/work?view=search&q=${encodeURIComponent(term)}`);
+      const rows = (res.sales || []).filter((s) => s.id !== r.clickup_id);
+      fill(results, rows.length ? rows.slice(0, 12).map((s) => {
+        const radio = h('input', { type: 'radio', name: 'sl-link', value: s.id, onchange: () => { picked = s; } });
+        return h('label', { class: 'sl-link-row' }, [radio, h('span', {}, s.name), h('span', { class: 'muted' }, `${titleCase(s.one)}${s.closed ? ' · closed' : ''}`)]);
+      }) : h('p', { class: 'muted' }, 'Nothing by that name.'));
+    } catch (e) { fill(results, h('p', { class: 'form-err' }, e.message || 'Search didn’t work.')); }
+  };
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 250); });
+  modal({
+    title: `Link to ${r.name}`,
+    sub: `Joins them through the CRM’s own field (a deal’s Main Contact, an account’s Deals…), so the link shows on both. It’s logged on the ${one}.`,
+    body: [field('Find a record', q), results],
+    submitLabel: 'Link',
+    onSubmit: async () => {
+      if (!picked) throw new Error('Choose a record.');
+      const res = await x.api('/api/sales', { method: 'POST', body: { op: 'link', id: r.clickup_id, to: picked.id } });
+      x.toast(`Linked through ${res.field}.`);
+      x.renderApp();
+    }
+  });
+}
+
+function unlinkDialog(x, r, other) {
+  x.modal({
+    title: `Unlink ${other.name}?`,
+    sub: `Takes ${other.name} off ${r.name}’s field in the CRM, and logs it. Neither record is deleted.`,
+    body: [], submitLabel: 'Unlink', submitClass: 'btn-danger',
+    onSubmit: async () => {
+      await x.api('/api/sales', { method: 'POST', body: { op: 'unlink', id: r.clickup_id, to: other.id } });
+      x.toast('Unlinked.');
       x.renderApp();
     }
   });

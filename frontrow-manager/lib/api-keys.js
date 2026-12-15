@@ -23,6 +23,11 @@ export const PURPOSES = {
     label: 'CRM intake',
     what: 'Lets the CRM’s web-form intake write new leads and their activity into MKC Core once the CRM lists live here.',
     where: 'Vercel project jtg-tools-mkc-crm → Settings → Environment Variables → MKC_CORE_INTAKE_KEY (Production), then redeploy.'
+  },
+  forms: {
+    label: 'Forms and booking pages',
+    what: 'Lets the JTG sites’ forms and the booking system (start.befortune5.com) send leads and bookings to MKC Core and read its team list, once they point here instead of the CRM.',
+    where: 'Each site’s and the booking system’s settings: their X-Form-Secret, with the address changed to https://core.mkcworkspace.com/api/… (lead-activity, booking-created, team-directory).'
   }
 };
 
@@ -85,10 +90,15 @@ const lastTouch = new Map();
 /** Whether a request carries a live key for this purpose ("Authorization: Bearer mkc_…"). */
 export async function checkKey(request, purpose, db = DB) {
   const m = /^Bearer\s+(mkc_[0-9a-f]{48})$/.exec(String(request.headers.get('authorization') || '').trim());
-  if (!m) return false;
+  return m ? keyMatches(m[1], purpose, db) : false;
+}
+
+/** Whether a key (as given, e.g. in an X-Form-Secret header) is a live one for this purpose. */
+export async function keyMatches(key, purpose, db = DB) {
+  if (!/^mkc_[0-9a-f]{48}$/.test(String(key || ''))) return false;
   let rows;
   try {
-    rows = await db.select('core', 'api_keys', `select=id,purpose,revoked_at&key_hash=eq.${hashOf(m[1])}`) || [];
+    rows = await db.select('core', 'api_keys', `select=id,purpose,revoked_at&key_hash=eq.${hashOf(key)}`) || [];
   } catch (e) {
     if (notApplied(e)) return false;
     throw e;

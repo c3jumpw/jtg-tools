@@ -189,6 +189,21 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'sales-link': {
+    as: 'manager', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => {
+      await page.click('[data-tour="sales-link"]');
+      await page.fill('.modal input[type="search"]', 'Lee Kim');
+      await page.waitForSelector('.modal .sl-link-row');
+      await page.locator('.modal .sl-link-row input').first().check();
+      await page.waitForTimeout(200);
+    }
+  },
+  'sales-conversations': {
+    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
+    then: async (page) => { await page.waitForSelector('[data-tour="sales-conversations"]:not([hidden]) .sl-convos'); await page.evaluate(() => { const el = document.querySelector('[data-tour="sales-conversations"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
+  },
+  'core-cutover': { as: 'boss', hash: '#/admin/core', then: async (page) => { await page.waitForSelector('[data-tour="core-cutover"] .cut-steps'); await page.evaluate(() => { const el = document.querySelector('[data-tour="core-cutover"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
   'mywork-sales': { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('[data-tour="mywork-sales"]'); await page.evaluate(() => { const el = document.querySelector('[data-tour="mywork-sales"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
   'sales-move': {
     as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
@@ -227,7 +242,7 @@ const SHOTS = {
     then: async (page) => {
       const card = page.locator('[data-tour="core-keys"]');
       await card.scrollIntoViewIfNeeded();
-      await card.getByRole('button', { name: /Make a/ }).click();
+      await card.getByRole('button', { name: /Make a/ }).first().click();
       await page.waitForSelector('.modal .note');
       await page.waitForTimeout(200);
     }

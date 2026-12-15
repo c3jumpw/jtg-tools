@@ -203,11 +203,13 @@ async function repTask(entry, t, lists, warnings, db) {
   const known = (await fieldsFromCopy(tasks, db)).find((f) => ['list_relationship', 'relationship'].includes(f.type) && f.name.toLowerCase() === linkName.toLowerCase());
   const at = new Date().toISOString();
   const rep = clean(t.rep_name, 120);
+  // A rep chosen from MKC Core's team list (lib/forms.js) is assigned by their own record, as Work assigns people.
+  const who = t.rep_person && t.rep_person.id ? { id: String(t.rep_person.id), name: clean(t.rep_person.name, 120) || rep, email: clean(t.rep_person.email, 200).toLowerCase() } : null;
   const [row] = await db.insert('core', 'tasks', [{
     clickup_id: newCoreId(), list_id: tasks.id, parent_clickup_id: null, name, description: '',
     status: status ? status.name : '', status_type: status ? status.type : 'open', closed: false, priority: null,
     due_at: Number.isFinite(start) ? new Date(start).toISOString() : null, due_has_time: Number.isFinite(start), start_at: null,
-    assignees: rep ? [{ clickup_id: '', name: rep, email: '' }] : [], assignee_ids: [], tags: [],
+    assignees: who ? [{ clickup_id: '', name: who.name, email: who.email }] : rep ? [{ clickup_id: '', name: rep, email: '' }] : [], assignee_ids: who ? [who.id] : [], tags: [],
     custom_fields: [{ id: known ? known.id : 'core-field:related', name: known ? known.name : linkName, type: 'list_relationship', value: [entry.row.clickup_id] }],
     url: '', creator: { name: 'Booking system', email: null },
     clickup_created_at: at, clickup_updated_at: at, clickup_closed_at: null, archived: false, gone: false, comments_stale: false, comments_synced_at: at, synced_at: at

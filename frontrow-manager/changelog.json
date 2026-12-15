@@ -1264,6 +1264,58 @@
         "mywork-sales",
         "sales-close"
       ]
+    },
+    {
+      "id": "link-records",
+      "date": "2026-12-15",
+      "version": "3.48",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Link records, and see a record's conversations",
+      "summary": "Link a Record, under Related on any Sales record, joins it to another lead, contact, deal, account or CRM task through the CRM's own field, so the link shows on both records and is logged. × unlinks it. Each record's page also lists its texts, calls and voicemails from the Inbox.",
+      "details": [
+        "A deal links to its contact and account, an account to its deals, and a CRM task to its lead, contact, deal or account.",
+        "Conversations shows how many are new or not logged yet; click one to open it in the Inbox."
+      ],
+      "slides": [
+        "sales-link",
+        "sales-conversations"
+      ]
+    },
+    {
+      "id": "forms-in-core",
+      "date": "2026-12-15",
+      "version": "3.49",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": false,
+      "title": "Forms, bookings and the team list can run on MKC Core",
+      "summary": "The CRM's server jobs for the JTG sites now also exist in MKC Core: the team list and booking links for the booking pages, the form intake, and new bookings, all with Systeme.io tagging. They take the same requests as the CRM's, so after the cut-over the sites only change their address.",
+      "details": [
+        "Bookings assign the rep's follow-up task to the person chosen from MKC Core's team list.",
+        "The team list shows only what a booking page needs: never personal phones or HR details.",
+        "Until the CRM lists move, bookings sent here are refused with a clear reason, so nothing is lost."
+      ],
+      "slides": [
+        "core-keys"
+      ]
+    },
+    {
+      "id": "cutover-checklist",
+      "date": "2026-12-15",
+      "version": "3.50",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "A checklist for retiring the CRM",
+      "summary": "Admin Console → MKC Core opens with Retiring the CRM: each cut-over step, checked live from MKC Core, with what's left to do. Secrets only ever show as set or not set.",
+      "slides": [
+        "core-cutover"
+      ]
     }
   ]
 }

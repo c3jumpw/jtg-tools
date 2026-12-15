@@ -50,7 +50,10 @@ const need = [
   ...(app.includes("'data-tour': 'capture'") ? ['capture'] : []),
   ...(sales.includes("'data-tour': 'sales-summarize'") ? ['sales-summarize'] : []),
   ...(inbox.includes("'data-tour': 'inbox-lines'") ? ['inbox-lines'] : []),
-  ...(mywork.includes("'data-tour': 'mywork-sales'") ? ['mywork-sales'] : [])
+  ...(mywork.includes("'data-tour': 'mywork-sales'") ? ['mywork-sales'] : []),
+  ...(sales.includes("'data-tour': 'sales-link'") ? ['sales-link'] : []),
+  ...(sales.includes("'data-tour': 'sales-conversations'") ? ['sales-conversations'] : []),
+  ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);

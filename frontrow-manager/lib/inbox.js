@@ -327,6 +327,30 @@ export async function threads(session, filter = 'new', q = '', db = DB) {
   return { threads: out, filter };
 }
 
+/** A record's conversations, newest first: what its page shows (within the person's Inbox access). */
+export async function recordConversations(session, clickupId, db = DB) {
+  requireInbox(session);
+  const id = clean(clickupId, 80);
+  if (!id) throw bad('Choose a record.');
+  const items = await visibleItems(session, db, `&clickup_id=eq.${encodeURIComponent(id)}`);
+  const lines = new Map((await db.select('core', 'inbox_lines', 'select=number,name') || []).map((l) => [l.number, l.name]));
+  const byKey = new Map();
+  for (const i of items) {
+    const k = threadKey(i.line, i.contact);
+    if (!byKey.has(k)) byKey.set(k, { key: k, line: i.line, line_name: lines.get(i.line) || '', contact: i.contact, count: 0, new_count: 0, unlogged: 0, last: i });
+    const t = byKey.get(k);
+    t.count++;
+    if (i.state === 'new') t.new_count++;
+    if (!i.logged_at && i.state !== 'archived') t.unlogged++;
+  }
+  return {
+    conversations: [...byKey.values()].slice(0, 10).map((t) => ({
+      key: t.key, line: t.line, line_name: t.line_name, contact: t.contact, count: t.count, new_count: t.new_count, unlogged: t.unlogged,
+      last: { kind: t.last.kind, direction: t.last.direction, body: String((t.last.kind === 'voicemail' && t.last.summary) || t.last.body || '').slice(0, 160), at: t.last.occurred_at }
+    }))
+  };
+}
+
 export async function newCount(session, db = DB) {
   if (!canUseSales(session)) return 0;
   return (await visibleItems(session, db, '&state=eq.new')).length;

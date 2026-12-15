@@ -1,3 +1,4 @@
+import { linkRecords, unlinkRecords } from '../lib/sales-link.js';
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
@@ -28,6 +29,7 @@ import { salesExport } from '../lib/sales-export.js';
  *   GET ?view=move&id=   the Move to Contacts form (lib/sales-move.js)
  *   POST { op: 'move', id, outcome: contact | not_fit, types? }   a lead to Contacts, or not a fit
  *   POST { op: 'close', id, outcome: won | lost, … }   a deal closed, as the CRM logs it
+ *   POST { op: 'link' | 'unlink', id, to }   two records joined through the CRM's relationship field (lib/sales-link.js)
  *   GET ?view=export&key=   the whole list as CSV: { filename, count, csv } (lib/sales-export.js)
  *
  * Every write goes in core.audit_log (tool 'sales'). */
@@ -61,5 +63,7 @@ export default route(async (request) => {
   if (op === 'edit') return json(200, await editRecord(session, body));
   if (op === 'move') return json(200, await moveRecord(session, body));
   if (op === 'close') return json(200, await closeDeal(session, body));
+  if (op === 'link') return json(200, await linkRecords(session, body));
+  if (op === 'unlink') return json(200, await unlinkRecords(session, body));
   return json(400, { error: 'Unknown op.' });
 });

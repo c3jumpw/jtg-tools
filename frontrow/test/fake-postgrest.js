@@ -322,7 +322,7 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
-export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo } = {}) {
+export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
@@ -526,6 +526,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo }
       if (!clickup) throw new Error('unexpected ClickUp call in test');
       return clickup.handle(href, init);
     }
+    // Any other outside service a test fakes (e.g. Systeme.io): other(href, init) answers, or passes with undefined.
+    if (other) { const r = await other(href, init); if (r) return r; }
     throw new Error(`unexpected network call in test: ${href}`);
   }
 

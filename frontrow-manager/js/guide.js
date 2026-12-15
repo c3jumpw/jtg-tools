@@ -211,6 +211,16 @@ export const GUIDE_STEPS = [
     body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity, setting the next action date in the same step. The arrows in the top right corner move through the list you came from, in the order it was filtered and sorted; Edit and the ⋯ menu are beside them. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
   },
   {
+    id: 'sales-link', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-link'],
+    title: 'Link records',
+    body: 'Link a Record, under Related on any lead, contact, deal, account or CRM task, finds another record by name and joins the two through the CRM’s own field: a deal’s Main Contact or Associated Account, an account’s Deals, a CRM task’s related lead or deal. The link shows on both records and is logged. × beside a related record unlinks it; neither record is deleted.'
+  },
+  {
+    id: 'sales-conversations', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-conversations'],
+    title: 'A record’s conversations',
+    body: 'Conversations, beside a lead, contact, deal or account, lists its texts, calls and voicemails from the Inbox, newest first, with how many are new or not logged yet. Click one to open it in the Inbox, to log it or reply. You see the ones your Inbox shows you.'
+  },
+  {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
     title: 'Access Requests',
     body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'
@@ -273,7 +283,12 @@ export const GUIDE_STEPS = [
   {
     id: 'core-keys', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-15', covers: ['core-keys', 'core-key-make', 'core-key-show', 'core-key-revoke'],
     title: 'Connections: keys for other MKC services',
-    body: 'Connections lists the keys other MKC services use to reach MKC Core, starting with the CRM’s web-form intake. Make a key shows it once, with where to paste it; MKC Core keeps only a fingerprint and shows the key’s last four characters and when it was last used. Making a new key stops the old one; Revoke stops it at once.'
+    body: 'Connections lists the keys other MKC services use to reach MKC Core: the CRM’s web-form intake, and the forms and booking pages once they point here. Make a key shows it once, with where to paste it; MKC Core keeps only a fingerprint and shows the key’s last four characters and when it was last used. Making a new key stops the old one; Revoke stops it at once.'
+  },
+  {
+    id: 'core-cutover', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-15', covers: ['core-cutover'],
+    title: 'Retiring the CRM',
+    body: 'Retiring the CRM, at the top of Admin Console → MKC Core, is the cut-over checklist: Quo connected, Quo lines and booking links on profiles, the CRM’s intake asking MKC Core first, the five CRM lists moved here, MKC Core ready for the sites’ forms and bookings (with Systeme.io), the sites pointed here, and the CRM closed. Each step is checked live from MKC Core; the last ones happen outside it. Secrets are only ever shown as set or not set.'
   },
   {
     id: 'core-refused', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-15', covers: ['core-refused'],

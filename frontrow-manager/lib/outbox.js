@@ -90,7 +90,10 @@ async function send(entry, task, list, db, env) {
     const f = fields.find((x) => String(x.id) === String(p.field_id));
     if (!f) throw Object.assign(new Error(`${list.name} has no ${p.name || 'such'} field any more.`), { status: 400, refused: true });
     const v = p.value;
-    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) {
+    if (['list_relationship', 'relationship'].includes(f.type) && (Array.isArray(p.add) || Array.isArray(p.rem))) {
+      // A link (lib/sales-link.js): ClickUp takes the difference, and shows it on both records.
+      await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'POST', body: { value: { add: p.add || [], rem: p.rem || [] } } });
+    } else if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) {
       await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'DELETE' });
     } else {
       await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'POST', body: clickUpValue(f, v) });
