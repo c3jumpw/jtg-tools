@@ -152,7 +152,7 @@ export async function testGeminiKey({ env = process.env, fetchImpl = fetch } = {
       if (!res.ok) {
         const reason = errorReason(text);
         const hint = res.status === 401 || /API_KEY|ACCESS_TOKEN_TYPE/.test(reason)
-          ? 'Google doesn’t accept this key. Create a new key in Google AI Studio (API keys), make sure its API restriction is “Gemini API”, paste the whole key into GEMINI_API_KEY on the jtg-tools-frontrow-manager Vercel project, and redeploy.'
+          ? 'Google doesn’t accept this key. Create a new key in Google AI Studio (API keys), make sure its API restriction is “Gemini API”, paste the whole key into GEMINI_API_KEY on the mkc-core Vercel project, and redeploy.'
           : 'Google answered with an error. Check the key’s project has the Gemini API turned on.';
         return { ok: false, status: res.status, reason, message: hint, levels };
       }
