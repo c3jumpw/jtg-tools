@@ -162,6 +162,14 @@ export async function viewPerson(main, seq, x, personId, tab) {
         x.field('Work phone', phone, null, '(optional)')
       ])
     ];
+    // Booking links fill the {{introCallLink}} and other call links in message templates.
+    const links = person.links || {};
+    const intro = input(links.intro, { type: 'url', maxlength: 300, placeholder: 'https://…' });
+    const discovery = input(links.discovery, { type: 'url', maxlength: 300, placeholder: 'https://…' });
+    const walkthrough = input(links.walkthrough, { type: 'url', maxlength: 300, placeholder: 'https://…' });
+    kids.push(h('h2', { class: 'person-h2' }, 'Booking Links'), h('p', { class: 'sub' }, 'Messages use these where a template offers a call.'), h('div', { class: 'form-grid' }, [
+      x.field('Intro call', intro, null, '(optional)'), x.field('Discovery call', discovery, null, '(optional)'), x.field('Walkthrough call', walkthrough, null, '(optional)')
+    ]));
     let work = null;
     if (admin) {
       const position = input(person.position, { maxlength: 80, placeholder: 'e.g. Account Manager' });
@@ -183,7 +191,7 @@ export async function viewPerson(main, seq, x, personId, tab) {
       ]));
     }
     const f = saveBtn(() => {
-      const out = { knownAs: known.value, phone: phone.value };
+      const out = { knownAs: known.value, phone: phone.value, links: { intro: intro.value, discovery: discovery.value, walkthrough: walkthrough.value } };
       if (admin) {
         out.fullName = name.value;
         if (!email.disabled) out.email = email.value;

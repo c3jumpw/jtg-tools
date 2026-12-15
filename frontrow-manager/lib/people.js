@@ -26,7 +26,7 @@ export const THEMES = ['sky', 'midnight', 'sand'];
 export const EMPLOYMENT = ['full_time', 'part_time', 'contractor', 'intern', 'volunteer'];
 export const STATUSES = ['active', 'on_leave', 'former'];
 
-const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,updated_at';
+const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,updated_at,intro_call_link,discovery_call_link,walkthrough_call_link';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BIRTHDAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 const TZ = /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
@@ -129,6 +129,7 @@ export async function personDetail(session, personId, db = DB) {
     personalEmail: p.personal_email || '', personalPhone: p.personal_phone || '',
     birthday: p.birthday || '', timezone: p.timezone || '',
     emergency: { name: p.emergency_name || '', phone: p.emergency_phone || '', relation: p.emergency_relation || '' },
+    links: { intro: p.intro_call_link || '', discovery: p.discovery_call_link || '', walkthrough: p.walkthrough_call_link || '' },
     theme: p.theme || 'sky', updatedAt: p.updated_at || null
   };
   if (admin) out.hrNotes = p.hr_notes || '';
@@ -175,6 +176,15 @@ function ownFields(b) {
   if ('theme' in b) {
     if (!THEMES.includes(b.theme)) bad('Choose a theme.');
     row.theme = b.theme;
+  }
+  // Booking links: the {{introCallLink}} and other call links in message templates (lib/messages.js).
+  if (b.links && typeof b.links === 'object') {
+    for (const [k, col, label] of [['intro', 'intro_call_link', 'Intro call link'], ['discovery', 'discovery_call_link', 'Discovery call link'], ['walkthrough', 'walkthrough_call_link', 'Walkthrough call link']]) {
+      if (!(k in b.links)) continue;
+      const v = clean(b.links[k], 300);
+      if (v && !/^https:\/\/[^\s<>"]+$/.test(v)) bad(`${label}: paste the whole address, starting with https://.`);
+      row[col] = v || null;
+    }
   }
   return row;
 }

@@ -152,6 +152,16 @@ const SHOTS = {
     as: 'boss', hash: '#/leads',
     then: async (page) => { await page.waitForSelector('[data-tour="sales-export"]'); await page.waitForSelector('table.data tbody tr'); }
   },
+  'sales-message': {
+    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
+    then: async (page) => {
+      await page.click('[data-tour="sales-message"]');
+      await page.waitForSelector('.modal textarea');
+      await page.selectOption('.modal select[aria-label="Start from"]', 'invite_intro_call');
+      await page.waitForTimeout(200);
+    }
+  },
+  'message-templates': { as: 'boss', hash: '#/prompts', then: async (page) => { await page.waitForSelector('[data-tour="message-templates"] .tpl-msg'); await page.evaluate(() => { const el = document.querySelector('[data-tour="message-templates"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
   'sales-move': {
     as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
     then: async (page) => {

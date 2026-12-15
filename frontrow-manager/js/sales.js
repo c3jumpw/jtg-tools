@@ -507,6 +507,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   // Tools in the top right corner, all one size: previous/next, Edit, ⋯ for the rest, expand, close.
   const tools = [
     nav,
+    key !== 'crm-tasks' ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', 'data-tour': 'sales-message', onclick: () => messageDialog(x, r) }, 'Message') : null,
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
     moreMenu(x, 'More actions for this record', [
       key === 'leads' ? { label: 'Move to Contacts', tour: 'sales-move', onClick: () => moveDialog(x, r) } : null,
@@ -570,6 +571,96 @@ const controlValue = ({ fd, el }) => (fd.type === 'labels' ? [...el.querySelecto
  * table's columns first, the rest under More fields) and its details, saved
  * in MKC Core first and sent on to ClickUp while the list lives there.
  */
+/**
+ * Message (lib/messages.js): the CRM's CRM Actions, templates, AI drafts and Schedule Send in one dialog.
+ * Pick who to send to (a text for a phone, an email for an address), start from a template or AI, edit,
+ * then send now or later. The message is logged on the record once it goes.
+ */
+async function messageDialog(x, r) {
+  const { h, api } = x;
+  let d;
+  try { d = await api(`/api/messages?record=${encodeURIComponent(r.clickup_id)}`); } catch (e) { x.fail(e); return; }
+  if (!d.recipients.length) { x.toast('This record has no phone number or email yet. Add one with Edit, then try again.', 'err'); return; }
+  const usable = d.recipients.filter((p) => (p.channel === 'text' ? d.can_text : d.can_email));
+  if (!usable.length) { x.toast(d.can_text || d.can_email ? 'This record’s only contact can’t be reached from here yet: texting needs your Quo line, set on your Team page.' : 'Texting and email aren’t set up for you yet. A super admin sets your Quo line on your Team page.', 'err'); return; }
+  const toSel = h('select', { 'aria-label': 'Send to' }, d.recipients.map((p) => h('option', { value: `${p.channel}|${p.to}`, disabled: !(p.channel === 'text' ? d.can_text : d.can_email) }, `${p.channel === 'text' ? 'Text' : 'Email'} · ${p.label} · ${p.to}`)));
+  if (usable[0]) toSel.value = `${usable[0].channel}|${usable[0].to}`;
+  const groups = [...new Set(d.templates.map((t) => t.group))];
+  const tplSel = h('select', { 'aria-label': 'Start from' }, [
+    h('option', { value: '' }, 'Write my own'),
+    h('option', { value: 'ai' }, 'Write with AI'),
+    ...groups.map((g) => h('optgroup', { label: g }, d.templates.filter((t) => t.group === g).map((t) => h('option', { value: t.id }, t.label))))
+  ]);
+  const about = h('input', { type: 'text', maxlength: 400, placeholder: 'What’s it about? Leave empty to follow up on the recent activity.' });
+  const aiBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button' }, 'Draft With AI');
+  const tailorBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button' }, 'Tailor With AI');
+  const aiRow = h('div', { class: 'msg-ai' }, [about, aiBtn]);
+  const subject = h('input', { type: 'text', maxlength: 200, placeholder: 'Subject' });
+  const subjectField = x.field('Subject', subject);
+  const body = h('textarea', { rows: 8, maxlength: 1600, placeholder: 'Your message' });
+  const count = h('span', { class: 'muted msg-count' });
+  const warn = h('div', { class: 'msg-warn', role: 'status' });
+  const later = h('input', { type: 'checkbox' });
+  const when = h('input', { type: 'datetime-local', 'aria-label': 'When to send it' });
+  const whenWrap = h('div', { class: 'msg-when' }, [h('label', { class: 'check' }, [later, ' Send later']), when]);
+  const how = h('p', { class: 'hint' });
+  let templateId = '', label = '', sendBtn = null;
+  const channel = () => toSel.value.split('|')[0];
+  const sync = () => {
+    const ch = channel();
+    subjectField.hidden = ch !== 'email';
+    aiRow.hidden = tplSel.value !== 'ai';
+    tailorBtn.hidden = !(tplSel.value && tplSel.value !== 'ai');
+    when.hidden = !later.checked;
+    count.textContent = `${body.value.length}${ch === 'text' ? ' characters (a text over 160 goes as several parts)' : ' characters'}`;
+    warn.textContent = /\[[^\]\n]{2,80}\]/.test(body.value) ? 'Fill in the [bracketed] parts before sending.' : '';
+    how.textContent = ch === 'text' ? `Goes from your Quo line, ${d.quo_line}, and is logged on this record.` : 'Goes by email with your name, replies come to your sign-in email, and it is logged on this record.';
+    if (sendBtn) sendBtn.textContent = later.checked ? 'Schedule' : 'Send';
+  };
+  const busy = async (btn, fn) => { const t = btn.textContent; btn.disabled = true; btn.textContent = 'Drafting…'; try { await fn(); } catch (e) { x.fail(e); } finally { btn.disabled = false; btn.textContent = t; sync(); } };
+  tplSel.addEventListener('change', () => {
+    const t = d.templates.find((y) => y.id === tplSel.value);
+    templateId = t ? t.id : ''; label = t ? t.label : (tplSel.value === 'ai' ? 'AI message' : '');
+    if (t) { body.value = t.text; if (!subject.value) subject.value = t.label; }
+    sync();
+  });
+  aiBtn.addEventListener('click', () => busy(aiBtn, async () => {
+    const res = await api('/api/messages', { method: 'POST', body: { op: 'draft', record: r.clickup_id, mode: 'new', about: about.value, channel: channel() } });
+    body.value = res.text; label = about.value.trim() ? 'AI message' : 'Follow Up Based on Last Activity';
+  }));
+  tailorBtn.addEventListener('click', () => busy(tailorBtn, async () => {
+    const res = await api('/api/messages', { method: 'POST', body: { op: 'draft', record: r.clickup_id, mode: 'tailor', text: body.value, channel: channel() } });
+    body.value = res.text;
+  }));
+  [toSel, body, later].forEach((el) => el.addEventListener(el === body ? 'input' : 'change', sync));
+  const list = (items, title) => items.length ? h('details', { class: 'msg-list', open: title === 'Scheduled' }, [h('summary', {}, `${title} (${items.length})`), h('ul', {}, items.map((m) => h('li', {}, [
+    h('b', {}, `${m.channel === 'text' ? 'Text' : 'Email'} · ${m.label || 'Message'}`), ` to ${m.to} · `,
+    m.status === 'scheduled' ? `for ${new Date(m.send_at).toLocaleString()}` : `${m.status} ${m.sent_at ? new Date(m.sent_at).toLocaleString() : ''}${m.error ? ` (${m.error})` : ''}`,
+    m.status === 'scheduled' ? h('button', { class: 'btn btn-link', type: 'button', onclick: async (e) => { try { await api('/api/messages', { method: 'POST', body: { op: 'cancel', id: m.id } }); e.target.closest('li').remove(); x.toast('Cancelled.'); } catch (err) { x.fail(err); } } }, 'Cancel') : null
+  ])))]) : null;
+  const close = x.modal({
+    title: `Message ${r.name}`,
+    sub: d.can_text ? null : 'You can email from here. To text, a super admin sets your Quo line on your Team page.',
+    body: [
+      x.field('Send to', toSel), x.field('Start from', tplSel), aiRow, h('div', { class: 'msg-tailor' }, tailorBtn), subjectField,
+      h('div', { class: 'field' }, [h('label', {}, 'Message'), body, h('div', { class: 'msg-meta' }, [count, warn])]),
+      whenWrap, how, list(d.scheduled, 'Scheduled'), list(d.sent, 'Sent from Core')
+    ],
+    submitLabel: 'Send',
+    onSubmit: async () => {
+      const [ch, to] = toSel.value.split('|');
+      if (later.checked && !when.value) { when.focus(); throw new Error('Choose when to send it.'); }
+      const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, template: templateId || null, label, send_at: later.checked ? new Date(when.value).toISOString() : null } });
+      x.toast(res.status === 'scheduled' ? `Scheduled for ${new Date(res.send_at).toLocaleString()}.` : `${ch === 'text' ? 'Texted' : 'Emailed'} ${to}. Logged on the record.`);
+      x.renderApp();
+    }
+  });
+  // The dialog's own Send button: its words follow "Send later".
+  sendBtn = document.querySelector('.modal .modal-actions button[type=submit]');
+  sync();
+  return close;
+}
+
 async function editRecordDialog(x, key, r) {
   const { h, field, modal } = x;
   let f;

@@ -1183,6 +1183,28 @@
       "slides": [
         "prompts"
       ]
+    },
+    {
+      "id": "message-from-records",
+      "date": "2026-12-15",
+      "version": "3.44",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Message a lead, contact or deal from its record",
+      "summary": "Message, at the top of a Sales record, brings over the CRM's CRM Actions. Text from your Quo line or email with your name, starting from the CRM's own templates or a message AI writes. Send it now or schedule it; every message is logged on the record.",
+      "details": [
+        "The CRM's 24 templates are here, filled in from the record and your profile. Add your booking links on My Profile so templates that offer a call fill them in.",
+        "Write with AI drafts a message from what you describe, or follows up on the recent activity. Tailor With AI fits a template to the person.",
+        "Any [bracketed] part has to be filled in before a message can go.",
+        "Super admins edit the templates in Templates & Prompts → Message Templates.",
+        "Scheduled messages go out within 5 minutes of their time, and can be cancelled until then."
+      ],
+      "slides": [
+        "sales-message",
+        "message-templates"
+      ]
     }
   ]
 }

@@ -23,7 +23,7 @@ export async function start({ port = 0 } = {}) {
   data['core.sessions'] = data['core.sessions'].map(({ _raw, ...s }) => ({ ...s, token_hash: sha(_raw) }));
   const backend = fakeBackend({ sqlPath: SQL, seed: data });
   install(backend, {
-    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '',
+    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
     // Invented, so Settings → MKC Core shows the office door as set up.
     OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000'

@@ -1173,3 +1173,25 @@ html[data-theme="sand"] {
 .theme-card { align-content: start; }
 /* Phone numbers never break across lines (Leads, Contacts, profiles). */
 a[href^="tel:"] { white-space: nowrap; }
+
+/* ---------- Message (Dec 15) ---------- */
+.msg-ai { display: flex; gap: 8px; align-items: center; }
+.msg-ai input { flex: 1; }
+.msg-ai[hidden], .msg-when input[hidden] { display: none; }
+.msg-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.msg-warn { color: var(--danger); font-weight: 600; }
+.msg-when { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.msg-when input[type=datetime-local] { width: auto; }
+.msg-list { border-top: 1px solid var(--line); padding-top: 8px; font-size: 13.5px; }
+.msg-list summary { cursor: pointer; font-weight: 600; color: var(--steel); }
+.msg-list ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.modal .field[hidden] { display: none; }
+.tpl-msg-list { display: grid; gap: 10px; }
+.tpl-msg { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.tpl-msg h4 { margin: 0 0 4px; font-size: 14.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tpl-msg p { margin: 0; white-space: pre-wrap; font-size: 13.5px; color: var(--text-2); }
+.tpl-msg .tpl-actions { margin-top: 8px; display: flex; gap: 8px; }
+.tpl-fields { font-size: 12.5px; color: var(--steel); }
+.tpl-fields code { background: var(--fill); padding: 1px 5px; border-radius: 5px; margin: 0 2px; }
+.msg-kind summary { cursor: pointer; font-size: 15px; margin-bottom: 8px; }
+.tpl-msg-group { margin-top: 12px; }
