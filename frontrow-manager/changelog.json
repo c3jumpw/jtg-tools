@@ -969,6 +969,22 @@
       "slides": [
         "core-refused"
       ]
+    },
+    {
+      "id": "core-ratelimit",
+      "date": "2026-12-15",
+      "version": "3.33",
+      "app": "both",
+      "type": "fixed",
+      "audience": "super",
+      "announce": false,
+      "title": "The nightly ClickUp copy waits out a busy minute",
+      "summary": "Tonight's copy of ClickUp stopped before it started: the client sync and 23 queued changes had just used up ClickUp's calls for that minute, and MKC Core waited only 2 seconds before giving up. It now waits until ClickUp says its limit resets (up to about a minute) and carries on.",
+      "details": [
+        "Saving a record, and other things someone is waiting on, still wait at most 10 seconds. Copy now waits like the nightly copy.",
+        "The queued changes were sent; only the copy back from ClickUp was missed, and webhooks kept most of it current anyway."
+      ],
+      "slides": []
     }
   ]
 }
