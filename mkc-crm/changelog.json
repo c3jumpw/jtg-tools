@@ -565,6 +565,21 @@
       ],
       "slides": ["related-records"],
       "refs": []
+    },
+    {
+      "id": "intake-into-mkc-core",
+      "date": "2026-12-15",
+      "version": "2.55.0",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Web-form leads can go straight into MKC Core",
+      "summary": "The web-form intake can now write new leads and their activity into MKC Core instead of ClickUp. It does so once the CRM lists live in MKC Core and the intake has its key; until then, or if MKC Core can't be reached, leads go into ClickUp as before.",
+      "details": [
+        "MKC Core finds the person by email or phone, makes a lead when there's no match, fills the same fields by the same rules, and logs the action as the same comment.",
+        "The key is made in MKC Core (Admin Console → MKC Core → Connections) and saved in this project as MKC_CORE_INTAKE_KEY."
+      ],
+      "refs": ["api/lead-activity.ts", "api/_lib/core.ts"]
     }
   ]
 }

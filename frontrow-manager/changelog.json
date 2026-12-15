@@ -849,6 +849,23 @@
         "An office duty (the assistants' repeating runs) skips the dates it missed, so the next one is never left in the past.",
         "Closing the same item twice makes only one next item."
       ]
+    },
+    {
+      "id": "mkc-core-crm-intake",
+      "date": "2026-12-15",
+      "version": "3.26",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Web-form leads can come straight into MKC Core",
+      "summary": "Admin Console → MKC Core has a new Connections card. Make a key there for the CRM intake and paste it into the CRM's Vercel project, once. From then on, when the CRM lists live in MKC Core, every web-form lead and its activity is written here: the person is found or a lead is made, the CRM's fields are filled by the same rules, and the action is logged. Until then, leads still go into ClickUp.",
+      "details": [
+        "A key is shown once, with where to paste it. MKC Core keeps only a fingerprint, and shows the last four characters and when the key was last used.",
+        "Making a new key stops the old one; Revoke stops it at once.",
+        "A retried form action is logged once, as in ClickUp."
+      ],
+      "slides": ["core-keys"]
     }
   ]
 }

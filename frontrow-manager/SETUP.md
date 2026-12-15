@@ -16,7 +16,8 @@ app in this repo).
   work in schema `core`, … 013 space members, 014 My Work (folders, the
   daily lineup, Someday), 015 where each list lives (moving lists off
   ClickUp) and 016 the office's switch to MKC Core (carrying its open
-  ClickUp items onto the desk), all applied 2026-12-14)
+  ClickUp items onto the desk), all applied 2026-12-14; 017 keys for other
+  MKC services, applied 2026-12-15)
 - Also hosts **MKC Core**'s server functions for now (see "MKC Core" below)
 
 ## How Frontrow is organised
