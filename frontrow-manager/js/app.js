@@ -12,6 +12,7 @@ import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
 import { icon } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
+import { viewPerson, applyTheme, avatar } from './people.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -320,6 +321,7 @@ async function boot() {
     const me = await api('/api/auth-me');
     if (me && me.authenticated) {
       state.me = me;
+      applyTheme(me.theme);
       await loadOrgs().catch(() => null);
       // Came from the CRM's "Add to Frontrow" while signed out: go there now.
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
@@ -439,7 +441,7 @@ function activeNav() {
 function renderApp() {
   const items = navItems();
   const inConsole = current.route === 'admin' && isSuper();
-  if (current.route !== 'add' && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
+  if (current.route !== 'add' && current.route !== 'profile' && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
@@ -454,8 +456,14 @@ function renderApp() {
       ])))
     ]))),
     h('div', { class: 'foot' }, [
-      h('div', { class: 'who' }, me.fullName || me.email),
-      h('div', { class: 'role' }, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role)),
+      // Your name opens My Profile (js/people.js): your details and the theme.
+      h('a', { class: 'me-link', href: '#/profile', 'data-tour': 'profile-link', 'aria-current': current.route === 'profile' ? 'page' : null, title: mini ? 'My Profile' : null }, [
+        avatar(PEOPLE_KIT, me.fullName || me.email, me.personId, 'sm'),
+        h('span', { class: 'me-text' }, [
+          h('span', { class: 'who' }, me.fullName || me.email),
+          h('span', { class: 'role' }, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role))
+        ])
+      ]),
       // Super admins only. The server refuses every Admin Console action to
       // anyone else, so this link is never the only lock.
       isSuper() ? h('a', { class: 'admin-link', href: '#/admin', 'aria-current': inConsole ? 'page' : null, title: mini ? 'Admin Console' : null }, [
@@ -475,7 +483,7 @@ function renderApp() {
   // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
-    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : ((items.find((i) => i.id === active) || {}).label || ''))
+    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? 'My Profile' : ((items.find((i) => i.id === active) || {}).label || ''))
   ]);
   const tabs = tabBar(items, active, inConsole);
 
@@ -492,7 +500,8 @@ function renderApp() {
     compose: () => viewComposer(main, seq, { companyId: current.a }),
     edit: () => viewComposer(main, seq, { updateId: current.a }),
     prompts: () => viewPrompts(main, seq, current.a),
-    team: () => viewTeam(main, seq),
+    team: () => (current.a ? viewPerson(main, seq, PEOPLE_KIT, current.a, current.b) : viewTeam(main, seq)),
+    profile: () => viewPerson(main, seq, PEOPLE_KIT, null, current.a),
     accounts: () => viewAccounts(main, seq),
     requests: () => viewRequests(main, seq),
     orgs: () => viewOrgs(main, seq),
@@ -547,7 +556,7 @@ function moreSheet(items, active, inConsole) {
       ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
     ])),
     isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon' }, icon('admin', 20)), 'Admin Console'])]) : null,
-    h('div', { class: 'msheet-foot' }, [h('span', { class: 'muted' }, state.me.fullName || state.me.email), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
+    h('div', { class: 'msheet-foot' }, [h('a', { class: 'me-link', href: '#/profile' }, [avatar(PEOPLE_KIT, state.me.fullName || state.me.email, state.me.personId, 'sm'), h('span', {}, ['My Profile', h('span', { class: 'muted msheet-me' }, state.me.fullName || state.me.email)])]), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
   ]);
   const back = h('div', { class: 'modal-back msheet-back', onclick: (e) => { if (e.target === back) close(); } }, sheet);
   document.body.appendChild(back);
@@ -562,6 +571,8 @@ function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else loc
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
 const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
+// What the profile pages (js/people.js) borrow on top of that.
+const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
@@ -2005,8 +2016,8 @@ function templateCards(d) {
       const v = to.value.trim();
       if (!v) { to.focus(); return; }
       const digits = v.replace(/[^\d+]/g, '');
-      if (!v.includes('@') && digits.replace(/\D/g, '').length >= 7) {
-        // A phone number: MKC Core has no texting service here, so the text opens in this device's own messages app.
+      if (!v.includes('@') && digits.replace(/\D/g, '').length >= 7 && !d.can_text) {
+        // A phone number, and no Quo line for this person: the text opens in this device's own messages app.
         const text = name.value.trim() ? t.text.replace(/^Hello,/, `Hi ${name.value.trim().split(/\s+/)[0]},`) : t.text;
         location.href = `sms:${digits}?&body=${encodeURIComponent(text)}`;
         toast('Opened your messages app with the text ready. On a computer without one, copy the message instead.');
@@ -2016,7 +2027,7 @@ function templateCards(d) {
       sendBtn.disabled = true;
       try {
         const r = await api('/api/templates', { method: 'POST', body: { op: 'send', template: t.id, org: t.org.id, to: v, name: name.value.trim() } });
-        toast(`Sent to ${r.to}.`);
+        toast(r.channel === 'text' ? `Texted ${r.to} from your Quo line.` : `Emailed ${r.to}.`);
         to.value = ''; name.value = '';
       } catch (err) { fail(err); } finally { sendBtn.disabled = false; }
     } }, [to, name, sendBtn]);
@@ -2026,7 +2037,9 @@ function templateCards(d) {
       h('pre', { class: 'tpl-text' }, t.text),
       h('div', { class: 'assist-actions' }, [copyButton(t.text, 'Copy message'), copyButton(t.link, 'Copy link')]),
       form,
-      h('p', { class: 'hint' }, 'An email goes from MKC Core, in the organization’s colours. A phone number opens your own messages app with the text ready to send.')
+      h('p', { class: 'hint' }, d.can_text
+        ? `An email goes from MKC Core, in the organization’s colours. A phone number gets a text from your Quo line (${d.quo_line}).`
+        : 'An email goes from MKC Core, in the organization’s colours. A phone number opens your own messages app with the text ready; a super admin can give you a Quo line in Team to text from MKC Core.')
     ]);
   });
 }
@@ -2057,10 +2070,25 @@ async function viewTeam(main, seq) {
         catch (err) { e.target.value = p.role; fail(err); }
       }
     });
+    // Super admins open anyone's page (js/people.js); everyone opens their own.
+    const opens = isSuper() || self;
+    const nameText = [p.fullName || p.email, self ? ' (you)' : ''].join('');
+    const mainOrg = p.mainOrgId && ORGS.byId.get(p.mainOrgId);
     return h('tr', {}, [
-      h('td', { class: 'primary-cell' }, [p.fullName || p.email, self ? ' (you)' : '', p.bootstrap ? [' ', badge('Owner', 'blue')] : null, p.active === false ? [' ', badge('Inactive', 'off')] : null].flat()),
-      h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, p.email),
+      h('td', { class: 'primary-cell' }, h('div', { class: 'team-who' }, [
+        avatar(PEOPLE_KIT, p.fullName || p.email, p.personId, 'sm'),
+        h('div', {}, [
+          opens ? h('a', { href: self ? '#/profile' : `#/team/${p.personId}`, 'data-tour': self ? null : 'team-open' }, nameText) : h('span', {}, nameText),
+          p.bootstrap ? [' ', badge('Owner', 'blue')] : null,
+          p.status === 'on_leave' ? [' ', badge('On Leave', 'draft')] : p.status === 'former' ? [' ', badge('Former', 'off')] : null,
+          p.active === false ? [' ', badge('Inactive', 'off')] : null,
+          h('div', { class: 'muted team-pos' }, p.position || (isSuper() ? 'No position yet' : ''))
+        ].flat())
+      ])),
       h('td', { 'data-label': 'Role' }, locked ? (ROLE_LABELS[p.role] || p.role) : sel),
+      h('td', { 'data-label': 'Main Org' }, mainOrg ? mainOrg.name : h('span', { class: 'muted' }, '—')),
+      h('td', { 'data-label': 'Phone' }, p.phone ? h('a', { href: `tel:${p.phone.replace(/[^\d+]/g, '')}` }, p.phone) : h('span', { class: 'muted' }, '—')),
+      h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, h('a', { href: `mailto:${p.email}` }, p.email)),
       manage ? h('td', { class: 'row-actions' }, locked ? (p.bootstrap ? h('span', { class: 'muted', title: 'Set in the PORTAL_ADMIN_EMAILS setting' }, 'Set in Vercel') : null) : h('button', {
         class: 'btn btn-danger btn-sm', type: 'button',
         onclick: async () => {
@@ -2087,18 +2115,18 @@ async function viewTeam(main, seq) {
         submitLabel: 'Add',
         onSubmit: async () => {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) { email.focus(); throw new Error('Enter a valid email address.'); }
-          await api('/api/team', { method: 'POST', body: { email: email.value, fullName: name.value, role: role.value } });
-          toast('Added. Assign them to clients from each client’s Staff tab.');
-          renderApp();
+          const d = await api('/api/team', { method: 'POST', body: { email: email.value, fullName: name.value, role: role.value } });
+          toast('Added. Now set their position, organizations and accounts.');
+          location.hash = `#/team/${d.personId}/details`;
         }
       });
     }
   }, '+ Add team member')] : [];
 
   fill(main, 
-    pageHead('Team', 'Who can use MKC Core, and what each role can do.', actions),
+    pageHead('Team', isSuper() ? 'Who can use MKC Core and what each role can do. Open someone to edit their profile, organizations, accounts and HR details.' : 'Who can use MKC Core, and what each role can do.', actions),
     h('div', { class: 'card', style: 'padding:6px 8px' }, team.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)
     ])) : h('div', { class: 'empty' }, 'No one yet.')),
     h('section', { class: 'card' }, [

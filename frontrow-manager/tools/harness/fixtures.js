@@ -9,10 +9,10 @@ const rel = (n) => new Date(Date.parse(`${TODAY}T12:00:00Z`) + n * 864e5).toISOS
 const nextMon = () => { const w = new Date(`${TODAY}T12:00:00Z`).getUTCDay(); return w === 0 ? 1 : 8 - w; };
 
 export const PEOPLE = {
-  boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', role: 'super_admin' },
-  manager: { id: '10000000-0000-4000-8000-000000000002', email: 'morgan.lee@example.com', full_name: 'Morgan Lee', role: 'manager' },
-  am: { id: '10000000-0000-4000-8000-000000000003', email: 'avery.stone@example.com', full_name: 'Avery Stone', role: 'account_manager' },
-  advisor: { id: '10000000-0000-4000-8000-000000000004', email: 'sam.rivera@example.com', full_name: 'Sam Rivera', role: 'supervisor' }
+  boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', phone: '(404) 555-0100', role: 'super_admin' },
+  manager: { id: '10000000-0000-4000-8000-000000000002', email: 'morgan.lee@example.com', full_name: 'Morgan Lee', phone: '(404) 555-0101', role: 'manager' },
+  am: { id: '10000000-0000-4000-8000-000000000003', email: 'avery.stone@example.com', full_name: 'Avery Stone', phone: '(404) 555-0102', role: 'account_manager' },
+  advisor: { id: '10000000-0000-4000-8000-000000000004', email: 'sam.rivera@example.com', full_name: 'Sam Rivera', phone: '(404) 555-0103', role: 'supervisor' }
 };
 
 const O = {
@@ -103,6 +103,18 @@ export function seed() {
       { contact_id: K[0].id, status: 'active', password_hash: 'scrypt$x', activated_at: day(20), last_sign_in_at: day(1), failed_attempts: 0 },
       { contact_id: K[2].id, status: 'active', password_hash: null, activated_at: day(9), last_sign_in_at: day(3), failed_attempts: 0 },
       { contact_id: K[4].id, status: 'active', password_hash: 'scrypt$x', activated_at: day(14), last_sign_in_at: day(6), failed_attempts: 0 }
+    ],
+    // Team profiles (js/people.js): invented positions, phones and dates. Quo numbers use 555-01xx.
+    'core.person_profiles': [
+      { person_id: P.boss.id, position: 'Managing Director', department: 'Leadership', employment_type: 'full_time', status: 'active', start_date: '2021-03-01', main_org_id: O.mkc, quo_line: '+14045550100', timezone: 'America/New_York', birthday: '04-12', theme: 'sky' },
+      { person_id: P.manager.id, position: 'Operations Manager', department: 'Operations', employment_type: 'full_time', status: 'active', start_date: '2022-06-13', reports_to: P.boss.id, main_org_id: O.jtg, quo_line: '+14045550101', timezone: 'America/Chicago', theme: 'sky' },
+      { person_id: P.am.id, known_as: 'Avery', position: 'Account Manager', department: 'Client Success', employment_type: 'full_time', status: 'active', start_date: '2024-01-08', reports_to: P.manager.id, main_org_id: O.jtg, quo_line: '+14045550102', personal_email: 'avery.home@example.com', personal_phone: '(470) 555-0142', birthday: '09-30', timezone: 'America/New_York', emergency_name: 'Jordan Stone', emergency_phone: '(470) 555-0199', emergency_relation: 'Partner', hr_notes: 'Six-month review done Jul 2024: strong client feedback.', theme: 'sky' },
+      { person_id: P.advisor.id, position: 'Client Advisor', department: 'Client Success', employment_type: 'part_time', status: 'on_leave', start_date: '2025-02-03', reports_to: P.manager.id, main_org_id: O.jtg, timezone: 'Asia/Manila', theme: 'sky' }
+    ],
+    'frontrow.staff_org_assignments': [
+      { person_id: P.boss.id, organization_id: O.mkc }, { person_id: P.boss.id, organization_id: O.jtg }, { person_id: P.boss.id, organization_id: O.mco }, { person_id: P.boss.id, organization_id: O.uny },
+      { person_id: P.manager.id, organization_id: O.jtg }, { person_id: P.manager.id, organization_id: O.mco },
+      { person_id: P.am.id, organization_id: O.jtg }, { person_id: P.advisor.id, organization_id: O.jtg }
     ],
     'frontrow.staff_company_assignments': [
       { person_id: P.am.id, company_id: CO.bakery, is_primary: true }, { person_id: P.am.id, company_id: CO.dental, is_primary: true },

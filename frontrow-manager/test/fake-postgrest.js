@@ -1,5 +1,5 @@
 /* An in-memory stand-in for Supabase's REST API (PostgREST), plus fakes for
- * ClickUp, Resend and Gemini, used by the route tests.
+ * ClickUp, Resend, Gemini and Quo, used by the route tests.
  *
  * It reads the real table definitions from the migration, so a query that
  * names a column that doesn't exist fails here exactly as it would against
@@ -94,6 +94,8 @@ const UNIQUE = {
   'frontrow.access_requests': [['confirm_token_hash']],
   'frontrow.staff_company_assignments': [['person_id', 'company_id']],
   'frontrow.staff_seen': [['person_id']],
+  'frontrow.staff_org_assignments': [['person_id', 'organization_id']],
+  'core.person_profiles': [['person_id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
   'frontrow.notification_prefs': [['contact_id']],
@@ -315,12 +317,12 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
-export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}) {
+export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
   for (const [t, rows] of Object.entries(seed)) db[t] = rows.map((r) => ({ ...r }));
-  const sent = { emails: [], gemini: [] };
+  const sent = { emails: [], gemini: [], texts: [] };
   let auditId = 0;
 
   const fail = (status, message) => new Response(JSON.stringify({ message }), { status, headers: { 'Content-Type': 'application/json' } });
@@ -508,6 +510,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (href.startsWith('https://generativelanguage.googleapis.com/')) {
       sent.gemini.push({ url: href, init });
       return gemini ? gemini(href, init) : new Response('{}', { status: 500 });
+    }
+    if (href.startsWith('https://api.quo.com/')) {
+      if (init.method === 'POST') sent.texts.push({ url: href, auth: (init.headers || {}).Authorization, body: JSON.parse(init.body) });
+      if (quo) return quo(href, init);
+      if (href.includes('/v1/phone-numbers')) return new Response(JSON.stringify({ data: [{ id: 'PN1', number: '+14045550100', name: 'Main line' }] }), { status: 200 });
+      return new Response('{"data":{"id":"AC1"}}', { status: 202 });
     }
     if (href.startsWith('https://api.clickup.com/')) {
       if (!clickup) throw new Error('unexpected ClickUp call in test');

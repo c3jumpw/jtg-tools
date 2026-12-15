@@ -83,7 +83,7 @@ export const GUIDE_STEPS = [
   {
     id: 'prompts', deck: 'clients', min: 1, route: '#/prompts', since: '2026-12-07', covers: ['nav:prompts'],
     title: 'Templates & Prompts',
-    body: 'Templates are messages you send often, ready to go: the client portal invite for each organization you work in, with its sign-in link. Copy the message or the link, or type an email address and MKC Core sends it in the organization’s colours; type a phone number and your own messages app opens with the text ready. Below are the prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
+    body: 'Templates are messages you send often, ready to go: the client portal invite for each organization you work in, with its sign-in link. Copy the message or the link, or type an email address and MKC Core sends it in the organization’s colours; type a phone number and MKC Core texts it from your Quo line (without one, your phone’s messages app opens with the text ready). Below are the prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
   },
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
@@ -188,7 +188,12 @@ export const GUIDE_STEPS = [
   {
     id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
     title: 'Team',
-    body: 'Who can use the Manager, and their role. Super admins add people and change roles; everyone signs in with an emailed link.'
+    body: 'Everyone who can use MKC Core: their position, role, main organization, phone and email. Super admins add people and change roles; everyone signs in with an emailed link.'
+  },
+  {
+    id: 'team-member', deck: 'settings', min: 4, route: '#/team', since: '2026-12-15', covers: ['team-member'],
+    title: 'A team member’s page',
+    body: 'Super admins open anyone from Team. Overview shows their work, organizations, accounts and contact details. Details & Work edits their name, sign-in email (changing it signs them out), phone, position, department, type, status, dates, who they report to and the Quo line their template texts come from. Organizations & Accounts sets the organizations they’re part of, their main one, and the client accounts they see. Personal holds personal contact, birthday, time zone and an emergency contact; HR Notes are for super admins only, never the person.'
   },
   {
     id: 'changelog', deck: 'admin', min: 3, route: '#/changelog', since: '2026-12-07', covers: ['nav:changelog'],
@@ -249,6 +254,16 @@ export const GUIDE_STEPS = [
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
+  },
+  {
+    id: 'profile', deck: 'start', min: 1, route: '#/profile', since: '2026-12-15', covers: ['my-profile'],
+    title: 'My Profile',
+    body: 'Click your name at the bottom of the menu (on a phone: More, then My Profile). It shows your position, organizations, accounts and contact details. Change the name you go by, your phone, personal contact, birthday, time zone and emergency contact; your position, organizations and accounts are set by super admins.'
+  },
+  {
+    id: 'themes', deck: 'start', min: 1, route: '#/profile/theme', since: '2026-12-15', covers: ['themes'],
+    title: 'Pick a theme',
+    body: 'My Profile → Theme has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal). Your pick changes MKC Core at once and follows you to any device you sign in on.'
   },
   {
     id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],

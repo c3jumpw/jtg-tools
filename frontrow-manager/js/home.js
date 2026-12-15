@@ -7,3 +7,13 @@
     location.replace('https://frontrow-manager.mkcworkspace.com/' + location.hash);
   }
 })();
+
+/* The person's theme (My Profile → Theme), applied before the page paints so it
+ * never flashes the default first. The server's choice replaces it once signed in. */
+(function () {
+  var t = '';
+  try { t = localStorage.getItem('theme') || ''; } catch (e) { /* private mode */ }
+  if (t === 'midnight' || t === 'sand') document.documentElement.setAttribute('data-theme', t);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'midnight' ? '#0B1322' : t === 'sand' ? '#F3EEE6' : '#F3F6FA');
+})();

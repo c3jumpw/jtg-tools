@@ -1124,6 +1124,65 @@
         "settings-orgs",
         "guide"
       ]
+    },
+    {
+      "id": "my-profile-themes",
+      "date": "2026-12-15",
+      "version": "3.41",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "My Profile, and three themes to choose from",
+      "summary": "Click your name at the bottom of the menu to open My Profile: your position, organizations, accounts and contact details. Under Theme, pick Sky, Midnight (dark) or Sand (warm). Your theme follows you to any device you sign in on.",
+      "details": [
+        "You can change the name you go by, your phone, personal contact, birthday, time zone and emergency contact. Only you and super admins see your personal details.",
+        "Your position, organizations and accounts are set by super admins.",
+        "Phone numbers no longer break across lines in lists."
+      ],
+      "slides": [
+        "profile",
+        "themes"
+      ]
+    },
+    {
+      "id": "team-member-pages",
+      "date": "2026-12-15",
+      "version": "3.42",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Team member pages: edit anyone's profile, organizations, accounts and HR details",
+      "summary": "Open anyone from Team to edit their name, sign-in email, phone, position, department, employment type, status, dates and who they report to. You can also set the organizations they're part of, their main one, the client accounts they see, their Quo line, personal and emergency contacts, and private HR notes.",
+      "details": [
+        "Changing someone's sign-in email signs them out; they sign in again with the new address. Nobody can change their own sign-in email.",
+        "My Organizations and Templates follow each person's organizations, with their main organization first. Which accounts they see is set by their assigned accounts, as before.",
+        "HR notes are seen by super admins only, never by the person.",
+        "Team now shows each person's position, main organization and phone."
+      ],
+      "slides": [
+        "team-member",
+        "team"
+      ]
+    },
+    {
+      "id": "templates-quo-texts",
+      "date": "2026-12-15",
+      "version": "3.43",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Templates text clients from your own Quo line",
+      "summary": "In Templates & Prompts, type a phone number and press Send: MKC Core texts the invite from your Quo line, the same number clients already know. Without a Quo line, your phone's messages app opens with the text ready, as before.",
+      "details": [
+        "Super admins choose each person's Quo line on their team member page.",
+        "Texts and emails together are limited to 20 an hour per person, and each is recorded in the audit log."
+      ],
+      "slides": [
+        "prompts"
+      ]
     }
   ]
 }
