@@ -1980,11 +1980,15 @@ function viewPrompts(main, seq, focusId) {
   });
   // Templates: ready-made messages to copy or send (lib/templates.js), filled in once they load.
   const templates = h('div', { class: 'tpl-list', 'data-tour': 'templates' }, h('div', { class: 'loading' }, 'Loading…'));
+  // Message templates (lib/messages.js): what the Message button on a Sales record starts from. Sales people only.
+  const msgSection = h('section', { 'data-tour': 'message-templates', hidden: true });
+  api('/api/messages?op=templates').then((d) => { if (!stale(seq)) { msgSection.hidden = false; fill(msgSection, ...messageTemplates(d, () => renderApp())); } }).catch(() => {});
   api('/api/templates').then((d) => { if (!stale(seq)) fill(templates, templateCards(d)); }).catch((e) => { if (!stale(seq)) fill(templates, h('p', { class: 'form-err' }, (e && e.message) || 'The templates didn’t load.')); });
   fill(main,
     pageHead('Templates & Prompts', 'Messages you send often, ready to copy or send, and the prompts that turn rough notes into a client-ready page.'),
     h('h2', { class: 'section-h' }, 'Templates'),
     templates,
+    msgSection,
     h('h2', { class: 'section-h' }, ['Prompts ', h('span', { class: 'muted' }, `version ${PROMPT_VERSION}`)]),
     h('section', { class: 'card', style: 'margin-bottom:16px' }, [
       h('h2', {}, 'Fastest way: from inside an update'),
@@ -2002,6 +2006,53 @@ function viewPrompts(main, seq, focusId) {
     const el = document.getElementById(`prompt-${focusId}`);
     if (el) setTimeout(() => { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }, 0);
   }
+}
+
+/** Message Templates: grouped by Leads and Contacts, and Pipeline; super admins add, edit and switch them off. */
+function messageTemplates(d, reload) {
+  const KIND = { lead: 'Leads and Contacts', deal: 'Pipeline' };
+  const edit = (t) => {
+    const kind = h('select', {}, [h('option', { value: 'lead' }, KIND.lead), h('option', { value: 'deal' }, KIND.deal)]);
+    kind.value = t ? t.kind : 'lead';
+    const group = h('input', { type: 'text', maxlength: 60, value: t ? t.group : 'Follow-Up' });
+    const label = h('input', { type: 'text', maxlength: 80, value: t ? t.label : '' });
+    const body = h('textarea', { rows: 7, maxlength: 1600 }, t ? t.body : '');
+    const active = h('input', { type: 'checkbox', checked: t ? t.active : true });
+    modal({
+      title: t ? 'Edit Message Template' : 'New Message Template',
+      body: [
+        field('For', kind), field('Group', group, 'Groups it in the Message list, e.g. Follow-Up, Appointments, Nurture.'), field('Name', label),
+        field('Message', body, h('span', { class: 'tpl-fields' }, ['Fields: ', ...d.fields.map((f) => h('code', {}, `{{${f}}}`))])),
+        h('label', { class: 'check' }, [active, ' In use'])
+      ],
+      submitLabel: 'Save',
+      onSubmit: async () => {
+        await api('/api/messages', { method: 'POST', body: { op: 'template-save', id: t ? t.id : undefined, kind: kind.value, group: group.value, label: label.value, body: body.value, active: active.checked, sort: t ? t.sort : undefined } });
+        toast('Template saved.');
+        reload();
+      }
+    });
+  };
+  const card = (t) => h('div', { class: 'tpl-msg' }, [
+    h('h4', {}, [t.label, t.active ? null : badge('Not in use', 'off')]),
+    h('p', {}, t.body),
+    d.can_edit ? h('div', { class: 'tpl-actions' }, [
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => edit(t) }, 'Edit'),
+      h('button', { class: 'btn btn-link', type: 'button', onclick: async () => { if (!confirm(`Delete “${t.label}”?`)) return; try { await api('/api/messages', { method: 'POST', body: { op: 'template-delete', id: t.id } }); toast('Deleted.'); reload(); } catch (e) { fail(e); } } }, 'Delete')
+    ]) : null
+  ]);
+  const kinds = ['lead', 'deal'].map((k) => ({ k, items: d.templates.filter((t) => t.kind === k) })).filter((g) => g.items.length);
+  return [
+    h('div', { class: 'org-admin-head' }, [
+      h('h2', { class: 'section-h', style: 'margin:0' }, 'Message Templates'),
+      d.can_edit ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => edit(null) }, '+ New Template') : null
+    ]),
+    h('p', { class: 'sub' }, 'What the Message button on a lead, contact or deal starts from. Fields in {{ }} fill in from the record and your profile.'),
+    ...kinds.map(({ k, items }) => h('details', { class: 'card msg-kind', open: k === 'lead' }, [
+      h('summary', {}, [h('b', {}, KIND[k]), h('span', { class: 'muted' }, ` · ${items.length}`)]),
+      ...[...new Set(items.map((t) => t.group))].map((g) => h('div', { class: 'tpl-msg-group' }, [h('div', { class: 'pick-label' }, g), h('div', { class: 'tpl-msg-list' }, items.filter((t) => t.group === g).map(card))]))
+    ]))
+  ];
 }
 
 /** The template cards: the message, Copy, and a box to send it to an email or a phone. */

@@ -429,6 +429,25 @@ export function noteText({ tag, day, text, response }, who, stamp = logStamp()) 
   return `${t}${d} ${body} — ${who} | ${stamp}${reply ? `\n\nResponse: ${reply}` : ''}`;
 }
 
+/** Finds a Sales record by its id (a ClickUp id or "core:…"): { row, list }, or {} when it isn't one. */
+export const salesRecordRow = (clickupId, db = REAL) => findRecord(String(clickupId || ''), db);
+
+/** Posts a whole activity line (already worded, "[LOG] …") on a record, as addNote does: saved in Core
+ *  first, then sent to ClickUp. Used by Message (lib/messages.js), which has no session at send time when
+ *  the timer sends a scheduled message: `who` stands in for it ({ personId, fullName, email }). */
+export async function logOnRecord(who, clickupId, line, db = REAL) {
+  const { row } = await findRecord(String(clickupId || ''), db);
+  if (!row) return false;
+  if (await outboxReady(db)) {
+    const commentId = await localComment(row, line, who, db);
+    await queue({ task: row, change: 'note', payload: { text: line, comment_id: commentId }, personId: who.personId || null }, db);
+    await sendOn(row, db);
+    return true;
+  }
+  if (!clickupAvailable()) return false;
+  return postComment(row, line, db);
+}
+
 /** Logs activity on a record: { id, tag?, day?, text, response? }. Saved in Core first, then sent to ClickUp. */
 export async function addNote(session, body, db = REAL) {
   requireSales(session);

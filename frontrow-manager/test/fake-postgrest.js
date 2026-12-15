@@ -96,6 +96,7 @@ const UNIQUE = {
   'frontrow.staff_seen': [['person_id']],
   'frontrow.staff_org_assignments': [['person_id', 'organization_id']],
   'core.person_profiles': [['person_id']],
+  'core.message_templates': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
   'frontrow.notification_prefs': [['contact_id']],

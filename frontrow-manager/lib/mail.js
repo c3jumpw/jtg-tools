@@ -180,7 +180,7 @@ export function undeliverable(to) {
   return /(^|\.)(invalid|example)$/.test(domain) || /^example\.(com|net|org)$/.test(domain);
 }
 
-export async function sendEmail({ to, subject, html, text, key, from }, env = process.env, fetchImpl = fetch) {
+export async function sendEmail({ to, subject, html, text, key, from, replyTo }, env = process.env, fetchImpl = fetch) {
   if (undeliverable(to)) return null;
   const sender = from || clientFrom(env);
   if (!env.RESEND_API_KEY || !sender) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
@@ -192,7 +192,7 @@ export async function sendEmail({ to, subject, html, text, key, from }, env = pr
         'Content-Type': 'application/json',
         ...(key ? { 'Idempotency-Key': key } : {})
       },
-      body: JSON.stringify({ from: sender, to: [to], subject, html, text })
+      body: JSON.stringify({ from: sender, to: [to], subject, html, text, ...(replyTo ? { reply_to: [replyTo] } : {}) })
     });
     if (!res.ok) return `Resend ${res.status}: ${(await res.text()).slice(0, 200)}`;
     return null;

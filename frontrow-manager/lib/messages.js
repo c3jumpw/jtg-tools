@@ -1,0 +1,350 @@
+import { select, insert, patch, remove, json, clean, cleanBlock, rateLimited, UUID_RE } from './core.js';
+import { canUseSales, salesRecordRow, logOnRecord, lookup, salesLists, showField, RELATIONSHIP_TYPES, KEY_OF } from './sales.js';
+import { logStamp } from './mirror.js';
+import { askGemini } from './gemini.js';
+import { e164, sendText, quoLineFor } from './people.js';
+import { sendEmail, clientFrom } from './mail.js';
+import { audit } from './pipeline.js';
+
+/* MKC Core — Message (MK, Dec 15, 2026): the MKC CRM's CRM Actions, Message
+ * Templates, Follow Up Based on Last Activity, Write Custom Message and
+ * Schedule Send, as one Message button on a Sales record.
+ *
+ *   messageSetup(session, id)   who to send to, the templates filled in for this record, what was sent
+ *   draftMessage(session, b)    AI: a new message ("about", or a follow-up on recent activity), or a template tailored
+ *   sendMessage(session, b)     sends now (text from the sender's Quo line, or email) or schedules it
+ *   cancelMessage(session, id)  stops a scheduled message
+ *   tick()                      the timer (sql/023, every 5 minutes) sends what is due
+ *   templatesFor / saveTemplate / deleteTemplate   Templates & Prompts → Message Templates
+ *
+ * A sent message is logged on the record, as the CRM did: "[LOG] Text sent:
+ * <template> — <sender> | <when>", then who it went to and the message.
+ * Templates keep the CRM's {{fields}}; a field with no value shows as
+ * [Its Name] and the message can't go until those brackets are filled in. */
+
+const DB = { select, insert, patch, remove };
+const BRACKET = /\[[^\]\n]{2,80}\]/;
+const MAX_BODY = 1600;
+
+const isSuper = (session) => session.realRole === 'super_admin' && !session.previewing;
+function requireSales(session) {
+  if (!canUseSales(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
+}
+const bad = (error) => json(400, { error });
+
+/** Which templates fit a record: Leads and Contacts take lead templates, the Pipeline deal ones. */
+const KIND_OF = { crm_leads: 'lead', crm_contacts: 'lead', crm_pipeline: 'deal' };
+
+/* ---------- what a record says about the person ---------- */
+
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const firstWord = (s) => String(s || '').trim().split(/[\s:,]+/)[0] || '';
+
+/** The record's fields as shown text, by name, plus its people: { fields, people, refs }. */
+async function recordContext(row, db) {
+  const lists = await salesLists(db);
+  const relIds = (row.custom_fields || []).filter((f) => RELATIONSHIP_TYPES.includes(f.type)).flatMap((f) => (Array.isArray(f.value) ? f.value : []));
+  const refs = await lookup(relIds, lists, db);
+  const fields = (row.custom_fields || []).map((f) => ({ ...showField(f, refs), raw: f.value }));
+  const field = (re) => { const f = fields.find((x) => re.test(norm(x.name)) && x.text); return f ? f.text : ''; };
+  // People linked to this record (a deal's main contact, an account's contacts).
+  const linked = relIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,custom_fields,list_id&gone=eq.false&clickup_id=in.(${[...new Set(relIds.map(String))].map(encodeURIComponent).join(',')})`) || [] : [];
+  const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
+  const people = linked.filter((r) => ['crm_contacts', 'crm_leads'].includes(kindOf.get(r.list_id)));
+  return { fields, field, people };
+}
+
+function firstNameOf(row) {
+  const fs = row.custom_fields || [];
+  const get = (n) => { const f = fs.find((x) => norm(x.name) === n && typeof x.value === 'string' && x.value.trim()); return f ? f.value.trim() : ''; };
+  return get('knownas') || get('firstname') || firstWord(row.name);
+}
+
+/** Phone numbers and emails on a record: [{ label, channel, to }]. */
+function contactsOf(row, who) {
+  const out = [];
+  for (const f of row.custom_fields || []) {
+    if (f.type === 'phone' || (/phone/i.test(f.name) && typeof f.value === 'string')) {
+      const n = e164(f.value);
+      if (n) out.push({ label: `${who} · ${f.name}`, channel: 'text', to: n });
+    }
+    if (f.type === 'email' || (/email/i.test(f.name) && typeof f.value === 'string')) {
+      const e = String(f.value || '').trim().toLowerCase();
+      if (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(e)) out.push({ label: `${who} · ${f.name}`, channel: 'email', to: e });
+    }
+  }
+  return out;
+}
+
+const FIELD_LABEL = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim();
+
+/** The values a template's {{fields}} take for this record and sender. */
+async function varsFor(session, row, list, ctx, db) {
+  const [prof] = session.personId ? await db.select('core', 'person_profiles', `select=known_as,intro_call_link,discovery_call_link,walkthrough_call_link&person_id=eq.${session.personId}`) || [] : [];
+  const p = prof || {};
+  const deal = list.kind === 'crm_pipeline';
+  const person = deal && ctx.people[0] ? ctx.people[0] : row;
+  const name = String(session.fullName || '').includes('@') ? '' : String(session.fullName || '');
+  return {
+    firstName: firstNameOf(person),
+    senderFirstName: p.known_as || firstWord(name),
+    senderName: name,
+    recentOptIn: ctx.field(/^recentoptin/),
+    leadSource: ctx.field(/^leadsource$/),
+    plan: ctx.field(/^plan$/),
+    opportunity: ctx.field(/^opportunity$/),
+    nextActionDate: ctx.field(/^nextactiondate$/),
+    nextActionLink: ctx.field(/^nextactionlink$/),
+    companyName: ctx.field(/^companyaccountname$/) || (deal ? String(row.name || '').split(':')[0].trim() : ''),
+    introCallLink: p.intro_call_link || '',
+    discoveryCallLink: p.discovery_call_link || '',
+    walkthroughCallLink: p.walkthrough_call_link || ''
+  };
+}
+
+/** A template with its {{fields}} filled in; a field with no value becomes [Its Name]. */
+export function fillTemplate(body, vars) {
+  const missing = [];
+  const text = String(body || '').replace(/\{\{\s*([a-zA-Z]+)\s*\}\}/g, (m, k) => {
+    const v = Object.hasOwn(vars, k) ? String(vars[k] || '').trim() : '';
+    if (v) return v;
+    missing.push(k);
+    return `[${FIELD_LABEL(k)}]`;
+  });
+  return { text, missing: [...new Set(missing)] };
+}
+
+async function loadRecord(session, id, db) {
+  requireSales(session);
+  const { row, list } = await salesRecordRow(id, db);
+  if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
+  return { row, list };
+}
+
+const shownMessage = (m) => ({
+  id: m.id, channel: m.channel, to: m.to_addr, label: m.label, status: m.status, send_at: m.send_at, sent_at: m.sent_at,
+  sender: m.sender_name, error: m.error || null, body: String(m.body || '').slice(0, 400)
+});
+
+/** Everything the Message dialog needs for one record. */
+export async function messageSetup(session, id, db = DB, env = process.env) {
+  const { row, list } = await loadRecord(session, id, db);
+  const ctx = await recordContext(row, db);
+  const kind = KIND_OF[list.kind] || null;
+  const recipients = [...contactsOf(row, row.name || 'This record'), ...ctx.people.flatMap((p) => contactsOf(p, p.name || 'Contact'))];
+  const seen = new Set();
+  const uniq = recipients.filter((r) => (seen.has(r.to) ? false : seen.add(r.to)));
+  const vars = await varsFor(session, row, list, ctx, db);
+  const rows = kind ? await db.select('core', 'message_templates', `select=id,group_name,label,body,sort&kind=eq.${kind}&active=eq.true&order=sort.asc`) || [] : [];
+  const line = await quoLineFor(session.personId, db);
+  const history = await db.select('core', 'messages', `select=*&clickup_id=eq.${encodeURIComponent(row.clickup_id)}&order=created_at.desc&limit=20`) || [];
+  return {
+    record: { id: row.clickup_id, name: row.name, key: KEY_OF[list.kind] || null },
+    recipients: uniq,
+    can_text: Boolean(line && env.QUO_API_KEY), quo_line: line,
+    can_email: Boolean(env.RESEND_API_KEY && clientFrom(env)),
+    templates: rows.map((t) => ({ id: t.id, group: t.group_name, label: t.label, ...fillTemplate(t.body, vars) })),
+    scheduled: history.filter((m) => m.status === 'scheduled').map(shownMessage),
+    sent: history.filter((m) => m.status !== 'scheduled').slice(0, 10).map(shownMessage)
+  };
+}
+
+/* ---------- AI drafts ---------- */
+
+/** A message drafted by AI: mode 'new' (from "about", or a follow-up on the recent activity) or 'tailor' (rework the text given). */
+export async function draftMessage(session, b, db = DB, env = process.env, fetchImpl = fetch) {
+  const { row, list } = await loadRecord(session, b.record, db);
+  if (rateLimited(`message-ai:${session.email}`, 40, 3600_000)) throw json(429, { error: 'That’s 40 drafts in an hour. Try again later.' });
+  const channel = b.channel === 'email' ? 'email' : 'text';
+  const ctx = await recordContext(row, db);
+  const vars = await varsFor(session, row, list, ctx, db);
+  const comments = await db.select('core', 'task_comments', `select=body,posted_at,author_name&task_id=eq.${row.id}&order=posted_at.desc&limit=10`) || [];
+  const facts = ['Lead Source', 'Recent Opt-in Action', 'Lead/Contact Type', 'Next Action', 'Next Action Date', 'Plan', 'Opportunity', 'Industry', 'Company/Account Name']
+    .map((n) => { const f = ctx.fields.find((x) => norm(x.name) === norm(n) && x.text); return f ? `${n}: ${f.text}` : null; }).filter(Boolean);
+  const history = comments.reverse().map((c) => `- ${String(c.posted_at || '').slice(0, 10)} ${String(c.body || '').replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
+  const about = clean(b.about, 400);
+  const given = cleanBlock(b.text, MAX_BODY);
+  if (b.mode === 'tailor' && !given.trim()) throw bad('Choose a template or write something to tailor first.');
+  const rules = channel === 'text'
+    ? 'It is a text message: under 320 characters, warm and plain, no subject line, no emoji, no hashtags, signed with nothing.'
+    : 'It is a short email body: 3 to 6 sentences, warm and plain, no subject line, no sign-off name (the email adds it).';
+  const task = b.mode === 'tailor'
+    ? `Rework this message so it fits this person and what has happened with them. Keep its purpose, every link and every [bracketed] part exactly as written:\n<message>\n${given}\n</message>`
+    : about
+      ? `Write a message for this situation: ${about}`
+      : 'Write a follow-up based on the most recent activity below: pick up where things were left and suggest one clear next step.';
+  const prompt = [
+    `You write messages for ${vars.senderName || 'a team member'} at MKC, a business services agency, to send as themselves.`,
+    rules,
+    'Never invent facts, prices, dates or links. Where something is needed but unknown, write it as [what is needed] in square brackets.',
+    `Greet the person as ${vars.firstName || 'them'}.`,
+    '',
+    task,
+    '',
+    `About the person (${list.name}): ${row.name}`,
+    facts.length ? facts.join('\n') : '',
+    history ? `Recent activity, oldest first:\n${history}` : 'No recent activity is recorded.',
+    '',
+    'Reply with the message only.'
+  ].filter((x) => x !== null).join('\n');
+  const r = await askGemini(prompt, { env, fetchImpl, maxOutputTokens: 600 });
+  if (!r.ok) throw json(r.paused ? 503 : 502, { error: r.message });
+  const text = r.text.replace(/^["“]|["”]$/g, '').trim().slice(0, MAX_BODY);
+  return { text };
+}
+
+/* ---------- sending ---------- */
+
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** The address part of a "Name <address>" sender. */
+const addressOf = (from) => { const m = /<([^>]+)>/.exec(String(from || '')); return (m ? m[1] : String(from || '')).trim(); };
+
+/** Sends one stored message; updates its row and logs it on the record. Returns the row's new status. */
+async function deliver(m, db, env, fetchImpl) {
+  let failed = '';
+  if (m.channel === 'text') {
+    failed = await sendText({ from: m.from_addr, to: m.to_addr, content: m.body }, env, fetchImpl);
+  } else {
+    const name = clean(String(m.sender_name || 'MKC').replace(/[<>"@]/g, ''), 80) || 'MKC';
+    const addr = addressOf(clientFrom(env));
+    const [p] = m.person_id ? await db.select('core', 'people', `select=email&id=eq.${m.person_id}`) || [] : [];
+    failed = await sendEmail({
+      to: m.to_addr, subject: m.subject || `A note from ${name}`, from: `${name} <${addr}>`, replyTo: p && p.email ? p.email : undefined,
+      text: m.body, html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55">${escapeHtml(m.body).replace(/\n/g, '<br>')}</div>`,
+      key: `message-${m.id}`
+    }, env, fetchImpl) || '';
+  }
+  const now = new Date().toISOString();
+  if (failed) {
+    await db.patch('core', 'messages', `id=eq.${m.id}`, { status: 'failed', error: String(failed).slice(0, 400) });
+    return 'failed';
+  }
+  await db.patch('core', 'messages', `id=eq.${m.id}`, { status: 'sent', sent_at: now, error: null });
+  const what = `${m.channel === 'text' ? 'Text' : 'Email'} sent: ${m.label || 'Custom message'}`;
+  const line = `[LOG] ${what} — ${clean(String(m.sender_name || 'MKC Core').replace(/[|—\n]/g, ' '), 60)} | ${logStamp()}\n\nTo: ${m.to_addr}${m.subject ? `\nSubject: ${m.subject}` : ''}\n\n${m.body}`;
+  try { await logOnRecord({ personId: m.person_id, fullName: m.sender_name, email: null }, m.clickup_id, line, db); } catch (e) { console.error('message log failed', e && e.message); }
+  return 'sent';
+}
+
+/** Sends now or schedules: { record, to, channel, subject?, body, template?, label?, send_at? }. */
+export async function sendMessage(session, b, db = DB, env = process.env, fetchImpl = fetch) {
+  const { row } = await loadRecord(session, b.record, db);
+  const channel = b.channel === 'email' ? 'email' : b.channel === 'text' ? 'text' : '';
+  if (!channel) throw bad('Choose text or email.');
+  const body = cleanBlock(b.body, MAX_BODY + 1).trim();
+  if (!body) throw bad('Write the message first.');
+  if (body.length > MAX_BODY) throw bad(`Keep it under ${MAX_BODY} characters.`);
+  if (BRACKET.test(body)) throw bad('Fill in the [bracketed] parts first.');
+  let to, from = '';
+  if (channel === 'text') {
+    to = e164(b.to);
+    if (!to) throw bad('Choose a phone number to text.');
+    from = await quoLineFor(session.personId, db);
+    if (!from) throw bad('You don’t have a Quo line yet. A super admin sets it on your Team page.');
+    if (!env.QUO_API_KEY) throw json(503, { error: 'Texting isn’t set up here (no Quo key).' });
+  } else {
+    to = String(b.to || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(to) || to.length > 200) throw bad('Choose an email address.');
+    if (!env.RESEND_API_KEY || !clientFrom(env)) throw json(503, { error: 'Email isn’t set up here.' });
+  }
+  const subject = channel === 'email' ? clean(b.subject, 200) : '';
+  let sendAt = null;
+  if (b.send_at) {
+    const t = Date.parse(b.send_at);
+    if (Number.isNaN(t)) throw bad('Choose when to send it.');
+    if (t > Date.now() + 60 * 86400000) throw bad('Schedule it within 60 days.');
+    if (t > Date.now() + 60_000) sendAt = new Date(t).toISOString();
+  }
+  if (rateLimited(`message:${session.email}`, 40, 3600_000)) throw json(429, { error: 'That’s 40 messages in an hour. Try again later.' });
+  let label = clean(b.label, 80);
+  let templateId = null;
+  if (b.template) {
+    const [t] = await db.select('core', 'message_templates', `select=id,label&id=eq.${encodeURIComponent(String(b.template))}`) || [];
+    if (t) { templateId = t.id; label = t.label; }
+  }
+  const name = String(session.fullName || '').includes('@') ? '' : clean(session.fullName, 120);
+  const [m] = await db.insert('core', 'messages', {
+    task_id: row.id, clickup_id: row.clickup_id, person_id: session.personId || null, sender_name: name || 'MKC Core',
+    channel, to_addr: to, from_addr: from, subject, body, template_id: templateId, label: label || '',
+    status: sendAt ? 'scheduled' : 'sending', send_at: sendAt || new Date().toISOString()
+  });
+  await audit(session, sendAt ? 'message.schedule' : 'message.send', row.clickup_id, { channel, to, template: templateId, send_at: sendAt }, db);
+  if (sendAt) return { status: 'scheduled', id: m.id, send_at: sendAt };
+  const status = await deliver(m, db, env, fetchImpl);
+  if (status === 'failed') {
+    const [again] = await db.select('core', 'messages', `select=error&id=eq.${m.id}`) || [];
+    throw json(502, { error: `It didn’t go: ${(again && again.error) || 'unknown reason'}` });
+  }
+  return { status, id: m.id };
+}
+
+/** Stops a scheduled message (its sender, or a super admin). */
+export async function cancelMessage(session, id, db = DB) {
+  requireSales(session);
+  if (!UUID_RE.test(String(id || ''))) throw bad('Choose a message.');
+  const [m] = await db.select('core', 'messages', `select=id,person_id,status,clickup_id&id=eq.${id}`) || [];
+  if (!m) throw json(404, { error: 'That message isn’t here.' });
+  if (m.person_id !== session.personId && !isSuper(session)) throw json(403, { error: 'Only its sender or a super admin can cancel it.' });
+  if (m.status !== 'scheduled') throw bad('It isn’t waiting to be sent any more.');
+  const rows = await db.patch('core', 'messages', `id=eq.${id}&status=eq.scheduled`, { status: 'cancelled' }) || [];
+  if (!rows.length) throw bad('It’s already being sent.');
+  await audit(session, 'message.cancel', m.clickup_id, { id }, db);
+  return { status: 'cancelled' };
+}
+
+/** The timer: sends every scheduled message whose time has come (at most 20 a run). */
+export async function tick(db = DB, env = process.env, fetchImpl = fetch) {
+  const due = await db.select('core', 'messages', `select=*&status=eq.scheduled&send_at=lte.${encodeURIComponent(new Date().toISOString())}&order=send_at.asc&limit=20`) || [];
+  let sent = 0, failed = 0;
+  for (const m of due) {
+    // Claim it first, so two timers never send the same message.
+    const claimed = await db.patch('core', 'messages', `id=eq.${m.id}&status=eq.scheduled`, { status: 'sending' }) || [];
+    if (!claimed.length) continue;
+    const status = await deliver(m, db, env, fetchImpl);
+    if (status === 'sent') sent += 1; else failed += 1;
+  }
+  return { due: due.length, sent, failed };
+}
+
+/* ---------- templates (Templates & Prompts) ---------- */
+
+export async function templatesFor(session, db = DB) {
+  requireSales(session);
+  const rows = await db.select('core', 'message_templates', 'select=*&order=kind.desc,sort.asc') || [];
+  return {
+    can_edit: isSuper(session),
+    fields: ['firstName', 'senderFirstName', 'senderName', 'companyName', 'leadSource', 'recentOptIn', 'plan', 'opportunity', 'nextActionDate', 'nextActionLink', 'introCallLink', 'discoveryCallLink', 'walkthroughCallLink'],
+    templates: rows.filter((t) => t.active || isSuper(session)).map((t) => ({ id: t.id, kind: t.kind, group: t.group_name, label: t.label, body: t.body, active: t.active, sort: t.sort }))
+  };
+}
+
+export async function saveTemplate(session, b, db = DB) {
+  if (!isSuper(session)) throw json(403, { error: 'Only super admins change message templates.' });
+  const kind = b.kind === 'deal' ? 'deal' : b.kind === 'lead' ? 'lead' : '';
+  if (!kind) throw bad('Choose Leads and Contacts, or Pipeline.');
+  const label = clean(b.label, 80);
+  const body = cleanBlock(b.body, MAX_BODY + 1).trim();
+  const group = clean(b.group, 60) || 'Other';
+  if (!label) throw bad('Name the template.');
+  if (!body || body.length > MAX_BODY) throw bad(`Write the message (up to ${MAX_BODY} characters).`);
+  const unknown = [...body.matchAll(/\{\{\s*([a-zA-Z]+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !(templatesFieldNames.includes(k)));
+  if (unknown.length) throw bad(`Unknown field: {{${unknown[0]}}}. Use one of the fields listed.`);
+  const id = b.id ? String(b.id) : `${kind}_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)}_${Date.now().toString(36)}`;
+  if (!/^[a-z0-9_]{3,60}$/.test(id)) throw bad('That template can’t be saved.');
+  const row = { id, kind, group_name: group, label, body, active: b.active !== false, sort: Number.isFinite(Number(b.sort)) ? Math.round(Number(b.sort)) : 900, updated_at: new Date().toISOString(), updated_by: session.personId || null };
+  await db.insert('core', 'message_templates', row, { onConflict: 'id' });
+  await audit(session, 'message.template', id, { label, kind, active: row.active }, db);
+  return { id };
+}
+
+export async function deleteTemplate(session, id, db = DB) {
+  if (!isSuper(session)) throw json(403, { error: 'Only super admins change message templates.' });
+  if (!/^[a-z0-9_]{3,60}$/.test(String(id || ''))) throw bad('Choose a template.');
+  await db.remove('core', 'message_templates', `id=eq.${id}`);
+  await audit(session, 'message.template_delete', id, {}, db);
+  return { ok: true };
+}
+
+const templatesFieldNames = ['firstName', 'senderFirstName', 'senderName', 'companyName', 'leadSource', 'recentOptIn', 'plan', 'opportunity', 'nextActionDate', 'nextActionLink', 'introCallLink', 'discoveryCallLink', 'walkthroughCallLink'];
