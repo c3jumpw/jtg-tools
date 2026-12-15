@@ -63,6 +63,15 @@ export function remove(schema, table, filter) {
   });
 }
 
+/** Calls a database function (PostgREST RPC) in a schema; answers its JSON. */
+export function rpc(schema, fn, args = {}) {
+  return req(`/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    body: JSON.stringify(args),
+    headers: { 'Content-Profile': schema, 'Accept-Profile': schema }
+  });
+}
+
 export function select(schema, table, query = '') {
   return req(`/rest/v1/${table}${query ? '?' + query : ''}`, {
     method: 'GET',

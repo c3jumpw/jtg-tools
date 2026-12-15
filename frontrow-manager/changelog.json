@@ -1316,6 +1316,21 @@
       "slides": [
         "core-cutover"
       ]
+    },
+    {
+      "id": "office-activity-feed",
+      "date": "2026-12-15",
+      "version": "3.51",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": true,
+      "title": "Assistants' updates read as activity, and you can answer them here",
+      "summary": "An item's comments are now its activity, newest first. Each assistant update is its own entry with a bold headline and up to three bullets, tagged Question, Approval or FYI when it needs you. Answer, Approve, Skip or Resolve right on it; answered ones fold away but stay in the feed. A duty item its run didn't close shows Run missed.",
+      "details": [
+        "Answers given here, in the MKC office or in Claude Duet land in the same place, with who, when and where.",
+        "Duty items close themselves when their run ends. One still open 24 hours after it was due is archived with a note."
+      ]
     }
   ]
 }

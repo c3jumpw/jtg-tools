@@ -1302,3 +1302,19 @@ a[href^="tel:"] { white-space: nowrap; }
 .cut-done .cut-mark { background: var(--success-tint); color: var(--success); }
 .cut-todo { border-color: var(--warn-tint-2); }
 .cut-todo .cut-mark { background: var(--warn-tint); color: var(--warn); }
+
+/* Activity feed (sql/025): a finding's headline and bullets, its tag, MK's answer folded in. */
+.feed-head { margin: 0 0 4px; }
+.feed-bullets { margin: 0 0 4px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.feed-meta { margin: 2px 0 0; font-size: 12px; }
+.feed-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.feed-ask { border-left: 3px solid var(--blue); }
+.feed-done > summary { cursor: pointer; font-size: 13px; color: var(--steel); list-style: none; }
+.feed-done > summary::-webkit-details-marker { display: none; }
+.feed-done[open] > summary { margin-bottom: 6px; }
+.feed-check { color: var(--success); font-weight: 700; }
+.feed-more > summary { cursor: pointer; font-size: 13px; color: var(--steel); }
+.badge.ask-question { background: var(--warn-tint); color: var(--warn); }
+.badge.ask-approval { background: var(--blue-tint); color: var(--blue-deep); }
+.badge.ask-fyi { background: var(--fill); color: var(--text-2); }
+.badge.run-missed { background: var(--danger-tint); color: var(--danger); margin-left: 6px; }

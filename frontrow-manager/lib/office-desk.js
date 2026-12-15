@@ -1,4 +1,4 @@
-import { select, insert, patch, clean, cleanBlock, UUID_RE } from './core.js';
+import { select, insert, patch, rpc, clean, cleanBlock, UUID_RE } from './core.js';
 import { makeNext } from './work.js';
 
 /* MKC Core — the office's desk in the Work space (sql/012_core_office_desk.sql).
@@ -18,10 +18,19 @@ import { makeNext } from './work.js';
  * Answers keep the shapes the office already reads from ClickUp
  * (id, name, status, closed, url, due_date, list, tags …).
  *
- * Every function takes an optional db ({ select, insert, patch }) so tests can pass a fake.
+ * Since sql/025 an item's updates are its comments, each with a kind (update,
+ * fyi, question, approval, answer, system), a one-line headline and up to 3
+ * bullets. readItem answers them newest first as item.feed; needsYou answers
+ * every open question and approval (core.office_inbox_sync); answerAsk
+ * records MK's answer through core.office_answer, source 'office'. A duty
+ * item (fields.office_duty) is the run's own: it shows as a missed run once
+ * it is 2 hours past due and still open, and a closed one is left out of the
+ * team read.
+ *
+ * Every function takes an optional db ({ select, insert, patch, rpc }) so tests can pass a fake.
  */
 
-const DB = { select, insert, patch };
+const DB = { select, insert, patch, rpc };
 export const WAITING_TAG = 'waiting-on-mk';
 
 /** The office's lists by place, under the names the office already knows. */
@@ -30,6 +39,18 @@ export const PLACE_LIST = { requests: 'Requests', 'daily-sync': 'Daily Sync', re
 const ITEM_COLS = 'id,project_id,title,body,status,status_type,closed,priority,due_at,tags,fields,created_at,updated_at,archived';
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 const REPEAT_COLS = 'id,project_id,parent_id,title,body,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort';
+const FEED_COLS = 'id,author_name,body,is_log,created_at,kind,bot,headline,bullets,about,deadline,state,parent_id,answer,answered_by,answered_at,answer_source';
+/** How late a duty item's run may be before it shows as missed (sql/025's sweep uses the same). */
+export const MISSED_AFTER_MS = 2 * 3600e3;
+export const ANSWER_ACTIONS = ['answer', 'approve', 'deny', 'skip', 'resolve'];
+
+/** Whether an error is the database not having sql/025 yet (a column or relation missing). */
+const notYet = (e) => Boolean(e && [400, 404].includes(e.status) && /42703|42P01|PGRST20[0-9]|does not exist|column/i.test(String(e.body || e.message || '')));
+
+/** Whether a duty item's run is late: open, and 2 hours past due. */
+export function runMissed(item, now = Date.now()) {
+  return Boolean(item && item.fields && item.fields.office_duty) && !item.closed && Boolean(item.due_at) && Date.parse(item.due_at) < now - MISSED_AFTER_MS;
+}
 
 export const isItemId = (v) => UUID_RE.test(String(v || ''));
 const msOf = (iso) => (iso ? String(Date.parse(iso)) : null);
@@ -64,7 +85,8 @@ export function slimItem(item, project, place) {
     priority: item.priority || null,
     list: { id: item.project_id, name: (place && PLACE_LIST[place]) || (project ? project.name : '') },
     tags: (item.tags || []).map((name) => ({ name })),
-    source: 'core', bot: (item.fields && item.fields.office_bot) || null
+    source: 'core', bot: (item.fields && item.fields.office_bot) || null,
+    duty: Boolean(item.fields && item.fields.office_duty), run_missed: runMissed(item)
   };
 }
 
@@ -82,6 +104,8 @@ export async function teamFromWork({ tag = WAITING_TAG } = {}, db = DB) {
   const tasks = [];
   const homes = new Map();
   for (const r of rows) {
+    // A duty item the run closed is history, not something for MK.
+    if (r.closed && r.fields && r.fields.office_duty) continue;
     const key = pl.byProject.get(r.project_id) || '';
     if (key.startsWith('home:')) {
       const code = key.slice(5);
@@ -154,12 +178,103 @@ export async function readItem(id, db = DB) {
   item.description = String(row.body || '').slice(0, 5000);
   item.statuses = statusesOf(project).map((s) => s.name);
   item.kind = pl.byProject.get(row.project_id) || 'work';
-  const comments = await db.select('core', 'work_comments', `select=author_name,body,created_at,is_log&item_id=eq.${row.id}&order=created_at.desc&limit=20`) || [];
-  item.comments = comments.reverse().map((c) => ({ author: c.author_name, body: String(c.body || '').slice(0, 2000), at: c.created_at, log: c.is_log, ai: /\(AI assistant\)/i.test(c.author_name || '') }));
+  let rows;
+  try {
+    rows = await db.select('core', 'work_comments', `select=${FEED_COLS}&item_id=eq.${row.id}&order=created_at.desc&limit=60`) || [];
+  } catch (e) {
+    if (!notYet(e)) throw e;
+    rows = await db.select('core', 'work_comments', `select=id,author_name,body,created_at,is_log&item_id=eq.${row.id}&order=created_at.desc&limit=60`) || [];
+  }
+  item.comments = rows.slice(0, 20).reverse().map((c) => ({ author: c.author_name, body: String(c.body || '').slice(0, 2000), at: c.created_at, log: c.is_log, ai: /\(AI assistant\)/i.test(c.author_name || '') }));
+  item.feed = feedOf(rows);
+  item.duty = Boolean(row.fields && row.fields.office_duty);
+  item.run_missed = runMissed(row);
+  item.owner = (row.fields && row.fields.office_bot) || null;
+  item.due_at = row.due_at || null;
+  item.created_at = row.created_at;
   const lines = await db.select('core', 'work_checklist', `select=body,done&item_id=eq.${row.id}&order=sort.asc&limit=100`) || [];
   item.checklist = lines.map((l) => ({ text: l.body, done: Boolean(l.done) }));
   item.assignees = [];
   return { item };
+}
+
+/**
+ * An item's comments as its activity feed, newest first: each finding once,
+ * with MK's answer folded into the question it answers.
+ */
+export function feedOf(rows) {
+  const ids = new Set(rows.map((c) => c.id));
+  return rows
+    .filter((c) => !(c.kind === 'answer' && c.parent_id && ids.has(c.parent_id)))
+    .map((c) => {
+      const headline = c.headline ? String(c.headline).slice(0, 200) : null;
+      const bullets = Array.isArray(c.bullets) ? c.bullets.map((b) => String(b).slice(0, 220)).slice(0, 3) : [];
+      const body = String(c.body || '');
+      const plain = headline ? [headline, ...bullets.map((b) => `• ${b}`)].join('\n') : '';
+      return {
+        id: c.id, kind: c.kind || null, bot: c.bot || null, author: c.author_name || '', at: c.created_at,
+        headline, bullets, about: c.about || null, deadline: c.deadline || null, state: c.state || null,
+        answer: c.answer || null, answered_by: c.answered_by || null, answered_at: c.answered_at || null, source: c.answer_source || null,
+        parent: c.parent_id || null,
+        // The full text only where it says more than the headline and bullets.
+        text: !headline || (body.trim() !== plain.trim() && body.trim() !== headline) ? body.slice(0, 6000) : '',
+        log: Boolean(c.is_log), ai: /\(AI assistant\)/i.test(c.author_name || '')
+      };
+    });
+}
+
+/**
+ * Everything that needs MK: open questions and approvals, then the older items
+ * still marked waiting on him, urgent first (older than 48 hours, or due
+ * within 72). { ready: false } before sql/025, with the marked items only.
+ */
+export async function needsYou(db = DB) {
+  let rows = null;
+  try {
+    rows = await db.select('core', 'office_inbox_sync', 'select=*&limit=300') || [];
+  } catch (e) {
+    if (!notYet(e)) throw e;
+  }
+  if (rows === null) {
+    const marked = (await waitingFromWork(WAITING_TAG, db)).filter((t) => t.source === 'core');
+    return {
+      ready: false,
+      items: marked.map((t) => ({
+        id: t.id, kind: 'waiting', bot: t.bot, item_id: t.id, item: t.name, project: t.list.name, question: t.name, about: null, bullets: [],
+        created_at: t.date_created ? new Date(Number(t.date_created)).toISOString() : null, deadline: t.due_date ? new Date(Number(t.due_date)).toISOString() : null,
+        source: 'item', url: t.url
+      }))
+    };
+  }
+  return {
+    ready: true,
+    items: rows.map((r) => ({
+      id: r.id, kind: r.kind, bot: r.bot || null, item_id: r.item_id, item: r.item, project: r.project,
+      question: r.question, about: r.about || null, bullets: Array.isArray(r.bullets) ? r.bullets.slice(0, 3) : [],
+      created_at: r.created_at, deadline: r.deadline || null, age_hours: Number(r.age_hours) || 0, urgent: Boolean(r.urgent),
+      source: r.source, url: r.project_id ? itemUrl({ project_id: r.project_id, id: r.item_id }) : null
+    }))
+  };
+}
+
+/** MK's answer from the office: answer | approve | deny | skip | resolve, by question or item id. */
+export async function answerAsk({ id, action, text, actor }, db = DB) {
+  if (!isItemId(id)) return { status: 400, body: { message: 'That isn’t a question in MKC Core.' } };
+  const a = String(action || 'answer').toLowerCase();
+  if (!ANSWER_ACTIONS.includes(a)) return { status: 400, body: { message: `An answer is ${ANSWER_ACTIONS.join(', ')}.` } };
+  const t = cleanBlock(String(text || ''), 4000).trim();
+  if (a === 'answer' && !t) return { status: 400, body: { message: 'Write the answer first.' } };
+  let out;
+  try {
+    out = await db.rpc('core', 'office_answer', { p_id: id, p_answer: t || null, p_source: 'office', p_action: a });
+  } catch (e) {
+    const said = String((e && (e.body || e.message)) || '').match(/office: ([^"\\]+)/);
+    if (notYet(e) && !said) return { status: 503, body: { message: 'MKC Core can’t take answers yet (sql/025).' } };
+    return { status: 400, body: { message: said ? said[1].trim() : 'MKC Core did not take the answer.' } };
+  }
+  if (!out || typeof out !== 'object') return { status: 502, body: { message: 'MKC Core did not take the answer.' } };
+  console.log('office answer', JSON.stringify({ actor: clean(actor, 60), action: a, id, ok: out.ok, already: Boolean(out.already) }));
+  return { status: 200, body: { linked: true, done: Boolean(out.ok), already: Boolean(out.already), state: out.state || null, answered_at: out.answered_at || null, source: out.source || null, item_id: out.item_id || null, bot: out.bot || null } };
 }
 
 /** A change MK approved: status | due_date | priority. Returns { status, body }. */

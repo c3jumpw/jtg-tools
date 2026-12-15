@@ -7,8 +7,8 @@
  *
  * Supports what Frontrow uses: select with embedded relations (incl.
  * !inner), eq / neq / is / in / ilike / gte filters (also on embedded
- * columns), or=(…), order, limit, insert (with on_conflict merge), patch
- * and delete.
+ * columns), or=(…), order, limit, insert (with on_conflict merge), patch,
+ * delete, and database functions (rpc) a test stands in for.
  *
  * Kept identical to the copy in frontrow/test/ (a test checks).
  */
@@ -26,6 +26,24 @@ const CORE = {
 
 // Views from the migration, computed from the tables on each read.
 const VIEWS = {
+  // sql/025: open questions and approvals, then items still marked waiting on MK, urgent first.
+  'core.office_inbox_sync': {
+    cols: ['id', 'kind', 'bot', 'item_id', 'item', 'project_id', 'project', 'question', 'about', 'bullets', 'created_at', 'deadline', 'age_hours', 'urgent', 'source'],
+    rows: (db) => {
+      const now = Date.now();
+      const items = new Map((db['core.work_items'] || []).map((i) => [i.id, i]));
+      const projects = new Map((db['core.work_projects'] || []).map((p) => [p.id, p]));
+      const urgent = (c, d) => Date.parse(c) < now - 48 * 3600e3 || (d != null && Date.parse(d) < now + 72 * 3600e3);
+      const age = (c) => Math.round((now - Date.parse(c)) / 360e3) / 10;
+      const live = (i) => i && !i.archived && projects.get(i.project_id) && !projects.get(i.project_id).archived;
+      const asks = (db['core.work_comments'] || []).filter((c) => ['question', 'approval'].includes(c.kind) && c.state === 'open' && live(items.get(c.item_id)))
+        .map((c) => { const i = items.get(c.item_id); return { id: c.id, kind: c.kind, bot: c.bot ?? null, item_id: i.id, item: i.title, project_id: i.project_id, project: projects.get(i.project_id).name, question: c.headline, about: c.about ?? null, bullets: c.bullets ?? null, created_at: c.created_at, deadline: c.deadline ?? null, age_hours: age(c.created_at), urgent: urgent(c.created_at, c.deadline), source: 'comment' }; });
+      const marked = (db['core.work_items'] || []).filter((i) => (i.tags || []).includes('waiting-on-mk') && !i.closed && live(i))
+        .map((i) => ({ id: i.id, kind: 'waiting', bot: (i.fields || {}).office_bot ?? null, item_id: i.id, item: i.title, project_id: i.project_id, project: projects.get(i.project_id).name, question: i.title, about: null, bullets: null, created_at: i.created_at, deadline: i.due_at ?? null, age_hours: age(i.created_at), urgent: urgent(i.created_at, i.due_at), source: 'item' }));
+      const when = (d) => (d ? Date.parse(d) : Infinity);
+      return [...asks, ...marked].sort((a, b) => (b.urgent - a.urgent) || (when(a.deadline) - when(b.deadline)) || (Date.parse(a.created_at) - Date.parse(b.created_at)));
+    }
+  },
   'frontrow.company_overview': {
     cols: ['company_id', 'contacts', 'accounts', 'drafts', 'last_published_at'],
     rows: (db) => db['frontrow.companies'].map((c) => {
@@ -66,7 +84,7 @@ export function schemaFromMigration(sqlPath) {
   }
   const add = /alter table ((?:frontrow|core)\.\w+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g;
   while ((m = add.exec(sql))) if (tables[m[1]] && !tables[m[1]].includes(m[2])) tables[m[1]].push(m[2]);
-  for (const v of Object.keys(VIEWS)) if (sql.includes(`create view ${v} `)) tables[v] = VIEWS[v].cols;
+  for (const v of Object.keys(VIEWS)) if (sql.includes(`create view ${v} `) || sql.includes(`create or replace view ${v} `)) tables[v] = VIEWS[v].cols;
   return tables;
 }
 
@@ -322,7 +340,7 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
-export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other } = {}) {
+export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {} } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
@@ -424,6 +442,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
 
   async function rest(url, init) {
     const u = new URL(url);
+    // Database functions (POST /rest/v1/rpc/<fn>): a test passes stand-ins as rpc: { 'schema.fn': (args, db) => answer }.
+    if (u.pathname.startsWith('/rest/v1/rpc/')) {
+      const fn = `${init.headers['Content-Profile'] || init.headers['Accept-Profile'] || 'public'}.${u.pathname.slice('/rest/v1/rpc/'.length)}`;
+      if (!rpc[fn]) return fail(404, `function ${fn} does not exist`);
+      try { return ok(await rpc[fn](JSON.parse(init.body || '{}'), db)); } catch (e) { return fail(400, String((e && e.message) || e)); }
+    }
     const table = `${(init.headers['Content-Profile'] || init.headers['Accept-Profile'])}.${u.pathname.replace('/rest/v1/', '')}`;
     if (!schema[table]) return fail(404, `relation "${table}" does not exist`);
     const method = init.method || 'GET';
