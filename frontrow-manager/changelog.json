@@ -1004,6 +1004,21 @@
       "slides": [
         "mywork-calendar"
       ]
+    },
+    {
+      "id": "assistants-assignable",
+      "date": "2026-12-15",
+      "version": "3.35",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Assign Work to the assistants",
+      "summary": "Pia, Sloane, Avery, Theo, Reese and Iris now appear in the Work assignee picker, marked (assistant). Each sees the open items assigned to it when it starts a chat.",
+      "details": [
+        "The assistants can't sign in to any tool and get no reminder emails.",
+        "A new assistant added to MKC Core becomes assignable at the same time."
+      ]
     }
   ]
 }
