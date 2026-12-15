@@ -580,6 +580,24 @@
         "The key is made in MKC Core (Admin Console → MKC Core → Connections) and saved in this project as MKC_CORE_INTAKE_KEY."
       ],
       "refs": ["api/lead-activity.ts", "api/_lib/core.ts"]
+    },
+    {
+      "id": "booking-into-mkc-core",
+      "date": "2026-12-15",
+      "version": "2.56.0",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Bookings can go straight into MKC Core",
+      "summary": "When someone books a call, the booking can now be logged in MKC Core instead of ClickUp, with the rep's follow-up task. As with web forms, this happens once the CRM lists live in MKC Core and the intake has its key; until then bookings go into ClickUp as before.",
+      "details": [
+        "MKC Core finds the person (or makes a lead), fills the same fields, logs the booking as the same comment, and makes \"Booking: <topic> — <name>\" in Master CRM Tasks, due at the booked time and linked to the person.",
+        "Systeme.io is still updated from here. A retry of the same booking changes nothing."
+      ],
+      "refs": [
+        "api/booking-created.ts",
+        "api/_lib/core.ts"
+      ]
     }
   ]
 }

@@ -145,3 +145,46 @@ test('a known person is matched (Accounts, Deals, Leads, Contacts) and only empt
   const bad = await hit(r, body.key, activity('m2', {}));
   assert.equal(bad.status, 400);
 });
+
+test('as in the CRM, a Contact wins over an Account with the same email', async () => {
+  const b = world();
+  b.db['core.lists'].push({ id: 'b1000000-0000-4000-8000-000000000004', clickup_list_id: '901710481777', name: 'Companies & Accounts', kind: 'crm_accounts', staff_code: null, statuses, active: true, home: 'core', synced_at: new Date().toISOString() });
+  b.db['core.tasks'].push({ id: 'c1000000-0000-4000-8000-000000000009', clickup_id: 'acct0001', list_id: 'b1000000-0000-4000-8000-000000000004', name: 'Client Co', status: 'new lead', status_type: 'open', closed: false, gone: false, archived: false, parent_clickup_id: null, custom_fields: [field(F.PRIMARY_EMAIL, 'Primary Contact Email', 'email', 'dana@client.test')] });
+  const r = await load();
+  const { body } = await send(r.coreSync, '/api/core-sync', post('boss', { op: 'key_create', purpose: 'crm-intake' }));
+  const res = await hit(r, body.key, activity('o1', { email: 'dana@client.test' }));
+  assert.deepEqual([res.body.entryType, res.body.entryId], ['Contact', 'cont0001']);
+});
+
+test('a booking logs on the person and makes the rep’s follow-up, linked to them; a retry makes nothing twice', async () => {
+  const b = world();
+  const r = await load();
+  const { body } = await send(r.coreSync, '/api/core-sync', post('boss', { op: 'key_create', purpose: 'crm-intake' }));
+  const booking = (id) => ({
+    op: 'activity', kind: 'booking', ref: id, person: { email: 'pat@new.test', firstName: 'Pat', lastName: 'Lane', company: 'Lane Co' },
+    comment: '[BOOKING: Discovery call with Avery on 2026-12-18T15:00:00-05:00]\nMode: video\nCompany: Lane Co',
+    lead_note: 'Company: Lane Co',
+    ctx: { branch: 'JTG', sub_branch: 'F5', contact_type: 'potential client', lead_source: 'inquiry', notes: 'The Fortune 5 Agency · Booked a call on Dec 15, 2026 (Discovery call with Avery)', optin: 'F5 · Booked a call (Dec 15, 2026)', when: '2026-12-15T15:00:00.000Z' },
+    rep_task: { name: 'Booking: Discovery call — Pat Lane', start: '2026-12-18T15:00:00-05:00', rep_name: 'Avery Rep' }
+  });
+  let res = await hit(r, body.key, booking('bk-0001'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.action, res.body.entryType, res.body.entryName], ['created', 'Lead', 'Pat Lane']);
+  const lead = b.db['core.tasks'].find((t) => t.clickup_id === res.body.entryId);
+  assert.equal(lead.description, 'Company: Lane Co');
+  assert.match(b.db['core.task_comments'].find((c) => c.task_id === lead.id).body, /\[booking-ref:bk-0001\|created\]$/);
+  const task = b.db['core.tasks'].find((t) => t.clickup_id === res.body.taskId);
+  assert.ok(task, 'the rep’s follow-up');
+  assert.deepEqual([task.list_id, task.name, task.due_at, task.due_has_time, task.assignees[0].name], [L.tasks, 'Booking: Discovery call — Pat Lane', '2026-12-18T20:00:00.000Z', true, 'Avery Rep']);
+  assert.ok(b.db['core.task_links'].some((l) => l.from_task_id === task.id && l.to_clickup_id === lead.clickup_id), 'linked to the person');
+
+  res = await hit(r, body.key, booking('bk-0001'));
+  assert.deepEqual([res.body.replay, res.body.action], [true, 'created']);
+  assert.equal(b.db['core.tasks'].filter((t) => t.list_id === L.tasks).length, 1, 'no second task');
+
+  // Master CRM Tasks still in ClickUp: the booking is logged, the task isn't made, and it says so.
+  b.db['core.lists'].find((l) => l.id === L.tasks).home = 'clickup';
+  res = await hit(r, body.key, booking('bk-0002'));
+  assert.equal(res.body.action, 'matched');
+  assert.match(res.body.warnings[0], /Master CRM Tasks still lives in ClickUp/);
+});
