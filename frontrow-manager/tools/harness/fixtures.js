@@ -166,6 +166,8 @@ export function seed() {
     ],
     'core.task_comments': salesActivity(),
     'core.task_links': salesLinks(),
+    // One Sales change ClickUp refused (Admin Console → MKC Core), on a deal no other picture opens.
+    'core.outbox': [{ id: '36000000-0000-4000-8000-000000000001', task_id: salesRecords().find((r) => r.clickup_id === 'smpl-deal-3').id, change: 'status', payload: { value: 'on hold' }, state: 'failed', tries: 1, last_error: '“on hold” isn’t a status on Pipeline in ClickUp.', next_try_at: day(1), actor_person_id: PEOPLE.boss.id, created_at: day(1), sent_at: null }],
     ...workSeed(),
     'core.mirror_runs': [
       { kind: 'full', started_at: day(0), finished_at: day(0), status: 'ok', counts: { lists: 10, tasks: 63, comments: 412, logs: 188, gone: 1, commentTasks: 63, commentTasksLeft: 0 } }

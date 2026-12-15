@@ -186,3 +186,48 @@ test('Download CSV: every record and field, quoted, with no spreadsheet formulas
   const no = await send(api, '/api/sales?view=export&key=nope', { cookie: as('boss') });
   assert.equal(no.status, 400);
 });
+
+test('a change ClickUp refused is listed in the Admin Console, to try again (unless a later one replaced it) or drop', async () => {
+  const { b, clickup } = world();
+  const api = await sales();
+  const coreSync = (await import('../api/core-sync.js')).default;
+  await runMirror({});
+  // A status MKC Core's copy has but ClickUp's list doesn't: ClickUp says no.
+  listOf(b, L.pipeline).statuses.push({ name: 'on hold', type: 'custom' });
+  let res = await send(api, '/api/sales', post({ op: 'update', id: 'deal1', change: 'status', value: 'on hold' }));
+  assert.equal(res.body.state, 'failed', JSON.stringify(res.body));
+  let d = await send(coreSync, '/api/core-sync', { cookie: as('boss') });
+  assert.equal(d.status, 200, JSON.stringify(d.body));
+  assert.equal(d.body.refused.length, 1);
+  const r = d.body.refused[0];
+  assert.deepEqual([r.change, r.record.id, r.record.name, r.record.key], ['status', 'deal1', 'Vale Co retainer', 'pipeline']);
+
+  // ClickUp gets the status after all: trying again sends it.
+  ST[L.pipeline].push({ id: 'sp5', status: 'on hold', type: 'custom' });
+  try {
+    res = await send(coreSync, '/api/core-sync', post({ op: 'refused_retry', id: r.id }));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.state, 'sent');
+    assert.equal(clickup.store.get('deal1').status.status, 'on hold');
+  } finally { ST[L.pipeline].pop(); }
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'core.outbox_retry'));
+
+  // Refused again, then a later status change goes through: the old one can't be sent over it, only dropped.
+  listOf(b, L.pipeline).statuses.push({ name: 'paused', type: 'custom' });
+  res = await send(api, '/api/sales', post({ op: 'update', id: 'deal1', change: 'status', value: 'paused' }));
+  assert.equal(res.body.state, 'failed');
+  res = await send(api, '/api/sales', post({ op: 'update', id: 'deal1', change: 'status', value: 'opportunity' }));
+  assert.equal(res.body.state, 'sent');
+  d = await send(coreSync, '/api/core-sync', { cookie: as('boss') });
+  const id = d.body.refused[0].id;
+  res = await send(coreSync, '/api/core-sync', post({ op: 'refused_retry', id }));
+  assert.equal(res.status, 409);
+  assert.match(res.body.error, /A later change to this record replaced it/);
+  res = await send(coreSync, '/api/core-sync', post({ op: 'refused_drop', id }));
+  assert.equal(res.status, 200);
+  d = await send(coreSync, '/api/core-sync', { cookie: as('boss') });
+  assert.equal(d.body.refused.length, 0);
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'core.outbox_drop' && a.detail.payload.value === 'paused'));
+  res = await send(coreSync, '/api/core-sync', post({ op: 'refused_drop', id }));
+  assert.equal(res.status, 404, 'already gone');
+});

@@ -951,6 +951,24 @@
         "Lists that live in MKC Core are left out of both passes, as before."
       ],
       "slides": []
+    },
+    {
+      "id": "core-refused",
+      "date": "2026-12-15",
+      "version": "3.32",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Changes ClickUp refused, in one place",
+      "summary": "Admin Console → MKC Core lists every Sales change ClickUp refused, with its record and ClickUp's reason, so you can try it again or drop it there.",
+      "details": [
+        "Drop lets ClickUp's version stand, which is what MKC Core already shows. A change that a later one has replaced can only be dropped, so trying it again can't undo newer work.",
+        "Both are recorded in the audit log."
+      ],
+      "slides": [
+        "core-refused"
+      ]
     }
   ]
 }

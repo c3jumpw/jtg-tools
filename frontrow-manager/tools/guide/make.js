@@ -84,6 +84,10 @@ const SHOTS = {
   'settings-demo': { as: 'boss', hash: '#/admin/demo' },
   'settings-ai': { as: 'boss', hash: '#/admin/ai' },
   'settings-core': { as: 'boss', hash: '#/admin/core' },
+  'core-refused': {
+    as: 'boss', hash: '#/admin/core',
+    then: async (page) => { const el = page.locator('[data-tour="core-refused"]'); await el.waitFor(); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
+  },
   'sales-edit': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {
