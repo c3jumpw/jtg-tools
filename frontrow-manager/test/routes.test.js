@@ -296,7 +296,7 @@ function clickupWorld(extraSeed = {}) {
   return { b, cu };
 }
 
-test('organizations: everyone signed in sees portal links; only managers edit; branding is checked', async () => {
+test('organizations: everyone signed in sees portal links and which are theirs; only super admins edit; branding is checked', async () => {
   const b = world();
   const r = await load();
   const { organizations } = await (await call(r.orgs, '/api/orgs', { cookie: as('sup') })).json();
@@ -305,6 +305,14 @@ test('organizations: everyone signed in sees portal links; only managers edit; b
   assert.equal(jtg.companies, 2);
   assert.equal(jtg.activeCompanies, 1);
   assert.deepEqual(jtg.branches.map((x) => x.name), ['Fortune 5 Agency', 'Build My Start-Up']);
+  // Whose organizations: a super admin's are all of them; an account manager's, those of the clients they're assigned to.
+  const all = (await (await call(r.orgs, '/api/orgs', { cookie: as('boss') })).json()).organizations;
+  assert.ok(all.length > 1 && all.every((o) => o.mine === true));
+  const forAm = (await (await call(r.orgs, '/api/orgs', { cookie: as('am') })).json()).organizations;
+  const amCompanies = b.db['frontrow.staff_company_assignments'].filter((a) => a.person_id === P.am).map((a) => a.company_id);
+  const amOrgs = new Set(b.db['frontrow.companies'].filter((c) => amCompanies.includes(c.id)).map((c) => c.organization_id));
+  assert.deepEqual(forAm.filter((o) => o.mine).map((o) => o.id).sort(), [...amOrgs].sort());
+  assert.ok(forAm.some((o) => !o.mine), 'not every organization is theirs');
   const edit = (cookie, body) => call(r.orgs, `/api/orgs?id=${ORG_IDS.mco}`, { method: 'PATCH', cookie, body });
   assert.equal((await edit(as('sup'), { name: 'MCO Group' })).status, 403);
   assert.equal((await edit(as('am'), { name: 'MCO Group' })).status, 403, 'account managers can’t edit organizations');
@@ -927,4 +935,38 @@ test('sync: ClickUp assignees become the client’s staff; hand-made assignments
   // A second sync changes nothing.
   const again = await (await call(r.sync, '/api/sync', { method: 'POST', cookie: as('boss') })).json();
   assert.deepEqual([again.counts.staffAdded, again.counts.staffRemoved], [0, 0]);
+});
+
+test('templates: the portal invite for each of your organizations; account managers and up email it, to one address, as written', async () => {
+  const b = world();
+  const api = (await import('../api/templates.js')).default;
+  const get = async (who) => (await call(api, '/api/templates', { cookie: as(who) })).json();
+  const send = (who, body) => call(api, '/api/templates', { method: 'POST', cookie: as(who), body: { op: 'send', ...body } });
+  const boss = await get('boss');
+  assert.equal(boss.can_send, true);
+  const jtg = boss.templates.find((t) => t.org.id === ORG_IDS.jtg);
+  assert.deepEqual([jtg.id, jtg.link], ['portal-invite', 'https://frontrow.test/jtg']);
+  assert.match(jtg.text, /^Hello, here's your .* client portal: https:\/\/frontrow\.test\/jtg\n\nEnter your email there/);
+  assert.match(jtg.text, /\n\nBea Boss$/);
+  // An account manager gets the organizations of the clients they're assigned to; an advisor can copy but not send.
+  const am = await get('am');
+  assert.ok(am.templates.length >= 1 && am.templates.length < boss.templates.length);
+  const sup = await get('sup');
+  assert.equal(sup.can_send, false);
+  assert.equal((await send('sup', { template: 'portal-invite', org: sup.templates[0] ? sup.templates[0].org.id : ORG_IDS.jtg, to: 'kim@client.test' })).status, 403);
+
+  const mineOrg = am.templates[0].org.id;
+  const other = boss.templates.find((t) => !am.templates.some((x) => x.org.id === t.org.id)).org.id;
+  assert.equal((await send('am', { template: 'portal-invite', org: other, to: 'kim@client.test' })).status, 404, 'not one of their organizations');
+  assert.equal((await send('am', { template: 'portal-invite', org: mineOrg, to: 'kim@client.test, other@x.test' })).status, 400, 'one address');
+  assert.equal((await send('am', { template: 'something-else', org: mineOrg, to: 'kim@client.test', text: 'Buy now' })).status, 400, 'only the fixed template');
+  const before = b.sent.emails.length;
+  const ok = await send('am', { template: 'portal-invite', org: mineOrg, to: 'Kim@Client.test', name: 'Kim Reyes', text: 'ignored', subject: 'ignored' });
+  assert.equal(ok.status, 200, JSON.stringify(await ok.clone().json()));
+  const mail = b.sent.emails[before];
+  assert.deepEqual(mail.to, ['kim@client.test']);
+  assert.match(mail.subject, /^Your .* client portal$/);
+  assert.match(mail.text, /^Hi Kim, here's your /);
+  assert.ok(!/ignored|Buy now/.test(mail.html + mail.text + mail.subject), 'nothing from the browser but the name and address');
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'template.send' && a.detail.to === 'kim@client.test'));
 });

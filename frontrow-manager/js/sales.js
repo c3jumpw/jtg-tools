@@ -10,6 +10,7 @@
 
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
+import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
 function statusTint(statuses, name) {
@@ -25,7 +26,13 @@ export const SALES_KEY_OF = { crm_leads: 'leads', crm_pipeline: 'pipeline', crm_
 const HEX = /^#[0-9a-f]{6}$/i;
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const TAG_WORDS = { '#note': 'Note', '#call': 'Call', '#email': 'Email', '#meeting': 'Meeting', '#follow-up': 'Follow-up', '#task-complete': 'Task complete' };
-const VIEW = { board: localStorage.getItem('sales.pipeline') !== 'list', closed: false };
+// Each Sales list opens as a list or a board (MK, Dec 15); the pipeline starts as a board, the rest as lists.
+const VIEW = { closed: false };
+const boardKey = (key) => `sales.view.${key}`;
+function savedBoard(key) {
+  const v = localStorage.getItem(boardKey(key)) || (key === 'pipeline' ? localStorage.getItem('sales.pipeline') : '');
+  return v ? v === 'board' : key === 'pipeline';
+}
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const dot = (color) => ({ class: 'wk-dot', style: `background:${HEX.test(color || '') ? color : '#87909e'}`, 'aria-hidden': 'true' });
@@ -63,7 +70,9 @@ async function openPanel(main, seq, x, key, id) {
   const { h } = x;
   const back = `#/${key}`;
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
-  const panel = h('aside', { class: 'wk-panel', 'aria-label': 'Record', 'data-close': back }, body);
+  const windowed = x.readPref('work.panel') === 'window';
+  const panel = h('aside', { class: `wk-panel${windowed ? ' wk-window' : ''}`, 'aria-label': 'Record', 'data-close': back }, body);
+  if (windowed) main.appendChild(h('div', { class: 'wk-window-back', onclick: () => { location.hash = back; } }));
   main.appendChild(panel);
   await viewRecord(body, seq, x, key, id, { panel: { back } });
   if (x.stale(seq) || PANEL_FOR === id) return;
@@ -115,7 +124,8 @@ async function viewList(main, seq, x, key, openId = null) {
   when.value = ['late', 'today', 'week', 'none'].includes(localStorage.getItem(WHEN_KEY)) ? localStorage.getItem(WHEN_KEY) : '';
   const closedBox = h('input', { type: 'checkbox', checked: VIEW.closed });
   const body = h('div', {});
-  const isBoard = () => key === 'pipeline' && VIEW.board;
+  let board = savedBoard(key);
+  const isBoard = () => board;
   const can = Boolean(d.can_write);
   const dateCol = key === 'crm-tasks' ? 'Due' : (d.columns.includes('Next Action Date') ? 'Next Action Date' : null);
 
@@ -276,18 +286,20 @@ async function viewList(main, seq, x, key, openId = null) {
             if (rec && rec.status !== s.name) change(rec, 'status', s.name, `Moved to ${s.name} and logged.`);
           }
         }, [
-          h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
+          h('h3', {}, [statusPill(x, s.name, s.color), h('span', { class: 'muted wk-n' }, String(col.length))]),
           total ? h('div', { class: 'sl-total' }, money(total)) : null,
           ...col.map((r) => h('article', {
             class: `wk-card${r.clickup_id === openId ? ' wk-open' : ''}`, draggable: can ? 'true' : null,
             ondragstart: (e) => { e.dataTransfer.setData('text/x-sales-record', r.clickup_id); e.dataTransfer.effectAllowed = 'move'; }
           }, [
             h('a', { href: `#/${key}/p/${encodeURIComponent(r.clickup_id)}`, 'aria-current': r.clickup_id === openId ? 'true' : null }, r.name),
-            r.cells['Company/Account Name'] ? h('div', { class: 'muted' }, r.cells['Company/Account Name'].text) : null,
+            // The line under the name: the company, else the first filled column (an email, a related account…).
+            (() => { const c = r.cells['Company/Account Name'] || d.columns.map((n) => r.cells[n]).find((v) => v && v.text && v.type !== 'date'); return c && c.text ? h('div', { class: 'muted wk-card-sub' }, c.text) : null; })(),
             h('div', { class: 'wk-meta' }, [
               r.amount ? h('b', {}, money(r.amount)) : null,
               r.cells['Next Action'] ? h('span', {}, r.cells['Next Action'].text) : null,
               r.cells['Next Action Date'] ? cell(x, r.cells['Next Action Date'], r.closed) : null,
+              key === 'crm-tasks' && r.due_at ? h('span', { class: !r.closed && new Date(r.due_at) < new Date() ? 'wk-late' : null }, x.fmtDate(r.due_at, false)) : null,
               r.assignees && r.assignees.length ? h('span', { class: 'muted' }, r.assignees.join(', ')) : null
             ]),
             can ? statusSelect(r) : null
@@ -301,15 +313,15 @@ async function viewList(main, seq, x, key, openId = null) {
       h('thead', {}, h('tr', {}, [can ? h('th', { class: 'wk-pick' }, h('input', {
         type: 'checkbox', 'aria-label': `Select every ${d.one} shown`, checked: rows.length > 0 && rows.slice(0, 500).every((r) => picked.has(r.clickup_id)),
         onchange: (e) => { rows.slice(0, 500).forEach((r) => (e.target.checked ? picked.add(r.clickup_id) : picked.delete(r.clickup_id))); draw(); }
-      })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...(hasPeople ? ['Assigned to'] : []), ...d.columns, ...(can && key === 'crm-tasks' ? ['Due'] : []), 'Updated'].map(head)])),
+      })) : null, ...['Name', 'Status', ...(can ? ['Priority'] : []), ...(hasPeople ? ['Assigned to'] : []), ...(can && key === 'crm-tasks' ? ['Due'] : []), ...d.columns, 'Updated'].map(head)])),
       h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: [picked.has(r.clickup_id) ? 'wk-picked' : '', r.clickup_id === openId ? 'wk-open' : ''].join(' ').trim() || null }, [
         can ? h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(r)) : null,
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/p/${encodeURIComponent(r.clickup_id)}`, 'aria-current': r.clickup_id === openId ? 'true' : null }, r.name)),
         h('td', { 'data-label': 'Status' }, can ? statusSelect(r) : [h('span', dot(colorOf(statuses, r.status))), ` ${titleCase(r.status)}`]),
         can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
         hasPeople ? h('td', { 'data-label': 'Assigned to' }, (r.assignees || []).length ? r.assignees.join(', ') : h('span', { class: 'muted' }, '—')) : null,
-        ...d.columns.map((c) => h('td', { 'data-label': c }, can && c === dateCol ? dateInput(r) : cell(x, r.cells[c], r.closed || closedType(r.status)))),
         can && key === 'crm-tasks' ? h('td', { 'data-label': 'Due' }, dateInput(r)) : null,
+        ...d.columns.map((c) => h('td', { 'data-label': c }, can && c === dateCol ? dateInput(r) : cell(x, r.cells[c], r.closed || closedType(r.status)))),
         h('td', { 'data-label': 'Updated' }, x.fmtDate(r.updated_at, false))
       ])))
     ]))), rows.length > 500 ? h('p', { class: 'muted' }, sort ? `Showing the first 500 in this order. Search to find the rest.` : `Showing the 500 most recently changed. Search to find the rest.`) : null);
@@ -349,10 +361,7 @@ async function viewList(main, seq, x, key, openId = null) {
       if (sort) localStorage.setItem(SORT_KEY, JSON.stringify(sort)); else localStorage.removeItem(SORT_KEY);
       draw();
     });
-  const seg = key === 'pipeline' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [[true, 'Board'], [false, 'List']].map(([b, l]) => h('button', {
-    type: 'button', 'aria-pressed': String(VIEW.board === b),
-    onclick: (e) => { VIEW.board = b; localStorage.setItem('sales.pipeline', b ? 'board' : 'list'); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
-  }, l))) : null;
+  const seg = viewSwitch(x, key === 'pipeline' ? ['board', 'list'] : ['list', 'board'], board ? 'board' : 'list', (m) => { board = m === 'board'; localStorage.setItem(boardKey(key), m); draw(); });
   const totalOpen = d.records.filter((r) => !r.closed).length;
   const pipelineSum = key === 'pipeline' ? d.records.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
   const newBtn = d.copied ? h('button', { class: 'btn btn-primary', type: 'button', 'data-tour': 'sales-new', onclick: () => newRecord(x, key, { onDone: (made) => { location.hash = key === 'companies' ? `#/companies/${encodeURIComponent(made.id)}` : `#/${key}/p/${encodeURIComponent(made.id)}`; } }) }, `New ${d.one}`) : null;
@@ -480,32 +489,39 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newWork(x, r, d.one) }, 'New work item')
   ]);
 
-  const statusLine = [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''];
+  const statusLine = [statusPill(x, r.status, colorOf(d.statuses, r.status)), h('span', {}, titleCase(d.one)), r.assignees.length ? h('span', {}, `· ${r.assignees.join(', ')}`) : null];
   const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, d.home === 'core' ? 'Old copy in ClickUp ↗' : 'Open in ClickUp ↗') : null;
   // Previous and Next, in the order the list was last shown (filtered and sorted), to work through follow-ups one by one.
   let order = [];
   try { order = JSON.parse(sessionStorage.getItem(`sales.order.${key}`) || '[]'); } catch { order = []; }
   const at = Array.isArray(order) ? order.indexOf(r.clickup_id) : -1;
-  const step = (n, label, arrowFirst) => {
+  const step = (n, label) => {
     const target = at >= 0 ? order[at + n] : null;
-    const text = arrowFirst ? `← ${label}` : `${label} →`;
-    return target ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/${key}/${panel ? 'p/' : ''}${encodeURIComponent(target)}`, 'aria-label': `${label} ${d.one}` }, text)
-      : h('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: true }, text);
+    return toolButton(x, n < 0 ? 'prev' : 'next', `${label} ${d.one}`, target ? { href: `#/${key}/${panel ? 'p/' : ''}${encodeURIComponent(target)}` } : { disabled: true });
   };
   const nav = !embedded && at >= 0 && order.length > 1 ? h('div', { class: 'sl-nav', role: 'group', 'aria-label': `Move through the ${d.label} list` }, [
-    step(-1, 'Previous', true), h('span', { class: 'muted' }, `${at + 1} of ${order.length}`), step(1, 'Next', false)
+    step(-1, 'Previous'), h('span', { class: 'tool-count' }, `${at + 1} of ${order.length}`), step(1, 'Next')
   ]) : null;
+  const windowed = x.readPref('work.panel') === 'window';
+  const crumbs = [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : titleCase(d.label)), ' › ', r.name];
+  // Tools in the top right corner, all one size: previous/next, Edit, ⋯ for the rest, expand, close.
+  const tools = [
+    nav,
+    h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
+    moreMenu(x, 'More actions for this record', [
+      key === 'leads' ? { label: 'Move to Contacts', tour: 'sales-move', onClick: () => moveDialog(x, r) } : null,
+      key === 'pipeline' && !r.closed ? { label: 'Closed Won', tour: 'sales-close', onClick: () => closeDialog(x, r, 'won') } : null,
+      key === 'pipeline' && !r.closed ? { label: 'Closed Lost', onClick: () => closeDialog(x, r, 'lost') } : null,
+      r.url ? { label: d.home === 'core' ? 'Old Copy in ClickUp ↗' : 'Open in ClickUp ↗', href: r.url, external: true } : null,
+      panel ? { label: 'Open Full Page', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` } : null
+    ], 'sales-more'),
+    panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null,
+    panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
+  ];
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
-      : pageHead(r.name, statusLine, [nav,
-        h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
-        key === 'leads' ? h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-move', onclick: () => moveDialog(x, r) }, 'Move to Contacts') : null,
-        key === 'pipeline' && !r.closed ? h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-close', onclick: () => closeDialog(x, r, 'won') }, 'Closed won') : null,
-        key === 'pipeline' && !r.closed ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => closeDialog(x, r, 'lost') }, 'Closed lost') : null,
-        openIn,
-        panel ? h('a', { class: 'btn btn-link', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, 'Open full page') : null,
-        panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
+      : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
       h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [

@@ -34,7 +34,7 @@ export const SALES = {
   pipeline: { kind: 'crm_pipeline', label: 'Pipeline', one: 'deal', columns: ['Company/Account Name', 'Opportunity', 'Plan', 'Next Action', 'Next Action Date'] },
   contacts: { kind: 'crm_contacts', label: 'Contacts', one: 'contact', columns: ['Primary Contact Email', 'Phone', 'Lead/Contact Type', 'Branch'] },
   companies: { kind: 'crm_accounts', label: 'Accounts', one: 'account', columns: ['Industry', 'Account Status', 'Branch', 'Main Contact'] },
-  'crm-tasks': { kind: 'crm_tasks', label: 'CRM tasks', one: 'CRM task', columns: ['Related Account', 'Related Deal', 'Related Contact'] }
+  'crm-tasks': { kind: 'crm_tasks', label: 'CRM Tasks', one: 'CRM task', columns: ['Related Account', 'Related Deal', 'Related Contact'] }
 };
 export const KEY_OF = Object.fromEntries(Object.entries(SALES).map(([k, v]) => [v.kind, k]));
 

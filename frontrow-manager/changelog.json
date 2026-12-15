@@ -1059,6 +1059,71 @@
       "slides": [
         "mobile-more"
       ]
+    },
+    {
+      "id": "core-new-look",
+      "date": "2026-12-15",
+      "version": "3.38",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "A new look: the Core logo and brighter colors",
+      "summary": "MKC Core has its new logo and a lighter look built from the logo's blues. The menu and the area around your work are a soft grey and the workspace is white, as in ClickUp. Menu icons are one matching set, and buttons, tabs and role names read in Title Case.",
+      "details": [
+        "The workspace uses the whole window now, so wide tables show more columns.",
+        "Scrollbars inside the menu and panels are thin and grey.",
+        "Date and number boxes match the other fields."
+      ],
+      "slides": [
+        "welcome",
+        "dashboard"
+      ]
+    },
+    {
+      "id": "work-sales-dialed-in",
+      "date": "2026-12-15",
+      "version": "3.39",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Work and Sales: boards everywhere, tidier headers, drag the spaces list",
+      "summary": "Every Sales list (Leads, Contacts, CRM Tasks, as well as the Pipeline) opens as a list or a board. An item's or record's tools now sit in its top right corner, all one size, and a click on the page beside an open panel closes it. Drag the edge of Work's spaces list to change its width.",
+      "details": [
+        "On a Sales record: arrows for previous and next, Edit, and a ⋯ menu with Move to Contacts, Closed Won, Closed Lost, Open in ClickUp and Open Full Page.",
+        "Statuses show as colored pills over each group and board column.",
+        "A CRM task's Due date sits beside its status instead of at the far edge of the table.",
+        "List, Board and Calendar are one switch with icons in Work and Sales."
+      ],
+      "slides": [
+        "work-item-tools",
+        "work-room",
+        "sales",
+        "sales-record"
+      ]
+    },
+    {
+      "id": "menu-orgs-templates-guides",
+      "date": "2026-12-15",
+      "version": "3.40",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Menu changes: Front Row, Templates & Prompts, Guides in tabs",
+      "summary": "Client Management now holds Accounts and Templates & Prompts, with Front Row beneath it for Access Requests, Portal Users and My Organizations. Templates has the client portal invite for each of your organizations, to copy or send. Guides opens in tabs, with a box to find one.",
+      "details": [
+        "My Organizations shows the organizations you work in and is view-only. Super admins add and edit organizations and branches in the Admin Console, under Organizations.",
+        "Send a template to an email address and MKC Core emails it in the organization's colours; type a phone number and your own messages app opens with the text ready.",
+        "Sending is for account managers and up, 20 an hour each, and is recorded in the audit log."
+      ],
+      "slides": [
+        "prompts",
+        "orgs",
+        "settings-orgs",
+        "guide"
+      ]
     }
   ]
 }

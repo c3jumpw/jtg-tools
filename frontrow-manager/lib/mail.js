@@ -104,6 +104,23 @@ Android (Chrome): open the link, tap the ⋮ menu, then Install app or Add to Ho
   return { subject, html: layout(org, inner, env), text };
 }
 
+/** "Here's your client portal": sent from MKC Core's Templates & Prompts when
+ *  someone on the team invites a person by email (frontrow-manager/lib/templates.js). */
+export function inviteText({ org, portalUrl, name, sender }) {
+  const hello = name ? `Hi ${String(name).trim().split(/\s+/)[0]},` : 'Hello,';
+  return `${hello} here's your ${org.name} client portal: ${portalUrl}\n\nEnter your email there and we'll email you a sign-in link. No password needed. If it says there's no account for your email yet, ask for access on that page and we'll approve it.${sender ? `\n\n${sender}` : ''}`;
+}
+export function inviteEmail({ org, portalUrl, name, sender }, env) {
+  const subject = `Your ${org.name} client portal`;
+  const hello = name ? `Hi ${String(name).trim().split(/\s+/)[0]},` : 'Hello,';
+  const inner = h1(`Your ${org.name} client portal`) +
+    p(`${esc(hello)} ${sender ? `${esc(sender)} at ${esc(org.name)}` : esc(org.name)} has a client portal for you: your updates, tasks and reports in one place.`) +
+    button(org, portalUrl, 'Open your portal') +
+    p('Enter your email there and we’ll email you a sign-in link. No password needed.') +
+    small('If it says there’s no account for your email yet, ask for access on that page and your team will approve it.');
+  return { subject, html: layout(org, inner, env), text: inviteText({ org, portalUrl, name, sender }) };
+}
+
 const TYPE_WORDS = { update: 'update', task: 'task for you', guide: 'guide', report: 'report', meeting: 'meeting recap' };
 const quote = (t) => `<div style="margin:0 0 18px;padding:14px 16px;background:#F6F7F9;border-radius:10px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-wrap">${esc(t)}</div>`;
 

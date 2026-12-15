@@ -61,7 +61,7 @@ const SHOTS = {
   'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
   'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },
   'portal-users': { as: 'manager', hash: '#/accounts' },
-  prompts: { as: 'am', hash: '#/prompts' },
+  prompts: { as: 'am', hash: '#/prompts', then: async (page) => { await page.waitForSelector('.tpl-card'); } },
   requests: { as: 'manager', hash: '#/requests' },
   work: { as: 'manager', hash: `#/work/p/${WK.jtgTasks}`, then: async (page) => { await page.waitForSelector('table.data tbody tr'); await page.waitForTimeout(200); } },
   'my-work': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('.mw-grid'); await page.waitForTimeout(200); } },
@@ -113,6 +113,7 @@ const SHOTS = {
   team: { as: 'boss', hash: '#/team' },
   changelog: { as: 'boss', hash: '#/changelog' },
   'settings-roles': { as: 'boss', hash: '#/admin/roles' },
+  'settings-orgs': { as: 'boss', hash: '#/admin/orgs', then: async (page) => { await page.waitForSelector('.org-card'); } },
   'settings-demo': { as: 'boss', hash: '#/admin/demo' },
   'settings-ai': { as: 'boss', hash: '#/admin/ai' },
   'settings-core': { as: 'boss', hash: '#/admin/core' },
@@ -151,7 +152,7 @@ const SHOTS = {
   'sales-move': {
     as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
     then: async (page) => {
-      await page.waitForSelector('[data-tour="sales-move"]');
+      await page.click('[data-tour="sales-more"] > summary');
       await page.click('[data-tour="sales-move"]');
       await page.waitForSelector('.modal .sl-choice');
       await page.locator('.modal .sl-new-checks input[value="Client"]').check();
@@ -161,7 +162,7 @@ const SHOTS = {
   'sales-close': {
     as: 'boss', hash: `#/pipeline/${SALE.deal}`,
     then: async (page) => {
-      await page.waitForSelector('[data-tour="sales-close"]');
+      await page.click('[data-tour="sales-more"] > summary');
       await page.click('[data-tour="sales-close"]');
       await page.waitForSelector('.modal input[type="checkbox"]');
       await page.locator('.modal input[type="checkbox"]').first().check();

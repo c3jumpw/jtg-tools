@@ -399,6 +399,8 @@ const NAV_GROUPS = [
   { id: 'day', label: 'My Day' },
   { id: 'sales', label: 'Sales & Operations' },
   { id: 'clients', label: 'Client Management' },
+  // Still part of Client Management: the client portal's own pages, under a sub-heading (MK, Dec 15).
+  { id: 'frontrow', label: 'Front Row', sub: true },
   { id: 'team', label: 'Team' }
 ];
 
@@ -414,13 +416,13 @@ function navItems() {
     rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', group: 'sales' } : null,
     { id: 'clients', label: 'Accounts', group: 'clients' },
-    can('manageClients') ? { id: 'requests', label: 'Requests', group: 'clients' } : null,
-    { id: 'accounts', label: 'Portal Users', group: 'clients' },
-    { id: 'orgs', label: 'Organizations', group: 'clients' },
-    { id: 'prompts', label: 'Prompt Library', group: 'clients' },
+    { id: 'prompts', label: 'Templates & Prompts', group: 'clients' },
+    can('manageClients') ? { id: 'requests', label: 'Access Requests', group: 'frontrow' } : null,
+    { id: 'accounts', label: 'Portal Users', group: 'frontrow' },
+    { id: 'orgs', label: 'My Organizations', group: 'frontrow' },
     (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', group: 'team' } : null,
     rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', group: 'team' } : null,
-    { id: 'guide', label: 'Guide', group: 'team' }
+    { id: 'guide', label: 'Guides', group: 'team' }
   ].filter(Boolean);
 }
 
@@ -445,7 +447,7 @@ function renderApp() {
   const mini = readPref('nav.mini') === '1';
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
     h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
-    h('nav', {}, navGroups(items).map((g) => h('div', { class: 'nav-group' }, [
+    h('nav', {}, navGroups(items).map((g) => h('div', { class: g.sub ? 'nav-group nav-sub' : 'nav-group' }, [
       h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
       h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null }, [
         h('span', { class: 'icon' }, icon(i.id)), h('span', { class: 'nav-label' }, i.label)
@@ -498,7 +500,7 @@ function renderApp() {
     dashboard: () => viewDashboard(main, seq),
     changelog: () => viewChangelog(main, seq),
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
-    guide: () => viewGuide(main, seq),
+    guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
@@ -540,7 +542,7 @@ function moreSheet(items, active, inConsole) {
   const go = (e) => { if (e.target.closest('a')) close(); };
   const sheet = h('div', { class: 'msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menu', onclick: go }, [
     h('div', { class: 'msheet-head' }, [h('b', {}, 'Menu'), h('button', { type: 'button', class: 'btn btn-link', onclick: close }, 'Close')]),
-    ...navGroups(items).map((g) => h('div', { class: 'msheet-group' }, [
+    ...navGroups(items).map((g) => h('div', { class: g.sub ? 'msheet-group msheet-sub' : 'msheet-group' }, [
       h('div', { class: 'msheet-label' }, g.label),
       ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
     ])),
@@ -1318,36 +1320,55 @@ async function viewRequests(main, seq) {
 
 /* ---------- Organizations ---------- */
 
+/** My Organizations: the organizations this person works in, to look at and to share their
+ *  sign-in pages. Nothing is changed here; super admins edit them in the Admin Console (MK, Dec 15). */
 async function viewOrgs(main, seq) {
-  document.title = 'Organizations · MKC Core';
+  document.title = 'My Organizations · MKC Core';
   try { await loadOrgs(); } catch (e) { if (!stale(seq)) showError(main, e); return; }
   if (stale(seq)) return;
-  const actions = can('manageTeam') ? [h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editOrg(null) }, '+ Add organization')] : [];
+  const mine = ORGS.list.filter((o) => o.mine !== false && o.active !== false);
   fill(main,
-    pageHead('Organizations', 'Each organization has its own branded sign-in page. Share its link with clients.', actions),
-    h('div', { class: 'stack' }, ORGS.list.map((o) => {
-      const b = o.branding || {};
-      return h('section', { class: 'card org-card' }, [
-        h('div', { class: 'org-top' }, [
-          b.logo ? h('img', { class: 'org-logo', src: frontrowAsset(b.logo), alt: '' }) : h('span', { class: 'org-mono', style: `background:${b.ink || '#15161D'}` }, (o.clickupLabel || o.name).slice(0, 3)),
-          h('div', { class: 'org-titles' }, [h('h2', {}, o.name), h('div', { class: 'muted' }, `${o.activeCompanies} active of ${o.companies} clients · ClickUp Branch: ${o.clickupLabel || '—'}${o.active ? '' : ' · switched off'}`)]),
-          can('manageClients') ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => editOrg(o) }, 'Edit') : null
-        ]),
-        h('div', { class: 'org-link' }, [
-          h('span', { class: 'label' }, 'Client sign-in page'),
-          h('a', { href: o.portalUrl, target: '_blank', rel: 'noopener noreferrer' }, o.portalUrl.replace(/^https:\/\//, '')),
-          copyButton(o.portalUrl, 'Copy link')
-        ]),
-        h('div', { class: 'swatches', 'aria-label': 'Colours' }, ['ink', 'accent', 'highlight'].map((k) => b[k] ? h('span', { class: 'swatch', title: `${k} ${b[k]}` }, [h('i', { style: `background:${b[k]}` }), k]) : null)),
-        h('h3', { class: 'branches-title' }, ['Branches ', h('span', { class: 'muted' }, `(${o.branches.length})`)]),
-        o.branches.length ? h('ul', { class: 'branch-list' }, o.branches.map((br) => h('li', { class: br.active ? '' : 'off' }, [
-          br.logo ? h('span', { class: `btile btile-${br.tile}` }, h('img', { src: frontrowAsset(br.logo), alt: '' })) : h('span', { class: 'btile btile-text' }, br.name.slice(0, 2)),
-          h('span', { class: 'branch-name' }, [br.name, h('span', { class: 'muted' }, br.clickupValue ? ` · ClickUp: ${br.clickupValue}` : ' · not linked to ClickUp')]),
-          can('manageClients') ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, br) }, 'Edit') : null
-        ]))) : h('p', { class: 'muted' }, 'No branches.'),
-        can('manageClients') ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, null) }, '+ Add branch') : null
-      ]);
-    })));
+    pageHead('My Organizations', 'The organizations you work in. Each has its own branded sign-in page: share its link with clients.',
+      isSuper() ? [h('a', { class: 'btn btn-secondary', href: '#/admin/orgs' }, 'Edit in the Admin Console')] : []),
+    mine.length ? h('div', { class: 'stack' }, mine.map((o) => orgCard(o, false)))
+      : h('div', { class: 'empty' }, 'You aren’t assigned to a client yet, so no organization shows here. A manager assigns you to clients.'));
+}
+
+/** Admin Console → Organizations: every organization and its branches, to add and edit. */
+async function settingsOrgs(body, seq) {
+  try { await loadOrgs(); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  fill(body,
+    h('div', { class: 'org-admin-head' }, [
+      h('p', { class: 'sub' }, 'Every organization and its branches: names, sign-in pages, colours and logos. The team sees their own, view-only, under My Organizations.'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editOrg(null) }, '+ Add organization')
+    ]),
+    h('div', { class: 'stack' }, ORGS.list.map((o) => orgCard(o, true))));
+}
+
+/** One organization's card. manage: with its Edit and Add buttons (the Admin Console). */
+function orgCard(o, manage) {
+  const b = o.branding || {};
+  return h('section', { class: 'card org-card' }, [
+    h('div', { class: 'org-top' }, [
+      b.logo ? h('img', { class: 'org-logo', src: frontrowAsset(b.logo), alt: '' }) : h('span', { class: 'org-mono', style: `background:${b.ink || '#15161D'}` }, (o.clickupLabel || o.name).slice(0, 3)),
+      h('div', { class: 'org-titles' }, [h('h2', {}, o.name), h('div', { class: 'muted' }, `${o.activeCompanies} active of ${o.companies} clients${manage ? ` · ClickUp Branch: ${o.clickupLabel || '—'}` : ''}${o.active ? '' : ' · switched off'}`)]),
+      manage ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => editOrg(o) }, 'Edit') : null
+    ]),
+    h('div', { class: 'org-link' }, [
+      h('span', { class: 'label' }, 'Client sign-in page'),
+      h('a', { href: o.portalUrl, target: '_blank', rel: 'noopener noreferrer' }, o.portalUrl.replace(/^https:\/\//, '')),
+      copyButton(o.portalUrl, 'Copy link')
+    ]),
+    manage ? h('div', { class: 'swatches', 'aria-label': 'Colours' }, ['ink', 'accent', 'highlight'].map((k) => b[k] ? h('span', { class: 'swatch', title: `${k} ${b[k]}` }, [h('i', { style: `background:${b[k]}` }), k]) : null)) : null,
+    h('h3', { class: 'branches-title' }, ['Branches ', h('span', { class: 'muted' }, `(${(manage ? o.branches : o.branches.filter((br) => br.active)).length})`)]),
+    o.branches.length ? h('ul', { class: 'branch-list' }, (manage ? o.branches : o.branches.filter((br) => br.active)).map((br) => h('li', { class: br.active ? '' : 'off' }, [
+      br.logo ? h('span', { class: `btile btile-${br.tile}` }, h('img', { src: frontrowAsset(br.logo), alt: '' })) : h('span', { class: 'btile btile-text' }, br.name.slice(0, 2)),
+      h('span', { class: 'branch-name' }, [br.name, manage ? h('span', { class: 'muted' }, br.clickupValue ? ` · ClickUp: ${br.clickupValue}` : ' · not linked to ClickUp') : null]),
+      manage ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, br) }, 'Edit') : null
+    ]))) : h('p', { class: 'muted' }, 'No branches.'),
+    manage ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, null) }, '+ Add branch') : null
+  ]);
 }
 
 // Organization images live in the client app; show them from there.
@@ -1919,7 +1940,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
 /* ---------- Prompt library ---------- */
 
 function viewPrompts(main, seq, focusId) {
-  document.title = 'Prompt library · MKC Core';
+  document.title = 'Templates & Prompts · MKC Core';
   const sender = state.me.fullName && !state.me.fullName.includes('@') ? state.me.fullName : '';
   const cards = FORMATS.map((f) => {
     const text = buildPrompt(f.id, { sender });
@@ -1946,8 +1967,14 @@ function viewPrompts(main, seq, focusId) {
       h('pre', {}, text)
     ]);
   });
-  fill(main, 
-    pageHead('Prompt library', `Three prompts that turn rough notes into a client-ready page. Version ${PROMPT_VERSION}.`),
+  // Templates: ready-made messages to copy or send (lib/templates.js), filled in once they load.
+  const templates = h('div', { class: 'tpl-list', 'data-tour': 'templates' }, h('div', { class: 'loading' }, 'Loading…'));
+  api('/api/templates').then((d) => { if (!stale(seq)) fill(templates, templateCards(d)); }).catch((e) => { if (!stale(seq)) fill(templates, h('p', { class: 'form-err' }, (e && e.message) || 'The templates didn’t load.')); });
+  fill(main,
+    pageHead('Templates & Prompts', 'Messages you send often, ready to copy or send, and the prompts that turn rough notes into a client-ready page.'),
+    h('h2', { class: 'section-h' }, 'Templates'),
+    templates,
+    h('h2', { class: 'section-h' }, ['Prompts ', h('span', { class: 'muted' }, `version ${PROMPT_VERSION}`)]),
     h('section', { class: 'card', style: 'margin-bottom:16px' }, [
       h('h2', {}, 'Fastest way: from inside an update'),
       h('ol', { class: 'steps', style: 'margin-top:8px' }, [
@@ -1964,6 +1991,44 @@ function viewPrompts(main, seq, focusId) {
     const el = document.getElementById(`prompt-${focusId}`);
     if (el) setTimeout(() => { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }, 0);
   }
+}
+
+/** The template cards: the message, Copy, and a box to send it to an email or a phone. */
+function templateCards(d) {
+  if (!d.templates.length) return h('div', { class: 'empty' }, 'Templates show for the organizations you work in. You aren’t assigned to a client yet.');
+  return d.templates.map((t) => {
+    const to = h('input', { type: 'text', inputmode: 'email', autocomplete: 'off', placeholder: 'Email or phone number', 'aria-label': `Send “${t.title}” to an email or phone number` });
+    const name = h('input', { type: 'text', autocomplete: 'off', maxlength: 80, placeholder: 'Their first name (optional)', 'aria-label': 'Their first name (optional)' });
+    const sendBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Send');
+    const form = h('form', { class: 'tpl-send', onsubmit: async (e) => {
+      e.preventDefault();
+      const v = to.value.trim();
+      if (!v) { to.focus(); return; }
+      const digits = v.replace(/[^\d+]/g, '');
+      if (!v.includes('@') && digits.replace(/\D/g, '').length >= 7) {
+        // A phone number: MKC Core has no texting service here, so the text opens in this device's own messages app.
+        const text = name.value.trim() ? t.text.replace(/^Hello,/, `Hi ${name.value.trim().split(/\s+/)[0]},`) : t.text;
+        location.href = `sms:${digits}?&body=${encodeURIComponent(text)}`;
+        toast('Opened your messages app with the text ready. On a computer without one, copy the message instead.');
+        return;
+      }
+      if (!d.can_send) { toast('Your role can copy this but not send it. Copy the message instead.', 'err'); return; }
+      sendBtn.disabled = true;
+      try {
+        const r = await api('/api/templates', { method: 'POST', body: { op: 'send', template: t.id, org: t.org.id, to: v, name: name.value.trim() } });
+        toast(`Sent to ${r.to}.`);
+        to.value = ''; name.value = '';
+      } catch (err) { fail(err); } finally { sendBtn.disabled = false; }
+    } }, [to, name, sendBtn]);
+    return h('section', { class: 'card tpl-card' }, [
+      h('h3', {}, t.title),
+      h('p', { class: 'sub' }, t.what),
+      h('pre', { class: 'tpl-text' }, t.text),
+      h('div', { class: 'assist-actions' }, [copyButton(t.text, 'Copy message'), copyButton(t.link, 'Copy link')]),
+      form,
+      h('p', { class: 'hint' }, 'An email goes from MKC Core, in the organization’s colours. A phone number opens your own messages app with the text ready to send.')
+    ]);
+  });
 }
 
 /* ---------- Team ---------- */
@@ -2295,30 +2360,40 @@ async function viewDashboard(main, seq) {
 
 /* ---------- Guide ---------- */
 
-function viewGuide(main) {
-  document.title = 'Guide · MKC Core';
+function viewGuide(main, seq, deckId) {
+  document.title = 'Guides · MKC Core';
   const steps = stepsForMe();
+  // One tab per guide, so a section is a click away instead of a long scroll (MK, Dec 15).
+  const decks = GUIDE_DECKS.map((d) => ({ ...d, steps: steps.filter((s) => s.deck === d.id) })).filter((d) => d.steps.length);
+  const deck = decks.find((d) => d.id === deckId) || decks[0];
+  const find = h('input', { type: 'search', placeholder: 'Find a guide', 'aria-label': 'Find a guide' });
+  const grid = h('div', { class: 'guide-grid' });
+  const card = (s) => h('article', { class: 'card guide-card', id: `guide-${s.id}` }, [
+    h('a', { class: 'guide-pic', href: stepImg(s), target: '_blank', rel: 'noopener', 'aria-label': `${s.title}: open the picture full size` }, h('img', { src: stepImg(s), alt: '', loading: 'lazy' })),
+    h('h3', {}, s.title),
+    h('p', {}, s.body),
+    h('div', { class: 'guide-foot' }, [
+      h('span', { class: 'muted' }, s.min <= 1 ? 'Everyone' : `${ROLE_LABELS[Object.keys(RANK).find((k) => RANK[k] === s.min)]} and up`),
+      h('a', { href: s.route }, 'Show me →')
+    ])
+  ]);
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    // Searching looks through every guide, not only the open tab.
+    const shown = q ? steps.filter((s) => `${s.title} ${s.body}`.toLowerCase().includes(q)) : (deck ? deck.steps : []);
+    fill(grid, shown.length ? shown.map(card) : h('p', { class: 'muted' }, `Nothing matches “${find.value.trim()}”.`));
+    tabs.hidden = Boolean(q);
+  };
+  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Guides' }, decks.map((d) => h('a', { href: `#/guide/${d.id}`, 'aria-current': deck && d.id === deck.id ? 'page' : null }, [titleCase(d.title), h('span', { class: 'tab-n' }, String(d.steps.length))])));
+  find.addEventListener('input', draw);
   fill(main,
-    pageHead('Guide', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}. Pictures are retaken from sample data whenever Frontrow changes.`, [
+    pageHead('Guides', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}, in ${decks.length} guides. Pictures are retaken from sample data whenever MKC Core changes.`, [
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openTour() }, 'Start the tour'),
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await loadChangelog(); const items = CL.entries.filter((e) => e.announce && clForMe(e)).slice(-6).reverse(); if (items.length) openNews(items, 'recent'); else toast('Nothing new for you right now.'); } }, 'What’s new')
     ]),
-    GUIDE_DECKS.map((d) => {
-      const mine = steps.filter((s) => s.deck === d.id);
-      if (!mine.length) return null;
-      return h('section', { class: 'guide-deck' }, [
-        h('h2', {}, d.title),
-        h('div', { class: 'guide-grid' }, mine.map((s) => h('article', { class: 'card guide-card', id: `guide-${s.id}` }, [
-          h('a', { class: 'guide-pic', href: stepImg(s), target: '_blank', rel: 'noopener', 'aria-label': `${s.title}: open the picture full size` }, h('img', { src: stepImg(s), alt: '', loading: 'lazy' })),
-          h('h3', {}, s.title),
-          h('p', {}, s.body),
-          h('div', { class: 'guide-foot' }, [
-            h('span', { class: 'muted' }, s.min <= 1 ? 'Everyone' : `${ROLE_LABELS[Object.keys(RANK).find((k) => RANK[k] === s.min)]} and up`),
-            h('a', { href: s.route }, 'Show me →')
-          ])
-        ])))
-      ]);
-    }));
+    h('div', { class: 'toolbar' }, [find]),
+    tabs, grid);
+  draw();
 }
 
 /* ---------- Admin Console (super admins) ---------- */
@@ -2331,6 +2406,7 @@ async function viewAdmin(main, seq, section) {
     { id: 'demo', label: 'Demo and testing' },
     { id: 'notify', label: 'Notifications' },
     { id: 'ai', label: 'AI drafting' },
+    { id: 'orgs', label: 'Organizations' },
     { id: 'core', label: 'MKC Core' },
     { id: 'map', label: 'System map' }
   ];
@@ -2344,6 +2420,7 @@ async function viewAdmin(main, seq, section) {
   if (section === 'demo') return settingsDemo(body, seq);
   if (section === 'ai') return settingsAi(body, seq);
   if (section === 'notify') return settingsNotify(body, seq);
+  if (section === 'orgs') return settingsOrgs(body, seq);
   if (section === 'core') return settingsCore(body, seq);
   return settingsMap(body, seq);
 }
