@@ -389,7 +389,8 @@ export async function commentPass({ db = DB, env = process.env, deadline = Date.
  */
 export async function runMirror({ db = DB, env = process.env, kind = 'full', deadline = Date.now() + 240_000 } = {}) {
   const cfg = mirrorConfig(env);
-  const opts = { env };
+  // Patient with ClickUp's rate limit: a busy minute just before (the client sync, queued changes) waits it out.
+  const opts = { env, wait: 65 };
   const [run] = await db.insert('core', 'mirror_runs', [{ kind, status: 'running' }]) || [{}];
   const counts = { lists: 0, tasks: 0, gone: 0, links: 0, commentTasks: 0, comments: 0, logs: 0, commentTasksLeft: 0, missingLists: [] };
   try {

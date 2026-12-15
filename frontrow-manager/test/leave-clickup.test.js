@@ -295,3 +295,26 @@ test('the daily job copies comments the nightly pass had no time for, leaving li
   assert.ok(b.db['core.task_comments'].some((c) => c.clickup_comment_id === 'cm-902'));
   assert.ok(!b.db['core.task_comments'].some((c) => c.clickup_comment_id === 'cm-903'), 'a kept list is left alone');
 });
+
+test('a busy ClickUp minute no longer stops the nightly copy: it waits for ClickUp’s reset and goes on', async () => {
+  const { rateLimitWait } = await import('../lib/clickup.js');
+  const H = (o) => new Headers(o);
+  const now = 1_800_000_000_000;
+  assert.equal(rateLimitWait(H({ 'retry-after': '7' }), 10, now), 7);
+  assert.equal(rateLimitWait(H({ 'retry-after': '90' }), 65, now), 65, 'never past the patience given');
+  assert.equal(rateLimitWait(H({ 'x-ratelimit-reset': String(now / 1000 + 40) }), 65, now), 41);
+  assert.equal(rateLimitWait(H({ 'x-ratelimit-reset': String(now / 1000 + 40) }), 10, now), 10, 'a call someone waits on stays short');
+  assert.equal(rateLimitWait(H({}), 10, now), 2);
+
+  const b = world();
+  const real = b.clickup.handle;
+  let refused = 0;
+  // The first two calls hit the limit, as at 02:17 on Dec 15; ClickUp says it resets in a second.
+  b.clickup.handle = async (url, init) => (refused++ < 2
+    ? new Response('{"err":"Rate limit reached","ECODE":"APP_002"}', { status: 429, headers: { 'x-ratelimit-reset': String(Math.ceil(Date.now() / 1000)) } })
+    : real(url, init));
+  const r = await runMirror({});
+  b.clickup.handle = real;
+  assert.notEqual(r.status, 'failed', JSON.stringify(r));
+  assert.ok(r.counts.lists >= 3 && r.counts.tasks >= 4, JSON.stringify(r.counts));
+});

@@ -51,20 +51,35 @@ export function clickupConfig(env = process.env) {
 
 export const clickupAvailable = (env = process.env) => Boolean(env.CLICKUP_API_TOKEN);
 
-/** One ClickUp call. Retries once on a rate limit, honouring Retry-After. */
-export async function cu(path, { method = 'GET', body, env = process.env, fetchImpl = fetch, v3 = false } = {}) {
+/** Seconds to wait after a 429: Retry-After, else until X-RateLimit-Reset (Unix seconds), else 2; at most `most`. */
+export function rateLimitWait(headers, most = 10, nowMs = Date.now()) {
+  const after = headers.get('retry-after');
+  if (after !== null && after !== '' && Number.isFinite(Number(after))) return Math.min(Math.max(0, Number(after)), most);
+  const reset = Number(headers.get('x-ratelimit-reset'));
+  if (Number.isFinite(reset) && reset > 0) return Math.min(Math.max(1, Math.ceil(reset - nowMs / 1000) + 1), most);
+  return Math.min(2, most);
+}
+
+/**
+ * One ClickUp call. On a rate limit (429) it waits for ClickUp's Retry-After,
+ * or else until its X-RateLimit-Reset (ClickUp counts about 100 calls a
+ * minute), and tries again: at most `wait` seconds a time. Calls someone is
+ * waiting on keep the default 10; the nightly copy passes about a minute, so
+ * a busy minute before it (the client sync, queued changes) can't stop it.
+ */
+export async function cu(path, { method = 'GET', body, env = process.env, fetchImpl = fetch, v3 = false, wait = 10 } = {}) {
   const token = env.CLICKUP_API_TOKEN;
   if (!token) throw Object.assign(new Error('ClickUp is not connected (CLICKUP_API_TOKEN is not set).'), { status: 503, code: 'clickup_off' });
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const tries = wait > 10 ? 3 : 2;
+  for (let attempt = 0; attempt < tries; attempt++) {
     // A few calls exist only in ClickUp's v3 API (moving a task to another list).
     const res = await fetchImpl(`${v3 ? API.replace(/v2$/, 'v3') : API}${path}`, {
       method,
       headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
-    if (res.status === 429 && attempt === 0) {
-      const wait = Math.min(Number(res.headers.get('retry-after')) || 2, 10);
-      await new Promise((r) => setTimeout(r, wait * 1000));
+    if (res.status === 429 && attempt < tries - 1) {
+      await new Promise((r) => setTimeout(r, rateLimitWait(res.headers, wait) * 1000));
       continue;
     }
     const text = await res.text();
