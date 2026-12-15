@@ -37,7 +37,7 @@ export const MAP = {
         'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state, the Sales outbox and ClickUp edits to moved lists — the copy of ClickUp work, and where each list lives (ClickUp, or MKC Core once moved)',
         'MKC Core Work (core schema): spaces, folders, projects, items, assignees, space members, the day’s lineup and the office desk’s places',
         'MKC Core keys (core.api_keys): fingerprints of the keys other MKC services use to call MKC Core',
-        'MKC Core digital team (core schema): agents, agent activity, agent files and versions; private storage bucket agent-files. Assistants write from their Claude chats through the Supabase connector'
+        'MKC Core digital team (core schema): agents, agent activity, agent files and versions; private storage bucket agent-files. Assistants write from their Claude chats through the Supabase connector; each has a people row (no sign-in) so Work items can be assigned to it'
       ]
     },
     {
