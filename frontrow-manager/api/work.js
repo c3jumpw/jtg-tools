@@ -1,3 +1,4 @@
+import { setColor, setStatusColor } from '../lib/work-colors.js';
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
@@ -91,5 +92,7 @@ export default route(async (request) => {
   if (op === 'watch') return json(200, await watch(session, body));
   if (op === 'members') return json(200, await setSpaceMembers(session, body));
   if (op === 'fields') return json(200, { project: await setProjectFields(session, body) });
+  if (op === 'color') return json(200, await setColor(session, body));
+  if (op === 'status_color') return json(200, await setStatusColor(session, body));
   return json(400, { error: 'Unknown op.' });
 });

@@ -1019,6 +1019,46 @@
         "The assistants can't sign in to any tool and get no reminder emails.",
         "A new assistant added to MKC Core becomes assignable at the same time."
       ]
+    },
+    {
+      "id": "work-cleaner",
+      "date": "2026-12-15",
+      "version": "3.36",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Work: fewer buttons, colors and more room",
+      "summary": "An item now shows its status at the top, in its color, with everything else in one ⋯ menu, and ⤢ opens it as a window in the middle of the page. Spaces, lists and statuses can each have a color, and the menu and the spaces list fold away on a desktop for more room.",
+      "details": [
+        "Click an item's title to rename it; its description saves when you click away.",
+        "A space's ⋯ menu has Colors; a list's ⋯ menu has Colors & Statuses, Custom Fields, Move to a Folder and Archive List.",
+        "My Work shows each item's list color and its status, in its color. Status dropdowns in Work and Sales are colored too, and wide enough to read.",
+        "« Fold at the foot of the menu folds it to icons; « at the top of the spaces list hides it. Both are remembered in this browser."
+      ],
+      "slides": [
+        "work-item-tools",
+        "work-colors",
+        "work-room"
+      ]
+    },
+    {
+      "id": "menus-title-case-phone",
+      "date": "2026-12-15",
+      "version": "3.37",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Menus in Title Case, and a phone menu at the bottom",
+      "summary": "Menu items and dropdown choices now read in Title Case (Pre-Engagement, Ready for Export, CRM Tasks). On a phone, the menu is a row of icons at the bottom (My Work, Leads, Accounts, Search) with More for everything else.",
+      "details": [
+        "Only how they read changes: statuses and choices are saved as before.",
+        "More opens the whole menu in its groups, with Admin Console and Sign Out."
+      ],
+      "slides": [
+        "mobile-more"
+      ]
     }
   ]
 }

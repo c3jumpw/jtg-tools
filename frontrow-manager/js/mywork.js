@@ -398,6 +398,13 @@ function link(ctx, i, attrs = {}) {
   return i.url ? h('a', { ...attrs, href: i.url, target: '_blank', rel: 'noopener noreferrer' }, `${i.title} ↗`) : h('span', attrs, i.title);
 }
 
+const safeColor = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '#87909e');
+/** The item's status, in Title Case and in its color (sql/020, lib/work-colors.js). */
+function statusChip(x, i) {
+  const c = safeColor(i.status_color);
+  return x.h('span', { class: 'mw-status', style: `border-color:${c};background:${c}22;box-shadow:inset 3px 0 0 ${c}` }, x.titleCase ? x.titleCase(i.status) : i.status);
+}
+
 /** One item: done, title and where, priority, when, ☆ for today's lineup, and a menu to move it. quick: the Inbox's day buttons. */
 function row(ctx, i, { quick = false, up = null } = {}) {
   const { x, today, ready, picked } = ctx;
@@ -408,7 +415,11 @@ function row(ctx, i, { quick = false, up = null } = {}) {
     i.source === 'work'
       ? h('button', { class: 'mw-check', type: 'button', 'aria-label': `Mark “${i.title}” done`, onclick: () => complete(ctx, i) })
       : h('span', { class: 'mw-src', title: 'A CRM record: open it to change its status' }, 'CRM'),
-    h('div', { class: 'mw-text' }, [link(ctx, i, { class: 'mw-title' }), h('div', { class: 'mw-where' }, [i.where, i.recurrence ? ` · repeats ${i.recurrence}` : ''].join(''))]),
+    h('div', { class: 'mw-text' }, [link(ctx, i, { class: 'mw-title' }), h('div', { class: 'mw-where' }, [
+      i.color ? h('span', { class: 'wk-dot', style: `background:${safeColor(i.color)}`, 'aria-hidden': 'true' }) : null,
+      [i.where, i.recurrence ? ` · repeats ${i.recurrence}` : ''].join(''),
+      i.status ? statusChip(x, i) : null
+    ])]),
     PRI_RANK[i.priority] <= 1 ? h('span', { class: `mw-pri mw-pri-${i.priority}` }, i.priority) : null,
     quick ? quickDays(ctx, i) : h('span', { class: `mw-due${late ? ' mw-late' : ''}` }, i.due_day ? dayLabel(i.due_day, today) : 'No date'),
     up ? h('button', { class: 'mw-icon', type: 'button', 'aria-label': `Move “${i.title}” up the lineup`, onclick: up }, '↑') : null,

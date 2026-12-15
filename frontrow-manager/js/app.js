@@ -9,6 +9,7 @@
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
+import { titleCase } from './text.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 
 const app = document.getElementById('app');
@@ -52,9 +53,13 @@ const can = (power) => Boolean(state.me && state.me.can && state.me.can[power]);
 function h(tag, attrs, kids) {
   const el = document.createElement(tag);
   let value;
+  // Every menu option reads in Title Case (js/text.js); what it stands for doesn't change.
+  const option = tag === 'option';
+  if (option && attrs && attrs.value === undefined && typeof kids === 'string') el.setAttribute('value', kids);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
+    if (k === 'label' && tag === 'optgroup') el.setAttribute('label', titleCase(v));
+    else if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
     else if (k === 'value') value = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
@@ -63,7 +68,7 @@ function h(tag, attrs, kids) {
   }
   for (const kid of [].concat(kids == null ? [] : kids)) {
     if (kid == null || kid === false) continue;
-    el.appendChild(typeof kid === 'string' || typeof kid === 'number' ? document.createTextNode(String(kid)) : kid);
+    el.appendChild(typeof kid === 'string' || typeof kid === 'number' ? document.createTextNode(option ? titleCase(String(kid)) : String(kid)) : kid);
   }
   // Set after children so a <select>'s options exist first.
   if (value !== undefined) el.value = value;
@@ -386,7 +391,7 @@ async function signOut() {
 // use, and a group with nothing in it is left out. Settings for MKC Core and
 // Frontrow live in the Admin Console (super admins), not here.
 const NAV_GROUPS = [
-  { id: 'day', label: 'My day' },
+  { id: 'day', label: 'My Day' },
   { id: 'sales', label: 'Sales & Operations' },
   { id: 'clients', label: 'Client Management' },
   { id: 'team', label: 'Team' }
@@ -402,14 +407,14 @@ function navItems() {
     rank() >= RANK.manager ? { id: 'leads', label: 'Leads', icon: '☆', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', icon: '▥', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', icon: '☺', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM tasks', icon: '☑', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', icon: '☑', group: 'sales' } : null,
     { id: 'clients', label: 'Accounts', icon: '▤', group: 'clients' },
     can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉', group: 'clients' } : null,
-    { id: 'accounts', label: 'Portal users', icon: '◉', group: 'clients' },
+    { id: 'accounts', label: 'Portal Users', icon: '◉', group: 'clients' },
     { id: 'orgs', label: 'Organizations', icon: '◆', group: 'clients' },
-    { id: 'prompts', label: 'Prompt library', icon: '✎', group: 'clients' },
+    { id: 'prompts', label: 'Prompt Library', icon: '✎', group: 'clients' },
     (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰', group: 'team' } : null,
-    rank() >= RANK.manager ? { id: 'changelog', label: 'Change log', icon: '↻', group: 'team' } : null,
+    rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', icon: '↻', group: 'team' } : null,
     { id: 'guide', label: 'Guide', icon: '?', group: 'team' }
   ].filter(Boolean);
 }
@@ -431,49 +436,46 @@ function renderApp() {
   const active = activeNav();
   const me = state.me;
 
+  // On a desktop the menu can fold down to its icons, for more room (remembered in this browser).
+  const mini = readPref('nav.mini') === '1';
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
     h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
     h('nav', {}, navGroups(items).map((g) => h('div', { class: 'nav-group' }, [
       h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
-      h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null }, [
-        h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label
+      h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null }, [
+        h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), h('span', { class: 'nav-label' }, i.label)
       ])))
     ]))),
     h('div', { class: 'foot' }, [
       h('div', { class: 'who' }, me.fullName || me.email),
-      h('div', {}, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role)),
+      h('div', { class: 'role' }, me.previewing ? `${ROLE_LABELS[me.role] || me.role} (preview)` : (ROLE_LABELS[me.role] || me.role)),
       // Super admins only. The server refuses every Admin Console action to
       // anyone else, so this link is never the only lock.
-      isSuper() ? h('a', { class: 'admin-link', href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [
-        h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), 'Admin Console'
+      isSuper() ? h('a', { class: 'admin-link', href: '#/admin', 'aria-current': inConsole ? 'page' : null, title: mini ? 'Admin Console' : null }, [
+        h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), h('span', { class: 'nav-label' }, 'Admin Console')
       ]) : null,
-      h('button', { type: 'button', onclick: signOut }, 'Sign out')
+      h('button', { type: 'button', class: 'signout', onclick: signOut }, 'Sign Out'),
+      h('button', {
+        type: 'button', class: 'nav-fold', 'aria-pressed': String(mini), 'aria-label': mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
+        title: mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
+        onclick: () => { writePref('nav.mini', mini ? '' : '1'); renderApp(); }
+      }, mini ? '»' : '« Fold')
     ])
   ]);
 
-  const mobileSelect = h('select', {
-    'aria-label': 'Go to',
-    onchange: (e) => {
-      if (e.target.value === '__signout') { e.target.value = active; signOut(); return; }
-      location.hash = `#/${e.target.value}`;
-    }
-  }, [
-    ...navGroups(items).map((g) => h('optgroup', { label: g.label }, g.items.map((i) => h('option', { value: i.id }, i.label)))),
-    isSuper() ? h('optgroup', { label: 'Super admins' }, h('option', { value: 'admin' }, 'Admin Console')) : null,
-    h('option', { value: '__signout' }, 'Sign out')
-  ]);
-  mobileSelect.value = inConsole ? 'admin' : active;
+  // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
-    mobileSelect
+    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : ((items.find((i) => i.id === active) || {}).label || ''))
   ]);
+  const tabs = tabBar(items, active, inConsole);
 
   const main = h('main', { class: 'main', id: 'main', tabindex: '-1' }, h('div', { class: 'loading' }, 'Loading…'));
   const previewBar = me.previewing ? h('div', { class: 'preview-bar', role: 'status' }, [
     h('span', {}, ['Previewing as ', h('b', {}, ROLE_LABELS[me.role] || me.role), '. You see what they see, plus the demo client.']),
     h('button', { class: 'btn btn-sm', type: 'button', onclick: () => setPreview('') }, 'Stop preview')
   ]) : null;
-  fill(app, h('div', { class: 'app-shell' }, [sidebar, h('div', {}, [previewBar, mobilenav, main])]));
+  fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs]));
 
   const seq = ++state.renderSeq;
   const views = {
@@ -505,8 +507,68 @@ function renderApp() {
 
 const stale = (seq) => seq !== state.renderSeq;
 
+/* ---------- the phone menu: icons along the bottom ---------- */
+
+// Line icons (24 px, stroke) for the phone's bottom bar.
+const TAB_ICON = {
+  work: 'M20 6 9 17l-5-5',
+  dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  leads: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  clients: 'M3 7h18M3 12h18M3 17h12',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-3.5-3.5',
+  more: 'M5 12h.01M12 12h.01M19 12h.01'
+};
+const tabIcon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', TAB_ICON[name]);
+  svg.appendChild(path);
+  return svg;
+};
+
+/** Up to four places this person uses most, then More (everything, in its groups). */
+function tabBar(items, active, inConsole) {
+  const has = (id) => items.some((i) => i.id === id);
+  const picks = [has('work') ? 'work' : 'dashboard', has('leads') ? 'leads' : null, 'clients'].filter((id, n, all) => id && has(id) && all.indexOf(id) === n);
+  const label = (id) => ({ work: 'My Work' }[id] || (items.find((i) => i.id === id) || {}).label || id);
+  const inMore = !inConsole && !picks.includes(active);
+  return h('nav', { class: 'tabbar', 'aria-label': 'Main' }, [
+    ...picks.map((id) => h('a', { href: `#/${id}`, 'aria-current': !inConsole && id === active ? 'page' : null }, [tabIcon(id), h('span', {}, label(id))])),
+    has('work') ? h('button', { type: 'button', onclick: () => openSearch(WORK_KIT) }, [tabIcon('search'), h('span', {}, 'Search')]) : null,
+    h('button', { type: 'button', 'data-tour': 'mobile-more', 'aria-haspopup': 'dialog', 'aria-current': inMore || inConsole ? 'page' : null, onclick: () => moreSheet(items, active, inConsole) }, [tabIcon('more'), h('span', {}, 'More')])
+  ]);
+}
+
+/** Everything in the menu, in its groups, as a sheet from the bottom. */
+function moreSheet(items, active, inConsole) {
+  if (document.querySelector('.modal-back')) return;
+  const prevFocus = document.activeElement;
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); if (prevFocus && prevFocus.focus) prevFocus.focus(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const go = (e) => { if (e.target.closest('a')) close(); };
+  const sheet = h('div', { class: 'msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menu', onclick: go }, [
+    h('div', { class: 'msheet-head' }, [h('b', {}, 'Menu'), h('button', { type: 'button', class: 'btn btn-link', onclick: close }, 'Close')]),
+    ...navGroups(items).map((g) => h('div', { class: 'msheet-group' }, [
+      h('div', { class: 'msheet-label' }, g.label),
+      ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label]))
+    ])),
+    isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), 'Admin Console'])]) : null,
+    h('div', { class: 'msheet-foot' }, [h('span', { class: 'muted' }, state.me.fullName || state.me.email), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
+  ]);
+  const back = h('div', { class: 'modal-back msheet-back', onclick: (e) => { if (e.target === back) close(); } }, sheet);
+  document.body.appendChild(back);
+  document.addEventListener('keydown', onKey);
+  const first = sheet.querySelector('a[aria-current=page]') || sheet.querySelector('a');
+  if (first) first.focus();
+}
+
+/** A per-browser setting (folded menus, the item window); storage can be off, so never fatal. */
+function readPref(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
+function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
+
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
+const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }

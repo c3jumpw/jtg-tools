@@ -35,7 +35,10 @@ export async function viewWork(main, seq, x, a, b, c) {
   if (x.stale(seq)) return;
   // The page sits beside the sidebar; each view fills `content`.
   const content = x.h('div', { class: 'wk-content' }, x.h('div', { class: 'loading' }, 'Loading…'));
-  x.fill(main, x.h('div', { class: 'wk-layout' }, [sidebar(x, spaces, a, b), content]));
+  // On a desktop the spaces list can be hidden for more room (« in it, ☰ Spaces to bring it back).
+  const folded = x.readPref('work.nav') === 'folded';
+  const unfold = x.h('button', { class: 'btn btn-secondary btn-sm wk-unfold', type: 'button', onclick: () => { x.writePref('work.nav', ''); x.renderApp(); } }, '☰ Spaces & Lists');
+  x.fill(main, x.h('div', { class: `wk-layout${folded ? ' wk-folded' : ''}` }, [sidebar(x, spaces, a, b), x.h('div', { class: 'wk-content-wrap' }, [folded ? unfold : null, content])]));
   if (a === 'i' && b) { PANEL_FOR = null; return viewItem(content, seq, x, b); }
   // An item can open in a side panel beside a project (#/work/p/<project>/<item>),
   // a space (#/work/s/<space>/<item>) or My Work (#/work/m/<item>), as in ClickUp.
@@ -55,7 +58,10 @@ let PANEL_FOR = null;
 async function openPanel(content, seq, x, id, back) {
   const { h } = x;
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
-  const panel = h('aside', { class: 'wk-panel', 'aria-label': 'Item', 'data-close': back }, body);
+  // A side panel, or a window in the middle of the page (⤢ in the item; remembered per browser).
+  const windowed = x.readPref('work.panel') === 'window';
+  const panel = h('aside', { class: `wk-panel${windowed ? ' wk-window' : ''}`, 'aria-label': 'Item', 'data-close': back }, body);
+  if (windowed) content.appendChild(h('div', { class: 'wk-window-back', onclick: () => { location.hash = back; } }));
   content.appendChild(panel);
   await viewItem(body, seq, x, id, { back });
   if (x.stale(seq) || PANEL_FOR === id) return;
@@ -69,7 +75,7 @@ async function openPanel(content, seq, x, id, back) {
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.querySelector('.modal-back')) return;
-    const menu = document.querySelector('details.wk-assign[open]');
+    const menu = document.querySelector('details.wk-assign[open], details.wk-more[open]');
     if (menu) { e.preventDefault(); menu.open = false; const sm = menu.querySelector('summary'); if (sm) sm.focus(); return; }
     if (e.target && e.target.matches && e.target.matches('textarea, input[type=text], input[type=number], input:not([type])')) return;
     const p = document.querySelector('.wk-panel');
@@ -84,7 +90,7 @@ if (typeof document !== 'undefined') {
   });
   // A click outside an open assignee menu closes it (and saves it).
   document.addEventListener('click', (e) => {
-    document.querySelectorAll('details.wk-assign[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+    document.querySelectorAll('details.wk-assign[open], details.wk-more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
   });
 }
 
@@ -131,10 +137,10 @@ function sidebar(x, spaces, a, b) {
   const { h, badge } = x;
   const here = (kind, id) => (a === kind && b === id ? 'page' : null);
   const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)').matches : true;
-  const proj = (p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
-    h('span', dot(((p.statuses || [])[0] || {}).color)), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
-  ]));
   const spaceBlock = (s) => {
+    const proj = (p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
+      h('span', dot(listColor(p, s))), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
+    ]));
     const lists = s.projects.filter((p) => p.kind !== 'ideas');
     const bulbs = s.projects.filter((p) => p.kind === 'ideas');
     const folders = (s.folders || []).map((f) => ({ ...f, projects: lists.filter((p) => p.folder_id === f.id) }));
@@ -142,7 +148,7 @@ function sidebar(x, spaces, a, b) {
     const loose = lists.filter((p) => !inFolder.has(p.id));
     const openFolder = (f) => f.projects.some((p) => here('p', p.id));
     return h('div', { class: 'wk-nav-space' }, [
-      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.name, s.private ? badge('Private', 'archived') : null]),
+      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, s.name, s.private ? badge('Private', 'archived') : null]),
       ...folders.map((f) => h('details', { class: 'wk-nav-folder', open: openFolder(f) || null }, [
         h('summary', {}, [h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
         f.projects.length ? h('ul', {}, f.projects.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.')
@@ -157,16 +163,19 @@ function sidebar(x, spaces, a, b) {
   };
   const foldersOn = spaces.some((s) => Array.isArray(s.folders));
   return h('details', { class: 'wk-nav', open: wide || null }, [
-    h('summary', {}, 'Spaces and lists'),
+    h('summary', {}, 'Spaces & Lists'),
     h('nav', { 'aria-label': 'Work spaces' }, [
-      h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
+      h('div', { class: 'wk-nav-top' }, [
+        h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
+        h('button', { class: 'wk-nav-fold', type: 'button', 'aria-label': 'Hide the spaces list', title: 'Hide the spaces list', 'data-tour': 'work-fold', onclick: () => { x.writePref('work.nav', 'folded'); x.renderApp(); } }, '«')
+      ]),
       h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox') ? 'page' : null }, 'My Work'),
       h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, 'Inbox'),
       ...spaces.map(spaceBlock),
       isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
         h('summary', { class: 'btn btn-link wk-nav-new' }, '+ New'),
         h('div', { class: 'wk-nav-menu' }, [
-          h('button', { type: 'button', onclick: () => newProject(x, spaces) }, 'List (project)'),
+          h('button', { type: 'button', onclick: () => newProject(x, spaces) }, 'List'),
           foldersOn ? h('button', { type: 'button', onclick: () => newFolder(x, spaces) }, 'Folder') : null,
           isSuperRole(x) ? h('button', { type: 'button', onclick: () => newSpace(x) }, 'Space') : null
         ])
@@ -196,10 +205,13 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   document.title = `${s.name} · Work · MKC Core`;
   const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
   const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} list${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
-    isSuperRole(x) && !s.private ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editMembers(x, s) }, s.members === null || s.members === undefined ? 'Team members' : `Team members (${s.members})`) : null,
-    isLead(x) && s.archived_projects ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => showArchived(x, s) }, `Archived (${s.archived_projects})`) : null,
-    isLead(x) && Array.isArray(s.folders) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newFolder(x, spaces, s.id) }, 'New folder') : null,
-    isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New list') : null
+    isLead(x) ? moreMenu(x, 'Space settings', [
+      { label: 'Colors', onClick: () => colorsDialog(x, s) },
+      isSuperRole(x) && !s.private ? { label: s.members === null || s.members === undefined ? 'Team Members' : `Team Members (${s.members})`, onClick: () => editMembers(x, s) } : null,
+      Array.isArray(s.folders) ? { label: 'New Folder', onClick: () => newFolder(x, spaces, s.id) } : null,
+      s.archived_projects ? { label: `Archived Lists (${s.archived_projects})`, onClick: () => showArchived(x, s) } : null
+    ], 'work-colors') : null,
+    isLead(x) ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newProject(x, spaces, s.slug) }, 'New List') : null
   ], [h('a', { href: '#/work' }, 'Work'), ' › ', s.name]);
   if (!s.projects.length && !(s.folders || []).length) { fill(main, head, h('div', { class: 'empty' }, 'Nothing in this space yet. Make a folder or a list to start.')); return; }
 
@@ -254,6 +266,84 @@ const isSuperRole = (x) => (x.me() || {}).role === 'super_admin';
 const spaceOf = (id) => SPACES.find((s) => s.id === id);
 const nameOf = (id) => (PEOPLE && PEOPLE.get(id)) || 'Someone';
 const initials = (name) => String(name).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+/** A list's color: its own, else its space's, else its first status's. */
+const listColor = (p, s) => p.color || (s && s.color) || ((p.statuses || [])[0] || {}).color;
+
+/** One ⋯ menu for a page's or an item's less-used actions, instead of a row of buttons.
+ *  entries: { label, onClick } or { label, href, external }, danger: true for the last, destructive one. */
+function moreMenu(x, label, entries, tour) {
+  const { h } = x;
+  const list = entries.filter(Boolean);
+  if (!list.length) return null;
+  const menu = h('details', { class: 'wk-more', ...(tour ? { 'data-tour': tour } : {}) });
+  const close = () => { menu.open = false; };
+  // Open towards the side with room, inside the panel or window it's in.
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    const pop = menu.querySelector('.wk-more-menu');
+    menu.classList.remove('wk-more-right');
+    const box = (menu.closest('.wk-panel') || document.documentElement).getBoundingClientRect();
+    if (pop.getBoundingClientRect().left < box.left + 4) menu.classList.add('wk-more-right');
+  });
+  menu.append(
+    h('summary', { class: 'btn btn-secondary', 'aria-label': label, title: label }, '⋯'),
+    h('div', { class: 'wk-more-menu', role: 'menu' }, list.map((e) => (e.href
+      ? h('a', { role: 'menuitem', href: e.href, ...(e.external ? { target: '_blank', rel: 'noopener noreferrer' } : {}), onclick: close }, e.label)
+      : h('button', { type: 'button', role: 'menuitem', class: e.danger ? 'wk-danger' : null, onclick: () => { close(); e.onClick(); } }, e.label))))
+  );
+  return menu;
+}
+
+const PALETTE = ['#87909e', '#e5484d', '#f76808', '#d9a300', '#30a46c', '#12a594', '#0091ff', '#3e63dd', '#6e56cf', '#d6409f', '#8d6e63', '#1c2024'];
+
+/** A row of color swatches and a custom pick; calls save(color or null) on a click. */
+function swatches(x, current, label, save) {
+  const { h } = x;
+  const cur = HEX.test(current || '') ? current.toLowerCase() : null;
+  const wrap = h('div', { class: 'wk-swatches', role: 'radiogroup', 'aria-label': label });
+  const mark = (c) => wrap.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.c === (c || ''))));
+  const pick = async (c) => { if (await save(c)) mark(c); };
+  wrap.append(
+    h('button', { type: 'button', class: 'wk-sw wk-sw-none', role: 'radio', 'data-c': '', 'aria-checked': String(!cur), 'aria-label': 'Default', title: 'Default', onclick: () => pick(null) }, '∅'),
+    ...PALETTE.map((c) => h('button', { type: 'button', class: 'wk-sw', role: 'radio', 'data-c': c, 'aria-checked': String(cur === c), style: `background:${c}`, 'aria-label': c, title: c, onclick: () => pick(c) })),
+    h('input', { type: 'color', class: 'wk-sw-pick', value: cur || '#87909e', 'aria-label': `${label}: any color`, title: 'Any color', onchange: (e) => pick(e.target.value) })
+  );
+  return wrap;
+}
+
+/** Colors for a space, its folders and lists, and each list's statuses (lib/work-colors.js).
+ *  onlyList: just that list and its statuses. Each pick saves at once. */
+function colorsDialog(x, space, onlyList = null) {
+  const { h } = x;
+  const save = (body) => async (color) => !!(await send(x, { ...body, color }));
+  const lists = (space.projects || []).filter((p) => !onlyList || p.id === onlyList);
+  const listRow = (p) => h('div', { class: 'wk-color-list' }, [
+    h('div', { class: 'wk-color-row' }, [h('b', {}, p.name), swatches(x, p.color, `${p.name} color`, save({ op: 'color', kind: 'project', id: p.id }))]),
+    h('div', { class: 'wk-color-statuses' }, (p.statuses || []).map((st) => h('div', { class: 'wk-color-row wk-color-status' }, [
+      h('span', {}, x.titleCase ? x.titleCase(st.name) : st.name),
+      swatches(x, st.color, `${st.name} status color`, async (color) => !!(await send(x, { op: 'status_color', project: p.id, status: st.name, color })))
+    ])))
+  ]);
+  x.modal({
+    title: onlyList ? `Colors: ${lists[0] ? lists[0].name : 'List'}` : `Colors: ${space.name}`,
+    sub: 'Colors tell spaces, lists and statuses apart in the sidebar, My Work and boards. Each pick saves at once; ∅ goes back to the default.',
+    body: [
+      !onlyList && isSuperRole(x) ? h('div', { class: 'wk-color-row wk-color-space' }, [h('b', {}, `${space.name} (space)`), swatches(x, space.color, `${space.name} space color`, save({ op: 'color', kind: 'space', id: space.id }))]) : null,
+      !onlyList ? (space.folders || []).map((f) => h('div', { class: 'wk-color-row' }, [h('span', {}, `📁 ${f.name}`), swatches(x, f.color, `${f.name} folder color`, save({ op: 'color', kind: 'folder', id: f.id }))])) : null,
+      ...lists.map(listRow)
+    ].flat().filter(Boolean),
+    submitLabel: 'Done',
+    cancel: false,
+    onSubmit: async () => { x.renderApp(); }
+  });
+}
+
+/** A status select or chip in its status's color: a colored edge and a light tint. */
+const statusStyle = (color) => {
+  const c = HEX.test(color || '') ? color : '#87909e';
+  return `border-color:${c};box-shadow:inset 4px 0 0 ${c};background-color:${c}14`;
+};
+
 const dot = (color) => {
   const c = HEX.test(color || '') ? color : '#87909e';
   return { class: 'wk-dot', style: `background:${c}`, 'aria-hidden': 'true' };
@@ -453,7 +543,8 @@ async function viewProject(main, seq, x, id, openId) {
   const body = h('div', {});
   const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, due: dueSel.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened] });
 
-  const statusSelect = (i) => h('select', { class: 'wk-status', 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
+  const colorOfStatus = (name) => (statuses.find((st) => st.name === name) || {}).color;
+  const statusSelect = (i) => h('select', { class: 'wk-status', style: statusStyle(colorOfStatus(i.status)), 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
     statuses.map((s) => h('option', { value: s.name }, s.name)));
   const priSelect = (i) => h('select', { class: `wk-cell wk-pri-${i.priority || 'none'}`, 'aria-label': `Priority of ${i.title}`, value: i.priority || '', onchange: (e) => save(i, 'priority', e.target.value || null, 'Priority changed.') },
     [h('option', { value: '' }, '—'), ...PRI.map((p) => h('option', { value: p }, p))]);
@@ -788,11 +879,14 @@ async function viewProject(main, seq, x, id, openId) {
     onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
   }, l)));
   fill(main,
-    pageHead(d.project.name, d.project.description || null, [
-      isLead(x) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => editFields(x, d.project) }, 'Custom fields') : null,
-      isLead(x) && spaceOf(d.space.id) && Array.isArray(spaceOf(d.space.id).folders) ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => chooseFolder(x, d.project, spaceOf(d.space.id)) }, 'Folder') : null,
-      isLead(x) && !d.project.desk ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => archiveProject(x, d.project, d.space) }, 'Archive list') : null,
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New item')
+    pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], d.project.description || null, [
+      isLead(x) ? moreMenu(x, 'List settings', [
+        spaceOf(d.space.id) ? { label: 'Colors & Statuses', onClick: () => colorsDialog(x, spaceOf(d.space.id), d.project.id) } : null,
+        { label: 'Custom Fields', onClick: () => editFields(x, d.project) },
+        spaceOf(d.space.id) && Array.isArray(spaceOf(d.space.id).folders) ? { label: 'Move to a Folder', onClick: () => chooseFolder(x, d.project, spaceOf(d.space.id)) } : null,
+        !d.project.desk ? { label: 'Archive List', danger: true, onClick: () => archiveProject(x, d.project, d.space) } : null
+      ]) : null,
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New Item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
     h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
@@ -951,7 +1045,8 @@ async function viewItem(main, seq, x, id, panel = null) {
   const upd = async (change, value, msg = 'Saved.') => { const r = await send(x, { op: 'update', id: i.id, change, value }, msg); if (r) x.renderApp(); return r; };
   const me = x.me();
 
-  const status = h('select', { value: i.status, onchange: async (e) => { const r = await upd('status', e.target.value, 'Status changed.'); if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is ready.'); } },
+  const stColor = (d.project.statuses.find((st) => st.name === i.status) || {}).color;
+  const status = h('select', { class: 'wk-status wk-status-top', style: statusStyle(stColor), 'aria-label': 'Status', 'data-tour': 'work-item-status', value: i.status, onchange: async (e) => { const r = await upd('status', e.target.value, 'Status changed.'); if (r && r.item && r.item.next_id) x.toast('Done. The next one in the repeat is ready.'); } },
     d.project.statuses.map((s) => h('option', { value: s.name }, s.name)));
   const pri = h('select', { value: i.priority || '', onchange: (e) => upd('priority', e.target.value || null) }, [h('option', { value: '' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
   const due = h('input', { type: 'date', value: dayOf(i.due_at), onchange: (e) => upd('due', e.target.value) });
@@ -969,7 +1064,8 @@ async function viewItem(main, seq, x, id, panel = null) {
     return h('input', { type, value: v ?? '', step: f.type === 'money' ? '0.01' : null, onchange: (e) => save(e.target.value) });
   };
 
-  const desc = h('textarea', { rows: 6, value: i.body || '', placeholder: 'Add a description' });
+  // Saves when you click away from it, as in ClickUp.
+  const desc = h('textarea', { rows: 6, value: i.body || '', placeholder: 'Add a description', onchange: (e) => upd('body', e.target.value, 'Description saved.') });
   const watching = (i.watcher_ids || []).includes(me.personId);
 
   const checklist = h('section', { class: 'card', 'aria-labelledby': 'wk-cl' }, [
@@ -1013,33 +1109,52 @@ async function viewItem(main, seq, x, id, panel = null) {
     inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true)
   ]);
 
+  // The title: click it (or Enter on it) to rename in place.
+  const titleEl = h('span', { class: 'wk-title', tabindex: '0', role: 'button', title: 'Click to rename', 'aria-label': `${i.title}. Rename` }, i.title);
+  const editTitle = () => {
+    const input = h('input', { type: 'text', class: 'wk-title-input', maxlength: 300, value: i.title, 'aria-label': 'Title' });
+    let done = false;
+    const finish = async (keep) => {
+      if (done) return; done = true;
+      const v = input.value.trim();
+      if (keep && v && v !== i.title) { if (!(await upd('title', v, 'Renamed.'))) input.replaceWith(titleEl); }
+      else input.replaceWith(titleEl);
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } });
+    input.addEventListener('blur', () => finish(true));
+    titleEl.replaceWith(input);
+    input.focus(); input.select();
+  };
+  titleEl.addEventListener('click', editTitle);
+  titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editTitle(); } });
+  const windowed = x.readPref('work.panel') === 'window';
+
   fill(main,
-    pageHead(i.title, null, [
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renameItem(x, i, upd) }, 'Rename'),
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } }, watching ? 'Stop watching' : 'Watch'),
-      h('button', {
-        class: 'btn btn-secondary', type: 'button',
-        onclick: async () => { const r = await send(x, { op: 'duplicate', id: i.id }, 'Copy made.'); if (r && r.item) location.hash = `#/work/p/${d.project.id}/${r.item.id}`; }
-      }, 'Duplicate'),
-      i.parent_id ? null : moveMenu(x, d.project.id, 'Move this item to another project', async (to, p) => {
-        if (!confirm(`Move “${i.title}”${(d.children || []).length ? ' and its sub-items' : ''} to ${p ? p.name : 'that project'}? It keeps a status of the same name there, or takes that project's first status.`)) return;
-        if (await send(x, { op: 'update', id: i.id, change: 'project', value: to }, `Moved to ${p ? p.name : 'the project'}.`)) location.hash = `#/work/p/${to}/${i.id}`;
-      }),
-      i.clickup_url ? h('a', { class: 'btn btn-link', href: i.clickup_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null,
-      h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }, 'Archive'),
-      panel ? h('a', { class: 'btn btn-link', href: `#/work/i/${i.id}` }, 'Open full page') : null,
-      panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null
-    ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, d.project.name)]),
+    pageHead(titleEl, null, [
+      status,
+      moreMenu(x, 'More actions for this item', [
+        { label: watching ? 'Stop Watching' : 'Watch', onClick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } },
+        { label: 'Duplicate', onClick: async () => { const r = await send(x, { op: 'duplicate', id: i.id }, 'Copy made.'); if (r && r.item) location.hash = `#/work/p/${d.project.id}/${r.item.id}`; } },
+        i.parent_id ? null : { label: 'Move to Another List…', onClick: () => moveItemDialog(x, i, d) },
+        { label: 'Rename', onClick: editTitle },
+        i.clickup_url ? { label: 'Open in ClickUp ↗', href: i.clickup_url, external: true } : null,
+        panel ? { label: 'Open Full Page', href: `#/work/i/${i.id}` } : null,
+        { label: 'Archive', danger: true, onClick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }
+      ], 'work-item-more'),
+      panel ? h('button', {
+        class: 'btn btn-secondary wk-panel-size', type: 'button', 'data-tour': 'work-item-expand', 'aria-pressed': String(windowed),
+        'aria-label': windowed ? 'Back to a side panel' : 'Expand to a window', title: windowed ? 'Back to a side panel' : 'Expand to a window',
+        onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); }
+      }, windowed ? '⤡' : '⤢') : null,
+      panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close', title: 'Close (Esc)' }, '×') : null
+    ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, [h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name])]),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [
-        h('section', { class: 'card' }, [
-          field('Description', desc),
-          h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => upd('body', desc.value, 'Description saved.') }, 'Save description')
-        ]),
+        h('section', { class: 'card' }, [field('Description', desc, 'Saves when you click away.')]),
         checklist, subs, time, links, comments
       ]),
       h('aside', { class: 'card wk-item-side', 'aria-label': 'Details' }, [
-        field('Status', status), field('Priority', pri), field('Due', due), field('Start', start),
+        field('Priority', pri), field('Due', due), field('Start', start),
         field('Estimate (minutes)', est), field('Repeat', repeat, i.recurrence ? 'When this is done, the next one is made with the dates moved on.' : null),
         h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Assignees'), h('div', {}, (i.assignee_ids || []).map(nameOf).join(', ') || 'Nobody yet'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => assign(x, i, upd) }, 'Change')]),
         h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
@@ -1051,15 +1166,29 @@ async function viewItem(main, seq, x, id, panel = null) {
   );
 }
 
+/** Move to Another List…: the lists this person can see, by space, in a pop-up. */
+function moveItemDialog(x, i, d) {
+  const { h } = x;
+  const groups = SPACES.map((sp) => [sp, (sp.projects || []).filter((p) => p.id !== d.project.id)]).filter(([, ps]) => ps.length);
+  if (!groups.length) { x.toast('There’s no other list to move it to.', 'err'); return; }
+  const to = h('select', { 'aria-label': 'List' }, groups.map(([sp, ps]) => h('optgroup', { label: sp.name }, ps.map((p) => h('option', { value: p.id }, p.name)))));
+  x.modal({
+    title: `Move “${i.title}”`,
+    sub: `${(d.children || []).length ? 'Its sub-items go with it. ' : ''}It keeps a status of the same name there, or takes that list’s first status.`,
+    body: [x.field('To', to)],
+    submitLabel: 'Move',
+    onSubmit: async () => {
+      const p = SPACES.flatMap((sp) => sp.projects || []).find((q) => q.id === to.value);
+      if (!(await send(x, { op: 'update', id: i.id, change: 'project', value: to.value }, `Moved to ${p ? p.name : 'the list'}.`))) throw new Error('Not moved.');
+      location.hash = `#/work/p/${to.value}/${i.id}`;
+    }
+  });
+}
+
 function inlineAdd(x, label, save, multiline) {
   const { h } = x;
   const input = multiline ? h('textarea', { rows: 2, 'aria-label': label, placeholder: label }) : h('input', { type: 'text', 'aria-label': label, placeholder: label, maxlength: 500 });
   return h('form', { class: 'wk-inline', onsubmit: async (e) => { e.preventDefault(); if (!input.value.trim()) return; if (await save(input.value)) x.renderApp(); } }, [input, h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Add')]);
-}
-
-function renameItem(x, i, upd) {
-  const title = x.h('input', { type: 'text', maxlength: 300, value: i.title });
-  x.modal({ title: 'Rename', body: [x.field('Title', title)], onSubmit: async () => { if (!(await upd('title', title.value))) throw new Error('Not saved.'); } });
 }
 
 function assign(x, i, upd) {
