@@ -1,0 +1,283 @@
+import { select, insert, patch, remove, json, UUID_RE } from './core.js';
+import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueDayOf } from './work.js';
+import { updateRecord } from './sales.js';
+import { waitingFromWork } from './office-desk.js';
+
+/* MKC Core — My Work: one calm place to run the day (sql/014_core_my_work.sql).
+ *
+ *   today        everything My Work shows, in one call: the feed (lib/work.js
+ *                myWork), today's lineup, and for super admins the decisions
+ *                waiting on them, the digital team and today's Daily Sync
+ *   lineup       the up-to-five items a person picks for a day
+ *   someday      put an item away (out of My Work, the Inbox and email) or back
+ *   complete     close a Work item in its project's first closed status
+ *   reschedule   move many due dates at once: Work items and CRM tasks or
+ *                follow-ups (through Sales, so the CRM's rules and log apply)
+ *   done         Work items you closed in the last 14 days
+ *   delegated    open Work items you made that someone else is doing
+ *
+ * The lineup and Someday need sql/014; readiness() says what is switched on,
+ * and until then those answer 409 and My Work works without them. Every
+ * function takes an optional db so tests can pass a fake. */
+
+const REAL = { select, insert, patch, remove };
+const bad = (msg) => json(400, { error: msg });
+const NY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const LINEUP_MAX = 5;
+
+/** Today in New York, YYYY-MM-DD. */
+export const nyToday = (now = Date.now()) => NY_DAY.format(new Date(now));
+
+/** Which parts of sql/014 are in the database: { lineup, someday, folders }. */
+export async function readiness(db = REAL) {
+  const probe = async (table, query) => { try { await db.select('core', table, query); return true; } catch { return false; } };
+  const [lineup, someday, folders] = await Promise.all([
+    probe('work_lineup', 'select=person_id&limit=1'),
+    probe('work_items', 'select=someday_at&limit=1'),
+    probe('work_folders', 'select=id&limit=1')
+  ]);
+  return { lineup, someday, folders };
+}
+
+async function audit(db, session, action, entityId, detail) {
+  try {
+    await db.insert('core', 'audit_log', { actor_person_id: session.personId || null, tool: 'work', action, entity: 'work_item', entity_id: entityId ? String(entityId) : null, detail: detail || {} });
+  } catch (e) {
+    console.error('work audit failed', action, e && e.message);
+  }
+}
+
+/** A thrown answer (a Response) or error as plain words. */
+async function reason(e) {
+  if (e instanceof Response) {
+    try { return (await e.clone().json()).error || `Refused (${e.status}).`; } catch { return `Refused (${e.status}).`; }
+  }
+  return (e && e.message) || 'Something went wrong.';
+}
+
+/* ---------- today ---------- */
+
+/** Everything My Work shows. */
+export async function today(session, db = REAL, now = Date.now()) {
+  const day = nyToday(now);
+  const ready = await readiness(db);
+  const { items } = await myWork(session, db, { someday: ready.someday });
+  const out = { day, ready, items, lineup: ready.lineup && session.personId ? await lineupFor(session, day, db) : [] };
+  if (session.role === 'super_admin') {
+    const [waiting, team, daily] = await Promise.all([waitingSummary(db), digitalTeam(db, now), dailySync(db, day)]);
+    Object.assign(out, { waiting, team, daily });
+  }
+  return out;
+}
+
+/** Items marked as waiting on MK (the office's tag), Work space first. */
+async function waitingSummary(db) {
+  let items = [];
+  try { items = await waitingFromWork(undefined, db); } catch (e) { console.error('waiting read failed', e && e.message); }
+  return {
+    count: items.length,
+    items: items.slice(0, 12).map((i) => ({ id: i.id, name: i.name, url: i.url || null, list: (i.list && i.list.name) || '', source: i.source || 'work' }))
+  };
+}
+
+const STAFF = /^staff\s*[·•.-]\s*(.+?)\s*\(([^)]+)\)\s*$/i;
+
+/** The digital team: each assistant's home list, what's open and overdue there, and when it last reported. */
+async function digitalTeam(db, now) {
+  const lists = await db.select('core', 'lists', 'select=id,name,kind,staff_code&active=eq.true&kind=in.(staff_home,office_run_log)') || [];
+  const homes = lists.filter((l) => l.kind === 'staff_home');
+  if (!homes.length) return [];
+  const open = await db.select('core', 'tasks', `select=list_id,due_at&list_id=in.(${homes.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [];
+  const runLists = lists.filter((l) => l.kind === 'office_run_log');
+  const runs = runLists.length ? await db.select('core', 'tasks', `select=name,clickup_created_at&list_id=in.(${runLists.map((l) => l.id).join(',')})&gone=eq.false&order=clickup_created_at.desc&limit=500`) || [] : [];
+  const lastRun = new Map();
+  for (const r of runs) {
+    const code = String(r.name || '').split(' · ')[0].trim().toUpperCase();
+    if (code && !lastRun.has(code)) lastRun.set(code, r.clickup_created_at || null);
+  }
+  const iso = new Date(now).toISOString();
+  return homes.map((l) => {
+    const m = STAFF.exec(l.name || '');
+    const code = (m ? m[2] : l.staff_code || '').toUpperCase();
+    const mine = open.filter((t) => t.list_id === l.id);
+    return {
+      name: m ? m[1] : l.name, code,
+      open: mine.length, overdue: mine.filter((t) => t.due_at && t.due_at < iso).length,
+      last_run: lastRun.get(code) || null
+    };
+  }).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+}
+
+/** Today's Daily Sync entries (the morning brief, sweeps, the evening wrap), done or not. */
+async function dailySync(db, day) {
+  const lists = await db.select('core', 'lists', 'select=id&active=eq.true&kind=eq.office_daily_sync') || [];
+  if (!lists.length) return [];
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - 864e5).toISOString();
+  const to = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 864e5).toISOString();
+  const rows = await db.select('core', 'tasks', `select=id,name,status,closed,url,due_at&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&due_at=gte.${from}&due_at=lt.${to}&order=due_at.asc&limit=50`) || [];
+  return rows.filter((t) => dueDayOf(t) === day).map((t) => ({ id: t.id, name: t.name, status: t.status, closed: Boolean(t.closed), url: t.url || null }));
+}
+
+/* ---------- the lineup ---------- */
+
+/** A person's lineup for a day, each entry with its title and whether it's done. */
+export async function lineupFor(session, day, db = REAL) {
+  const rows = await db.select('core', 'work_lineup', `select=ref_id,source,sort&person_id=eq.${session.personId}&day=eq.${day}&order=sort.asc`) || [];
+  if (!rows.length) return [];
+  const workIds = rows.filter((r) => r.source === 'work').map((r) => r.ref_id);
+  const crmIds = rows.filter((r) => r.source === 'crm').map((r) => r.ref_id);
+  const items = workIds.length ? await db.select('core', 'work_items', `select=id,title,closed,archived,project_id,priority,due_at,due_has_time&id=in.(${workIds.join(',')})`) || [] : [];
+  const projects = items.length ? await db.select('core', 'work_projects', `select=id,name,space_id&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [] : [];
+  const spaces = projects.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${[...new Set(projects.map((p) => p.space_id))].join(',')})`) || [] : [];
+  const tasks = crmIds.length ? await db.select('core', 'tasks', `select=id,name,closed,gone,clickup_id,list_id,priority,due_at&id=in.(${crmIds.join(',')})`) || [] : [];
+  const lists = tasks.length ? await db.select('core', 'lists', `select=id,name,kind&id=in.(${[...new Set(tasks.map((t) => t.list_id))].join(',')})`) || [] : [];
+  const KEY = { crm_tasks: 'crm-tasks', crm_leads: 'leads', crm_pipeline: 'pipeline', crm_contacts: 'contacts', crm_accounts: 'companies' };
+  const out = [];
+  for (const r of rows) {
+    if (r.source === 'work') {
+      const i = items.find((x) => x.id === r.ref_id);
+      const p = i && projects.find((x) => x.id === i.project_id);
+      const s = p && spaces.find((x) => x.id === p.space_id);
+      if (!i || i.archived || !canSeeSpace(session, s)) continue;
+      out.push({ ref_id: r.ref_id, source: 'work', title: i.title, closed: Boolean(i.closed), where: `${s.name} › ${p.name}`, priority: i.priority, due_day: dueDayOf(i) });
+    } else {
+      const t = tasks.find((x) => x.id === r.ref_id);
+      const l = t && lists.find((x) => x.id === t.list_id);
+      if (!t || t.gone || !l || !canUseWork(session)) continue;
+      out.push({ ref_id: r.ref_id, source: 'crm', title: t.name, closed: Boolean(t.closed), where: l.name, priority: t.priority, due_day: dueDayOf(t), record: KEY[l.kind] && t.clickup_id ? { key: KEY[l.kind], id: t.clickup_id } : null });
+    }
+  }
+  return out;
+}
+
+/** Adds to, takes from or reorders today's lineup. body: { action: add | remove | order, ref_id, source, ids }. */
+export async function setLineup(session, body, db = REAL, now = Date.now()) {
+  if (!session.personId) throw json(403, { error: 'Sign in as a team member to keep a lineup.' });
+  if (!(await readiness(db)).lineup) throw json(409, { error: 'Today’s lineup switches on once the database change (migration 014) is applied.', code: 'not_ready' });
+  const day = nyToday(now);
+  const mine = `person_id=eq.${session.personId}&day=eq.${day}`;
+  const have = await db.select('core', 'work_lineup', `select=ref_id,sort&${mine}&order=sort.asc`) || [];
+  const action = String(body.action || '');
+  if (action === 'order') {
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => have.some((r) => r.ref_id === id)) : [];
+    for (let n = 0; n < ids.length; n++) await db.patch('core', 'work_lineup', `${mine}&ref_id=eq.${ids[n]}`, { sort: n });
+    return { lineup: await lineupFor(session, day, db) };
+  }
+  const ref = String(body.ref_id || '');
+  if (!UUID_RE.test(ref)) throw bad('Choose an item.');
+  if (action === 'remove') {
+    await db.remove('core', 'work_lineup', `${mine}&ref_id=eq.${ref}`);
+    return { lineup: await lineupFor(session, day, db) };
+  }
+  if (action !== 'add') throw bad('Add, remove or order.');
+  if (have.some((r) => r.ref_id === ref)) return { lineup: await lineupFor(session, day, db) };
+  if (have.length >= LINEUP_MAX) throw json(409, { error: `Your lineup already has ${LINEUP_MAX}. Take one off first.`, code: 'full' });
+  const source = body.source === 'crm' ? 'crm' : 'work';
+  if (source === 'work') await loadItem(session, ref, db);
+  else {
+    if (!canUseWork(session)) throw json(403, { error: 'CRM tasks are for managers and super admins.' });
+    const [t] = await db.select('core', 'tasks', `select=id,list_id,gone&id=eq.${ref}`) || [];
+    const [l] = t ? await db.select('core', 'lists', `select=kind&id=eq.${t.list_id}`) || [] : [];
+    if (!t || t.gone || !l || !String(l.kind).startsWith('crm_')) throw json(404, { error: 'That CRM record isn’t in MKC Core.' });
+  }
+  await db.insert('core', 'work_lineup', { person_id: session.personId, day, ref_id: ref, source, sort: have.length });
+  return { lineup: await lineupFor(session, day, db) };
+}
+
+/* ---------- items ---------- */
+
+/** Puts a Work item away for Someday ({ id, on: true }) or brings it back ({ on: false }). */
+export async function setSomeday(session, body, db = REAL) {
+  if (!(await readiness(db)).someday) throw json(409, { error: 'Someday switches on once the database change (migration 014) is applied.', code: 'not_ready' });
+  const { item } = await loadItem(session, body.id, db);
+  const on = body.on !== false;
+  const [row] = await db.patch('core', 'work_items', `id=eq.${item.id}`, { someday_at: on ? new Date().toISOString() : null }) || [];
+  await audit(db, session, on ? 'someday' : 'someday_back', item.id, { title: item.title });
+  return { item: row || { ...item, someday_at: on ? new Date().toISOString() : null } };
+}
+
+/** Closes a Work item in its project's first closed status (a repeating one makes its next). */
+export async function completeItem(session, body, db = REAL) {
+  const { project } = await loadItem(session, body.id, db);
+  const closed = statusesOf(project).find((s) => s.type === 'closed');
+  if (!closed) throw bad('That project has no closed status.');
+  return { item: await updateItem(session, { id: body.id, change: 'status', value: closed.name }, db) };
+}
+
+/**
+ * Moves many due dates at once. body.moves: [{ source: work | crm, id, due, change? }]
+ *   work  id = the Work item's id; due = YYYY-MM-DD or '' to clear
+ *   crm   id = the record's ClickUp id; change = 'due' (a CRM task) or
+ *         'next_action' (a lead or deal); saved through Sales
+ * Each move is tried on its own; the answer says which went through.
+ */
+export async function reschedule(session, body, db = REAL) {
+  const moves = Array.isArray(body.moves) ? body.moves : [];
+  if (!moves.length) throw bad('Nothing to move.');
+  if (moves.length > 60) throw bad('Move at most 60 at a time.');
+  const results = [];
+  for (const m of moves) {
+    const due = String((m && m.due) || '');
+    const id = String((m && m.id) || '');
+    if (due && (!DAY_RE.test(due) || Number.isNaN(Date.parse(due)))) { results.push({ id, ok: false, error: 'Give the date as YYYY-MM-DD.' }); continue; }
+    try {
+      if (m.source === 'crm') {
+        if (!canUseWork(session)) throw json(403, { error: 'CRM records are for managers and super admins.' });
+        await updateRecord(session, { id, change: m.change === 'next_action' ? 'next_action' : 'due', value: due }, db);
+      } else {
+        await updateItem(session, { id, change: 'due', value: due }, db);
+      }
+      results.push({ id, ok: true });
+    } catch (e) {
+      results.push({ id, ok: false, error: await reason(e) });
+    }
+  }
+  return { moved: results.filter((r) => r.ok).length, results };
+}
+
+/** Work items assigned to you that were closed in the last 14 days, newest first. */
+export async function myDone(session, db = REAL, now = Date.now()) {
+  if (!session.personId) return { items: [] };
+  const mine = await db.select('core', 'work_assignees', `select=item_id&person_id=eq.${session.personId}`) || [];
+  if (!mine.length) return { items: [] };
+  const since = new Date(now - 14 * 864e5).toISOString();
+  const rows = (await db.select('core', 'work_items', `select=id,project_id,title,status,completed_at&id=in.(${mine.map((r) => r.item_id).join(',')})&closed=eq.true&archived=eq.false&order=completed_at.desc&limit=500`) || [])
+    .filter((i) => i.completed_at && i.completed_at >= since);
+  return { items: await withPlaces(session, rows, db, (i) => ({ id: i.id, title: i.title, status: i.status, completed_at: i.completed_at })) };
+}
+
+/** Open Work items you made that are assigned to other people (and not to you). */
+export async function delegated(session, db = REAL) {
+  if (!session.personId) return { items: [] };
+  const rows = await db.select('core', 'work_items', `select=id,project_id,title,status,priority,due_at,due_has_time,updated_at&created_by=eq.${session.personId}&closed=eq.false&archived=eq.false&order=updated_at.desc&limit=500`) || [];
+  if (!rows.length) return { items: [] };
+  const who = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${rows.map((r) => r.id).join(',')})`) || [];
+  const people = who.length ? await db.select('core', 'people', `select=id,full_name,email&id=in.(${[...new Set(who.map((w) => w.person_id))].join(',')})`) || [] : [];
+  const name = (id) => { const p = people.find((x) => x.id === id); return p ? p.full_name || p.email : 'Someone'; };
+  const theirs = rows.filter((r) => {
+    const ids = who.filter((w) => w.item_id === r.id).map((w) => w.person_id);
+    return ids.length && !ids.includes(session.personId);
+  });
+  return {
+    items: await withPlaces(session, theirs, db, (i) => ({
+      id: i.id, title: i.title, status: i.status, priority: i.priority, due_day: dueDayOf(i), updated_at: i.updated_at,
+      assignees: who.filter((w) => w.item_id === i.id).map((w) => name(w.person_id))
+    }))
+  };
+}
+
+/** Keeps the items in spaces this person can see, with "Space › Project". */
+async function withPlaces(session, rows, db, shape) {
+  if (!rows.length) return [];
+  const projects = await db.select('core', 'work_projects', `select=id,name,space_id,archived&id=in.(${[...new Set(rows.map((r) => r.project_id))].join(',')})`) || [];
+  const spaces = projects.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${[...new Set(projects.map((p) => p.space_id))].join(',')})`) || [] : [];
+  const out = [];
+  for (const r of rows) {
+    const p = projects.find((x) => x.id === r.project_id);
+    const s = p && spaces.find((x) => x.id === p.space_id);
+    if (!p || p.archived || !canSeeSpace(session, s)) continue;
+    out.push({ ...shape(r), where: `${s.name} › ${p.name}`, project_id: p.id });
+  }
+  return out;
+}

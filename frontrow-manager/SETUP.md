@@ -13,7 +13,8 @@ app in this repo).
   (migrations in `sql/`, all applied: 001 foundation, 002 org logos,
   003 one-click sign-in links, 004 demo client and staff_seen, 005 rhythm,
   review and replies, 006 staff from ClickUp, 007 MKC Core's copy of ClickUp
-  work in schema `core`)
+  work in schema `core`, … 013 space members; **014 My Work (folders, the
+  daily lineup, Someday) is waiting to be applied**)
 - Also hosts **MKC Core**'s server functions for now (see "MKC Core" below)
 
 ## How Frontrow is organised

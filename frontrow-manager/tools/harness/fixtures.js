@@ -3,6 +3,10 @@
  * example.com, which can't receive mail. */
 
 const day = (n) => new Date(Date.UTC(2026, 11, 7) - n * 86400000).toISOString();
+// My Work counts from the real today (New York), so its sample items do too.
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+const rel = (n) => new Date(Date.parse(`${TODAY}T12:00:00Z`) + n * 864e5).toISOString();
+const nextMon = () => { const w = new Date(`${TODAY}T12:00:00Z`).getUTCDay(); return w === 0 ? 1 : 8 - w; };
 
 export const PEOPLE = {
   boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', role: 'super_admin' },
@@ -26,7 +30,8 @@ export const ORG_IDS = O;
 // MKC Core's Work space (task management). Invented spaces, projects and items.
 export const WK = {
   sa: '30000000-0000-4000-8000-000000000001', jtg: '30000000-0000-4000-8000-000000000002', uny: '30000000-0000-4000-8000-000000000003',
-  jtgTasks: '31000000-0000-4000-8000-000000000001', jtgContent: '31000000-0000-4000-8000-000000000002', saTasks: '31000000-0000-4000-8000-000000000003'
+  jtgTasks: '31000000-0000-4000-8000-000000000001', jtgContent: '31000000-0000-4000-8000-000000000002', saTasks: '31000000-0000-4000-8000-000000000003',
+  jtgIdeas: '31000000-0000-4000-8000-000000000004', jtgFolder: '36000000-0000-4000-8000-000000000001'
 };
 export const UP = {
   results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
@@ -142,7 +147,18 @@ export function seed() {
     // The CRM lists hold the invented Sales records below; the office lists, plain sample tasks.
     'core.tasks': [
       ...salesRecords(),
-      ...CORE_LISTS.slice(5).flatMap(([listId], j) => Array.from({ length: [1, 6, 4, 3, 2][j] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(j + 5).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${j + 5}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false })))
+      ...CORE_LISTS.slice(5).flatMap(([listId], j) => Array.from({ length: [1, 6, 4, 3, 2][j] || 1 }, (_, n) => ({ id: `ce000000-0000-4000-8${String(j + 5).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id: `smp${j + 5}x${n}`, list_id: listId, name: `Sample task ${n + 1}`, gone: false }))),
+      // The office's items for Bea (invented): two decisions waiting on her, today's morning brief, and Nova's open work.
+      ...[
+        ['Approve the December newsletter draft', 9, ['waiting-on-mk'], rel(-1)],
+        ['Choose a photo for the spring flyer', 9, ['waiting-on-mk'], rel(1)],
+        ['Morning brief', 5, [], rel(0)],
+        ['Midday sweep', 5, [], rel(0)]
+      ].map(([name, list, tags, due], n) => ({
+        id: `ce000000-0000-4000-8099-${String(n).padStart(12, '0')}`, clickup_id: `smpl-office-${n}`, list_id: CORE_LISTS[list][0], name, description: '', status: 'to do', status_type: 'open', closed: false,
+        priority: null, due_at: due, assignees: [], assignee_ids: [PEOPLE.boss.id], tags, custom_fields: [], url: `https://app.clickup.com/t/smpl-office-${n}`, gone: false, archived: false,
+        clickup_created_at: day(2), clickup_updated_at: day(1), comments_stale: false, synced_at: day(0)
+      })),
     ],
     'core.task_comments': salesActivity(),
     'core.task_links': salesLinks(),
@@ -263,19 +279,36 @@ function workSeed() {
     item(5, WK.jtgTasks, 'Proposal page for Pinecrest HOA', 'in review', 'done', { priority: 'high' }),
     item(6, WK.jtgContent, 'Why small businesses lose leads after 5 PM', 'copy in progress', 'active', { tags: ['blog'] }),
     item(7, WK.jtgContent, 'Client story: a bakery that doubled bookings', 'idea', 'open'),
-    item(8, WK.saTasks, 'Plan the first-quarter hiring', 'to do', 'open', { priority: 'high' })
+    item(8, WK.saTasks, 'Plan the first-quarter hiring', 'to do', 'open', { priority: 'high' }),
+    // My Work's sample day, dated from the real today: one due today, a heavy Monday, two with no date, an idea.
+    item(9, WK.jtgTasks, 'Call Harbor Bakery about the menu photos', 'to do', 'open', { due_at: rel(0) }),
+    item(10, WK.jtgTasks, 'Draft the January newsletter', 'to do', 'open', { priority: 'high', due_at: rel(nextMon()) }),
+    item(11, WK.jtgTasks, 'Renew the domain for Sunrise Yoga', 'to do', 'open', { due_at: rel(nextMon()) }),
+    item(12, WK.saTasks, 'Review the new advisor’s first week', 'to do', 'open', { due_at: rel(nextMon()) }),
+    item(13, WK.jtgTasks, 'Update the pricing page', 'in progress', 'active', { due_at: rel(nextMon()) }),
+    item(14, WK.saTasks, 'Book a venue for the team day', 'to do', 'open', { priority: 'urgent', due_at: rel(nextMon()) }),
+    item(15, WK.saTasks, 'Tidy the shared drive', 'to do', 'open'),
+    item(16, WK.jtgTasks, 'Fix the booking confirmation emails', 'to do', 'open', { priority: 'high' }),
+    item(17, WK.jtgIdeas, 'A short video series for new clients', 'idea', 'open'),
+    item(18, WK.saTasks, 'Send the December invoices', 'to do', 'open', { due_at: rel(2), recurrence: 'monthly' })
   ];
-  const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss']];
+  const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss'],
+    [1, 'boss'], [9, 'boss'], [10, 'boss'], [11, 'boss'], [12, 'boss'], [13, 'boss'], [14, 'boss'], [15, 'boss'], [16, 'boss'], [17, 'boss'], [18, 'boss']];
   return {
     'core.work_spaces': [space(WK.sa, 'super-admin', 'Super Admin', true, 0), space(WK.jtg, 'jtg', 'JTG', false, 2), space(WK.uny, 'unywebs', 'Unywebs', false, 3)],
     'core.work_projects': [
-      proj(WK.jtgTasks, WK.jtg, 'Admin Tasks & Projects', 'tasks', tasks, 0, [{ key: 'client_budget', name: 'Client budget', type: 'money' }]),
+      { ...proj(WK.jtgTasks, WK.jtg, 'Admin Tasks & Projects', 'tasks', tasks, 0, [{ key: 'client_budget', name: 'Client budget', type: 'money' }]), folder_id: WK.jtgFolder },
       proj(WK.jtgContent, WK.jtg, 'Content Strategy', 'content', content, 1),
       proj(WK.saTasks, WK.sa, 'Projects & Tasks', 'tasks', tasks, 0),
+      { ...proj(WK.jtgIdeas, WK.jtg, 'Lightbulb', 'ideas', [{ name: 'idea', type: 'open', color: '#87909e' }, { name: 'parked', type: 'closed', color: '#a18072' }], 6) },
       // Archived, to show JTG › Archived. Invented.
       { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) }
     ],
     'core.work_items': items,
+    // Folders (sql/014): JTG keeps its client lists in one.
+    'core.work_folders': [{ id: WK.jtgFolder, space_id: WK.jtg, name: 'Client work', sort: 0, archived: false, created_by: P.boss.id, created_at: day(20), updated_at: day(20) }],
+    // Bea's lineup for today.
+    'core.work_lineup': [items[8], items[0], items[13]].map((i, n) => ({ person_id: P.boss.id, day: TODAY, ref_id: i.id, source: 'work', sort: n, added_at: rel(0) })),
     'core.work_assignees': assign.map(([n, who]) => ({ item_id: items[n - 1].id, person_id: P[who].id })),
     'core.work_checklist': [
       { id: '33000000-0000-4000-8000-000000000001', item_id: items[0].id, body: 'Pull the booking numbers', done: true, done_by: P.manager.id, done_at: day(1), sort: 1, created_at: day(2) },

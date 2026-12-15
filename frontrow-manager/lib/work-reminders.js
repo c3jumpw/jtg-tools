@@ -49,8 +49,9 @@ export async function planWorkReminders({ db = DB, env = process.env, now = Date
   const items = (await db.select('core', 'work_items', `select=id,project_id,title,due_at,due_has_time&closed=eq.false&archived=eq.false&due_at=lt.${until}&order=due_at.asc&limit=5000`) || [])
     .filter((i) => { const d = dueDay(i); return d && d <= today; });
   if (!items.length) return plan;
-  const projects = await db.select('core', 'work_projects', `select=id,name,archived&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [];
-  const project = new Map(projects.filter((p) => !p.archived).map((p) => [p.id, p]));
+  const projects = await db.select('core', 'work_projects', `select=id,name,kind,archived&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [];
+  // Lightbulb lists (kind 'ideas') stay out, as in My Work: ideas aren't due.
+  const project = new Map(projects.filter((p) => !p.archived && p.kind !== 'ideas').map((p) => [p.id, p]));
   const live = items.filter((i) => project.has(i.project_id));
   if (!live.length) return plan;
   const assignees = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${live.map((i) => i.id).join(',')})`) || [];

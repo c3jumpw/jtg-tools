@@ -64,7 +64,7 @@ export function schemaFromMigration(sqlPath) {
     }
     tables[m[1]] = cols;
   }
-  const add = /alter table (frontrow\.\w+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g;
+  const add = /alter table ((?:frontrow|core)\.\w+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g;
   while ((m = add.exec(sql))) if (tables[m[1]] && !tables[m[1]].includes(m[2])) tables[m[1]].push(m[2]);
   for (const v of Object.keys(VIEWS)) if (sql.includes(`create view ${v} `)) tables[v] = VIEWS[v].cols;
   return tables;
@@ -101,7 +101,8 @@ const UNIQUE = {
   'core.tasks': [['clickup_id']],
   'core.task_comments': [['clickup_comment_id']],
   'core.task_links': [['from_task_id', 'to_clickup_id', 'field_name']],
-  'core.mirror_state': [['key']]
+  'core.mirror_state': [['key']],
+  'core.work_lineup': [['person_id', 'day', 'ref_id']]
 };
 
 function splitTop(s) {
@@ -370,6 +371,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (table === 'core.task_comments') Object.assign(d, { author_clickup_id: null, author_name: '', author_email: null, body: '', is_log: false, log_what: null, log_who: null, log_ai: false, log_when: null, synced_at: now });
     if (table === 'core.mirror_runs') Object.assign(d, { kind: 'full', started_at: now, finished_at: null, status: 'running', counts: {}, error: null });
     if (table === 'core.mirror_state') Object.assign(d, { value: {} });
+    if (table === 'core.work_folders') Object.assign(d, { sort: 0, archived: false, created_by: null });
+    if (table === 'core.work_lineup') Object.assign(d, { sort: 0, added_at: now });
     return { ...d, ...row };
   }
 

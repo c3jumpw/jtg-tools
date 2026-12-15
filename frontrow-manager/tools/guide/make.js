@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO, UP, SALE } from '../harness/fixtures.js';
+import { CO, UP, SALE, WK } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
@@ -63,7 +63,13 @@ const SHOTS = {
   'portal-users': { as: 'manager', hash: '#/accounts' },
   prompts: { as: 'am', hash: '#/prompts' },
   requests: { as: 'manager', hash: '#/requests' },
-  work: { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('.wk-proj'); } },
+  work: { as: 'manager', hash: `#/work/p/${WK.jtgTasks}`, then: async (page) => { await page.waitForSelector('table.data tbody tr'); await page.waitForTimeout(200); } },
+  'my-work': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('.mw-grid'); await page.waitForTimeout(200); } },
+  'my-work-inbox': { as: 'boss', hash: '#/work/t/inbox', then: async (page) => { await page.waitForSelector('.mw-intro'); await page.waitForTimeout(200); } },
+  'work-folders': {
+    as: 'manager', hash: `#/work/s/${WK.jtg}`,
+    then: async (page) => { await page.waitForSelector('.wk-folder'); await page.locator('.wk-nav-newmenu > summary').click(); await page.waitForTimeout(200); }
+  },
   'work-archived': {
     as: 'manager', hash: '#/work/s/30000000-0000-4000-8000-000000000002',
     then: async (page) => { await page.getByRole('button', { name: /^Archived/ }).click(); await page.waitForSelector('.modal .wk-arch-row'); await page.waitForTimeout(200); }
