@@ -7,6 +7,11 @@
 // a Lead if they're new, and logs the booking as a comment on their
 // record so it shows up in their history.
 //
+// With MKC_CORE_INTAKE_KEY set, MKC Core is asked first (api/_lib/core.ts):
+// once the CRM lists live there it does all of this itself (the rep's
+// follow-up task too) and Systeme.io is updated from here; until then, or
+// if MKC Core fails, everything below runs against ClickUp as before.
+//
 // ── AUTH ──────────────────────────────────────────────────────────────
 // Same as /api/team-directory: X-Form-Secret compared in constant time
 // against FORM_SECRET, failing closed with a 500 if FORM_SECRET is unset
@@ -41,6 +46,7 @@
 
 import { ACTIONS, BRANDS, describe, tagName } from './_lib/activities';
 import { applyActivityFields } from './_lib/clickup';
+import { coreIntake } from './_lib/core';
 import { runSysteme } from './_lib/systeme';
 
 export const config = { runtime: 'edge' };
@@ -394,6 +400,60 @@ export default async function handler(req: Request) {
   const company = (attendee.company || '').trim();
   const fullName = [firstName, lastName].filter(Boolean).join(' ') || email || phone || 'Unknown';
 
+  // MKC Core first, once the CRM lists live there.
+  let coreError = '';
+  {
+    const when = meeting.startTime ? String(meeting.startTime) : 'an unspecified time';
+    const topic = (meeting.topic || 'Booking').trim();
+    const brand = BRANDS[String(body?.brand || 'F5').toUpperCase().replace(/[^A-Z0-9]/g, '')] || BRANDS.F5;
+    const booked = ACTIONS.booked_call;
+    const tag = tagName(brand, booked);
+    const now = new Date();
+    const dateText = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
+    const lines = [
+      `[BOOKING: ${topic} with ${repName} on ${when}]`,
+      meeting.endTime ? `Ends: ${meeting.endTime}` : '',
+      meeting.mode ? `Mode: ${meeting.mode}` : '',
+      meeting.locationText ? `Location: ${meeting.locationText}` : '',
+      meeting.meetingUrl ? `Link: ${meeting.meetingUrl}` : '',
+      company ? `Company: ${company}` : '',
+      meeting.notes ? `Notes: ${meeting.notes}` : '',
+      body?.bookingSource ? `Source: ${body.bookingSource}` : '',
+    ].filter(Boolean);
+    const core = await coreIntake({
+      op: 'activity', kind: 'booking', ref: bookingId,
+      person: { email, phone, firstName, lastName, company },
+      comment: lines.join('\n'),
+      lead_note: company ? `Company: ${company}` : '',
+      ctx: {
+        branch: brand.branch, sub_branch: brand.subBranch || '', contact_type: booked.contactType, lead_source: booked.leadSource,
+        notes: `${brand.name} · ${booked.label} on ${dateText} (${topic} with ${repName})`, optin: `${tag} (${dateText})`, when: now.toISOString(),
+      },
+      rep_task: process.env.MASTER_TASKS_LIST_ID ? { name: `Booking: ${topic} — ${fullName}`, start: meeting.startTime ? String(meeting.startTime) : '', rep_name: repName } : null,
+    });
+    if (core.used) {
+      const r = core.result;
+      if (r.replay) return jsonResponse({ action: r.action, entryId: r.entryId, entryType: r.entryType, entryName: r.entryName }, 200);
+      const systeme = await runSysteme({
+        person: { email, firstName, lastName, phone, company },
+        tag,
+        lastAction: `${tag} (${dateText}): ${describe(brand, booked)} ${topic} on ${when}.`,
+      });
+      const warnings: string[] = [...(r.warnings || [])];
+      if (r.fields?.failed?.length) warnings.push(`these CRM fields could not be set: ${r.fields.failed.join(', ')}`);
+      if (!systeme.ok) warnings.push(`Systeme.io was not updated (${systeme.error})`);
+      const payload: Record<string, unknown> = { action: r.action, entryId: r.entryId, entryType: r.entryType, entryName: r.entryName };
+      if (r.taskId) payload.taskId = r.taskId;
+      payload.tag = tag;
+      payload.fields = r.fields;
+      payload.systeme = systeme;
+      payload.via = 'mkc-core';
+      if (warnings.length) payload.warning = `Entry ${r.action}, but ${warnings.join('; ')}.`;
+      return jsonResponse(payload, 200);
+    }
+    if (core.error) coreError = core.error;
+  }
+
   try {
     let entry = await resolveAttendee(token, email, phone);
     let action: 'created' | 'matched' = entry ? 'matched' : 'created';
@@ -540,6 +600,7 @@ export default async function handler(req: Request) {
     // Surfaced rather than swallowed -- silent field-write failures were
     // a real bug class in this CRM. Absent when everything wrote.
     if (warnings.length) payload.warning = `Entry ${action}, but ${warnings.join('; ')}.`;
+    if (coreError) payload.core_error = coreError;
     return jsonResponse(payload, 200);
   } catch (e: any) {
     return errorResponse(e?.message ? String(e.message) : 'Unexpected server error.', 500);

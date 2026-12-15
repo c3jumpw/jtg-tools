@@ -8,7 +8,7 @@ import { intakeActivity } from '../lib/crm-intake.js';
  * jtg-tools-mkc-crm) with "Authorization: Bearer <key>", a key made in Admin
  * Console → MKC Core → Connections (purpose crm-intake, sql/017).
  *
- *   POST { op: 'activity', ref, person, comment, lead_note, ctx }
+ *   POST { op: 'activity', kind?: 'booking', ref, person, comment, lead_note, ctx, rep_task? }
  *     200 { ok, action: created|matched, entryId, entryType, entryName, fields, via: 'mkc-core' }
  *     409 { code: 'clickup' }   the CRM lists still live in ClickUp: the CRM writes there
  *

@@ -882,6 +882,22 @@
         "Only what you changed is sent, and the nightly copy never undoes a change that hasn't reached ClickUp yet."
       ],
       "slides": ["sales-edit"]
+    },
+    {
+      "id": "core-intake-bookings",
+      "date": "2026-12-15",
+      "version": "3.28",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Bookings come into MKC Core too",
+      "summary": "The CRM's booking system can now log a booked call in MKC Core, with the same key as the web forms. The booking goes on the person's record (a new lead if there's no match) and the rep gets a follow-up task in Master CRM Tasks, due at the booked time.",
+      "details": [
+        "Fixed: when the same email or phone is on more than one CRM list, MKC Core now picks the Contact first, then the Lead, the Deal and the Account, as the CRM does. It had picked the Account first.",
+        "The follow-up task is made only once Master CRM Tasks lives in MKC Core; until then the booking is still logged and the answer says the task wasn't made."
+      ],
+      "slides": []
     }
   ]
 }

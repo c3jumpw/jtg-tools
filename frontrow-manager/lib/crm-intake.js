@@ -12,15 +12,21 @@ import { localCommentId } from './outbox.js';
  * ClickUp; otherwise it answers 409 { code: 'clickup' } and the CRM carries
  * on with ClickUp.
  *
- *   1. Find the person: Accounts, then Deals, then Leads, then Contacts, by
- *      email (any field named *email*) or phone (last 10 digits).
+ *   1. Find the person by email (any field named *email*) or phone (last 10
+ *      digits). As in the CRM, a Contact wins over a Lead, a Lead over a
+ *      Deal, a Deal over an Account (built in that order, last one wins).
  *   2. A retry with the same ref replays the first answer (the comment ends
- *      with [activity-ref:<ref>|created|matched], as in ClickUp).
+ *      with [activity-ref:<ref>|created|matched], or [booking-ref:…] for a
+ *      booking, as in ClickUp).
  *   3. No match: a new Lead, made in MKC Core only (lib/sales-new.js ids).
  *   4. Fill the CRM's fields by the same rules (fill when empty, add a label,
  *      always set Recent opt-in action), by the same ClickUp field ids, which
  *      MKC Core's copy keeps.
  *   5. Log the action as a comment, written by the CRM, ending with the marker.
+ *   6. A booking (kind 'booking', from api/booking-created.ts) also makes the
+ *      rep's follow-up in Master CRM Tasks, "Booking: <topic> — <name>", due
+ *      at the booked time and linked to the person, when that list lives in
+ *      MKC Core too.
  *
  * Every function takes an optional db ({ select, insert, patch }) so tests can pass a fake.
  */
@@ -94,8 +100,8 @@ async function resolveEntry(lists, email, phone, db) {
   const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
   const byEmail = new Map();
   const byPhone = new Map();
-  // Later kinds first, so the earlier ones (Accounts first) win, as in the CRM.
-  for (const kind of [...RESOLVE_ORDER].reverse()) {
+  // Accounts first and Contacts last, each overwriting: Contacts win, as in the CRM.
+  for (const kind of RESOLVE_ORDER) {
     for (const r of rows.filter((x) => kindOf.get(x.list_id) === kind && !x.parent_clickup_id)) {
       for (const f of r.custom_fields || []) {
         const v = f && f.value;
@@ -183,6 +189,34 @@ async function fillFields(row, list, person, ctx, db) {
   return { fields: out, report };
 }
 
+// A CRM task's link to the person, by the person's list (as lib/sales-new.js links them).
+const LINK_NAME = { crm_accounts: 'Related Account', crm_pipeline: 'Related Deal', crm_contacts: 'Related Contact', crm_leads: 'Related Contact' };
+
+/** The rep's follow-up for a booking: a CRM task in MKC Core, due at the booked time, linked to the person. */
+async function repTask(entry, t, lists, warnings, db) {
+  const tasks = (await db.select('core', 'lists', 'select=*&active=eq.true&kind=eq.crm_tasks&limit=1') || [])[0];
+  if (!tasks || tasks.home !== 'core') { warnings.push('the follow-up task was not made: Master CRM Tasks still lives in ClickUp'); return null; }
+  const name = clean(t.name, 300) || `Booking — ${entry.row.name}`;
+  const start = Date.parse(t.start || '');
+  const status = (tasks.statuses || []).map((x) => ({ name: String(x.name || x.status || ''), type: String(x.type || '') })).find((x) => x.name && x.type !== 'closed');
+  const linkName = LINK_NAME[entry.list.kind] || 'Related Contact';
+  const known = (await fieldsFromCopy(tasks, db)).find((f) => ['list_relationship', 'relationship'].includes(f.type) && f.name.toLowerCase() === linkName.toLowerCase());
+  const at = new Date().toISOString();
+  const rep = clean(t.rep_name, 120);
+  const [row] = await db.insert('core', 'tasks', [{
+    clickup_id: newCoreId(), list_id: tasks.id, parent_clickup_id: null, name, description: '',
+    status: status ? status.name : '', status_type: status ? status.type : 'open', closed: false, priority: null,
+    due_at: Number.isFinite(start) ? new Date(start).toISOString() : null, due_has_time: Number.isFinite(start), start_at: null,
+    assignees: rep ? [{ clickup_id: '', name: rep, email: '' }] : [], assignee_ids: [], tags: [],
+    custom_fields: [{ id: known ? known.id : 'core-field:related', name: known ? known.name : linkName, type: 'list_relationship', value: [entry.row.clickup_id] }],
+    url: '', creator: { name: 'Booking system', email: null },
+    clickup_created_at: at, clickup_updated_at: at, clickup_closed_at: null, archived: false, gone: false, comments_stale: false, comments_synced_at: at, synced_at: at
+  }]) || [];
+  if (!row) { warnings.push('the follow-up task was not made'); return null; }
+  await db.insert('core', 'task_links', [{ from_task_id: row.id, to_clickup_id: entry.row.clickup_id, field_name: known ? known.name : linkName }]);
+  return row.clickup_id;
+}
+
 const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max) : '');
 
 /**
@@ -199,6 +233,8 @@ export async function intakeActivity(body, db = DB) {
 
   const ref = str(body.ref, 120);
   if (!ref) throw bad('ref is required.');
+  const booking = body.kind === 'booking';
+  const tag = booking ? 'booking-ref' : 'activity-ref';
   const p = body.person || {};
   const person = {
     email: str(p.email, 200).toLowerCase(), phone: str(p.phone, 40), firstName: str(p.firstName, 80), lastName: str(p.lastName, 80),
@@ -218,7 +254,7 @@ export async function intakeActivity(body, db = DB) {
   let outcome = entry ? 'matched' : 'created';
   if (entry) {
     const said = await db.select('core', 'task_comments', `select=body&task_id=eq.${entry.row.id}&order=posted_at.desc&limit=500`) || [];
-    const prior = said.filter((x) => String(x.body || '').includes(`[activity-ref:${ref}|`));
+    const prior = said.filter((x) => String(x.body || '').includes(`[${tag}:${ref}|`));
     if (prior.length) {
       const was = /\|(created|matched)\]/.exec(prior[0].body);
       return { status: 200, body: { ok: true, replay: true, action: was ? was[1] : 'matched', entryId: entry.row.clickup_id, entryType: entry.type, entryName: entry.row.name, via: 'mkc-core' } };
@@ -240,14 +276,19 @@ export async function intakeActivity(body, db = DB) {
 
   const { fields, report } = await fillFields(entry.row, entry.list, person, ctx, db);
   if (report.set.length) await db.patch('core', 'tasks', `id=eq.${entry.row.id}`, { custom_fields: fields, clickup_updated_at: new Date().toISOString() });
-  const text = `${comment}\n${marker(ref, outcome)}`;
+  const text = `${comment}\n${booking ? `[booking-ref:${ref}|${outcome}]` : marker(ref, outcome)}`;
   const at = new Date().toISOString();
   await db.insert('core', 'task_comments', [{
     clickup_comment_id: localCommentId(), task_id: entry.row.id, author_clickup_id: null, author_name: 'CRM intake', author_email: null,
     body: text, posted_at: at, is_log: false, log_what: null, log_who: null, log_ai: false, log_when: null, synced_at: at
   }]);
+  const warnings = [];
+  let taskId = null;
+  if (booking && body.rep_task && typeof body.rep_task === 'object') {
+    taskId = await repTask(entry, body.rep_task, lists, warnings, db);
+  }
   try {
-    await db.insert('core', 'audit_log', [{ actor_person_id: null, tool: 'sales', action: 'sales.intake', entity: 'task', entity_id: entry.row.clickup_id, detail: { ref, outcome, type: entry.type, set: report.set } }]);
+    await db.insert('core', 'audit_log', [{ actor_person_id: null, tool: 'sales', action: booking ? 'sales.booking' : 'sales.intake', entity: 'task', entity_id: entry.row.clickup_id, detail: { ref, outcome, type: entry.type, set: report.set, task: taskId } }]);
   } catch (e) { console.error('intake audit failed', e && e.message); }
-  return { status: 200, body: { ok: true, action: outcome, entryId: entry.row.clickup_id, entryType: entry.type, entryName: entry.row.name, fields: report, via: 'mkc-core' } };
+  return { status: 200, body: { ok: true, action: outcome, entryId: entry.row.clickup_id, entryType: entry.type, entryName: entry.row.name, fields: report, ...(taskId ? { taskId } : {}), ...(warnings.length ? { warnings } : {}), via: 'mkc-core' } };
 }
