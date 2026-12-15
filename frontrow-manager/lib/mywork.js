@@ -1,7 +1,7 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueDayOf } from './work.js';
 import { updateRecord } from './sales.js';
-import { waitingFromWork } from './office-desk.js';
+import { waitingFromWork, places, itemUrl } from './office-desk.js';
 
 /* MKC Core — My Work: one calm place to run the day (sql/014_core_my_work.sql).
  *
@@ -65,7 +65,8 @@ export async function today(session, db = REAL, now = Date.now()) {
   const { items } = await myWork(session, db, { someday: ready.someday });
   const out = { day, ready, items, lineup: ready.lineup && session.personId ? await lineupFor(session, day, db) : [] };
   if (session.role === 'super_admin') {
-    const [waiting, team, daily] = await Promise.all([waitingSummary(db), digitalTeam(db, now), dailySync(db, day)]);
+    const desk = await deskItems(db);
+    const [waiting, team, daily] = await Promise.all([waitingSummary(db), digitalTeam(db, now, desk, day), dailySync(db, day, desk)]);
     Object.assign(out, { waiting, team, daily });
   }
   return out;
@@ -83,40 +84,85 @@ async function waitingSummary(db) {
 
 const STAFF = /^staff\s*[·•.-]\s*(.+?)\s*\(([^)]+)\)\s*$/i;
 
-/** The digital team: each assistant's home list, what's open and overdue there, and when it last reported. */
-async function digitalTeam(db, now) {
-  const lists = await db.select('core', 'lists', 'select=id,name,kind,staff_code&active=eq.true&kind=in.(staff_home,office_run_log)') || [];
-  const homes = lists.filter((l) => l.kind === 'staff_home');
-  if (!homes.length) return [];
-  const open = await db.select('core', 'tasks', `select=list_id,due_at&list_id=in.(${homes.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [];
-  const runLists = lists.filter((l) => l.kind === 'office_run_log');
-  const runs = runLists.length ? await db.select('core', 'tasks', `select=name,clickup_created_at&list_id=in.(${runLists.map((l) => l.id).join(',')})&gone=eq.false&order=clickup_created_at.desc&limit=500`) || [] : [];
-  const lastRun = new Map();
-  for (const r of runs) {
-    const code = String(r.name || '').split(' · ')[0].trim().toUpperCase();
-    if (code && !lastRun.has(code)) lastRun.set(code, r.clickup_created_at || null);
-  }
-  const iso = new Date(now).toISOString();
-  return homes.map((l) => {
-    const m = STAFF.exec(l.name || '');
-    const code = (m ? m[2] : l.staff_code || '').toUpperCase();
-    const mine = open.filter((t) => t.list_id === l.id);
-    return {
-      name: m ? m[1] : l.name, code,
-      open: mine.length, overdue: mine.filter((t) => t.due_at && t.due_at < iso).length,
-      last_run: lastRun.get(code) || null
-    };
-  }).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+/**
+ * The office's desk in the Work space (sql/012): its places, and the items in
+ * them. Empty before the desk exists. The assistants file here once the
+ * office's routing map points at MKC Core, so the panel reads both places.
+ */
+async function deskItems(db) {
+  let pl;
+  try { pl = await places(db); } catch (e) { console.error('office desk read failed', e && e.message); return { pl: null, items: [] }; }
+  if (!pl.ready) return { pl, items: [] };
+  const items = await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,due_has_time,created_at,fields,archived&project_id=in.(${[...pl.byProject.keys()].join(',')})&archived=eq.false&order=created_at.desc&limit=2000`) || [];
+  return { pl, items };
 }
 
-/** Today's Daily Sync entries (the morning brief, sweeps, the evening wrap), done or not. */
-async function dailySync(db, day) {
+/**
+ * The digital team: each assistant's home (the ClickUp copy's home list and
+ * the Work desk's home project, added together), what's open and overdue
+ * there, and when it last reported (the Run Log copy, or its latest filing
+ * on the desk, whichever is newer).
+ */
+async function digitalTeam(db, now, desk, day) {
+  const lists = await db.select('core', 'lists', 'select=id,name,kind,staff_code&active=eq.true&kind=in.(staff_home,office_run_log)') || [];
+  const homes = lists.filter((l) => l.kind === 'staff_home');
+  const open = homes.length ? await db.select('core', 'tasks', `select=list_id,due_at&list_id=in.(${homes.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [] : [];
+  const runLists = lists.filter((l) => l.kind === 'office_run_log');
+  const runs = runLists.length ? await db.select('core', 'tasks', `select=name,clickup_created_at&list_id=in.(${runLists.map((l) => l.id).join(',')})&gone=eq.false&order=clickup_created_at.desc&limit=500`) || [] : [];
+  const iso = new Date(now).toISOString();
+  const team = new Map();
+  const member = (code, name) => {
+    const key = String(code || '').toUpperCase();
+    if (!team.has(key)) team.set(key, { name: name || key, code: key, open: 0, overdue: 0, last_run: null });
+    const m = team.get(key);
+    if (name && m.name === key) m.name = name;
+    return m;
+  };
+  const later = (a, b) => (!a ? b || null : !b ? a : a > b ? a : b);
+  for (const l of homes) {
+    const m = STAFF.exec(l.name || '');
+    const who = member(m ? m[2] : l.staff_code || l.name, m ? m[1] : l.name);
+    const mine = open.filter((t) => t.list_id === l.id);
+    who.open += mine.length;
+    who.overdue += mine.filter((t) => t.due_at && t.due_at < iso).length;
+  }
+  for (const r of runs) {
+    const code = String(r.name || '').split(' · ')[0].trim().toUpperCase();
+    if (code && team.has(code)) team.get(code).last_run = later(team.get(code).last_run, r.clickup_created_at);
+  }
+  if (desk.pl && desk.pl.ready) {
+    const projects = await db.select('core', 'work_projects', `select=id,name&id=in.(${[...desk.pl.byProject.keys()].join(',')})`) || [];
+    for (const [key, pid] of desk.pl.byKey.entries()) {
+      if (!key.startsWith('home:')) continue;
+      const p = projects.find((x) => x.id === pid);
+      const m = STAFF.exec((p && p.name) || '');
+      const who = member(key.slice(5), m ? m[1] : null);
+      const mine = desk.items.filter((i) => i.project_id === pid && !i.closed);
+      who.open += mine.length;
+      who.overdue += mine.filter((i) => i.due_at && dueDayOf(i) < day).length;
+    }
+    for (const i of desk.items) {
+      const bot = i.fields && i.fields.office_bot ? String(i.fields.office_bot).toUpperCase() : '';
+      if (bot && team.has(bot)) team.get(bot).last_run = later(team.get(bot).last_run, i.created_at);
+    }
+  }
+  return [...team.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+}
+
+/** Today's Daily Sync entries (the morning brief, sweeps, the evening wrap), done or not: the ClickUp copy's and the Work desk's. */
+async function dailySync(db, day, desk) {
   const lists = await db.select('core', 'lists', 'select=id&active=eq.true&kind=eq.office_daily_sync') || [];
-  if (!lists.length) return [];
   const from = new Date(Date.parse(`${day}T00:00:00Z`) - 864e5).toISOString();
   const to = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 864e5).toISOString();
-  const rows = await db.select('core', 'tasks', `select=id,name,status,closed,url,due_at&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&due_at=gte.${from}&due_at=lt.${to}&order=due_at.asc&limit=50`) || [];
-  return rows.filter((t) => dueDayOf(t) === day).map((t) => ({ id: t.id, name: t.name, status: t.status, closed: Boolean(t.closed), url: t.url || null }));
+  const rows = lists.length ? await db.select('core', 'tasks', `select=id,name,status,closed,url,due_at&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&due_at=gte.${from}&due_at=lt.${to}&order=due_at.asc&limit=50`) || [] : [];
+  const out = rows.filter((t) => dueDayOf(t) === day).map((t) => ({ id: t.id, name: t.name, status: t.status, closed: Boolean(t.closed), url: t.url || null }));
+  const syncProject = desk.pl && desk.pl.ready ? desk.pl.byKey.get('daily-sync') : null;
+  if (syncProject) {
+    for (const i of desk.items.filter((x) => x.project_id === syncProject && x.due_at && dueDayOf(x) === day).sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))) {
+      out.push({ id: i.id, name: i.title, status: i.status, closed: Boolean(i.closed), url: itemUrl(i) });
+    }
+  }
+  return out;
 }
 
 /* ---------- the lineup ---------- */

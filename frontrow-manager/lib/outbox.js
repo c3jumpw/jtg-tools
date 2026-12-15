@@ -3,6 +3,7 @@ import { select, insert, patch, remove } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask } from './mirror.js';
 import { nyMidnight, NEXT_ACTION } from './local-change.js';
+import { livesInCore } from './list-home.js';
 
 /* Sending MKC Core's Sales changes on to ClickUp (sql/010_core_sales_first.sql).
  *
@@ -18,6 +19,10 @@ import { nyMidnight, NEXT_ACTION } from './local-change.js';
  *
  * flush() runs straight after each Sales change, and in the nightly pass
  * and the Admin Console's "Copy now" (api/sync.js, api/core-sync.js).
+ *
+ * A change to a record whose list lives in MKC Core (sql/015) is saved as
+ * 'kept': it is never sent. Moving the list back to ClickUp turns its kept
+ * changes into pending ones (lib/leave-clickup.js), and flush() sends them.
  *
  * Every function takes an optional db ({ select, insert, patch, remove }) so tests can pass a fake.
  */
@@ -43,10 +48,11 @@ export async function outboxReady(db = DB) {
 /** For tests. */
 export function forgetReady() { ready = null; }
 
-/** Queues a change: { task, change, payload, personId }. */
+/** Queues a change: { task, change, payload, personId }. Kept, not queued, when the task's list lives in MKC Core. */
 export async function queue({ task, change, payload, personId = null }, db = DB) {
+  const kept = await livesInCore(task.list_id, db);
   const [row] = await db.insert('core', 'outbox', [{
-    id: randomUUID(), task_id: task.id, change, payload, state: 'pending', tries: 0, last_error: null,
+    id: randomUUID(), task_id: task.id, change, payload, state: kept ? 'kept' : 'pending', tries: 0, last_error: null,
     next_try_at: new Date().toISOString(), actor_person_id: personId, created_at: new Date().toISOString(), sent_at: null
   }]) || [];
   return row;
@@ -133,7 +139,14 @@ export async function flush({ db = DB, env = process.env, taskId = null, limit =
     const ahead = line.get(entry.task_id) || [];
     if (blocked.has(entry.task_id) || (ahead.length && ahead[0] !== entry.id)) { out.waiting++; blocked.add(entry.task_id); continue; }
     const [task] = await db.select('core', 'tasks', `select=id,clickup_id,list_id&id=eq.${entry.task_id}`) || [];
-    const [list] = task ? await db.select('core', 'lists', `select=id,clickup_list_id,name&id=eq.${task.list_id}`) || [] : [];
+    // select=* so the list's home comes along once sql/015 is applied.
+    const [list] = task ? await db.select('core', 'lists', `select=*&id=eq.${task.list_id}`) || [] : [];
+    if (list && list.home === 'core') {
+      // The list moved to MKC Core after this was queued: keep it here.
+      await db.patch('core', 'outbox', `id=eq.${entry.id}`, { state: 'kept' });
+      ahead.shift();
+      continue;
+    }
     try {
       if (!task || !list) throw Object.assign(new Error('MKC Core no longer has this record.'), { status: 404, refused: true });
       await send(entry, task, list, db, env);
@@ -162,18 +175,20 @@ export async function flush({ db = DB, env = process.env, taskId = null, limit =
 
 /** What one record still has waiting or refused, for its page. */
 export async function recordQueue(taskId, db = DB) {
-  if (!(await outboxReady(db))) return { core_first: false, waiting: 0, failed: [] };
+  if (!(await outboxReady(db))) return { core_first: false, waiting: 0, kept: 0, failed: [] };
   const rows = await db.select('core', 'outbox', `select=change,state,last_error,created_at,tries&task_id=eq.${taskId}&state=neq.sent&order=created_at.desc&limit=20`) || [];
   return {
     core_first: true,
     waiting: rows.filter((r) => r.state === 'pending').length,
+    kept: rows.filter((r) => r.state === 'kept').length,
     failed: rows.filter((r) => r.state === 'failed').map((r) => ({ change: r.change, error: r.last_error || '', at: r.created_at }))
   };
 }
 
 /** How the whole queue stands, for the Admin Console. */
 export async function queueSummary(db = DB) {
-  if (!(await outboxReady(db))) return { ready: false, waiting: 0, failed: 0 };
+  if (!(await outboxReady(db))) return { ready: false, waiting: 0, failed: 0, kept: 0 };
   const rows = await db.select('core', 'outbox', 'select=state&state=neq.sent&limit=5000') || [];
-  return { ready: true, waiting: rows.filter((r) => r.state === 'pending').length, failed: rows.filter((r) => r.state === 'failed').length };
+  const count = (st) => rows.filter((r) => r.state === st).length;
+  return { ready: true, waiting: count('pending'), failed: count('failed'), kept: count('kept') };
 }

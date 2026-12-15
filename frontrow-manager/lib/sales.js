@@ -108,7 +108,7 @@ export function showField(f, byClickUp = new Map()) {
 }
 
 async function salesLists(db) {
-  return await db.select('core', 'lists', `select=id,clickup_list_id,name,kind,statuses&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
+  return await db.select('core', 'lists', `select=*&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
 }
 
 /** Names and kinds for the records some relationship fields point at. */
@@ -168,14 +168,16 @@ export async function salesList(session, key, db = REAL) {
   });
   const coreFirst = await outboxReady(db);
   // Rows can be changed right in the list when a change can be saved (as on a record).
-  return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
+  // A list that lives in MKC Core (sql/015) keeps its changes here; ClickUp isn't needed to make them.
+  const home = l.home === 'core' ? 'core' : 'clickup';
+  return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, home, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
 }
 
 async function findRecord(clickupId, db) {
   if (!okClickUpId(clickupId)) return {};
   const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(clickupId)}&gone=eq.false`) || [];
   if (!row) return {};
-  const [list] = await db.select('core', 'lists', `select=id,clickup_list_id,name,kind,statuses&id=eq.${row.list_id}`) || [];
+  const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
   if (!list || !KEY_OF[list.kind]) return {};
   return { row, list };
 }
@@ -243,7 +245,9 @@ export async function salesRecord(session, clickupId, db = REAL) {
     tags: NOTE_TAGS,
     // Saved in Core first once sql/010 is applied, so ClickUp being down doesn't stop a change.
     core_first: outbox.core_first,
-    outbox: { waiting: outbox.waiting, failed: outbox.failed },
+    // Where the record's list lives (sql/015): 'core' keeps changes here instead of sending them to ClickUp.
+    home: list.home === 'core' ? 'core' : 'clickup',
+    outbox: { waiting: outbox.waiting, kept: outbox.kept || 0, failed: outbox.failed },
     can_write: outbox.core_first || clickupAvailable()
   };
 }

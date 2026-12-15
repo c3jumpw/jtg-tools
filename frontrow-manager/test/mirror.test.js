@@ -190,7 +190,9 @@ test('webhooks: super admins register them per list and folder; secrets never le
   const status = await res.json();
   assert.equal(status.webhooks.hooks.length, 6);
   assert.equal(status.officeDoor, true, 'says whether the office door is set up, never the key');
-  assert.deepEqual(status.outbox, { ready: true, waiting: 0, failed: 0 }, 'and how many Sales changes wait for ClickUp');
+  assert.deepEqual(status.outbox, { ready: true, waiting: 0, failed: 0, kept: 0 }, 'and how many Sales changes wait for ClickUp (or are kept in MKC Core)');
+  assert.equal(status.homes_ready, true);
+  assert.ok(status.lists.every((l) => l.home === 'clickup'), 'every list lives in ClickUp until a super admin moves it');
   assert.ok(!JSON.stringify(status).includes(KEY));
   assert.ok(!JSON.stringify(status).includes('secret-'));
 });

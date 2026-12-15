@@ -176,6 +176,11 @@ export const GUIDE_STEPS = [
     body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, how many Sales changes are waiting to reach ClickUp, copy now, and check that ClickUp sends changes as they happen.'
   },
   {
+    id: 'core-homes', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-14', covers: ['core-homes', 'core-leave', 'core-strays'],
+    title: 'Moving lists off ClickUp',
+    body: 'Where each list lives shows every copied list, and whether it lives in ClickUp or in MKC Core. Move off ClickUp moves one list here: MKC Core stops copying it, changes made here stay here, and ClickUp keeps its copy as the archive. An edit someone still makes in ClickUp is listed as a ClickUp edit, to bring in or dismiss. Back to ClickUp undoes the move and sends the changes made here.'
+  },
+  {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'

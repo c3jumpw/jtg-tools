@@ -143,7 +143,10 @@ export function seed() {
       { started_at: day(0), finished_at: day(0), status: 'ok', counts: { companies: 7, activeCompanies: 6, contacts: 8, contactsWithoutEmail: 0, accountsWithoutOrganization: 0 } }
     ],
     // MKC Core's copy of ClickUp work (Settings → MKC Core). Invented lists and tasks.
-    'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: SALES_STATUSES[kind] || [], active: true, synced_at: day(0) })),
+    // Clean-up Projects has moved off ClickUp (sql/015), with one ClickUp edit made since, for the tour.
+    'core.lists': CORE_LISTS.map(([id, name, kind, code], i) => ({ id, clickup_list_id: `90000000${i}`, name, kind, staff_code: code || null, statuses: SALES_STATUSES[kind] || [], active: true, synced_at: day(0),
+      ...(kind === 'office_cleanup' ? { home: 'core', left_clickup_at: day(2), left_clickup_by: PEOPLE.boss.id } : { home: 'clickup', left_clickup_at: null, left_clickup_by: null }) })),
+    'core.clickup_strays': [{ id: 'c2000000-0000-4000-8000-000000000001', list_id: CORE_LISTS.find((l) => l[2] === 'office_cleanup')[0], clickup_task_id: 'smpl-stray-1', task_id: null, event: 'taskCreated', times: 1, first_seen_at: day(1), last_seen_at: day(1), resolved_at: null, resolved_by: null, resolution: null }],
     // The CRM lists hold the invented Sales records below; the office lists, plain sample tasks.
     'core.tasks': [
       ...salesRecords(),
