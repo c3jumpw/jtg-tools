@@ -2586,7 +2586,7 @@ async function settingsAi(body, seq) {
       h('ol', { class: 'steps-list' }, [
         h('li', {}, ['In ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener noreferrer' }, 'Google AI Studio → API keys ↗'), ', create a key. Under its restrictions, choose “Gemini API”.']),
         h('li', {}, 'Copy the whole key, with nothing before or after it.'),
-        h('li', {}, 'In Vercel, open jtg-tools-frontrow-manager → Settings → Environment Variables, and set GEMINI_API_KEY (Sensitive, Production) to the key.'),
+        h('li', {}, 'In Vercel, open mkc-core → Settings → Environment Variables, and set GEMINI_API_KEY (Sensitive, Production) to the key.'),
         h('li', {}, 'Redeploy the Manager in Vercel, then come back here and press Test the key.')
       ]),
       h('p', { class: 'hint' }, 'To change the model behind a level without a code change, set GEMINI_MODEL_FREE, GEMINI_MODEL_STANDARD or GEMINI_MODEL_PREMIUM on Vercel. Premium costs several times more per draft than Standard.')

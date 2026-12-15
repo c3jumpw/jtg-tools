@@ -5,7 +5,7 @@ clients from ClickUp, send setup links, and write and publish the updates,
 tasks and guides clients see in their organization's portal (the `frontrow/`
 app in this repo).
 
-- Vercel project: `jtg-tools-frontrow-manager`, **Root Directory `frontrow-manager`**
+- Vercel project: `mkc-core` (named `jtg-tools-frontrow-manager` until Dec 15, 2026; same project id `prj_bnEuvgCGSHPrAz3K92rlCwz2qItG`), **Root Directory `frontrow-manager`**
   (if this address ever shows the client home page with "Client sign in", the
   project is building the `frontrow` folder: fix Root Directory and redeploy)
 - Suggested domain: `frontrow-manager.mkcworkspace.com`
@@ -129,7 +129,7 @@ if those change.
 ## One-time setup
 
 1. Supabase → Project Settings → **Data API → Exposed schemas**: add `frontrow`.
-2. Vercel project `jtg-tools-frontrow-manager` → Settings → General →
+2. Vercel project `mkc-core` → Settings → General →
    **Root Directory** `frontrow-manager`; add the variables above; redeploy.
 3. Add the domain (Settings → Domains). Until then the `*.vercel.app` URL is
    behind Vercel's login, which is fine for staff.
