@@ -67,10 +67,20 @@ export default route(async (request) => {
       if (rows && rows[0]) seen = { tour: rows[0].tour || '', changes: rows[0].changes || '' };
     } catch (e) { console.error('staff_seen read failed', e.message); }
   }
+  // Their theme and the name they go by (My Profile).
+  let profile = { theme: 'sky', knownAs: '' };
+  if (session.personId) {
+    try {
+      const rows = await select('core', 'person_profiles', `select=theme,known_as&person_id=eq.${session.personId}`);
+      if (rows && rows[0]) profile = { theme: rows[0].theme || 'sky', knownAs: rows[0].known_as || '' };
+    } catch (e) { console.error('person_profiles read failed', e.message); }
+  }
   const res = json(200, {
     authenticated: true,
     email: session.email,
     fullName: session.fullName,
+    knownAs: profile.knownAs,
+    theme: profile.theme,
     personId: session.personId,
     role: session.role,
     can: CAN[session.role],

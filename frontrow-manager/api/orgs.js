@@ -1,6 +1,7 @@
 import { select, insert, patch, json, clean, readJson, originAllowed, UUID_RE, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
-import { requirePower, visibleCompanyIds } from '../lib/access.js';
+import { requirePower } from '../lib/access.js';
+import { orgIdsFor } from '../lib/people.js';
 import { audit } from '../lib/pipeline.js';
 import { ORG_FIELDS, safeBranding, portalBase } from '../lib/directory.js';
 
@@ -56,14 +57,16 @@ export default route(async (request) => {
     const orgs = await select('frontrow', 'organizations', `select=${ORG_FIELDS}&order=name.asc`) || [];
     const branches = await select('frontrow', 'branches', 'select=id,organization_id,name,clickup_value,logo,tile,sort,active&order=sort.asc') || [];
     const companies = await select('frontrow', 'companies', 'select=id,organization_id,active&limit=10000') || [];
-    // mine: the organizations this person works in. Managers and super admins work in all of
-    // them; an account manager or advisor in those of the clients they're assigned to.
-    const visible = await visibleCompanyIds(session);
-    const mine = visible === null ? null : new Set(companies.filter((c) => visible.includes(c.id)).map((c) => c.organization_id));
+    // mine: the organizations this person is part of (lib/people.js orgIdsFor): the ones chosen for
+    // them in Team plus those of their assigned accounts; every one for managers and super admins
+    // with none chosen. main: their main organization, listed first.
+    const ids = await orgIdsFor(session);
+    const mine = ids === null ? null : new Set(ids);
+    const order = (o) => (ids === null ? 0 : ids.indexOf(o.id) === -1 ? 999 : ids.indexOf(o.id));
     return json(200, {
-      organizations: orgs.map((o) => ({
+      organizations: [...orgs].sort((a, b) => order(a) - order(b)).map((o) => ({
         id: o.id, slug: o.slug, name: o.name, clickupLabel: o.clickup_label, customDomain: o.custom_domain,
-        branding: safeBranding(o.branding || {}), active: o.active, mine: mine === null || mine.has(o.id),
+        branding: safeBranding(o.branding || {}), active: o.active, mine: mine === null || mine.has(o.id), main: ids !== null && ids[0] === o.id,
         portalUrl: portalBase(o),
         companies: companies.filter((c) => c.organization_id === o.id).length,
         activeCompanies: companies.filter((c) => c.organization_id === o.id && c.active).length,

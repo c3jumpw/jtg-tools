@@ -970,3 +970,93 @@ test('templates: the portal invite for each of your organizations; account manag
   assert.ok(!/ignored|Buy now/.test(mail.html + mail.text + mail.subject), 'nothing from the browser but the name and address');
   assert.ok(b.db['core.audit_log'].some((a) => a.action === 'template.send' && a.detail.to === 'kim@client.test'));
 });
+
+test('team profiles: super admins edit everything (organizations, accounts, Quo line, HR); a person sees theirs without HR notes', async () => {
+  const b = world();
+  const { team, orgs } = await load();
+  const profile = (await import('../api/profile.js')).default;
+  const edit = (who, id, body) => call(team, `/api/team?personId=${id}`, { method: 'PATCH', cookie: as(who), body: { op: 'profile', ...body } });
+
+  const r = await edit('boss', P.am, {
+    fullName: 'Avery Stone', position: 'Account Manager', department: 'Client Success', employmentType: 'full_time',
+    status: 'active', startDate: '2024-01-08', reportsTo: P.boss, quoLine: '(404) 555-0102', phone: '404 555 0102',
+    orgIds: [ORG_IDS.jtg], mainOrgId: ORG_IDS.uny, accountIds: [C.acme, C.globex], hrNotes: 'Review in March.',
+    birthday: '09-30', emergency: { name: 'Jordan', phone: '470 555 0199', relation: 'Partner' }
+  });
+  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
+  const person = (await r.json()).person;
+  assert.equal(person.fullName, 'Avery Stone');
+  assert.equal(person.quoLine, '+14045550102', 'Quo line kept as +E.164');
+  assert.deepEqual(new Set(person.orgIds), new Set([ORG_IDS.jtg, ORG_IDS.uny]), 'the main organization is always among theirs');
+  assert.equal(person.mainOrgId, ORG_IDS.uny);
+  assert.deepEqual(person.accounts.map((a) => a.name), ['Acme', 'Globex']);
+  assert.equal(person.hrNotes, 'Review in March.');
+  assert.equal(person.reportsTo.name, 'Bea Boss');
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'team.profile' && a.entity_id === P.am));
+
+  // Taking an account away also clears them as its accountable person.
+  await edit('boss', P.am, { accountIds: [C.globex] });
+  assert.ok(!b.db['frontrow.staff_company_assignments'].some((a) => a.person_id === P.am && a.company_id === C.acme));
+
+  // My Organizations follows: their chosen ones plus their accounts' organizations, main first.
+  const list = (await (await call(orgs, '/api/orgs', { cookie: as('am') })).json()).organizations;
+  assert.equal(list[0].id, ORG_IDS.uny);
+  assert.ok(list[0].main && list[0].mine);
+  assert.ok(list.find((o) => o.id === ORG_IDS.jtg).mine);
+
+  // The person sees their own profile, without HR notes; others' are refused.
+  const mine = (await (await call(profile, '/api/profile', { cookie: as('am') })).json()).person;
+  assert.equal(mine.position, 'Account Manager');
+  assert.equal(mine.hrNotes, undefined);
+  assert.equal((await call(team, `/api/team?personId=${P.sup}`, { cookie: as('am') })).status, 403);
+  assert.equal((await edit('am', P.sup, { position: 'Boss' })).status, 403);
+
+  // What a person may change about themselves: not their position, but their theme and personal details.
+  const own = await call(profile, '/api/profile', { method: 'PATCH', cookie: as('am'), body: { theme: 'midnight', knownAs: 'Ave', position: 'CEO', personalEmail: 'ave@home.test' } });
+  assert.equal(own.status, 200);
+  const after = (await own.json()).person;
+  assert.deepEqual([after.theme, after.knownAs, after.position, after.personalEmail], ['midnight', 'Ave', 'Account Manager', 'ave@home.test']);
+  const me = await (await call((await import('../api/auth-me.js')).default, '/api/auth-me', { cookie: as('am') })).json();
+  assert.equal(me.theme, 'midnight');
+  assert.equal((await call(profile, '/api/profile', { method: 'PATCH', cookie: as('am'), body: { theme: 'neon' } })).status, 400);
+  assert.equal((await call(profile, '/api/profile', { method: 'PATCH', cookie: as('am'), body: { birthday: '13-40' } })).status, 400);
+});
+
+test('team profiles: changing someone’s sign-in email ends their sessions; never your own, never a taken address', async () => {
+  const b = world();
+  const { team } = await load();
+  const edit = (who, id, body) => call(team, `/api/team?personId=${id}`, { method: 'PATCH', cookie: as(who), body: { op: 'profile', ...body } });
+  assert.equal((await edit('boss', P.am, { email: 'sup@mkc.test' })).status, 409);
+  assert.equal((await edit('boss', P.boss, { email: 'new-boss@mkc.test' })).status, 400);
+  const ok = await edit('boss', P.am, { email: 'Avery@MKC.test' });
+  assert.equal(ok.status, 200);
+  assert.equal(b.db['core.people'].find((p) => p.id === P.am).email, 'avery@mkc.test');
+  assert.ok(b.db['core.sessions'].filter((s) => s.person_id === P.am).every((s) => new Date(s.expires_at) <= new Date()));
+  assert.equal((await call(team, '/api/team', { cookie: as('am') })).status, 401, 'their old session no longer works');
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'team.email'));
+});
+
+test('templates: a phone number is texted through Quo from the sender’s own line; without a line it is refused', async () => {
+  const b = world();
+  process.env.QUO_API_KEY = 'quo-test-key';
+  const { team } = await load();
+  const api = (await import('../api/templates.js')).default;
+  const send = (who, body) => call(api, '/api/templates', { method: 'POST', cookie: as(who), body: { op: 'send', template: 'portal-invite', ...body } });
+  const org = (await (await call(api, '/api/templates', { cookie: as('am') })).json()).templates[0].org.id;
+  assert.equal((await send('am', { org, to: '(470) 555-0142' })).status, 400, 'no Quo line yet');
+  await call(team, `/api/team?personId=${P.am}`, { method: 'PATCH', cookie: as('boss'), body: { op: 'profile', quoLine: '+14045550102' } });
+  const d = await (await call(api, '/api/templates', { cookie: as('am') })).json();
+  assert.equal(d.can_text, true);
+  const r = await send('am', { org, to: '(470) 555-0142', name: 'Kim Reyes' });
+  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
+  const text = b.sent.texts[b.sent.texts.length - 1];
+  assert.equal(text.auth, 'quo-test-key');
+  assert.deepEqual([text.body.from, text.body.to], ['+14045550102', ['+14705550142']]);
+  assert.match(text.body.content, /^Hi Kim, here's your /);
+  assert.ok(b.db['core.audit_log'].some((a) => a.action === 'template.send' && a.detail.channel === 'text'));
+  // Super admins list the account's Quo numbers to choose from.
+  const lines = await (await call(team, '/api/team?op=quo-lines', { cookie: as('boss') })).json();
+  assert.equal(lines.lines[0].number, '+14045550100');
+  assert.equal((await call(team, '/api/team?op=quo-lines', { cookie: as('am') })).status, 403);
+  delete process.env.QUO_API_KEY;
+});

@@ -40,7 +40,8 @@ const need = [
   ...(app.includes("class: 'admin-link'") ? ['admin-link'] : []),
   ...(app.includes('function clientPanel(') ? ['client-panel'] : []),
   ...(app.includes("action=sendback") ? ['review'] : []),
-  ...(app.includes("Note for the email") ? ['publish-dialog'] : [])
+  ...(app.includes("Note for the email") ? ['publish-dialog'] : []),
+  ...(app.includes("href: '#/profile'") ? ['my-profile'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);

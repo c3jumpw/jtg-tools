@@ -2,10 +2,18 @@ import { select, insert, patch, remove, json, clean, readJson, originAllowed, EM
 import { requireSession, bootstrapEmails, TOOL, ROLES } from '../lib/auth.js';
 import { requirePower, can } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
+import { teamProfiles, personDetail, saveByAdmin, quoLines } from '../lib/people.js';
 
-/* Frontrow Manager staff. Listing is open to anyone who assigns staff to
- * clients (they need the names); granting, changing and removing access is
- * super-admin only. Bootstrap super admins come from an env var and are
+/* MKC Core's team. Listing is open to anyone who assigns staff to clients
+ * (they need the names, positions and phones); granting, changing and
+ * removing access, and editing profiles (lib/people.js), is super-admin only.
+ *
+ *   GET                      the team, with each person's profile basics
+ *   GET ?personId=           one person's whole profile (super admins, or the person)
+ *   GET ?op=quo-lines        the Quo account's numbers, to choose someone's line
+ *   PATCH ?personId= {role}  their role
+ *   PATCH ?personId= {op:'profile', …}  their profile, organizations and accounts
+ * Bootstrap super admins come from an env var and are
  * shown as such — they can't be removed here because the next sign-in would
  * simply restore them. */
 
@@ -14,16 +22,27 @@ export default route(async (request) => {
   const session = await requireSession(request);
   const boot = bootstrapEmails();
 
+  const url = new URL(request.url);
+  if (request.method === 'GET' && url.searchParams.get('op') === 'quo-lines') {
+    requirePower(session, 'manageTeam', 'Only super admins choose Quo lines.');
+    return json(200, await quoLines());
+  }
+  if (request.method === 'GET' && url.searchParams.has('personId')) {
+    return json(200, { person: await personDetail(session, url.searchParams.get('personId')) });
+  }
+
   if (request.method === 'GET') {
     if (!can(session.role, 'manageClients') && !can(session.role, 'manageTeam')) {
       return json(403, { error: 'Your role cannot see the team list.' });
     }
     const rows = await select('core', 'people',
-      `select=id,full_name,email,active,tool_access!inner(role,tool)&tool_access.tool=eq.${TOOL}&order=full_name.asc`) || [];
+      `select=id,full_name,email,phone,active,tool_access!inner(role,tool)&tool_access.tool=eq.${TOOL}&order=full_name.asc`) || [];
+    const profiles = await teamProfiles(rows.map((p) => p.id));
     const team = rows.map((p) => ({
-      personId: p.id, fullName: p.full_name, email: p.email, active: p.active,
+      personId: p.id, fullName: p.full_name, email: p.email, phone: p.phone || '', active: p.active,
       role: ((p.tool_access || [])[0] || {}).role || null,
-      bootstrap: boot.includes(String(p.email || '').toLowerCase())
+      bootstrap: boot.includes(String(p.email || '').toLowerCase()),
+      ...profiles[p.id]
     }));
     return json(200, { team });
   }
@@ -47,15 +66,23 @@ export default route(async (request) => {
     return json(201, { personId: person.id });
   }
 
-  const personId = new URL(request.url).searchParams.get('personId');
+  const personId = url.searchParams.get('personId');
   if (!UUID_RE.test(String(personId || ''))) return json(400, { error: 'Choose a team member.' });
+
+  if (request.method === 'PATCH') {
+    const { body, error } = await readJson(request, 12000);
+    if (error) return error;
+    // Profiles can be edited for anyone, yourself included (not your own sign-in email).
+    if (body.op === 'profile') return json(200, { person: await saveByAdmin(session, personId, body) });
+    request.parsedBody = body;
+  }
+
   if (personId === session.personId) {
     return json(400, { error: 'You can’t change your own access. Ask another super admin.' });
   }
 
   if (request.method === 'PATCH') {
-    const { body, error } = await readJson(request, 1000);
-    if (error) return error;
+    const body = request.parsedBody;
     if (!ROLES.includes(body.role)) return json(400, { error: 'Choose a role.' });
     const rows = await patch('core', 'tool_access', `person_id=eq.${personId}&tool=eq.${TOOL}`, { role: body.role });
     if (!rows || !rows[0]) return json(404, { error: 'That person does not have Frontrow Manager access.' });
