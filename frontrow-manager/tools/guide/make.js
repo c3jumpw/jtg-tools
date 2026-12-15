@@ -66,13 +66,45 @@ const SHOTS = {
   work: { as: 'manager', hash: `#/work/p/${WK.jtgTasks}`, then: async (page) => { await page.waitForSelector('table.data tbody tr'); await page.waitForTimeout(200); } },
   'my-work': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('.mw-grid'); await page.waitForTimeout(200); } },
   'my-work-inbox': { as: 'boss', hash: '#/work/t/inbox', then: async (page) => { await page.waitForSelector('.mw-intro'); await page.waitForTimeout(200); } },
+  'work-item-tools': {
+    as: 'manager', hash: `#/work/p/${WK.jtgTasks}`,
+    then: async (page) => {
+      await page.waitForSelector('table.data tbody tr');
+      await page.locator('table.data tbody tr a').first().click();
+      await page.waitForSelector('.wk-panel [data-tour="work-item-more"]');
+      await page.click('.wk-panel [data-tour="work-item-more"] > summary');
+      await page.waitForTimeout(200);
+    }
+  },
+  'work-colors': {
+    as: 'boss', hash: `#/work/s/${WK.jtg}`,
+    then: async (page) => {
+      await page.click('[data-tour="work-colors"] > summary');
+      await page.getByRole('menuitem', { name: 'Colors' }).click();
+      await page.waitForSelector('.modal .wk-swatches');
+      await page.waitForTimeout(200);
+    }
+  },
+  'work-room': {
+    as: 'boss', hash: '#/work',
+    then: async (page) => {
+      await page.evaluate(() => { localStorage.setItem('nav.mini', '1'); localStorage.setItem('work.nav', 'folded'); });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('.mw-grid');
+      await page.waitForTimeout(200);
+    }
+  },
+  'mobile-more': {
+    as: 'manager', hash: '#/dashboard', viewport: { width: 760, height: 475 },
+    then: async (page) => { await page.click('[data-tour="mobile-more"]'); await page.waitForSelector('.msheet'); await page.waitForTimeout(250); }
+  },
   'work-folders': {
     as: 'manager', hash: `#/work/s/${WK.jtg}`,
     then: async (page) => { await page.waitForSelector('.wk-folder'); await page.locator('.wk-nav-newmenu > summary').click(); await page.waitForTimeout(200); }
   },
   'work-archived': {
     as: 'manager', hash: '#/work/s/30000000-0000-4000-8000-000000000002',
-    then: async (page) => { await page.getByRole('button', { name: /^Archived/ }).click(); await page.waitForSelector('.modal .wk-arch-row'); await page.waitForTimeout(200); }
+    then: async (page) => { await page.locator('.wk-more > summary').first().click(); await page.getByRole('menuitem', { name: /^Archived Lists/ }).click(); await page.waitForSelector('.modal .wk-arch-row'); await page.waitForTimeout(200); }
   },
   sales: { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('table.data tbody tr'); } },
   pipeline: { as: 'manager', hash: '#/pipeline', then: async (page) => { await page.evaluate(() => localStorage.removeItem('sales.pipeline')); await page.waitForSelector('.wk-card'); } },
@@ -182,7 +214,7 @@ let failed = 0;
 try {
   for (const step of GUIDE_STEPS) {
     const shot = SHOTS[step.id];
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
+    const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     const page = await ctx.newPage();
     const errors = [];

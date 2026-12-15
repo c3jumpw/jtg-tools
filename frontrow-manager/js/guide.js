@@ -88,7 +88,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and lists in MKC Core, arranged like ClickUp: Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s Folder button moves it into a folder. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose which account managers and supervisors work in a shared space with Team members on the space’s page.'
+    body: 'Your tasks and lists in MKC Core, arranged like ClickUp: Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s ⋯ menu moves it into a folder. « at the top of the sidebar hides it for more room. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose which account managers and supervisors work in a shared space with Team Members in the space’s ⋯ menu.'
   },
   {
     id: 'my-work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: [],
@@ -101,9 +101,29 @@ export const GUIDE_STEPS = [
     body: 'Anything assigned to you with no due date waits in the Inbox, out of Today and Upcoming. Give it a day with Today, This week or Next week, or put it away for Someday, which keeps it on file without nagging you. Sort them one at a time goes through the lot with the keyboard: T today, W this week, N next week, S someday, L lineup, K skip.'
   },
   {
+    id: 'work-item-tools', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-item-more', 'work-item-expand', 'work-item-status'],
+    title: 'An item, with fewer buttons',
+    body: 'An item shows its status at the top, in its color; click the title to rename it. Everything else (Watch, Duplicate, Move to Another List, Open in ClickUp, Archive) is in its ⋯ menu. ⤢ turns the side panel into a window in the middle of the page, with the details beside the description, and ⤡ goes back; MKC Core remembers which you like. The description saves when you click away.'
+  },
+  {
+    id: 'work-colors', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-colors'],
+    title: 'Colors for spaces, lists and statuses',
+    body: 'A space’s ⋯ menu has Colors: pick a color for the space (super admins), each folder and list, and each status of a list; a list’s ⋯ menu has Colors & Statuses for that one list. The sidebar’s dots, My Work’s rows and every status dropdown use them, so lists and statuses are easy to tell apart. ∅ goes back to the default.'
+  },
+  {
+    id: 'work-room', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-fold'],
+    title: 'More room on a desktop',
+    body: '« Fold at the foot of the menu folds it down to its icons (» brings the names back), and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). MKC Core remembers both in this browser.'
+  },
+  {
+    id: 'mobile-more', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],
+    title: 'The menu on a phone',
+    body: 'On a phone the menu is a row of icons at the bottom: My Work, Leads, Accounts and Search (what your role uses), and More for everything else, in its groups, with Admin Console and Sign Out.'
+  },
+  {
     id: 'work-folders', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: [],
     title: 'Folders and new spaces',
-    body: 'A space’s page shows its lists folder by folder. Managers make folders with New folder (or + New in the sidebar), rename or archive an empty one, add a list straight into a folder with + List here, and move a list with its Folder button. Super admins add spaces from + New › Space; a private space is seen by super admins only. Nothing is imported empty: make lists and folders as the work needs them.'
+    body: 'A space’s page shows its lists folder by folder. Managers make folders with New Folder in the space’s ⋯ menu (or + New in the sidebar), rename or archive an empty one, add a list straight into a folder with + List here, and move a list with Move to a Folder in its ⋯ menu. Super admins add spaces from + New › Space; a private space is seen by super admins only. Nothing is imported empty: make lists and folders as the work needs them.'
   },
   {
     id: 'work-archived', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: ['work-archived'],

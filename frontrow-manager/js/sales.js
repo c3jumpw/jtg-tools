@@ -8,7 +8,15 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
+
+/** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
+function statusTint(statuses, name) {
+  const c = ((statuses || []).find((st) => st.name === name) || {}).color;
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return null;
+  return `border-color:${c};box-shadow:inset 4px 0 0 ${c};background-color:${c}14`;
+}
 
 export const SALES_KEYS = ['leads', 'pipeline', 'contacts', 'companies', 'crm-tasks'];
 /** Which Sales page a copied CRM list's records open on. */
@@ -126,7 +134,7 @@ async function viewList(main, seq, x, key, openId = null) {
     if (redraw) draw();
     return res;
   }
-  const statusSelect = (r) => h('select', { class: 'wk-status', 'aria-label': `Status of ${r.name}`, value: r.status, onchange: (e) => change(r, 'status', e.target.value, 'Status changed and logged.') },
+  const statusSelect = (r) => h('select', { class: 'wk-status', style: statusTint(statuses, r.status), 'aria-label': `Status of ${r.name}`, value: r.status, onchange: (e) => change(r, 'status', e.target.value, 'Status changed and logged.') },
     (statuses.some((s) => s.name === r.status) ? statuses : [{ name: r.status }, ...statuses]).map((s) => h('option', { value: s.name }, s.name)));
   const priSelect = (r) => h('select', { class: `wk-cell wk-pri-${r.priority || 'none'}`, 'aria-label': `Priority of ${r.name}`, value: r.priority || 'none', onchange: (e) => change(r, 'priority', e.target.value, 'Priority changed.') },
     [h('option', { value: 'none' }, '—'), ...PRI.map((p) => h('option', { value: p }, p))]);
@@ -297,7 +305,7 @@ async function viewList(main, seq, x, key, openId = null) {
       h('tbody', {}, rows.slice(0, 500).map((r) => h('tr', { class: [picked.has(r.clickup_id) ? 'wk-picked' : '', r.clickup_id === openId ? 'wk-open' : ''].join(' ').trim() || null }, [
         can ? h('td', { class: 'wk-pick', 'data-label': 'Select' }, pickBox(r)) : null,
         h('td', { 'data-label': 'Name' }, h('a', { href: `#/${key}/p/${encodeURIComponent(r.clickup_id)}`, 'aria-current': r.clickup_id === openId ? 'true' : null }, r.name)),
-        h('td', { 'data-label': 'Status' }, can ? [h('span', dot(colorOf(statuses, r.status))), ' ', statusSelect(r)] : [h('span', dot(colorOf(statuses, r.status))), ` ${r.status}`]),
+        h('td', { 'data-label': 'Status' }, can ? statusSelect(r) : [h('span', dot(colorOf(statuses, r.status))), ` ${titleCase(r.status)}`]),
         can ? h('td', { 'data-label': 'Priority' }, priSelect(r)) : null,
         hasPeople ? h('td', { 'data-label': 'Assigned to' }, (r.assignees || []).length ? r.assignees.join(', ') : h('span', { class: 'muted' }, '—')) : null,
         ...d.columns.map((c) => h('td', { 'data-label': c }, can && c === dateCol ? dateInput(r) : cell(x, r.cells[c], r.closed || closedType(r.status)))),
@@ -402,7 +410,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   const can = d.can_write;
   const upd = async (change, value, msg = 'Saved.') => { const res = await send(x, { op: 'update', id: r.clickup_id, change, value }, msg); if (res) x.renderApp(); return res; };
 
-  const status = h('select', { disabled: !can, value: r.status, onchange: (e) => upd('status', e.target.value, 'Status changed and logged.') },
+  const status = h('select', { class: 'wk-status', style: statusTint(d.statuses, r.status), disabled: !can, value: r.status, onchange: (e) => upd('status', e.target.value, 'Status changed and logged.') },
     (d.statuses.length ? d.statuses : [{ name: r.status }]).map((s) => h('option', { value: s.name }, s.name)));
   const pri = h('select', { disabled: !can, value: r.priority || 'none', onchange: (e) => upd('priority', e.target.value) }, [h('option', { value: 'none' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
   const nextField = r.fields.find((f) => f.name === 'Next Action Date');

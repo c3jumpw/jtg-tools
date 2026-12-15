@@ -292,3 +292,34 @@ test('My Work’s days: this week, next week, and spreading a heavy day, most ur
   assert.ok(!plan.some((p) => ['2026-12-26', '2026-12-27'].includes(p.day)), 'never on a weekend');
   assert.deepEqual([...new Set(spreadPlan(items.slice(0, 3), '2026-12-25').map((p) => p.day))], ['2026-12-25', '2026-12-28', '2026-12-29'], 'a Friday spreads into next week');
 });
+
+test('colors: lists and folders by managers, spaces by super admins, each status of a list; the sidebar and My Work get them', async () => {
+  const b = world();
+  const api = await work();
+  assert.equal((await send(api, 'am', { op: 'color', kind: 'project', id: PR.jtg, color: '#3B82F6' })).status, 403);
+  assert.equal((await send(api, 'mgr', { op: 'color', kind: 'project', id: PR.jtg, color: 'blue' })).status, 400);
+  let r = await send(api, 'mgr', { op: 'color', kind: 'project', id: PR.jtg, color: '#3B82F6' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.project.color, '#3b82f6');
+  assert.equal((await send(api, 'mgr', { op: 'color', kind: 'space', id: S.jtg, color: '#10b981' })).status, 403, 'spaces: super admins');
+  assert.equal((await send(api, 'mgr', { op: 'color', kind: 'project', id: PR.sa, color: '#10b981' })).status, 404, 'not a space they can see');
+  assert.equal((await send(api, 'boss', { op: 'color', kind: 'space', id: S.jtg, color: '#10b981' })).status, 200);
+  r = await send(api, 'mgr', { op: 'status_color', project: PR.jtg, status: 'In Progress', color: '#f59e0b' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.project.statuses.find((s) => s.name === 'in progress').color, '#f59e0b');
+  assert.deepEqual(r.body.project.statuses.map((s) => s.name), ['to do', 'in progress', 'done'], 'names and order kept');
+  assert.equal((await send(api, 'mgr', { op: 'status_color', project: PR.jtg, status: 'nope', color: '#f59e0b' })).status, 400);
+  // Back to the default.
+  assert.equal((await send(api, 'mgr', { op: 'color', kind: 'project', id: PR.jtg, color: null })).body.project.color, null);
+  await send(api, 'mgr', { op: 'color', kind: 'project', id: PR.jtg, color: '#3b82f6' });
+
+  const jtg = (await get(api, 'boss', 'spaces')).body.spaces.find((s) => s.id === S.jtg);
+  assert.equal(jtg.color, '#10b981');
+  assert.equal(jtg.projects.find((p) => p.id === PR.jtg).color, '#3b82f6');
+  const today = (await get(api, 'boss', 'today')).body.items;
+  const fix = today.find((i) => i.title === 'Fix confirmation emails');
+  assert.deepEqual([fix.color, fix.status_color], ['#3b82f6', '#87909e']);
+  const ideas = today.find((i) => i.title === 'A podcast for clients');
+  assert.equal(ideas.color, '#10b981', 'a list without a color takes its space’s');
+  assert.deepEqual(b.db['core.audit_log'].filter((a) => a.tool === 'work' && /color/.test(a.action)).map((a) => a.action), ['color', 'color', 'status_color', 'color', 'color']);
+});
