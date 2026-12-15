@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { select, insert, patch, remove } from './core.js';
 import { cu, dropdownName, labelNames } from './clickup.js';
 import { overlayPending } from './local-change.js';
-import { coreHomeLists, coreKeeps, recordStray } from './list-home.js';
+import { coreHomeLists, coreKeeps, recordStray, isCoreRecord } from './list-home.js';
 
 /* MKC Core, phase 1: the copy of ClickUp work (sql/007_core_work_mirror.sql).
  *
@@ -379,7 +379,8 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
       // Tasks this list used to hold that ClickUp no longer shows here.
       const seen = new Set(saved.map((r) => r.clickup_id));
       const before = await db.select('core', 'tasks', `select=id,clickup_id&list_id=eq.${listRow.id}&gone=eq.false`) || [];
-      for (const t of before.filter((b) => !seen.has(b.clickup_id))) {
+      // Records made in MKC Core (lib/sales-new.js) were never in ClickUp: never gone for that.
+      for (const t of before.filter((b) => !seen.has(b.clickup_id) && !isCoreRecord(b.clickup_id))) {
         await db.patch('core', 'tasks', `id=eq.${t.id}`, { gone: true });
         counts.gone++;
       }
@@ -390,6 +391,8 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
     const notKept = kept.length ? `&list_id=not.in.(${kept.map((l) => l.id).join(',')})` : '';
     const due = await db.select('core', 'tasks',
       `select=id,clickup_id&gone=eq.false${notKept}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
+    // (A record made in MKC Core has no comments in ClickUp to fetch.)
+    for (let i = due.length - 1; i >= 0; i--) if (isCoreRecord(due[i].clickup_id)) due.splice(i, 1);
     let done = 0;
     for (const t of due) {
       if (done >= cfg.commentBudget || Date.now() > deadline) break;

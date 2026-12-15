@@ -3,7 +3,7 @@ import { select, insert, patch, remove } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask } from './mirror.js';
 import { nyMidnight, NEXT_ACTION } from './local-change.js';
-import { livesInCore } from './list-home.js';
+import { livesInCore, isCoreRecord } from './list-home.js';
 
 /* Sending MKC Core's Sales changes on to ClickUp (sql/010_core_sales_first.sql).
  *
@@ -141,8 +141,8 @@ export async function flush({ db = DB, env = process.env, taskId = null, limit =
     const [task] = await db.select('core', 'tasks', `select=id,clickup_id,list_id&id=eq.${entry.task_id}`) || [];
     // select=* so the list's home comes along once sql/015 is applied.
     const [list] = task ? await db.select('core', 'lists', `select=*&id=eq.${task.list_id}`) || [] : [];
-    if (list && list.home === 'core') {
-      // The list moved to MKC Core after this was queued: keep it here.
+    if ((list && list.home === 'core') || (task && isCoreRecord(task.clickup_id))) {
+      // The list moved to MKC Core after this was queued, or the record was made in MKC Core: keep it here.
       await db.patch('core', 'outbox', `id=eq.${entry.id}`, { state: 'kept' });
       ahead.shift();
       continue;

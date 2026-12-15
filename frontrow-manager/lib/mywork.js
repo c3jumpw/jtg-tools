@@ -93,7 +93,7 @@ async function deskItems(db) {
   let pl;
   try { pl = await places(db); } catch (e) { console.error('office desk read failed', e && e.message); return { pl: null, items: [] }; }
   if (!pl.ready) return { pl, items: [] };
-  const items = await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,due_has_time,created_at,fields,archived&project_id=in.(${[...pl.byProject.keys()].join(',')})&archived=eq.false&order=created_at.desc&limit=2000`) || [];
+  const items = await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,due_has_time,created_at,fields,archived,clickup_id&project_id=in.(${[...pl.byProject.keys()].join(',')})&archived=eq.false&order=created_at.desc&limit=2000`) || [];
   return { pl, items };
 }
 
@@ -106,7 +106,10 @@ async function deskItems(db) {
 async function digitalTeam(db, now, desk, day) {
   const lists = await db.select('core', 'lists', 'select=id,name,kind,staff_code&active=eq.true&kind=in.(staff_home,office_run_log)') || [];
   const homes = lists.filter((l) => l.kind === 'staff_home');
-  const open = homes.length ? await db.select('core', 'tasks', `select=list_id,due_at&list_id=in.(${homes.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [] : [];
+  // ClickUp copies of items carried onto the desk (sql/016) count once, as the desk's.
+  const carried = new Set(desk.items.map((i) => i.clickup_id).filter(Boolean));
+  const open = (homes.length ? await db.select('core', 'tasks', `select=list_id,due_at,clickup_id&list_id=in.(${homes.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [] : [])
+    .filter((t) => !carried.has(t.clickup_id));
   const runLists = lists.filter((l) => l.kind === 'office_run_log');
   const runs = runLists.length ? await db.select('core', 'tasks', `select=name,clickup_created_at&list_id=in.(${runLists.map((l) => l.id).join(',')})&gone=eq.false&order=clickup_created_at.desc&limit=500`) || [] : [];
   const iso = new Date(now).toISOString();
@@ -154,8 +157,9 @@ async function dailySync(db, day, desk) {
   const lists = await db.select('core', 'lists', 'select=id&active=eq.true&kind=eq.office_daily_sync') || [];
   const from = new Date(Date.parse(`${day}T00:00:00Z`) - 864e5).toISOString();
   const to = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 864e5).toISOString();
-  const rows = lists.length ? await db.select('core', 'tasks', `select=id,name,status,closed,url,due_at&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&due_at=gte.${from}&due_at=lt.${to}&order=due_at.asc&limit=50`) || [] : [];
-  const out = rows.filter((t) => dueDayOf(t) === day).map((t) => ({ id: t.id, name: t.name, status: t.status, closed: Boolean(t.closed), url: t.url || null }));
+  const rows = lists.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,status,closed,url,due_at&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&due_at=gte.${from}&due_at=lt.${to}&order=due_at.asc&limit=50`) || [] : [];
+  const carried = new Set(desk.items.map((i) => i.clickup_id).filter(Boolean));
+  const out = rows.filter((t) => dueDayOf(t) === day && !carried.has(t.clickup_id)).map((t) => ({ id: t.id, name: t.name, status: t.status, closed: Boolean(t.closed), url: t.url || null }));
   const syncProject = desk.pl && desk.pl.ready ? desk.pl.byKey.get('daily-sync') : null;
   if (syncProject) {
     for (const i of desk.items.filter((x) => x.project_id === syncProject && x.due_at && dueDayOf(x) === day).sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))) {

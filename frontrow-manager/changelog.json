@@ -816,6 +816,24 @@
         "This switches on once the database change that comes with this update is applied. Every list stays in ClickUp until a super admin moves it."
       ],
       "slides": ["core-homes"]
+    },
+    {
+      "id": "mkc-core-sales-new",
+      "date": "2026-12-14",
+      "version": "3.24",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Make new leads, deals, contacts, accounts and CRM tasks",
+      "summary": "Each Sales list now has a New button. Give the record a name and a status, then fill in the list's own fields, with their choices. While the list lives in ClickUp, the record is made there too and logged as the CRM does, so the CRM shows it straight away. Once the list lives in MKC Core, it's made here only. On a record, New CRM task makes a task linked to it.",
+      "details": [
+        "The table's columns come first in the form; the list's other fields wait under More fields.",
+        "A CRM task made from a lead, deal, contact or account is linked the way the CRM links them, so it shows under Related on that record.",
+        "A record made in MKC Core stays here even if its list moves back to ClickUp, and its changes are never sent there.",
+        "Also new: the MKC office now files its work in MKC Core. Its open items were brought over from ClickUp, and My Work's office panel counts each one once."
+      ],
+      "slides": ["sales-new"]
     }
   ]
 }

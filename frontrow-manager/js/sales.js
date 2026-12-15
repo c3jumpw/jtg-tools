@@ -30,8 +30,13 @@ export function viewAccountRecord(body, seq, x, clickupId) {
   return viewRecord(body, seq, x, 'companies', clickupId, { embedded: true });
 }
 
+// Hash parts arrive as written; a record made in MKC Core ("core:…") is written encoded.
+const decoded = (v) => { try { return v ? decodeURIComponent(v) : v; } catch { return v; } };
+
 export async function viewSales(main, seq, x, key, id, sub) {
   if (!SALES_KEYS.includes(key)) key = 'leads';
+  id = decoded(id);
+  sub = decoded(sub);
   // #/<list>/p/<record> shows the list with the record in a panel beside it, as Work does.
   if (id === 'p' && sub && key !== 'companies') {
     await viewList(main, seq, x, key, sub);
@@ -342,10 +347,11 @@ async function viewList(main, seq, x, key, openId = null) {
   }, l))) : null;
   const totalOpen = d.records.filter((r) => !r.closed).length;
   const pipelineSum = key === 'pipeline' ? d.records.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
+  const newBtn = d.copied ? h('button', { class: 'btn btn-primary', type: 'button', 'data-tour': 'sales-new', onclick: () => newRecord(x, key, { onDone: (made) => { location.hash = key === 'companies' ? `#/companies/${encodeURIComponent(made.id)}` : `#/${key}/p/${encodeURIComponent(made.id)}`; } }) }, `New ${d.one}`) : null;
   fill(main,
     pageHead(d.label, d.copied
       ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. ${d.home === 'core' ? 'This list lives in MKC Core: changes stay here, and ClickUp keeps its old copy as an archive' : `The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}`}.`
-      : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
+      : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`, newBtn ? [newBtn] : null),
     h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
     body
@@ -441,7 +447,8 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
 
   const related = h('section', { class: 'card', 'aria-labelledby': 'sl-rel' }, [
     h('h2', { id: 'sl-rel' }, 'Related'),
-    d.related.length ? h('ul', { class: 'wk-list' }, d.related.map((x2) => h('li', {}, [h('a', { href: `#/${x2.key}/${encodeURIComponent(x2.id)}` }, x2.name), h('span', { class: 'muted' }, x2.label)]))) : h('p', { class: 'muted' }, 'Nothing linked in the CRM.')
+    d.related.length ? h('ul', { class: 'wk-list' }, d.related.map((x2) => h('li', {}, [h('a', { href: `#/${x2.key}/${encodeURIComponent(x2.id)}` }, x2.name), h('span', { class: 'muted' }, x2.label)]))) : h('p', { class: 'muted' }, 'Nothing linked in the CRM.'),
+    key !== 'crm-tasks' ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newRecord(x, 'crm-tasks', { link: r, onDone: () => x.renderApp() }) }, 'New CRM task') : null
   ]);
 
   const work = h('section', { class: 'card', 'aria-labelledby': 'sl-work' }, [
@@ -485,6 +492,70 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       ])
     ])
   );
+}
+
+/**
+ * The New record dialog (lib/sales-new.js): a name, a status, and the list's own
+ * fields, the table's columns first and the rest under More fields. A CRM task
+ * made from a record (link) is linked to it as the CRM links them.
+ */
+async function newRecord(x, key, { link = null, onDone = null } = {}) {
+  const { h, field, modal } = x;
+  let f;
+  try { f = await x.api(`/api/sales?view=new&key=${encodeURIComponent(key)}`); } catch (e) { x.fail(e); return; }
+  if (!f.can_create) { x.toast(f.why || 'A record can’t be made right now.', 'err'); return; }
+  const name = h('input', { type: 'text', maxlength: 300, required: true, value: link ? `Follow up: ${link.name}` : '' });
+  const status = f.statuses.length > 1 ? h('select', {}, f.statuses.map((st) => h('option', { value: st }, st))) : null;
+  const due = f.with_due ? h('input', { type: 'date' }) : null;
+  const pri = f.with_priority ? h('select', {}, [h('option', { value: '' }, 'None'), ...['urgent', 'high', 'normal', 'low'].map((p) => h('option', { value: p }, p[0].toUpperCase() + p.slice(1)))]) : null;
+  const desc = h('textarea', { rows: 3, maxlength: 10000 });
+  const inputs = new Map();
+  const control = (fd) => {
+    let el;
+    if (fd.type === 'labels') {
+      // Several choices: ticks, in a group named by the field.
+      el = h('div', { class: 'sl-new-checks' }, fd.options.map((o) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: o }), ` ${o}`])));
+      inputs.set(fd.id, { fd, el });
+      return h('fieldset', { class: 'field sl-new-group' }, [h('legend', {}, [fd.name, h('span', { class: 'opt' }, ' (optional)')]), el]);
+    }
+    if (fd.type === 'drop_down') el = h('select', {}, [h('option', { value: '' }, '—'), ...fd.options.map((o) => h('option', { value: o }, o))]);
+    else if (fd.type === 'text') el = h('textarea', { rows: 2, maxlength: 4000 });
+    else el = h('input', { type: { email: 'email', phone: 'tel', url: 'url', number: 'number', currency: 'number', date: 'date' }[fd.type] || 'text', maxlength: 300, ...(fd.type === 'currency' ? { step: '0.01', min: '0' } : {}) });
+    inputs.set(fd.id, { fd, el });
+    return field(fd.name, el, null, '(optional)');
+  };
+  const where = f.home === 'core'
+    ? `${f.list} lives in MKC Core, so it’s made here only.`
+    : `It’s made in ClickUp’s ${f.list} too, so the CRM shows it straight away.`;
+  modal({
+    title: link ? `New CRM task for ${link.name}` : `New ${f.one}`,
+    sub: link ? `It’s linked to this record, as the CRM links them. ${where}` : where,
+    body: [
+      field('Name', name),
+      status ? field('Status', status) : null,
+      due ? field('Due', due, null, '(optional)') : null,
+      pri ? field('Priority', pri, null, '(optional)') : null,
+      ...f.fields.map(control),
+      f.more.length ? h('details', { class: 'sl-new-more' }, [h('summary', {}, `More fields (${f.more.length})`), ...f.more.map(control)]) : null,
+      field('Details', desc, null, '(optional)')
+    ],
+    submitLabel: link ? 'Add task' : `Add ${f.one}`,
+    onSubmit: async () => {
+      const fields = {};
+      for (const [id, { fd, el }] of inputs) {
+        const v = fd.type === 'labels' ? [...el.querySelectorAll('input:checked')].map((o) => o.value) : el.value.trim();
+        if (Array.isArray(v) ? v.length : v) fields[id] = v;
+      }
+      const body = { op: 'create', key, name: name.value, fields, description: desc.value };
+      if (status) body.status = status.value;
+      if (due && due.value) body.due = due.value;
+      if (pri && pri.value) body.priority = pri.value;
+      if (link) body.link = link.clickup_id;
+      const made = await x.api('/api/sales', { method: 'POST', body });
+      x.toast(link ? 'CRM task added and linked.' : `${f.one[0].toUpperCase()}${f.one.slice(1)} added.`);
+      if (onDone) onDone(made);
+    }
+  });
 }
 
 /** A Work item about this record, in a project the person picks, linked back to it. */

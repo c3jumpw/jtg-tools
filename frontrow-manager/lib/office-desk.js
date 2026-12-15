@@ -104,7 +104,12 @@ export async function waitingFromWork(tag = WAITING_TAG, db = DB) {
   const out = marked.map((r) => slimItem(r, projects.get(r.project_id), pl.byProject.get(r.project_id)));
   const copied = await db.select('core', 'tasks', 'select=clickup_id,list_id,name,status,closed,url,due_at,clickup_updated_at,clickup_created_at,priority,tags&closed=eq.false&gone=eq.false&archived=eq.false&order=clickup_updated_at.desc&limit=1000') || [];
   const lists = new Map((await db.select('core', 'lists', 'select=id,clickup_list_id,name') || []).map((l) => [l.id, l]));
-  for (const t of copied.filter((x) => (x.tags || []).includes(tag))) {
+  // A ClickUp item carried onto the desk (core.office_carry_over, sql/016) is listed once, as the desk's.
+  const tagged = copied.filter((x) => (x.tags || []).includes(tag));
+  const carried = new Set(tagged.length
+    ? (await db.select('core', 'work_items', `select=clickup_id&archived=eq.false&clickup_id=in.(${tagged.map((t) => encodeURIComponent(`"${t.clickup_id}"`)).join(',')})`) || []).map((w) => w.clickup_id)
+    : []);
+  for (const t of tagged.filter((x) => !carried.has(x.clickup_id))) {
     const l = lists.get(t.list_id);
     out.push({
       id: t.clickup_id, name: t.name, status: t.status, closed: t.closed, url: t.url, due_date: msOf(t.due_at),

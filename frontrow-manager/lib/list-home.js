@@ -16,6 +16,13 @@ import { select, insert, patch } from './core.js';
 
 const DB = { select, insert, patch };
 
+/**
+ * A Sales record made in MKC Core for a list that lives here (lib/sales-new.js):
+ * its id is "core:" and 32 hex digits, and it is never sent to ClickUp.
+ */
+export const CORE_ID_RE = /^core:[0-9a-f]{32}$/;
+export const isCoreRecord = (id) => CORE_ID_RE.test(String(id || ''));
+
 /** Whether an error means sql/015 isn't applied (a missing column or table). */
 export const notApplied = (e) => Boolean(e && (e.status === 404 || e.status === 400) && /PGRST20[45]|42703|42P01|does not exist|column/i.test(String(e.body || e.message || '')));
 

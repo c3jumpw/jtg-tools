@@ -2586,7 +2586,8 @@ function coreRejoinDialog(l) {
       h('p', {}, l.kept
         ? `MKC Core sends the ${plural(l.kept, 'change')} made here since then to ClickUp, then copies the list from ClickUp again, every night and as it changes.`
         : 'Nothing was changed here since it moved. MKC Core copies the list from ClickUp again, every night and as it changes.'),
-      l.strays ? h('p', {}, `The ${plural(l.strays, 'edit')} made in ClickUp meanwhile ${l.strays === 1 ? 'comes' : 'come'} in with the next copy, under the changes made here.`) : null
+      l.strays ? h('p', {}, `The ${plural(l.strays, 'edit')} made in ClickUp meanwhile ${l.strays === 1 ? 'comes' : 'come'} in with the next copy, under the changes made here.`) : null,
+      l.made_here ? h('div', { class: 'note' }, `${plural(l.made_here, 'record')} made in MKC Core since then ${l.made_here === 1 ? 'stays' : 'stay'} here only: ClickUp never had ${l.made_here === 1 ? 'it' : 'them'}.`) : null
     ],
     submitLabel: 'Move back to ClickUp',
     onSubmit: async () => {

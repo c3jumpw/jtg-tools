@@ -1,6 +1,7 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
+import { newRecordForm, createRecord } from '../lib/sales-new.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
@@ -9,11 +10,16 @@ import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../
  *
  *   GET ?view=summary                 records and open records per list
  *   GET ?view=list&key=               leads | pipeline | contacts | companies | crm-tasks
- *   GET ?view=record&id=              one record by its ClickUp id: fields,
+ *   GET ?view=record&id=              one record by its ClickUp id (or "core:…"
+ *                                     for one made in MKC Core): fields,
  *                                     activity, related records, linked work
+ *   GET ?view=new&key=                the New record form: where the list
+ *                                     lives, its statuses and fields (lib/sales-new.js)
  *
  *   POST { op: 'update', id, change: status | priority | due | next_action, value }
  *   POST { op: 'note', id, tag?, day?, text, response? }   the CRM's Log Activity
+ *   POST { op: 'create', key, name, status?, priority?, due?, description?, fields?, link? }
+ *        a new record: in ClickUp while its list lives there, else in MKC Core
  *
  * Every write goes in core.audit_log (tool 'sales'). */
 
@@ -26,6 +32,7 @@ export default route(async (request) => {
     if (view === 'summary') return json(200, await salesSummary(session));
     if (view === 'list') return json(200, await salesList(session, url.searchParams.get('key') || ''));
     if (view === 'record') return json(200, await salesRecord(session, url.searchParams.get('id') || ''));
+    if (view === 'new') return json(200, await newRecordForm(session, url.searchParams.get('key') || ''));
     return json(400, { error: 'Unknown view.' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
@@ -35,5 +42,6 @@ export default route(async (request) => {
   const op = String(body.op || '');
   if (op === 'update') return json(200, await updateRecord(session, body));
   if (op === 'note') return json(200, await addNote(session, body));
+  if (op === 'create') return json(200, await createRecord(session, body));
   return json(400, { error: 'Unknown op.' });
 });
