@@ -84,6 +84,17 @@ const SHOTS = {
   'settings-demo': { as: 'boss', hash: '#/admin/demo' },
   'settings-ai': { as: 'boss', hash: '#/admin/ai' },
   'settings-core': { as: 'boss', hash: '#/admin/core' },
+  'sales-edit': {
+    as: 'boss', hash: '#/contacts',
+    then: async (page) => {
+      await page.waitForSelector('table.data tbody tr');
+      await page.locator('table.data tbody tr a').first().click();
+      await page.waitForSelector('.wk-panel [data-tour="sales-edit"]');
+      await page.click('.wk-panel [data-tour="sales-edit"]');
+      await page.waitForSelector('.modal input[type="text"]');
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-new': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

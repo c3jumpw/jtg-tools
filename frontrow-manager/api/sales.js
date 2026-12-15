@@ -2,6 +2,7 @@ import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.j
 import { requireSession } from '../lib/auth.js';
 import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
 import { newRecordForm, createRecord } from '../lib/sales-new.js';
+import { editForm, editRecord } from '../lib/sales-edit.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
@@ -20,6 +21,8 @@ import { newRecordForm, createRecord } from '../lib/sales-new.js';
  *   POST { op: 'note', id, tag?, day?, text, response? }   the CRM's Log Activity
  *   POST { op: 'create', key, name, status?, priority?, due?, description?, fields?, link? }
  *        a new record: in ClickUp while its list lives there, else in MKC Core
+ *   POST { op: 'edit', id, name?, description?, fields? }   saved in MKC Core first, queued for ClickUp
+ *   GET ?view=edit&id=   the Edit form: name, details and fields with their values (lib/sales-edit.js)
  *
  * Every write goes in core.audit_log (tool 'sales'). */
 
@@ -33,6 +36,7 @@ export default route(async (request) => {
     if (view === 'list') return json(200, await salesList(session, url.searchParams.get('key') || ''));
     if (view === 'record') return json(200, await salesRecord(session, url.searchParams.get('id') || ''));
     if (view === 'new') return json(200, await newRecordForm(session, url.searchParams.get('key') || ''));
+    if (view === 'edit') return json(200, await editForm(session, url.searchParams.get('id') || ''));
     return json(400, { error: 'Unknown view.' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
@@ -43,5 +47,6 @@ export default route(async (request) => {
   if (op === 'update') return json(200, await updateRecord(session, body));
   if (op === 'note') return json(200, await addNote(session, body));
   if (op === 'create') return json(200, await createRecord(session, body));
+  if (op === 'edit') return json(200, await editRecord(session, body));
   return json(400, { error: 'Unknown op.' });
 });

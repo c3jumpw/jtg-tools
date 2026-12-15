@@ -475,7 +475,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
-      : pageHead(r.name, statusLine, [nav, openIn,
+      : pageHead(r.name, statusLine, [nav,
+        h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
+        openIn,
         panel ? h('a', { class: 'btn btn-link', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, 'Open full page') : null,
         panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
     h('div', { class: 'wk-item' }, [
@@ -494,6 +496,74 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   );
 }
 
+const NY_DAY_OF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** One field's input for the New and Edit dialogs, with its value when editing. */
+function fieldControl(x, fd, inputs, value) {
+  const { h, field } = x;
+  let el;
+  if (fd.type === 'labels') {
+    // Several choices: ticks, in a group named by the field.
+    const on = new Set([].concat(value || []).map(String));
+    el = h('div', { class: 'sl-new-checks' }, fd.options.map((o) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: o, ...(on.has(o) ? { checked: true } : {}) }), ` ${o}`])));
+    inputs.set(fd.id, { fd, el });
+    return h('fieldset', { class: 'field sl-new-group' }, [h('legend', {}, [fd.name, h('span', { class: 'opt' }, ' (optional)')]), el]);
+  }
+  if (fd.type === 'drop_down') el = h('select', {}, [h('option', { value: '' }, '—'), ...fd.options.map((o) => h('option', { value: o, ...(String(value ?? '') === o ? { selected: true } : {}) }, o))]);
+  else if (fd.type === 'text') el = h('textarea', { rows: 2, maxlength: 4000 });
+  else el = h('input', { type: { email: 'email', phone: 'tel', url: 'url', number: 'number', currency: 'number', date: 'date' }[fd.type] || 'text', maxlength: 300, ...(fd.type === 'currency' ? { step: '0.01', min: '0' } : {}) });
+  if (value !== undefined && value !== null && fd.type !== 'drop_down') {
+    // A date is kept as milliseconds; the box wants its day in New York.
+    el.value = fd.type === 'date' ? (Number(value) > 0 ? NY_DAY_OF.format(new Date(Number(value))) : '') : String(value);
+  }
+  inputs.set(fd.id, { fd, el });
+  return field(fd.name, el, null, '(optional)');
+}
+
+/** What a field's input holds now: text, a choice, or the ticked choices. */
+const controlValue = ({ fd, el }) => (fd.type === 'labels' ? [...el.querySelectorAll('input:checked')].map((o) => o.value) : el.value.trim());
+
+/**
+ * The Edit dialog (lib/sales-edit.js): the record's name, its fields (the
+ * table's columns first, the rest under More fields) and its details, saved
+ * in MKC Core first and sent on to ClickUp while the list lives there.
+ */
+async function editRecordDialog(x, key, r) {
+  const { h, field, modal } = x;
+  let f;
+  try { f = await x.api(`/api/sales?view=edit&id=${encodeURIComponent(r.clickup_id)}`); } catch (e) { x.fail(e); return; }
+  if (!f.can_edit) { x.toast('MKC Core can’t save changes to this record right now.', 'err'); return; }
+  const name = h('input', { type: 'text', maxlength: 300, required: true, value: f.record.name });
+  const desc = h('textarea', { rows: 4, maxlength: 20000 });
+  desc.value = f.record.description;
+  const inputs = new Map();
+  const control = (fd) => fieldControl(x, fd, inputs, f.values[fd.id]);
+  modal({
+    title: `Edit ${f.record.name}`,
+    sub: f.home === 'core' ? `${f.list} lives in MKC Core, so changes stay here.` : 'Saved here first and sent on to ClickUp, so the CRM shows the same.',
+    body: [
+      field('Name', name),
+      ...f.fields.map(control),
+      f.more.length ? h('details', { class: 'sl-new-more' }, [h('summary', {}, `More fields (${f.more.length})`), ...f.more.map(control)]) : null,
+      field('Details', desc, null, '(optional)')
+    ],
+    submitLabel: 'Save',
+    onSubmit: async () => {
+      // Every field is sent; the server queues only what changed, and an emptied field is cleared.
+      const fields = {};
+      for (const [id, entry] of inputs) {
+        const v = controlValue(entry);
+        fields[id] = (Array.isArray(v) ? v.length : v) ? v : null;
+      }
+      const res = await x.api('/api/sales', { method: 'POST', body: { op: 'edit', id: r.clickup_id, name: name.value, description: desc.value, fields } });
+      if (!res.changed.length) x.toast('Nothing changed.');
+      else if (res.state === 'failed') x.toast(`Saved here, but ClickUp refused it: ${res.error || 'no reason given'}`, 'err');
+      else x.toast(res.state === 'sent' || res.state === 'kept' ? `Saved: ${res.changed.join(', ')}.` : `Saved: ${res.changed.join(', ')}. ClickUp gets it as soon as it answers.`);
+      x.renderApp();
+    }
+  });
+}
+
 /**
  * The New record dialog (lib/sales-new.js): a name, a status, and the list's own
  * fields, the table's columns first and the rest under More fields. A CRM task
@@ -510,20 +580,7 @@ async function newRecord(x, key, { link = null, onDone = null } = {}) {
   const pri = f.with_priority ? h('select', {}, [h('option', { value: '' }, 'None'), ...['urgent', 'high', 'normal', 'low'].map((p) => h('option', { value: p }, p[0].toUpperCase() + p.slice(1)))]) : null;
   const desc = h('textarea', { rows: 3, maxlength: 10000 });
   const inputs = new Map();
-  const control = (fd) => {
-    let el;
-    if (fd.type === 'labels') {
-      // Several choices: ticks, in a group named by the field.
-      el = h('div', { class: 'sl-new-checks' }, fd.options.map((o) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: o }), ` ${o}`])));
-      inputs.set(fd.id, { fd, el });
-      return h('fieldset', { class: 'field sl-new-group' }, [h('legend', {}, [fd.name, h('span', { class: 'opt' }, ' (optional)')]), el]);
-    }
-    if (fd.type === 'drop_down') el = h('select', {}, [h('option', { value: '' }, '—'), ...fd.options.map((o) => h('option', { value: o }, o))]);
-    else if (fd.type === 'text') el = h('textarea', { rows: 2, maxlength: 4000 });
-    else el = h('input', { type: { email: 'email', phone: 'tel', url: 'url', number: 'number', currency: 'number', date: 'date' }[fd.type] || 'text', maxlength: 300, ...(fd.type === 'currency' ? { step: '0.01', min: '0' } : {}) });
-    inputs.set(fd.id, { fd, el });
-    return field(fd.name, el, null, '(optional)');
-  };
+  const control = (fd) => fieldControl(x, fd, inputs);
   const where = f.home === 'core'
     ? `${f.list} lives in MKC Core, so it’s made here only.`
     : `It’s made in ClickUp’s ${f.list} too, so the CRM shows it straight away.`;
@@ -542,8 +599,8 @@ async function newRecord(x, key, { link = null, onDone = null } = {}) {
     submitLabel: link ? 'Add task' : `Add ${f.one}`,
     onSubmit: async () => {
       const fields = {};
-      for (const [id, { fd, el }] of inputs) {
-        const v = fd.type === 'labels' ? [...el.querySelectorAll('input:checked')].map((o) => o.value) : el.value.trim();
+      for (const [id, entry] of inputs) {
+        const v = controlValue(entry);
         if (Array.isArray(v) ? v.length : v) fields[id] = v;
       }
       const body = { op: 'create', key, name: name.value, fields, description: desc.value };

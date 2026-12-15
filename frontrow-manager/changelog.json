@@ -866,6 +866,22 @@
         "A retried form action is logged once, as in ClickUp."
       ],
       "slides": ["core-keys"]
+    },
+    {
+      "id": "mkc-core-sales-edit",
+      "date": "2026-12-15",
+      "version": "3.27",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Edit any field on a lead, deal, contact or account",
+      "summary": "A Sales record now has an Edit button. Change its name, any of its fields (with their choices) and its details, as in the CRM's entry window. The change is saved in MKC Core straight away and logged as \"Profile updated\"; while the list lives in ClickUp it goes on to ClickUp too, so the CRM shows the same.",
+      "details": [
+        "The table's columns come first; the list's other fields are under More fields. Emptying a field clears it.",
+        "Only what you changed is sent, and the nightly copy never undoes a change that hasn't reached ClickUp yet."
+      ],
+      "slides": ["sales-edit"]
     }
   ]
 }
