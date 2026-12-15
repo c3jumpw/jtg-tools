@@ -84,6 +84,16 @@ const SHOTS = {
   'settings-demo': { as: 'boss', hash: '#/admin/demo' },
   'settings-ai': { as: 'boss', hash: '#/admin/ai' },
   'settings-core': { as: 'boss', hash: '#/admin/core' },
+  'core-homes': {
+    as: 'boss', hash: '#/admin/core',
+    then: async (page) => {
+      await page.waitForSelector('[data-tour="core-homes"]');
+      const row = page.locator('[data-tour="core-homes"] tr', { hasText: 'Master CRM Tasks' });
+      await row.getByRole('button', { name: 'Move off ClickUp…' }).click();
+      await page.waitForSelector('.modal .core-move-list');
+      await page.waitForTimeout(200);
+    }
+  },
   'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
   guide: { as: 'boss', hash: '#/guide' }
 };

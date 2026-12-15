@@ -65,7 +65,8 @@ export async function overlayPending(rows, db) {
   if (!rows.length) return rows;
   let pending;
   try {
-    pending = await db.select('core', 'outbox', `select=task_id,change,payload&state=eq.pending&change=neq.note&task_id=in.(${rows.map((r) => r.id).join(',')})&order=created_at.asc`) || [];
+    // Kept changes (a list that lives in MKC Core, sql/015) win over ClickUp's version too.
+    pending = await db.select('core', 'outbox', `select=task_id,change,payload&state=in.(pending,kept)&change=neq.note&task_id=in.(${rows.map((r) => r.id).join(',')})&order=created_at.asc`) || [];
   } catch (e) {
     if (e.status === 404 || /PGRST205|42P01|does not exist/.test(String(e.body || e.message || ''))) return rows;
     throw e;

@@ -77,6 +77,25 @@ const work = async () => (await import('../api/work.js')).default;
 const get = async (api, who, view) => { const r = await call(api, `/api/work?view=${view}`, { cookie: as(who) }); return { status: r.status, body: await r.json() }; };
 const send = async (api, who, body) => { const r = await call(api, '/api/work', post(who, body)); return { status: r.status, body: await r.json() }; };
 
+test('the office panel adds the Work desk to ClickUp’s copy, so it stays right once the office files in MKC Core', async () => {
+  const b = world();
+  const DS = 'b2b2b2b2-0000-4000-8000-000000000001';
+  b.db['core.work_projects'].push({ id: DS, space_id: S.sa, name: 'Daily Sync', kind: 'tasks', statuses: tasks, description: '', fields: [], clickup_list_id: null, sort: 0, archived: false });
+  b.db['core.office_places'].push({ key: 'daily-sync', project_id: DS });
+  const desk = (n, project_id, title, extra) => ({ id: I(n), project_id, parent_id: null, title, body: '', status: 'to do', status_type: 'open', closed: false, priority: null, due_at: null, due_has_time: false, start_at: null, tags: [], fields: { office_bot: 'cos' }, recurrence: null, sort: n, source: 'native', clickup_id: null, archived: false, created_by: null, completed_at: null, created_at: dayAt(-5), ...extra });
+  b.db['core.work_items'].push(
+    desk(20, PR.desk, 'Write the Friday scorecard', { due_at: dayAt(-2), created_at: dayAt(0) }),
+    desk(21, PR.desk, 'Filed and finished', { closed: true, status: 'done', status_type: 'closed' }),
+    desk(22, DS, 'Evening wrap · today', { due_at: dayAt(0) })
+  );
+  const { body } = await get(await work(), 'boss', 'today');
+  const rowan = body.team.find((t) => t.code === 'COS');
+  assert.deepEqual([rowan.name, rowan.open, rowan.overdue], ['Rowan', 3, 2], 'the ClickUp home list and the desk’s home project add up');
+  assert.equal(rowan.last_run, dayAt(0), 'the latest report: the Run Log copy or the desk, whichever is newer');
+  assert.deepEqual(body.daily.map((d) => d.name), ['Morning brief · today', 'Evening wrap · today']);
+  assert.match(body.daily[1].url, /#\/work\/p\//, 'a desk entry opens in Work');
+});
+
 test('slugs for new spaces', () => {
   assert.equal(slugFor('Mambay Co'), 'mambay-co');
   assert.equal(slugFor('  Fortune 5 Agency!  '), 'fortune-5-agency');

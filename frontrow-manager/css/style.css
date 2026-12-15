@@ -780,3 +780,13 @@ a.mw-title:hover { color: var(--blue-deep); }
   .mw-tabs { width: auto; }
 }
 .mw-card > p { font-size: 13px; }
+
+/* Admin Console → MKC Core → Where each list lives (sql/015) */
+.cl-small { font-size: 12px; }
+.core-home-actions { white-space: nowrap; text-align: right; }
+.core-home-actions .btn + .btn { margin-left: 6px; }
+.core-move-list { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.core-strays { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.core-stray { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
+.core-stray .btn-row { flex-shrink: 0; align-items: center; }
+@media (max-width: 560px) { .core-stray { flex-direction: column; } .core-home-actions { white-space: normal; text-align: left; } }

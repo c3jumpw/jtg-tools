@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { select, insert, patch, remove } from './core.js';
 import { cu, dropdownName, labelNames } from './clickup.js';
 import { overlayPending } from './local-change.js';
+import { coreHomeLists, coreKeeps, recordStray } from './list-home.js';
 
 /* MKC Core, phase 1: the copy of ClickUp work (sql/007_core_work_mirror.sql).
  *
@@ -30,6 +31,11 @@ import { overlayPending } from './local-change.js';
  * each copy puts them back on top (overlayPending), so ClickUp's older
  * value never undoes them. The office door writes through ClickUp, and only
  * on MK's approval.
+ *
+ * A list that has moved to MKC Core (sql/015, lib/leave-clickup.js) is left
+ * alone: the pass skips it, and a webhook for one of its tasks is logged as a
+ * stray (lib/list-home.js) instead of copied, unless a super admin brings
+ * that task in (mirrorTask with force).
  */
 
 const DB = { select, insert, patch, remove };
@@ -352,11 +358,15 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
   try {
     const { rows: found, missing } = await discoverLists(cfg, opts);
     counts.missingLists = missing;
-    const lists = await upsertListRows(found, db);
+    // Lists that live in MKC Core now: not copied again, not renamed, never switched off.
+    const kept = await coreHomeLists(db);
+    const keptIds = new Set(kept.map((l) => String(l.clickup_list_id)));
+    counts.keptLists = kept.length;
+    const lists = await upsertListRows(found.filter((r) => !keptIds.has(String(r.clickup_list_id))), db);
     counts.lists = lists.size;
     // Lists we copied before that ClickUp no longer has (or no longer holds in the folder).
     const known = await db.select('core', 'lists', 'select=id,clickup_list_id&active=eq.true') || [];
-    for (const l of known.filter((k) => !lists.has(String(k.clickup_list_id)) && !missing.includes(String(k.clickup_list_id)))) {
+    for (const l of known.filter((k) => !lists.has(String(k.clickup_list_id)) && !missing.includes(String(k.clickup_list_id)) && !keptIds.has(String(k.clickup_list_id)))) {
       await db.patch('core', 'lists', `id=eq.${l.id}`, { active: false });
     }
     const people = await peopleByEmail(db);
@@ -377,8 +387,9 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
     // Comments: tasks that changed, then any not checked for a week.
     // A timestamp holds reserved characters (: and .), so PostgREST wants it quoted inside or=().
     const weekAgo = new Date(Date.now() - WEEK).toISOString();
+    const notKept = kept.length ? `&list_id=not.in.(${kept.map((l) => l.id).join(',')})` : '';
     const due = await db.select('core', 'tasks',
-      `select=id,clickup_id&gone=eq.false&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
+      `select=id,clickup_id&gone=eq.false${notKept}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
     let done = 0;
     for (const t of due) {
       if (done >= cfg.commentBudget || Date.now() > deadline) break;
@@ -418,10 +429,13 @@ export async function markGone(clickupId, db = DB) {
  * Copies one task from ClickUp now (and, with withComments, its comments).
  * A task in a new list of the office folder brings that list in too.
  * Returns { row } when it is copied, { gone: true } when ClickUp no longer
- * has it or it sits outside the copied lists.
+ * has it or it sits outside the copied lists, and { kept: true } when its
+ * list lives in MKC Core (the edit is logged as a stray instead). `force`
+ * copies it anyway: a super admin bringing in a stray.
  */
-export async function mirrorTask(clickupId, { db = DB, env = process.env, withComments = false } = {}) {
+export async function mirrorTask(clickupId, { db = DB, env = process.env, withComments = false, force = false, event = '' } = {}) {
   if (!okClickUpId(clickupId)) return { gone: true };
+  if (!force && await coreKeeps(clickupId, event || 'taskUpdated', db)) return { kept: true };
   const cfg = mirrorConfig(env);
   const opts = { env };
   let t;
@@ -435,7 +449,13 @@ export async function mirrorTask(clickupId, { db = DB, env = process.env, withCo
     throw e;
   }
   const listId = String((t && t.list && t.list.id) || '');
-  let [listRow] = listId ? await db.select('core', 'lists', `select=id,clickup_list_id,name,kind,statuses&clickup_list_id=eq.${encodeURIComponent(listId)}&active=eq.true`) || [] : [];
+  // select=* so the list's home comes along once sql/015 is applied.
+  let [listRow] = listId ? await db.select('core', 'lists', `select=*&clickup_list_id=eq.${encodeURIComponent(listId)}&active=eq.true`) || [] : [];
+  if (listRow && listRow.home === 'core' && !force) {
+    // Made or moved into a list that lives in MKC Core: logged, not copied.
+    await recordStray({ listId: listRow.id, clickupId, event: event || 'taskCreated' }, db);
+    return { kept: true };
+  }
   if (!listRow && t.folder && String(t.folder.id) === cfg.officeFolder) {
     const l = await cu(`/list/${encodeURIComponent(listId)}`, opts);
     const { kind, staffCode } = classifyOfficeList(l.name);

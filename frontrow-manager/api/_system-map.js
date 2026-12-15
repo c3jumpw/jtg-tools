@@ -14,7 +14,7 @@
 
 export const MAP = {
   title: 'Frontrow: how the pieces connect',
-  checked: '2026-12-10',
+  checked: '2026-12-14',
   summary: 'Two apps on Vercel share one Supabase database. Clients read updates, reply and mark tasks done in the portal; the MKC team writes, reviews and publishes in the Manager, directly or from the CRM’s Add to Frontrow. Both apps note client activity in ClickUp (so it shows in the CRM) and send email through Resend; the Manager uses Gemini for short writing help and runs two daily jobs. The Manager also hosts MKC Core’s server functions: a copy of the CRM and MKC office lists from ClickUp (webhooks plus a nightly pass) in the core schema, and the MKC office’s one door to it. Both deploy from GitHub c3jumpw/jtg-tools on every push to main.',
   width: 1870,
   height: 800,
@@ -34,13 +34,14 @@ export const MAP = {
       lines: [
         'frontrow schema: organizations, branches, companies (with rhythm and review), contacts, accounts, sign-in links, client sessions, updates, update reads, update replies, email choices, access requests, staff assignments, staff seen, settings, sync runs',
         'core schema, shared with MKC Admin: people, tool access, staff sessions, magic links, audit log',
-        'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state — the copy of ClickUp work',
+        'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state, the Sales outbox and ClickUp edits to moved lists — the copy of ClickUp work, and where each list lives (ClickUp, or MKC Core once moved)',
+        'MKC Core Work (core schema): spaces, folders, projects, items, assignees, space members, the day’s lineup and the office desk’s places',
         'MKC Core digital team (core schema): agents, agent activity, agent files and versions; private storage bucket agent-files. Assistants write from their Claude chats through the Supabase connector'
       ]
     },
     {
       id: 'manager', kind: 'app', x: 940, y: 205, w: 320, h: 340, title: 'Frontrow Manager',
-      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync, then MKC Core’s copy, 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC', 'MKC Core: ClickUp webhooks in (core-hook), the office’s door (core-office), which answers from the Work space once the office switches to MKC Core'],
+      lines: ['frontrow-manager.mkcworkspace.com', 'Vercel: jtg-tools-frontrow-manager · folder frontrow-manager/', 'Dashboard, clients, review and publishing, client conversations, team, settings', 'Daily jobs (Vercel cron): ClickUp sync, then MKC Core’s copy, 07:17 UTC; reminders, weekly summaries and report drafts 12:41 UTC', 'MKC Core: ClickUp webhooks in (core-hook; edits to a list that lives in MKC Core are logged, not copied), the office’s door (core-office), which answers from the Work space once the office switches to MKC Core'],
       routes: ['accounts', 'activity', 'assignments', 'assist', 'auth-callback', 'auth-me', 'auth-request', 'companies', 'contacts', 'core-hook', 'core-office', 'core-sync', 'daily', 'dashboard', 'demo', 'orgs', 'replies', 'requests', 'settings', 'sync', 'system-map', 'team', 'updates', 'view', 'work', 'sales'],
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'CLIENT_FROM_EMAIL', 'FRONTROW_URL', 'SITE_URL', 'PORTAL_ADMIN_EMAILS', 'CRON_SECRET', 'GEMINI_API_KEY', 'OFFICE_CORE_KEY']
     },

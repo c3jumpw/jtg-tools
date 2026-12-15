@@ -344,7 +344,7 @@ async function viewList(main, seq, x, key, openId = null) {
   const pipelineSum = key === 'pipeline' ? d.records.filter((r) => !r.closed).reduce((n, r) => n + (r.amount || 0), 0) : 0;
   fill(main,
     pageHead(d.label, d.copied
-      ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}.`
+      ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. ${d.home === 'core' ? 'This list lives in MKC Core: changes stay here, and ClickUp keeps its old copy as an archive' : `The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}`}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`),
     h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
     bulk,
@@ -361,7 +361,7 @@ async function send(x, body, msg) {
     if (r && r.saved === 'core') {
       // Saved in MKC Core first; say where it stands with ClickUp.
       if (r.state === 'failed') x.toast(`Saved in MKC Core, but ClickUp refused it: ${r.error || 'no reason given'}`, 'err');
-      else if (msg) x.toast(r.state === 'sent' ? msg : `${msg} ClickUp gets it as soon as it answers.`);
+      else if (msg) x.toast(r.state === 'sent' || r.state === 'kept' ? msg : `${msg} ClickUp gets it as soon as it answers.`);
     } else if (msg) {
       x.toast(r && r.verified === false ? `${msg} ClickUp took it, but MKC Core’s copy hasn’t caught up yet.` : msg);
     }
@@ -428,7 +428,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     h('h2', { id: 'sl-act' }, `Activity (${d.activity.length}${d.activity.length === 100 ? '+' : ''})`),
     logForm,
     d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
-      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, a.waiting ? badge('Not in ClickUp yet', 'draft') : null, ` · ${fmtDate(a.at)}`]),
+      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, a.waiting ? badge(d.home === 'core' ? 'Saved in MKC Core' : 'Not in ClickUp yet', d.home === 'core' ? 'archived' : 'draft') : null, ` · ${fmtDate(a.at)}`]),
       h('div', { class: 'sl-text' }, a.log ? a.what : a.text)
     ]))) : h('p', { class: 'muted' }, 'No activity yet.')
   ]);
@@ -451,7 +451,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   ]);
 
   const statusLine = [h('span', dot(colorOf(d.statuses, r.status))), ` ${r.status} · ${d.one}`, r.assignees.length ? ` · ${r.assignees.join(', ')}` : ''];
-  const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null;
+  const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, d.home === 'core' ? 'Old copy in ClickUp ↗' : 'Open in ClickUp ↗') : null;
   // Previous and Next, in the order the list was last shown (filtered and sorted), to work through follow-ups one by one.
   let order = [];
   try { order = JSON.parse(sessionStorage.getItem(`sales.order.${key}`) || '[]'); } catch { order = []; }
@@ -475,7 +475,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
       h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
         h('section', { class: 'card' }, [
-          field('Status', status, d.core_first ? 'Saved here, logged as the CRM does, and sent to ClickUp.' : 'Saved in ClickUp and logged, as the CRM does.'),
+          field('Status', status, d.home === 'core' ? 'Saved here and logged, as the CRM does.' : d.core_first ? 'Saved here, logged as the CRM does, and sent to ClickUp.' : 'Saved in ClickUp and logged, as the CRM does.'),
           key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
           field('Priority', pri),
           r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,

@@ -2506,6 +2506,144 @@ const CORE_KINDS = {
   office_cleanup: 'Office · Clean-up Projects', office_other: 'Office · other', staff_home: 'Office · assistant’s home list', other: 'Other'
 };
 
+const coreRefresh = () => viewAdmin(document.getElementById('main'), ++state.renderSeq, 'core');
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Admin Console → MKC Core → Where each list lives: ClickUp or MKC Core (sql/015, lib/leave-clickup.js). */
+function coreHomesCard(d) {
+  const ready = Boolean(d.homes_ready);
+  const changes = (l) => {
+    if (l.home === 'core') return l.kept ? `${l.kept} kept here` : '—';
+    const parts = [l.waiting ? `${l.waiting} waiting` : '', l.failed ? `${l.failed} refused` : ''].filter(Boolean);
+    return parts.join(', ') || '—';
+  };
+  const row = (l) => h('tr', {}, [
+    h('td', { class: 'primary-cell' }, [
+      h('div', {}, [l.name, l.active ? null : [' ', badge('No longer in ClickUp', 'off')]].flat()),
+      h('div', { class: 'muted cl-small' }, CORE_KINDS[l.kind] || l.kind)
+    ]),
+    h('td', {}, String(l.records)),
+    h('td', {}, l.home === 'core'
+      ? [badge('MKC Core', 'published'), h('div', { class: 'muted cl-small' }, `since ${fmtDate(l.left_clickup_at)}${l.left_by ? ` · ${l.left_by}` : ''}`)]
+      : badge('ClickUp', 'draft')),
+    h('td', {}, changes(l)),
+    h('td', {}, l.last_clickup_change ? fmtDate(l.last_clickup_change) : '—'),
+    h('td', { class: 'core-home-actions' }, !ready ? null : l.home === 'core'
+      ? [
+        l.strays ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => coreStraysDialog(l) }, plural(l.strays, 'ClickUp edit')) : null,
+        h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => coreRejoinDialog(l) }, 'Back to ClickUp…')
+      ]
+      : l.active ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => coreLeaveDialog(l) }, 'Move off ClickUp…') : null)
+  ]);
+  const moved = d.lists.filter((l) => l.home === 'core').length;
+  return h('section', { class: 'card', 'data-tour': 'core-homes' }, [
+    h('h2', {}, 'Where each list lives'),
+    h('p', { class: 'sub' }, ready
+      ? 'A list lives in ClickUp until you move it here. Once it lives in MKC Core, it isn’t copied from ClickUp any more and changes made here stay here; ClickUp keeps its copy as an archive. Lists move one at a time, and each move can be undone.'
+      : 'Every list lives in ClickUp and is copied here. Moving lists off ClickUp, one at a time, switches on once migration 015 is applied.'),
+    ready && d.lists.length ? h('p', {}, `${moved} of ${plural(d.lists.filter((l) => l.active || l.home === 'core').length, 'list')} ${moved === 1 ? 'lives' : 'live'} in MKC Core. ClickUp can drop to its Free plan once the CRM and Digital Team lists have all moved.`) : null,
+    d.lists.length
+      ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
+        h('thead', {}, h('tr', {}, ['List', 'Records', 'Lives in', 'Changes', 'Last change in ClickUp', ''].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, d.lists.map(row))
+      ]))
+      : h('p', { class: 'muted' }, 'No lists yet.')
+  ]);
+}
+
+function coreLeaveDialog(l) {
+  const crm = String(l.kind).startsWith('crm_');
+  const office = String(l.kind).startsWith('office_') || l.kind === 'staff_home';
+  modal({
+    title: `Move ${l.name} off ClickUp?`,
+    sub: `${plural(l.records, 'record')}${l.last_clickup_change ? ` · last changed in ClickUp ${fmtDate(l.last_clickup_change)}` : ''}`,
+    body: [
+      h('ul', { class: 'core-move-list' }, [
+        h('li', {}, 'MKC Core stops copying it from ClickUp, and changes made here stay here.'),
+        h('li', {}, 'ClickUp keeps the list as it is now, as the archive.'),
+        h('li', {}, 'An edit someone still makes in ClickUp isn’t copied. It shows here as a ClickUp edit, for you to bring in or dismiss.'),
+        h('li', {}, 'You can move it back. Changes made here in the meantime are then sent to ClickUp.')
+      ]),
+      crm ? h('div', { class: 'note' }, 'The old MKC CRM app still reads and writes this list in ClickUp. Once it moves, the team works on it in MKC Core’s Sales screens.') : null,
+      office ? h('div', { class: 'note warn' }, 'The MKC office’s assistants file into this list in ClickUp until the office’s routing map points at MKC Core. Switch the office first, or their work waits here as ClickUp edits.') : null,
+      l.waiting ? h('div', { class: 'note warn' }, `${plural(l.waiting, 'change')} to this list still ${l.waiting === 1 ? 'waits' : 'wait'} to reach ClickUp. Copy now sends them; then move the list.`) : null,
+      l.failed ? h('p', { class: 'hint' }, `ClickUp refused ${plural(l.failed, 'earlier change')}; ${l.failed === 1 ? 'it stays' : 'they stay'} as shown on each record.`) : null
+    ],
+    submitLabel: 'Move off ClickUp',
+    onSubmit: async () => {
+      const r = await api('/api/core-sync', { method: 'POST', body: { op: 'leave', list: l.id } });
+      toast(`${r.list.name} now lives in MKC Core.`);
+      coreRefresh();
+    }
+  });
+}
+
+function coreRejoinDialog(l) {
+  modal({
+    title: `Move ${l.name} back to ClickUp?`,
+    sub: `In MKC Core since ${fmtDate(l.left_clickup_at)}`,
+    body: [
+      h('p', {}, l.kept
+        ? `MKC Core sends the ${plural(l.kept, 'change')} made here since then to ClickUp, then copies the list from ClickUp again, every night and as it changes.`
+        : 'Nothing was changed here since it moved. MKC Core copies the list from ClickUp again, every night and as it changes.'),
+      l.strays ? h('p', {}, `The ${plural(l.strays, 'edit')} made in ClickUp meanwhile ${l.strays === 1 ? 'comes' : 'come'} in with the next copy, under the changes made here.`) : null
+    ],
+    submitLabel: 'Move back to ClickUp',
+    onSubmit: async () => {
+      const r = await api('/api/core-sync', { method: 'POST', body: { op: 'rejoin', list: l.id } });
+      toast(`${r.list.name} lives in ClickUp again${r.released ? `; ${plural(r.released, 'change')} on the way there` : ''}.`);
+      coreRefresh();
+    }
+  });
+}
+
+async function coreStraysDialog(l) {
+  let d;
+  try { d = await api(`/api/core-sync?view=strays&list=${encodeURIComponent(l.id)}`); } catch (e) { fail(e); return; }
+  let changed = false;
+  const line = (s) => {
+    const result = h('span', { class: 'muted' });
+    const act = async (action, btns) => {
+      btns.forEach((b) => { b.disabled = true; });
+      try {
+        await api('/api/core-sync', { method: 'POST', body: { op: 'stray', id: s.id, action } });
+        changed = true;
+        btns.forEach((b) => b.remove());
+        result.textContent = action === 'bring' ? 'Brought in' : 'Dismissed';
+      } catch (e) { btns.forEach((b) => { b.disabled = false; }); fail(e); }
+    };
+    const bring = h('button', { class: 'btn btn-primary btn-sm', type: 'button', title: 'Copy ClickUp’s version here. Changes made in MKC Core since the move stay on top.' }, 'Bring in');
+    const dismiss = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', title: 'Keep MKC Core as it is.' }, 'Dismiss');
+    bring.onclick = () => act('bring', [bring, dismiss]);
+    dismiss.onclick = () => act('dismiss', [bring, dismiss]);
+    return h('li', { class: 'core-stray' }, [
+      h('div', {}, [
+        h('div', { class: 'primary-cell' }, s.name || 'A task made in ClickUp after the move'),
+        h('div', { class: 'muted cl-small' }, `${s.what}${s.times > 1 ? ` · ${s.times} times` : ''} · ${fmtDate(s.last_seen_at)} · `, ),
+        h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', class: 'cl-small' }, 'Open in ClickUp ↗')
+      ]),
+      h('div', { class: 'btn-row' }, [bring, dismiss, result])
+    ]);
+  };
+  const close = modal({
+    title: `ClickUp edits to ${d.list.name}`,
+    sub: 'Made in ClickUp after the list moved to MKC Core. Nothing is copied until you decide.',
+    body: [
+      d.open.length ? h('ul', { class: 'core-strays' }, d.open.map(line)) : h('p', { class: 'muted' }, 'None waiting.'),
+      d.handled.length ? h('details', {}, [
+        h('summary', {}, `Handled (${d.handled.length})`),
+        h('ul', { class: 'core-strays' }, d.handled.map((s) => h('li', { class: 'core-stray' }, [
+          h('div', {}, [h('div', {}, s.name || s.clickup_id), h('div', { class: 'muted cl-small' }, `${s.what} · ${{ brought: 'brought in', dismissed: 'dismissed', rejoined: 'came back with the list' }[s.resolution] || s.resolution} ${fmtDate(s.resolved_at)}`)])
+        ])))
+      ]) : null
+    ],
+    submitLabel: 'Close',
+    cancel: false,
+    onSubmit: async () => { if (changed) coreRefresh(); }
+  });
+  return close;
+}
+
 /** Admin Console → MKC Core: the copy of ClickUp work, its webhooks and the office door. */
 async function settingsCore(body, seq) {
   let d;
@@ -2550,20 +2688,7 @@ async function settingsCore(body, seq) {
         : h('p', { class: 'muted' }, 'Nothing copied yet. Copy now makes the first copy; it can take a few minutes, and the comments of a large workspace come over a few passes.'),
       h('div', { class: 'btn-row start' }, [copyBtn, hookBtn])
     ]),
-    h('section', { class: 'card' }, [
-      h('h2', {}, 'What is copied'),
-      d.lists.length
-        ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
-          h('thead', {}, h('tr', {}, ['List', 'Kind', 'Tasks', 'Copied'].map((t) => h('th', { scope: 'col' }, t)))),
-          h('tbody', {}, d.lists.map((l) => h('tr', {}, [
-            h('td', { class: 'primary-cell' }, [l.name, l.active ? null : [' ', badge('No longer in ClickUp', 'off')]].flat()),
-            h('td', {}, CORE_KINDS[l.kind] || l.kind),
-            h('td', {}, String(l.tasks)),
-            h('td', {}, fmtDate(l.synced_at))
-          ])))
-        ]))
-        : h('p', { class: 'muted' }, 'No lists yet.')
-    ]),
+    coreHomesCard(d),
     h('section', { class: 'card' }, [
       h('h2', {}, 'Live changes and the office door'),
       h('p', {}, d.webhooks.hooks.length

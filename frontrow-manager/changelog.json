@@ -797,6 +797,25 @@
         "The lineup, Someday and folders switch on once the database change that comes with this update is applied."
       ],
       "slides": ["my-work", "my-work-inbox", "work-folders"]
+    },
+    {
+      "id": "mkc-core-list-homes",
+      "date": "2026-12-14",
+      "version": "3.23",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Move lists off ClickUp, one at a time",
+      "summary": "Settings → MKC Core now shows where each copied list lives: ClickUp or MKC Core. Move off ClickUp moves one list here. MKC Core stops copying it from ClickUp, changes made in Sales stay here, and ClickUp keeps its copy as the archive. Back to ClickUp undoes the move and sends the changes made here meanwhile.",
+      "details": [
+        "A list moves only when nothing for it still waits to reach ClickUp, so ClickUp's copy is complete when it stops being current.",
+        "An edit someone still makes in ClickUp after the move (in the old MKC CRM, a ClickUp form or ClickUp itself) isn't copied. It's listed as a ClickUp edit, to bring in or dismiss. Bringing one in keeps the changes made in MKC Core on top.",
+        "In Sales, a record whose list lives in MKC Core says so, and its ClickUp link opens the old copy.",
+        "My Work's office panel now reads the office's desk in Work as well as ClickUp's copy, so it stays right once the assistants file in MKC Core.",
+        "This switches on once the database change that comes with this update is applied. Every list stays in ClickUp until a super admin moves it."
+      ],
+      "slides": ["core-homes"]
     }
   ]
 }

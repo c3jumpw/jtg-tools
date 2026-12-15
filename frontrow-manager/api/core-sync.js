@@ -6,14 +6,19 @@ import { audit } from '../lib/pipeline.js';
 import { clickupAvailable } from '../lib/clickup.js';
 import { runMirror, registerWebhooks, getState, hookEndpoint } from '../lib/mirror.js';
 import { flush, queueSummary } from '../lib/outbox.js';
+import { listsReport, leaveList, rejoinList, straysOf, resolveStray } from '../lib/leave-clickup.js';
 
 /* MKC Core: the copy of ClickUp work (lib/mirror.js). Super admins only.
  *
  *   GET                          recent runs, the copied lists with their task
  *                                counts, the webhooks (never their secrets) and
  *                                the Sales changes waiting for ClickUp
+ *   GET  ?view=strays&list=<id>  a list's ClickUp edits since it moved to MKC Core
  *   POST { op: 'run' }           send waiting Sales changes, then a full pass now
  *   POST { op: 'webhooks' }      make sure ClickUp sends changes here
+ *   POST { op: 'leave', list }   move a list off ClickUp: it lives in MKC Core (sql/015)
+ *   POST { op: 'rejoin', list }  move it back: its kept changes go to ClickUp
+ *   POST { op: 'stray', id, action: 'bring' | 'dismiss' }   one ClickUp edit
  *   GET  with Authorization: Bearer $CRON_SECRET   a full pass (the nightly
  *                                job also runs one after the Frontrow sync)
  */
@@ -37,20 +42,21 @@ export default route(async (request) => {
   requirePower(session, 'manageTeam', 'Only super admins can manage MKC Core.');
 
   if (request.method === 'GET') {
-    const [runs, lists, tasks, hooks, seen, outbox] = await Promise.all([
+    const url = new URL(request.url);
+    if (url.searchParams.get('view') === 'strays') return json(200, await straysOf({ list: url.searchParams.get('list') }));
+    const [runs, report, hooks, seen, outbox] = await Promise.all([
       select('core', 'mirror_runs', 'select=id,kind,started_at,finished_at,status,counts,error&order=started_at.desc&limit=5'),
-      select('core', 'lists', 'select=id,clickup_list_id,name,kind,staff_code,active,synced_at&order=kind.asc'),
-      select('core', 'tasks', 'select=list_id&gone=eq.false'),
+      listsReport(),
       getState('webhooks'),
       getState('webhook_seen'),
       queueSummary()
     ]);
-    const perList = new Map();
-    for (const t of tasks || []) perList.set(t.list_id, (perList.get(t.list_id) || 0) + 1);
     return json(200, {
       connected: clickupAvailable(),
       runs: runs || [],
-      lists: (lists || []).map((l) => ({ ...l, tasks: perList.get(l.id) || 0 })),
+      // Each copied list, where it lives (ClickUp or MKC Core) and whether it can move.
+      homes_ready: report.ready,
+      lists: report.lists.map((l) => ({ ...l, tasks: l.records })),
       webhooks: { endpoint: hooks.endpoint || null, checked_at: hooks.checked_at || null, hooks: (hooks.hooks || []).map((h) => ({ scope: h.name, id: h.id })) },
       lastEvent: seen.at || null,
       // Sales changes saved in Core that ClickUp hasn't had yet, and ones it refused.
@@ -60,10 +66,16 @@ export default route(async (request) => {
     });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
-  if (!clickupAvailable()) return json(503, { error: 'ClickUp isn’t connected yet. Add CLICKUP_API_TOKEN in Vercel, then redeploy.', code: 'clickup_off' });
 
   let body = {};
   try { body = JSON.parse((await request.text()) || '{}'); } catch { return json(400, { error: 'Bad request.' }); }
+
+  // Where a list lives: these work without ClickUp (bringing an edit in checks for it itself).
+  if (body.op === 'leave') return json(200, await leaveList(session, body));
+  if (body.op === 'rejoin') return json(200, await rejoinList(session, body));
+  if (body.op === 'stray') return json(200, await resolveStray(session, body));
+
+  if (!clickupAvailable()) return json(503, { error: 'ClickUp isn’t connected yet. Add CLICKUP_API_TOKEN in Vercel, then redeploy.', code: 'clickup_off' });
 
   if (body.op === 'run') {
     const outbox = await flush({ limit: 200, deadline: Date.now() + 60_000 });

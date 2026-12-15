@@ -366,13 +366,14 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (table === 'frontrow.account_tokens') Object.assign(d, { used_at: null });
     if (table === 'frontrow.access_requests') Object.assign(d, { status: 'unconfirmed', full_name: '', company_name: '', message: '', clickup_task_id: null });
     if (table === 'frontrow.sync_runs') Object.assign(d, { started_at: now, status: 'running', counts: {} });
-    if (table === 'core.lists') Object.assign(d, { name: '', kind: 'other', staff_code: null, folder_id: null, folder_name: '', space_id: null, space_name: '', statuses: [], synced_at: null });
+    if (table === 'core.lists') Object.assign(d, { name: '', kind: 'other', staff_code: null, folder_id: null, folder_name: '', space_id: null, space_name: '', statuses: [], synced_at: null, home: 'clickup', left_clickup_at: null, left_clickup_by: null });
     if (table === 'core.tasks') Object.assign(d, { parent_clickup_id: null, name: '', description: '', status: '', status_type: '', closed: false, priority: null, due_at: null, due_has_time: false, start_at: null, assignees: [], assignee_ids: [], tags: [], custom_fields: [], url: '', creator: null, clickup_created_at: null, clickup_updated_at: null, clickup_closed_at: null, archived: false, gone: false, comments_stale: true, comments_synced_at: null, synced_at: now });
     if (table === 'core.task_comments') Object.assign(d, { author_clickup_id: null, author_name: '', author_email: null, body: '', is_log: false, log_what: null, log_who: null, log_ai: false, log_when: null, synced_at: now });
     if (table === 'core.mirror_runs') Object.assign(d, { kind: 'full', started_at: now, finished_at: null, status: 'running', counts: {}, error: null });
     if (table === 'core.mirror_state') Object.assign(d, { value: {} });
     if (table === 'core.work_folders') Object.assign(d, { sort: 0, archived: false, created_by: null });
     if (table === 'core.work_lineup') Object.assign(d, { sort: 0, added_at: now });
+    if (table === 'core.clickup_strays') Object.assign(d, { task_id: null, event: '', times: 1, first_seen_at: now, last_seen_at: now, resolved_at: null, resolved_by: null, resolution: null });
     return { ...d, ...row };
   }
 
