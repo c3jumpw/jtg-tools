@@ -228,6 +228,8 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       }
       if (body.due_date !== undefined) t.due_date = body.due_date === null ? null : String(body.due_date);
       if (body.priority !== undefined) t.priority = body.priority === null ? null : { priority: ['', 'urgent', 'high', 'normal', 'low'][body.priority] };
+      if (body.name !== undefined) t.name = body.name;
+      if (body.description !== undefined) { t.description = body.description; t.markdown_description = body.description; }
       t.date_updated = String(Date.now());
       return send(200, t);
     }

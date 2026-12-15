@@ -80,6 +80,21 @@ async function send(entry, task, list, db, env) {
     if (!f) throw Object.assign(new Error(`${list.name} has no Next Action Date field.`), { status: 400, refused: true });
     const ms = value ? nyMidnight(value) : null;
     await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, value ? { ...opts, method: 'POST', body: { value: ms, value_options: { time: false } } } : { ...opts, method: 'DELETE' });
+  } else if (entry.change === 'name') {
+    await cu(`/task/${id}`, { ...opts, method: 'PUT', body: { name: String(value) } });
+  } else if (entry.change === 'description') {
+    await cu(`/task/${id}`, { ...opts, method: 'PUT', body: { description: String(p.value || '') } });
+  } else if (entry.change === 'field') {
+    // ClickUp wants a dropdown's or a label's choice id: read them off the list now.
+    const fields = ((await cu(`/list/${encodeURIComponent(list.clickup_list_id)}/field`, opts)) || {}).fields || [];
+    const f = fields.find((x) => String(x.id) === String(p.field_id));
+    if (!f) throw Object.assign(new Error(`${list.name} has no ${p.name || 'such'} field any more.`), { status: 400, refused: true });
+    const v = p.value;
+    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) {
+      await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'DELETE' });
+    } else {
+      await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'POST', body: clickUpValue(f, v) });
+    }
   } else if (entry.change === 'note') {
     const posted = await cu(`/task/${id}/comment`, { ...opts, method: 'POST', body: { comment_text: String(p.text || ''), notify_all: false } });
     const real = String((posted && (posted.id || posted.hist_id)) || '');
@@ -99,6 +114,21 @@ async function send(entry, task, list, db, env) {
   } else {
     throw Object.assign(new Error('Unknown change.'), { status: 400, refused: true });
   }
+}
+
+/** A field's value as ClickUp takes it, from the value MKC Core shows: choices by name become ClickUp's ids. */
+export function clickUpValue(f, v) {
+  const opts = ((f.type_config || {}).options || []);
+  const idOf = (name) => {
+    const o = opts.find((x) => String(x.name || x.label || '').toLowerCase() === String(name).toLowerCase());
+    if (!o) throw Object.assign(new Error(`“${name}” isn’t a choice for ${f.name} in ClickUp.`), { status: 400, refused: true });
+    return String(o.id);
+  };
+  if (f.type === 'drop_down') return { value: idOf(v) };
+  if (f.type === 'labels') return { value: (Array.isArray(v) ? v : [v]).map(idOf) };
+  if (f.type === 'date') return { value: Number(v), value_options: { time: false } };
+  if (f.type === 'number' || f.type === 'currency') return { value: Number(v) };
+  return { value: String(v) };
 }
 
 /** Whether ClickUp's error means "try again later" rather than "no". */

@@ -35,7 +35,8 @@ export function statusOn(list, name) {
 /**
  * The columns of core.tasks a change sets, or null when it sets none (a
  * note, or a status the list doesn't have).
- * change: status | priority | due | next_action; value as the Sales screen sends it.
+ * change: status | priority | due | next_action | name | description | field; value as the Sales screen sends it
+ * (for field, the whole payload: { field_id, name, type, value }).
  */
 export function localPatch(row, list, change, value) {
   if (change === 'status') {
@@ -51,6 +52,17 @@ export function localPatch(row, list, change, value) {
     const ms = value ? nyMidnight(value) : null;
     if (value && !ms) return null;
     return { custom_fields: ms ? [...rest, { id: old ? old.id : 'next-action-date', name: old ? old.name : 'Next Action Date', type: 'date', value: String(ms) }] : rest };
+  }
+  // Sales edits (sql/018): the name, the details, one field (value as MKC Core shows it; null clears it).
+  if (change === 'name') return value ? { name: String(value) } : null;
+  if (change === 'description') return { description: String(value || '') };
+  if (change === 'field') {
+    const f = value && typeof value === 'object' ? value : null;
+    if (!f || !f.field_id) return null;
+    const fields = Array.isArray(row && row.custom_fields) ? row.custom_fields : [];
+    const rest = fields.filter((x) => x.id !== f.field_id);
+    const empty = f.value === null || f.value === undefined || f.value === '' || (Array.isArray(f.value) && !f.value.length);
+    return { custom_fields: empty ? rest : [...rest, { id: f.field_id, name: f.name, type: f.type, value: f.value }] };
   }
   return null;
 }
@@ -84,7 +96,7 @@ export async function overlayPending(rows, db) {
     let cur = { ...row };
     const changes = {};
     for (const p of mine) {
-      const patch = localPatch(cur, lists.get(row.list_id), p.change, (p.payload || {}).value || '');
+      const patch = localPatch(cur, lists.get(row.list_id), p.change, p.change === 'field' ? p.payload : (p.payload || {}).value || '');
       if (patch) { Object.assign(cur, patch); Object.assign(changes, patch); }
     }
     const [saved] = await db.patch('core', 'tasks', `id=eq.${row.id}`, changes) || [];

@@ -200,3 +200,63 @@ test('in a list that lives in MKC Core a record is made here only, and stays her
   assert.equal(taskOf(b, id).gone, false);
   assert.equal(taskOf(b, taskId).gone, false);
 });
+
+test('editing a record: saved in MKC Core first, each change sent to ClickUp by ClickUp’s own ids', async () => {
+  const b = world();
+  const r = await load();
+  await runMirror({});
+  let res = await send(r.sales, '/api/sales?view=edit&id=lead1', { cookie: as('boss') });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.record.name, res.body.home], ['Kim at Acme', 'clickup']);
+  assert.equal(res.body.values['f-src'], 'Referral');
+  assert.deepEqual(res.body.values['f-branch'], ['Atlanta']);
+  assert.deepEqual(res.body.fields.map((f) => f.name), ['Primary Contact Email', 'Phone', 'Lead Source', 'Branch']);
+
+  res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: 'Kim Lee at Acme', description: 'Met at the fair.', fields: { 'f-src': 'Website', 'f-branch': ['Atlanta', 'New York'], 'f-email': null, 'f-phone': '' } }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.changed, ['Name', 'Details', 'Lead Source', 'Branch', 'Primary Contact Email']);
+  const row = taskOf(b, 'lead1');
+  assert.deepEqual([row.name, row.description, valueOf(row, 'Lead Source'), valueOf(row, 'Primary Contact Email')], ['Kim Lee at Acme', 'Met at the fair.', 'Website', undefined]);
+  assert.deepEqual(valueOf(row, 'Branch'), ['Atlanta', 'New York']);
+  assert.ok(b.clickup.edits.some((e) => e.id === 'lead1' && e.body.name === 'Kim Lee at Acme'));
+  assert.ok(b.clickup.edits.some((e) => e.id === 'lead1' && e.body.description === 'Met at the fair.'));
+  const rel = (fid) => b.clickup.relations.filter((x) => x.taskId === 'lead1' && x.fieldId === fid).map((x) => x.value);
+  assert.deepEqual(rel('f-src'), ['o-web'], 'a dropdown goes by its choice id');
+  assert.deepEqual(rel('f-branch'), [['b-atl', 'b-nyc']]);
+  assert.deepEqual(rel('f-email'), [null], 'an emptied field is cleared');
+  assert.ok(b.clickup.comments.some((c) => c.taskId === 'lead1' && /^\[LOG\] Profile updated — Bea Boss \| /.test(c.text)));
+  assert.ok(b.db['core.outbox'].every((e) => e.state === 'sent'));
+
+  res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: 'Kim Lee at Acme', fields: { 'f-src': 'Website' } }));
+  assert.deepEqual(res.body.changed, [], 'nothing changed, nothing queued');
+  res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', fields: { 'f-mkc': 'X-1' } }));
+  assert.equal(res.status, 400);
+  res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', fields: { 'f-src': 'Billboard' } }));
+  assert.equal(res.status, 400);
+  res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: '  ' }));
+  assert.equal(res.status, 400);
+
+  // The nightly copy doesn't undo an edit that hasn't reached ClickUp yet.
+  process.env.CLICKUP_API_TOKEN = '';
+  try {
+    await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: 'Kim waiting' }));
+  } finally { process.env.CLICKUP_API_TOKEN = 'pk_test'; }
+  assert.equal(b.db['core.outbox'].filter((e) => e.state === 'pending').length, 2, 'the name and its log line wait');
+  b.clickup.store.get('lead1').date_updated = String(Date.now());
+  await runMirror({});
+  assert.equal(taskOf(b, 'lead1').name, 'Kim waiting');
+});
+
+test('editing a record in a list that lives in MKC Core keeps the change here', async () => {
+  const b = world();
+  const r = await load();
+  await runMirror({});
+  await send(r.coreSync, '/api/core-sync', post('boss', { op: 'leave', list: listOf(b, L.leads).id }));
+  const before = b.clickup.edits.length + b.clickup.relations.length;
+  const res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: 'Kim (Core)', fields: { 'f-src': 'Referral', 'f-email': 'kim@new.test' } }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.state, res.body.changed], ['kept', ['Name', 'Primary Contact Email']]);
+  assert.equal(valueOf(taskOf(b, 'lead1'), 'Primary Contact Email'), 'kim@new.test');
+  assert.equal(b.clickup.edits.length + b.clickup.relations.length, before, 'nothing goes to ClickUp');
+  assert.ok(b.db['core.outbox'].every((e) => e.state === 'kept'));
+});

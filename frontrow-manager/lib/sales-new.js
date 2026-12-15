@@ -72,7 +72,7 @@ async function listFor(key, db) {
 }
 
 /** The list's fields from ClickUp, with their choices: [{ id, name, type, options:[{ id, name }], links_to }]. */
-async function fieldsFromClickUp(l) {
+export async function fieldsFromClickUp(l) {
   const data = await cu(`/list/${encodeURIComponent(l.clickup_list_id)}/field`);
   return (data.fields || []).map((f) => {
     const cfg = f.type_config || {};
@@ -97,7 +97,7 @@ export async function fieldsFromCopy(l, db) {
   return [...byId.values()].map(({ seen, ...f }) => ({ ...f, options: [...seen].sort((a, b) => a.localeCompare(b)).slice(0, 60).map((name) => ({ id: name, name })) }));
 }
 
-const formField = (f) => ({ id: f.id, name: f.name, type: f.type, ...(f.type === 'drop_down' || f.type === 'labels' ? { options: f.options.map((o) => o.name) } : {}) });
+export const formField = (f) => ({ id: f.id, name: f.name, type: f.type, ...(f.type === 'drop_down' || f.type === 'labels' ? { options: f.options.map((o) => o.name) } : {}) });
 
 /** What the New record form needs: where the list lives, whether a record can be made now, its statuses and fields. */
 export async function newRecordForm(session, key, db = DB, env = process.env) {
@@ -123,7 +123,7 @@ export async function newRecordForm(session, key, db = DB, env = process.env) {
 }
 
 /** Checks one typed value; returns it as ClickUp wants it and as MKC Core shows it. */
-function fieldValue(f, raw) {
+export function fieldValue(f, raw) {
   if (raw === undefined || raw === null || raw === '' || (Array.isArray(raw) && !raw.length)) return null;
   const name = f.name;
   switch (f.type) {
