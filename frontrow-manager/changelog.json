@@ -985,6 +985,25 @@
         "The queued changes were sent; only the copy back from ClickUp was missed, and webhooks kept most of it current anyway."
       ],
       "slides": []
+    },
+    {
+      "id": "mywork-calendar",
+      "date": "2026-12-15",
+      "version": "3.34",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "My Work in Google, Apple or Outlook Calendar",
+      "summary": "Calendar link at the top of My Work makes a private link your calendar app can subscribe to: your open items with a due date (Work items, CRM tasks, leads' and deals' next actions), each on its day, linking back to MKC Core.",
+      "details": [
+        "The link is shown once. Make a new one any time and the old one stops working, or stop it altogether.",
+        "Anyone with the link can see those items' titles, so keep it to yourself. Someday items are left out.",
+        "Calendar apps fetch it on their own schedule (Google every few hours)."
+      ],
+      "slides": [
+        "mywork-calendar"
+      ]
     }
   ]
 }
