@@ -121,6 +121,16 @@ export const GUIDE_STEPS = [
     body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. It’s saved here first and logged as “Profile updated”; while the list lives in ClickUp it goes on to ClickUp too, so the CRM shows the same. Emptying a field clears it.'
   },
   {
+    id: 'sales-move', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-move'],
+    title: 'Move a lead to Contacts',
+    body: 'Move to Contacts on a lead asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. While the lists live in ClickUp it’s moved there first and nothing changes if ClickUp says no. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
+  },
+  {
+    id: 'sales-close', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-close'],
+    title: 'Close a deal won or lost',
+    body: 'Closed won on a deal logs the CRM’s Closed/Won line (deposit, remaining balance, terms, notes), fills its Deposit Amount and Remaining Balance and sets it to Closed / Won. Closed lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
+  },
+  {
     id: 'sales-new', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-14', covers: ['sales-new'],
     title: 'New leads, deals, contacts, accounts and tasks',
     body: 'New lead (or deal, contact, account, CRM task) at the top of each Sales list makes a record: a name, a status and the list’s own fields, with their choices. While the list lives in ClickUp it’s made there too and logged as the CRM does, so the CRM shows it straight away; once the list lives in MKC Core it’s made here only. New CRM task on a record makes a task linked to it, as the CRM links them.'

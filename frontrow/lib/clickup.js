@@ -52,11 +52,12 @@ export function clickupConfig(env = process.env) {
 export const clickupAvailable = (env = process.env) => Boolean(env.CLICKUP_API_TOKEN);
 
 /** One ClickUp call. Retries once on a rate limit, honouring Retry-After. */
-export async function cu(path, { method = 'GET', body, env = process.env, fetchImpl = fetch } = {}) {
+export async function cu(path, { method = 'GET', body, env = process.env, fetchImpl = fetch, v3 = false } = {}) {
   const token = env.CLICKUP_API_TOKEN;
   if (!token) throw Object.assign(new Error('ClickUp is not connected (CLICKUP_API_TOKEN is not set).'), { status: 503, code: 'clickup_off' });
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetchImpl(`${API}${path}`, {
+    // A few calls exist only in ClickUp's v3 API (moving a task to another list).
+    const res = await fetchImpl(`${v3 ? API.replace(/v2$/, 'v3') : API}${path}`, {
       method,
       headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body)

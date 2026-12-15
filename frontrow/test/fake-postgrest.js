@@ -233,6 +233,20 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       t.date_updated = String(Date.now());
       return send(200, t);
     }
+    // ClickUp v3: moving a task to another list, its fields with it, on the mapped status.
+    if (method === 'PUT' && (m = path.match(/^\/api\/v3\/workspaces\/[^/]+\/tasks\/([^/]+)\/home_list\/([^/]+)$/))) {
+      const t = store.get(decodeURIComponent(m[1]));
+      if (!t) return send(404, { err: 'Task not found', ECODE: 'ITEM_015' });
+      const body = JSON.parse(init.body || '{}');
+      edits.push({ id: t.id, move: m[2], body });
+      const dest = lists.find((x) => String(x.id) === m[2]);
+      if (!dest) return send(404, { err: 'List not found', ECODE: 'SUBCAT_016' });
+      const map = (body.status_mappings || [])[0];
+      const st = map ? (dest.statuses || []).find((s) => s.id === map.destination_status) : (dest.statuses || [])[0];
+      t.list = { id: m[2] };
+      if (st) t.status = { status: st.status, type: st.type, id: st.id };
+      return send(200, {});
+    }
     if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)$/))) {
       const l = lists.find((x) => String(x.id) === m[1]);
       return l ? send(200, l) : send(404, { err: 'List not found', ECODE: 'SUBCAT_016' });
