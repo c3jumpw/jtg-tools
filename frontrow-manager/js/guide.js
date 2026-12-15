@@ -111,6 +111,11 @@ export const GUIDE_STEPS = [
     body: 'When a project is finished, a manager or super admin opens it and chooses Archive project. Only a project with nothing open can be archived; it leaves Work with its items, and nothing is deleted. The space’s Archived button lists its archived projects, each with Restore. Projects marked Office desk stay even while they’re empty: the office’s assistants file their work there once they leave ClickUp.'
   },
   {
+    id: 'work-archived', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: ['work-archived'],
+    title: 'Archiving a project',
+    body: 'When a project is finished, a manager or super admin opens it and chooses Archive project. Only a project with nothing open can be archived; it leaves Work with its items, and nothing is deleted. The space’s Archived button lists its archived projects, each with Restore. Projects marked Office desk stay even while they’re empty: the office’s assistants file their work there once they leave ClickUp.'
+  },
+  {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
     body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape or × closes it, and Open full page gives it the whole screen). Changes save in MKC Core first and reach the CRM moments later.'
