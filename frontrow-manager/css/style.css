@@ -816,3 +816,9 @@ a.mw-title:hover { color: var(--blue-deep); }
 .core-key-show { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .core-key-value { font-family: var(--font-mono); font-size: 13px; }
 @media (max-width: 560px) { .core-key { flex-direction: column; } }
+
+/* My Work → Calendar link */
+.mw-cal-link { display: flex; gap: 8px; }
+.mw-cal-link input { flex: 1; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.mw-cal-how { margin: 12px 0 4px; padding-left: 18px; }
+.mw-cal-how li { margin-bottom: 4px; }

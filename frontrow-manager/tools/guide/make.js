@@ -88,6 +88,19 @@ const SHOTS = {
     as: 'boss', hash: '#/admin/core',
     then: async (page) => { const el = page.locator('[data-tour="core-refused"]'); await el.waitFor(); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
   },
+  'mywork-calendar': {
+    as: 'boss', hash: '#/work',
+    then: async (page) => {
+      await page.waitForSelector('[data-tour="mywork-calendar"]');
+      await page.click('[data-tour="mywork-calendar"]');
+      await page.waitForSelector('.modal .modal-actions .btn-primary');
+      await page.click('.modal .modal-actions .btn-primary');
+      await page.waitForSelector('.modal .mw-cal-link input');
+      // A fixed sample link, so the picture doesn't change with every new random one.
+      await page.$eval('.modal .mw-cal-link input', (el) => { el.value = 'https://core.mkcworkspace.com/api/calendar?t=cal_sample-link-for-the-tour'; el.scrollLeft = 0; el.blur(); });
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-edit': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

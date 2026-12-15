@@ -53,6 +53,63 @@ export function spreadPlan(items, from, days = 5) {
   return sorted.map((item, n) => ({ item, day: targets[Math.min(targets.length - 1, Math.floor(n / per))] }));
 }
 
+/* ---------- My Work in a calendar app (lib/calendar-feed.js) ---------- */
+
+async function calendarDialog(x) {
+  const { h, modal } = x;
+  let st;
+  try { st = await x.api('/api/calendar'); } catch (e) { x.fail(e); return; }
+  if (!st.ready) { x.toast('Calendar links aren’t switched on yet (MKC Core’s sql/019).', 'err'); return; }
+  const live = st.live;
+  const choice = live ? h('div', { class: 'stack' }, [
+    h('label', { class: 'check-row' }, [h('input', { type: 'radio', name: 'mw-cal', value: 'make', checked: true }), ' Make a new link (the one you have stops working)']),
+    h('label', { class: 'check-row' }, [h('input', { type: 'radio', name: 'mw-cal', value: 'stop' }), ' Stop my link'])
+  ]) : null;
+  modal({
+    title: 'My Work in your calendar',
+    sub: 'A private link that Google, Apple or Outlook Calendar can subscribe to: your open My Work items with a due date, each on its day, linking back here.',
+    body: [
+      h('p', {}, live
+        ? `You have a link (ending …${live.hint}), made ${x.fmtDate(live.created_at)}${live.last_used_at ? `, last read by a calendar ${x.fmtDate(live.last_used_at)}` : ', not read by a calendar yet'}. MKC Core can’t show it again.`
+        : 'You don’t have a link yet.'),
+      h('p', { class: 'hint' }, 'Anyone with the link can see those items’ titles, so keep it to yourself. Someday items aren’t in it.'),
+      choice
+    ],
+    submitLabel: live ? 'Save' : 'Make my link',
+    onSubmit: async () => {
+      const op = choice ? (choice.querySelector('input:checked') || {}).value : 'make';
+      if (op === 'stop') { await x.api('/api/calendar', { method: 'POST', body: { op: 'stop' } }); x.toast('Your calendar link is stopped. Calendars subscribed to it get nothing new.'); return; }
+      const r = await x.api('/api/calendar', { method: 'POST', body: { op: 'make' } });
+      // A second dialog once this one has closed: the link, shown this once.
+      setTimeout(() => calendarLinkShown(x, r), 0);
+    }
+  });
+}
+
+function calendarLinkShown(x, r) {
+  const { h, modal } = x;
+  const box = h('input', { type: 'text', readonly: true, value: r.url, 'aria-label': 'Your calendar link' });
+  const copy = h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(r.url); copy.textContent = 'Copied'; } catch { box.select(); }
+  } }, 'Copy');
+  modal({
+    title: 'Your calendar link',
+    sub: 'Copy it now: MKC Core shows it only this once. Make a new one any time; the old one then stops.',
+    body: [
+      h('div', { class: 'mw-cal-link' }, [box, copy]),
+      h('ul', { class: 'mw-cal-how' }, [
+        h('li', {}, [h('b', {}, 'Google Calendar: '), 'Other calendars, +, From URL; paste the link.']),
+        h('li', {}, [h('b', {}, 'Apple Calendar: '), 'File, New Calendar Subscription; paste the link. On iPhone: ', h('a', { href: r.webcal }, 'open it here'), '.']),
+        h('li', {}, [h('b', {}, 'Outlook: '), 'Add calendar, Subscribe from web; paste the link.'])
+      ]),
+      h('p', { class: 'hint' }, 'Calendar apps fetch it on their own schedule (Google every few hours), so a change here can take a while to show there.')
+    ],
+    submitLabel: 'Done',
+    cancel: false,
+    onSubmit: async () => {}
+  });
+}
+
 /* ---------- the page ---------- */
 
 export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } = {}) {
@@ -79,7 +136,8 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
     const n = t === 'inbox' ? inbox.length : t === 'upcoming' ? mine.filter((i) => i.due_day && i.due_day > today).length : 0;
     return h('a', { href: t === 'today' ? '#/work' : `#/work/t/${t}`, 'aria-current': t === tab ? 'page' : null }, [label, n ? h('span', { class: 'mw-count' }, String(n)) : null]);
   }));
-  const head = pageHead('My Work', asDate(today).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }));
+  const calBtn = h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'mywork-calendar', onclick: () => calendarDialog(x) }, 'Calendar link');
+  const head = pageHead('My Work', asDate(today).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }), [calBtn]);
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main, head, tabs, body);
 
