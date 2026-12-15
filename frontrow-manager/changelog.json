@@ -834,6 +834,21 @@
         "Also new: the MKC office now files its work in MKC Core. Its open items were brought over from ClickUp, and My Work's office panel counts each one once."
       ],
       "slides": ["sales-new"]
+    },
+    {
+      "id": "work-repeat-weekdays-and-office-closes",
+      "date": "2026-12-15",
+      "version": "3.25",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Repeat every weekday, and repeats that keep their time",
+      "summary": "A Work item can now repeat every weekday (Monday to Friday). An item with a time of day keeps that time when the clocks change, and a monthly repeat on the 31st moves to the month's last day. Repeating items closed from the MKC office, by MK or by an assistant, now make their next one too.",
+      "details": [
+        "An office duty (the assistants' repeating runs) skips the dates it missed, so the next one is never left in the past.",
+        "Closing the same item twice makes only one next item."
+      ]
     }
   ]
 }

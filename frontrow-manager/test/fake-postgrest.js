@@ -338,6 +338,7 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
       if (['select', 'order', 'limit', 'on_conflict'].includes(k)) continue;
       if (k === 'or') { rows = rows.filter((r) => testOr(r, v)); continue; }
       if (k.includes('.')) { const [rel, col] = k.split('.'); (embedFilters[rel] ||= []).push([col, v]); continue; }
+      if (k.includes('->>')) { const [col, key] = k.split('->>'); const ce = checkCols(table, [col]); if (ce) throw fail(400, ce); rows = rows.filter((r) => test(r[col] && r[col][key] != null ? String(r[col][key]) : null, v)); continue; }
       const err = checkCols(table, [k]);
       if (err) throw fail(400, err);
       rows = rows.filter((r) => test(r[k], v));

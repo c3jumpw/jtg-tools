@@ -1,4 +1,5 @@
 import { select, insert, patch, clean, cleanBlock, UUID_RE } from './core.js';
+import { makeNext } from './work.js';
 
 /* MKC Core — the office's desk in the Work space (sql/012_core_office_desk.sql).
  *
@@ -28,6 +29,7 @@ export const PLACE_LIST = { requests: 'Requests', 'daily-sync': 'Daily Sync', re
 
 const ITEM_COLS = 'id,project_id,title,body,status,status_type,closed,priority,due_at,tags,fields,created_at,updated_at,archived';
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
+const REPEAT_COLS = 'id,project_id,parent_id,title,body,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort';
 
 export const isItemId = (v) => UUID_RE.test(String(v || ''));
 const msOf = (iso) => (iso ? String(Date.parse(iso)) : null);
@@ -167,8 +169,9 @@ export async function updateItem({ id, change, value, actor }, db = DB) {
   if (!(await mayChange(row, db))) return { status: 403, body: { message: 'That item isn’t the office’s to change.' } };
   const v = clean(value, 120);
   let changes = null;
+  let project = null;
   if (change === 'status') {
-    const [project] = await db.select('core', 'work_projects', `select=statuses&id=eq.${row.project_id}`) || [];
+    [project] = await db.select('core', 'work_projects', `select=statuses&id=eq.${row.project_id}`) || [];
     const all = statusesOf(project);
     const hit = all.find((s) => s.name.toLowerCase() === v.toLowerCase());
     if (!hit) return { status: 400, body: { message: `“${v}” isn’t a status on that list. Its statuses are: ${all.map((s) => s.name).join(', ')}.` } };
@@ -181,11 +184,17 @@ export async function updateItem({ id, change, value, actor }, db = DB) {
   }
   if (!changes) return { status: 400, body: { message: 'That change is not one the office can make.' } };
   await db.patch('core', 'work_items', `id=eq.${row.id}`, changes);
+  // A repeating item MK closes from the office makes its next one, as it does in the Work space.
+  let nextId = null;
+  if (changes.closed && !row.closed) {
+    const [full] = await db.select('core', 'work_items', `select=${REPEAT_COLS}&id=eq.${row.id}`) || [];
+    if (full && full.recurrence) nextId = (await makeNext(full, project, db)).id;
+  }
   const back = await findItem(row.id, db);
-  await audit(db, 'office.update', row.id, { actor, change, value: v });
+  await audit(db, 'office.update', row.id, { actor, change, value: v, ...(nextId ? { next_id: nextId } : {}) });
   const now = back ? { status: back.status, due: back.due_at ? String(back.due_at).slice(0, 10) : '', priority: back.priority || 'none' } : null;
   const verified = Boolean(now) && (change === 'status' ? now.status.toLowerCase() === v.toLowerCase() : change === 'due_date' ? now.due === v : now.priority === v);
-  return { status: 200, body: { linked: true, done: true, verified, now } };
+  return { status: 200, body: { linked: true, done: true, verified, now, ...(nextId ? { next_id: nextId } : {}) } };
 }
 
 /** A comment MK approved. */

@@ -23,7 +23,8 @@ const PR = {
 const IT = {
   req: 'cccccccc-0000-4000-8000-000000000001', sync: 'cccccccc-0000-4000-8000-000000000002',
   home: 'cccccccc-0000-4000-8000-000000000003', waitingElsewhere: 'cccccccc-0000-4000-8000-000000000004',
-  notOurs: 'cccccccc-0000-4000-8000-000000000005', done: 'cccccccc-0000-4000-8000-000000000006'
+  notOurs: 'cccccccc-0000-4000-8000-000000000005', done: 'cccccccc-0000-4000-8000-000000000006',
+  duty: 'cccccccc-0000-4000-8000-000000000007'
 };
 const REQ_STATUSES = [{ name: 'not started', type: 'open' }, { name: 'in progress', type: 'active' }, { name: 'in review', type: 'done' }, { name: 'completed', type: 'closed' }];
 const TASK_STATUSES = [{ name: 'to do', type: 'open' }, { name: 'in progress', type: 'active' }, { name: 'waiting', type: 'active' }, { name: 'in review', type: 'done' }, { name: 'done', type: 'closed' }];
@@ -154,6 +155,28 @@ test('approved changes on a Work space item land in MKC Core only, and are read 
   assert.equal(b.clickup.edits.length, calls, 'nothing asked of ClickUp');
   const actions = b.db['core.audit_log'].filter((a) => a.tool === 'office').map((a) => a.action);
   assert.ok(actions.includes('office.update') && actions.includes('office.comment'));
+});
+
+test('closing a repeating office duty makes the next one, past the runs already missed, once', async () => {
+  const b = world();
+  b.db['core.work_items'].push(item(IT.duty, PR.cos, 'EA · Morning brief', { status: 'to do', due_at: '2026-12-01T12:40:00.000Z', due_has_time: true, start_at: null, recurrence: 'weekdays',
+    time_estimate_min: null, parent_id: null, tags: ['office-duty', 'waiting-on-mk'], fields: { office_bot: 'ea', office_duty: 'morning-brief' } }));
+  b.db['core.work_checklist'].push({ id: 'ffffffff-0000-4000-8000-000000000001', item_id: IT.duty, body: 'Milo: meeting prep', done: true, done_by: null, done_at: null, sort: 0, created_at: iso(now) });
+  H = await office();
+  let res = await post({ op: 'update', id: IT.duty, change: 'status', value: 'done' });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.next_id, 'the next one is made');
+  const next = b.db['core.work_items'].find((i) => i.id === res.body.next_id);
+  assert.deepEqual([next.title, next.status, next.closed, next.recurrence, next.due_has_time], ['EA · Morning brief', 'to do', false, 'weekdays', true]);
+  assert.ok(Date.parse(next.due_at) > Date.now(), 'not left in the past');
+  assert.equal(new Date(next.due_at).getUTCMinutes(), 40, 'same time of day');
+  assert.ok(![0, 6].includes(new Date(Date.parse(next.due_at) - 5 * 3600e3).getUTCDay()), 'a weekday');
+  assert.deepEqual(next.tags, ['office-duty'], 'not waiting on MK any more');
+  assert.deepEqual(next.fields, { office_bot: 'ea', office_duty: 'morning-brief', repeat_of: IT.duty });
+  assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === next.id).map((c) => [c.body, c.done]), [['Milo: meeting prep', false]]);
+  res = await post({ op: 'update', id: IT.duty, change: 'status', value: 'done' });
+  assert.equal(res.body.next_id, undefined, 'closing it again makes nothing');
+  assert.equal(b.db['core.work_items'].filter((i) => i.title === 'EA · Morning brief').length, 2);
 });
 
 test('create on MKC Core files the request in Digital Team · Requests', async () => {
