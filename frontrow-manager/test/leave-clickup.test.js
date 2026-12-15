@@ -252,3 +252,46 @@ test('moving a list works without ClickUp; bringing an edit in needs it', async 
     process.env.CLICKUP_API_TOKEN = 'pk_test';
   }
 });
+
+test('before a list leaves ClickUp its comments not copied yet come in; if ClickUp is busy it stays', async () => {
+  const b = world();
+  const r = await load();
+  await runMirror({});
+  const crmTasks = listOf(b, L.tasks);
+  // A comment added in ClickUp since the last pass (a webhook marks the record stale).
+  b.clickup.store.get('task2')._comments = [{ id: 'cm-901', comment_text: 'Kim asked for Friday', user: { username: 'Morgan Lee', email: 'morgan@mkc.test' }, date: String(Date.now() - 6e4) }];
+  taskOf(b, 'task2').comments_stale = true;
+
+  // ClickUp busy: nothing moves, and it says why.
+  const real = b.clickup.handle;
+  b.clickup.handle = async (url, init) => (/\/comment/.test(url) ? new Response('{"err":"Rate limited"}', { status: 429, headers: { 'retry-after': '0' } }) : real(url, init));
+  let res = await send(r.coreSync, '/api/core-sync', post('boss', { op: 'leave', list: crmTasks.id }));
+  b.clickup.handle = real;
+  assert.equal(res.status, 409, JSON.stringify(res.body));
+  assert.equal(res.body.code, 'comments');
+  assert.match(res.body.error, /Comments on 1 of Master CRM Tasks’s records haven’t been copied yet \(ClickUp was busy\)/);
+  assert.equal(listOf(b, L.tasks).home, 'clickup');
+
+  res = await send(r.coreSync, '/api/core-sync', post('boss', { op: 'leave', list: crmTasks.id }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(listOf(b, L.tasks).home, 'core');
+  assert.ok(b.db['core.task_comments'].some((c) => c.clickup_comment_id === 'cm-901' && c.task_id === taskOf(b, 'task2').id), 'the comment came in');
+  assert.equal(taskOf(b, 'task2').comments_stale, false);
+  assert.equal(b.db['core.audit_log'].find((a) => a.action === 'core.list_leave').detail.comments_copied, 1);
+});
+
+test('the daily job copies comments the nightly pass had no time for, leaving lists kept in MKC Core alone', async () => {
+  const b = world();
+  await runMirror({});
+  const { runDaily } = await import('../lib/daily.js');
+  b.clickup.store.get('task1')._comments = [{ id: 'cm-902', comment_text: 'Called, no answer', user: { username: 'Morgan Lee' }, date: String(Date.now() - 6e4) }];
+  b.clickup.store.get('lead1')._comments = [{ id: 'cm-903', comment_text: 'Left a message', user: { username: 'Morgan Lee' }, date: String(Date.now() - 6e4) }];
+  taskOf(b, 'task1').comments_stale = true;
+  taskOf(b, 'lead1').comments_stale = true;
+  listOf(b, L.leads).home = 'core';
+  const result = await runDaily({});
+  assert.equal(result.comments.commentTasks, 1, JSON.stringify(result.comments));
+  assert.equal(result.comments.commentTasksLeft, 0);
+  assert.ok(b.db['core.task_comments'].some((c) => c.clickup_comment_id === 'cm-902'));
+  assert.ok(!b.db['core.task_comments'].some((c) => c.clickup_comment_id === 'cm-903'), 'a kept list is left alone');
+});
