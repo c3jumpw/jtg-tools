@@ -1,3 +1,4 @@
+import { salesFollowUps } from '../lib/followups.js';
 import { setColor, setStatusColor } from '../lib/work-colors.js';
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
@@ -62,7 +63,7 @@ export default route(async (request) => {
     if (view === 'people') return json(200, { people: await teamPeople(session) });
     if (view === 'members') return json(200, await spaceMembers(session, id));
     if (view === 'archived') return json(200, await archivedProjects(session, id));
-    if (view === 'today') return json(200, await today(session));
+    if (view === 'today') { const [t, sales] = await Promise.all([today(session), salesFollowUps(session).catch((e) => { console.error('sales follow-ups failed', e && e.message); return null; })]); return json(200, { ...t, sales }); }
     if (view === 'done') return json(200, await myDone(session));
     if (view === 'delegated') return json(200, await delegated(session));
     if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));

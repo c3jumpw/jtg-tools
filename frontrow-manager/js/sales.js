@@ -8,6 +8,7 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { summarizeDialog } from './capture.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
@@ -463,7 +464,11 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   ]) : null;
 
   const activity = h('section', { class: 'card', 'aria-labelledby': 'sl-act' }, [
-    h('h2', { id: 'sl-act' }, `Activity (${d.activity.length}${d.activity.length === 100 ? '+' : ''})`),
+    h('div', { class: 'sl-act-head' }, [
+      h('h2', { id: 'sl-act' }, `Activity (${d.activity.length}${d.activity.length === 100 ? '+' : ''})`),
+      // Summarize (js/capture.js): a plain catch-up from the fields and history.
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-summarize', onclick: () => summarizeDialog(x, r) }, 'Summarize')
+    ]),
     logForm,
     d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
       h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, a.waiting ? badge(d.home === 'core' ? 'Saved in MKC Core' : 'Not in ClickUp yet', d.home === 'core' ? 'archived' : 'draft') : null, ` · ${fmtDate(a.at)}`]),
@@ -757,14 +762,18 @@ function closeDialog(x, r, outcome) {
   const notes = h('textarea', { rows: 3, maxlength: 2000 });
   const reason = h('textarea', { rows: 3, maxlength: 2000 });
   const archive = h('input', { type: 'checkbox' });
+  // The CRM's Log Job: when the work was done, and where the invoice stands.
+  const service = h('input', { type: 'date' });
+  const invoice = h('select', {}, ['', 'Pending', 'Sent', 'Paid', 'Overdue'].map((v) => h('option', { value: v }, v || 'Not invoiced yet')));
   modal({
     title: `${won ? 'Closed won' : 'Closed lost'}: ${r.name}`,
-    sub: won ? 'Logged on the deal as the CRM logs it. The amounts go in its Deposit and Remaining Balance fields.' : 'Logged on the deal as the CRM logs it.',
+    sub: won ? 'Logged on the deal as the CRM logs it. Amounts, the date of service and the invoice status go in the deal’s own fields where it has them.' : 'Logged on the deal as the CRM logs it.',
     body: won ? [
       h('label', { class: 'check-row' }, [made, ' A deposit was made']),
       depositRow,
       field('Remaining balance', balance, null, '(optional)'),
       field('Balance terms', terms, null, '(optional)'),
+      h('div', { class: 'form-grid' }, [field('Date of service', service, null, '(optional)'), field('Invoice status', invoice, null, '(optional)')]),
       field('Notes', notes, null, '(optional)'),
       h('label', { class: 'check-row' }, [archive, ' Archive the deal too'])
     ] : [
@@ -774,7 +783,7 @@ function closeDialog(x, r, outcome) {
     submitLabel: won ? 'Close as won' : 'Close as lost',
     onSubmit: async () => {
       const res = await x.api('/api/sales', { method: 'POST', body: won
-        ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, notes: notes.value, archive: archive.checked }
+        ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, service_date: service.value, invoice: invoice.value, notes: notes.value, archive: archive.checked }
         : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
       x.toast(res.state === 'failed' ? `Saved here, but ClickUp refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
       x.renderApp();

@@ -162,6 +162,34 @@ const SHOTS = {
     }
   },
   'message-templates': { as: 'boss', hash: '#/prompts', then: async (page) => { await page.waitForSelector('[data-tour="message-templates"] .tpl-msg'); await page.evaluate(() => { const el = document.querySelector('[data-tour="message-templates"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
+  inbox: { as: 'manager', hash: '#/inbox/new/4045550101-4045550110', then: async (page) => { await page.waitForSelector('.ib-thread .ib-items'); } },
+  'inbox-lines': { as: 'boss', hash: '#/inbox/lines', then: async (page) => { await page.waitForSelector('.ib-lines'); } },
+  capture: {
+    as: 'manager', hash: '#/work',
+    // The harness has no AI, so for the picture Capture answers with proposals made from the invented records.
+    then: async (page) => {
+      await page.route('**/api/capture', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ today: '2026-12-15', items: [
+        { n: 0, type: 'note', who: 'Jordan Avila', tag: '#call', text: 'Called Jordan. Wants online booking and a gift card page before the spring menu; budget about $5k.', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
+        { n: 1, type: 'next_action', who: 'Jordan Avila', date: '2026-12-18', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
+        { n: 2, type: 'lead', who: 'Casey Hart', phone: '678-555-0199', email: null, text: 'Riverbend Yoga: website and class bookings. Met at the expo.', candidates: [], record: null }
+      ] }) }));
+      await page.click('[data-tour="capture"]');
+      await page.fill('.modal textarea', 'Called Jordan Avila, wants online booking and a gift card page before the spring menu, about 5k. Follow up Friday. Also met Casey Hart from Riverbend Yoga at the expo, 678-555-0199, needs a website and class bookings.');
+      await page.click('.modal button[type="submit"]');
+      await page.waitForSelector('.modal .cap-card');
+      await page.waitForTimeout(200);
+    }
+  },
+  'sales-summarize': {
+    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
+    then: async (page) => {
+      await page.route('**/api/capture', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ record: SALE.lead, name: 'Jordan Avila', text: '- Initial contact made; Jordan came in through the website form.\n- Last contact Dec 6 by phone: wants a booking page and asked for a quote by Friday.\n- Promised: pricing by Friday.\n- Next step: send the quote (next action date Dec 8).' }) }));
+      await page.click('[data-tour="sales-summarize"]');
+      await page.waitForSelector('.modal .cap-recap .sl-text');
+      await page.waitForTimeout(200);
+    }
+  },
+  'mywork-sales': { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('[data-tour="mywork-sales"]'); await page.evaluate(() => { const el = document.querySelector('[data-tour="mywork-sales"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
   'sales-move': {
     as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
     then: async (page) => {

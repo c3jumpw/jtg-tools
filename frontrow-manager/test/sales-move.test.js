@@ -25,7 +25,8 @@ const typeField = { id: 'f-type', name: 'Lead/Contact Type', type: 'labels', typ
 const FIELD_DEFS = {
   [L.leads]: [{ id: 'f-email', name: 'Primary Contact Email', type: 'email' }, { id: 'f-phone', name: 'Phone', type: 'phone' }, typeField],
   [L.contacts]: [{ id: 'f-email', name: 'Primary Contact Email', type: 'email' }, { id: 'f-phone', name: 'Phone', type: 'phone' }, typeField],
-  [L.pipeline]: [{ id: 'f-dep', name: 'Deposit Amount', type: 'currency' }, { id: 'f-bal', name: 'Remaining Balance', type: 'currency' }]
+  [L.pipeline]: [{ id: 'f-dep', name: 'Deposit Amount', type: 'currency' }, { id: 'f-bal', name: 'Remaining Balance', type: 'currency' },
+    { id: 'f-inv', name: 'Invoice Status', type: 'drop_down', type_config: { options: ['Pending', 'Sent', 'Paid', 'Overdue'].map((n, i) => ({ id: `i${i}`, name: n, orderindex: i })) } }]
 };
 
 function world() {
@@ -163,6 +164,18 @@ test('Closed won logs the CRM’s line, sets the amounts and the status; Closed 
 
   res = await send(api, '/api/sales', post({ op: 'close', id: 'lead1', outcome: 'won' }));
   assert.equal(res.status, 400, 'only deals close');
+});
+
+test('Closed won also takes the CRM’s job details: the date of service (logged) and the invoice status (its field too)', async () => {
+  const { b, clickup } = world();
+  const api = await sales();
+  await runMirror({});
+  assert.equal((await send(api, '/api/sales', post({ op: 'close', id: 'deal1', outcome: 'won', service_date: 'next week' }))).status, 400);
+  const res = await send(api, '/api/sales', post({ op: 'close', id: 'deal1', outcome: 'won', service_date: '2027-01-12', invoice: 'Sent', notes: 'Kickoff call booked' }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(valueOf(taskOf(b, 'deal1'), 'Invoice Status'), 'Sent');
+  const c = clickup.comments.find((x) => x.taskId === 'deal1');
+  assert.match(c.text, /\nDeposit made: No\nDate of service: 2027-01-12\nInvoice status: Sent\nNotes: Kickoff call booked$/);
 });
 
 test('Download CSV: every record and field, quoted, with no spreadsheet formulas; audited', async () => {

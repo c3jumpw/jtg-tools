@@ -160,6 +160,34 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
   }
 }
 
+/* ---------- Sales in My Work (lib/followups.js) ---------- */
+
+/** The CRM's Today and Action Hub: follow-ups whose date has come and CRM Tasks due this week, mine first. */
+function salesCard(ctx) {
+  const { x, d, today } = ctx;
+  const { h } = x;
+  const s = d.sales;
+  if (!s || (!s.tasks.length && !s.followups.length)) return null;
+  const when = (day) => (day < today ? `${Math.round((Date.parse(today) - Date.parse(day)) / 864e5)}d late` : day === today ? 'Today' : asDate(day).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }));
+  const row = (r, sub) => h('li', { class: r.overdue ? 'late' : '' }, [
+    h('a', { href: `#/${r.key}/${encodeURIComponent(r.id)}` }, r.name),
+    h('span', { class: 'muted' }, [sub, r.unassigned ? ' · nobody assigned' : ''].filter(Boolean).join('')),
+    h('span', { class: `mw-sales-when${r.overdue ? ' late' : ''}` }, when(r.day))
+  ]);
+  // The first six of each, oldest first; the rest one click away.
+  const list = (rows) => {
+    const ul = h('ul', { class: 'mw-sales-list' }, rows.slice(0, 6));
+    if (rows.length <= 6) return ul;
+    const more = h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => { rows.slice(6).forEach((r) => ul.appendChild(r)); more.remove(); } }, `Show ${rows.length - 6} more`);
+    return h('div', {}, [ul, more]);
+  };
+  return h('section', { class: 'card mw-sales', 'data-tour': 'mywork-sales' }, [
+    h('div', { class: 'mw-sales-head' }, [h('h2', {}, 'Sales'), h('span', { class: 'muted' }, 'Follow-ups whose date has come, and CRM tasks due this week')]),
+    s.followups.length ? h('div', {}, [h('h3', {}, `Follow-ups (${s.followups.length})`), list(s.followups.map((r) => row(r, r.next_action ? ` · ${r.next_action}` : ` · ${r.status || ''}`)))]) : null,
+    s.tasks.length ? h('div', {}, [h('h3', {}, `CRM Tasks (${s.tasks.length})`), list(s.tasks.map((r) => row(r, r.status ? ` · ${r.status}` : '')))]) : null
+  ]);
+}
+
 /* ---------- Today ---------- */
 
 function todayView(ctx, mine, office, lineup) {
@@ -171,6 +199,7 @@ function todayView(ctx, mine, office, lineup) {
   const week = rest.filter((i) => i.due_day && i.due_day > today && i.due_day <= addDays(today, 6));
   const main = h('div', { class: 'mw-main' }, [
     lineupCard(ctx, mine, lineup),
+    salesCard(ctx),
     overdue.length ? overdueBanner(ctx, overdue) : null,
     dueToday.length ? section(ctx, 'Due today', dueToday) : null,
     chartCard(ctx, mine),

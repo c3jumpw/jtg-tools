@@ -1,3 +1,4 @@
+import { fieldValue } from './sales-new.js';
 import { insert, patch, select, remove, json, clean, cleanBlock } from './core.js';
 import { clickupAvailable, cu } from './clickup.js';
 import { mirrorConfig, logStamp, parseLog } from './mirror.js';
@@ -213,12 +214,23 @@ export async function closeDeal(session, body, db = DB, env = process.env) {
     if (depositMade && deposit) lines.push(`Deposit amount: ${deposit}`);
     if (balance) lines.push(`Remaining balance: ${balance}`);
     if (terms) lines.push(`Balance terms: ${terms}`);
+    // The CRM's Log Job: the date of service and the invoice status, on their fields when the list has them.
+    const service = String(body.service_date || '');
+    if (service && !/^\d{4}-\d{2}-\d{2}$/.test(service)) throw bad('Choose the date of service.');
+    const invoice = clean(body.invoice, 40);
+    if (service) lines.push(`Date of service: ${service}`);
+    if (invoice) lines.push(`Invoice status: ${invoice}`);
     if (notes) lines.push(`Notes: ${notes}`);
     const fields = await fieldsOf(list, home, db, env);
     const money = (test) => fields.find((f) => (f.type === 'currency' || f.type === 'number') && test.test(f.name));
     const set = (f, v) => { if (f && v !== null) changes.push({ change: 'field', payload: { field_id: f.id, name: f.name, type: f.type, value: v } }); };
     if (depositMade) set(money(/deposit/i), amount(deposit));
     set(money(/remaining\s*balance|balance/i), amount(balance));
+    const df = service && fields.find((f) => f.type === 'date' && /service\s*date|date\s*of\s*service/i.test(f.name));
+    if (df) set(df, fieldValue(df, service).core);
+    const inf = invoice && fields.find((f) => f.type === 'drop_down' && /invoice\s*status/i.test(f.name));
+    const opt = inf && (inf.options || []).find((o) => o.name.toLowerCase() === invoice.toLowerCase());
+    if (opt) set(inf, opt.name);
   } else {
     const reason = cleanBlock(body.reason || '', 2000);
     if (reason) lines.push(`Reason: ${reason}`);

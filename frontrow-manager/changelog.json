@@ -1205,6 +1205,65 @@
         "sales-message",
         "message-templates"
       ]
+    },
+    {
+      "id": "inbox-quo",
+      "date": "2026-12-15",
+      "version": "3.45",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Inbox: your texts, calls and voicemails, matched to your records",
+      "summary": "The Inbox, under Sales & Operations, brings over the CRM's Activity Inbox. Texts, calls with their summaries and voicemails arrive from Quo as they happen, matched to the lead, contact or deal with that number. Log them on the record, make a new lead, or reply from the same line.",
+      "details": [
+        "You see your own Quo line, any line shared with you, and anything about the records assigned to you. Super admins see every line.",
+        "Suggest lets AI say whether to log a conversation, make a lead from it, or archive it. Nothing changes until you press a button.",
+        "The number beside Inbox in the menu is what's waiting on you. Done clears a conversation from Needs You; Archive puts it away.",
+        "Super admins connect Quo and share lines in Inbox → Lines & Quo."
+      ],
+      "slides": [
+        "inbox",
+        "inbox-lines"
+      ]
+    },
+    {
+      "id": "capture-summarize",
+      "date": "2026-12-15",
+      "version": "3.46",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Capture and Summarize: say what happened, get caught up",
+      "summary": "Capture, under the menu (the round button on a phone), brings over the CRM's assistant and Quick Capture. Say or type what happened and AI turns it into notes, CRM tasks, next action dates and new leads on the right records. You check each one before anything is saved. Summarize, beside a record's Activity, catches you up in a few lines.",
+      "details": [
+        "Speak works in Chrome, Edge and Safari; your phone keyboard's microphone works too.",
+        "A new lead who's already in MKC Core is flagged and left unticked, so there are no duplicates."
+      ],
+      "slides": [
+        "capture",
+        "sales-summarize"
+      ]
+    },
+    {
+      "id": "mywork-sales",
+      "date": "2026-12-15",
+      "version": "3.47",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Sales follow-ups in My Work, and job details on Closed Won",
+      "summary": "My Work's Today has a Sales card: the leads, contacts and deals assigned to you whose next action date has come, and your CRM tasks due this week. Closed Won now also takes the date of service and the invoice status, as the CRM's Log Job did.",
+      "details": [
+        "Super admins also see follow-ups nobody is assigned to.",
+        "The invoice status fills the deal's Invoice Status field; the date of service goes in the Closed/Won log line."
+      ],
+      "slides": [
+        "mywork-sales",
+        "sales-close"
+      ]
     }
   ]
 }

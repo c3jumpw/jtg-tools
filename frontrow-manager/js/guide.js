@@ -141,6 +141,11 @@ export const GUIDE_STEPS = [
     body: 'Calendar link at the top of My Work makes a private link for Google, Apple or Outlook Calendar: your open items with a due date, each on its day and linking back here. It’s shown once; make a new one any time and the old one stops, or stop it. Anyone with the link can see those titles, so keep it to yourself.'
   },
   {
+    id: 'mywork-sales', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['mywork-sales'],
+    title: 'Sales in My Work',
+    body: 'My Work’s Today now has a Sales card, the CRM’s Today and Action Hub: the leads, contacts and deals assigned to you whose next action date has come (late ones in red, with their next action), and your CRM tasks due this week. Super admins also see the ones nobody is assigned to, so nothing falls through. Click one to open it.'
+  },
+  {
     id: 'sales-edit', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-15', covers: ['sales-edit'],
     title: 'Edit a record',
     body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. It’s saved here first and logged as “Profile updated”; while the list lives in ClickUp it goes on to ClickUp too, so the CRM shows the same. Emptying a field clears it.'
@@ -156,6 +161,26 @@ export const GUIDE_STEPS = [
     body: 'Templates & Prompts lists the message templates the Message button starts from: the CRM’s own, for Leads and Contacts and for the Pipeline. Super admins add, edit and switch them off. Fields in {{ }} fill in from the record and the sender’s profile, including each person’s booking links.'
   },
   {
+    id: 'inbox', deck: 'admin', min: 3, route: '#/inbox', since: '2026-12-15', covers: ['nav:inbox'],
+    title: 'Inbox: texts, calls and voicemails',
+    body: 'The Inbox, under Sales & Operations, is where the CRM’s Activity Inbox now lives. Texts, calls (with Quo’s call summary) and voicemails arrive from Quo as they happen, one conversation per number, matched to the lead, contact or deal with that phone number. You see your own Quo line, any line shared with you, and anything about the records assigned to you. Log on Record puts the conversation in the record’s history; New Lead makes a lead from an unknown number; Link to Record picks another record; Suggest lets AI say which to do. Reply texts back from the same line. Done clears it from Needs You; Archive puts it away. The number beside Inbox in the menu is what’s waiting on you.'
+  },
+  {
+    id: 'inbox-lines', deck: 'admin', min: 4, route: '#/inbox/lines', since: '2026-12-15', covers: ['inbox-lines'],
+    title: 'Lines & Quo',
+    body: 'Super admins: Lines & Quo, at the top of the Inbox, connects MKC Core to Quo (a webhook in your Quo account; its signing key stays on the server) and lists the account’s numbers. Each line belongs to whoever has it as the Quo line on their profile; Share lets other managers see a line and reply from it, such as a main office number. Send Test checks that Quo can reach MKC Core: the time of the last event updates when it lands.'
+  },
+  {
+    id: 'capture', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['capture'],
+    title: 'Capture: say what happened',
+    body: 'Capture, under the menu (the round button on a phone), is the CRM’s assistant and Quick Capture in one. Say or type what happened, like “Called Dana at Brightside, wants a quote for three sites, follow up Thursday”, and AI turns it into notes on the right records, CRM tasks, next action dates and new leads, or catches you up on someone. Each one shows the record it matched: change anything, untick what’s wrong, then Save. Nothing is saved before that, and a new lead who’s already in MKC Core is flagged so there are no duplicates.'
+  },
+  {
+    id: 'sales-summarize', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-summarize'],
+    title: 'Summarize a record',
+    body: 'Summarize, beside a record’s Activity, catches you up in a few lines: where things stand, the last contact and what was said, anything promised, and the next step with its date. It reads only the record’s fields and history, so check anything important against the history itself.'
+  },
+  {
     id: 'sales-move', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-move'],
     title: 'Move a lead to Contacts',
     body: 'Move to Contacts, in a lead’s ⋯ menu, asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. While the lists live in ClickUp it’s moved there first and nothing changes if ClickUp says no. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
@@ -163,7 +188,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-close', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-close'],
     title: 'Close a deal won or lost',
-    body: 'Closed Won, in a deal’s ⋯ menu, logs the CRM’s Closed/Won line (deposit, remaining balance, terms, notes), fills its Deposit Amount and Remaining Balance and sets it to Closed / Won. Closed Lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
+    body: 'Closed Won, in a deal’s ⋯ menu, logs the CRM’s Closed/Won line (deposit, remaining balance, terms, date of service, invoice status, notes), fills its Deposit Amount, Remaining Balance and Invoice Status and sets it to Closed / Won. Closed Lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
   },
   {
     id: 'sales-export', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-export'],
