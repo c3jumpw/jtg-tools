@@ -13,6 +13,8 @@ import { titleCase } from './text.js';
 import { icon } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 import { viewPerson, applyTheme, avatar } from './people.js';
+import { viewInbox, inboxCount } from './inbox.js';
+import { captureDialog } from './capture.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -413,6 +415,8 @@ function navItems() {
     // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
     // Accounts and the portal's clients are one Accounts page (route
     // 'clients'); the old 'companies' route opens an account there.
+    // Quo's texts, calls and voicemails, matched to the records (js/inbox.js).
+    rank() >= RANK.manager ? { id: 'inbox', label: 'Inbox', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'leads', label: 'Leads', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
@@ -451,10 +455,14 @@ function renderApp() {
     h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
     h('nav', {}, navGroups(items).map((g) => h('div', { class: g.sub ? 'nav-group nav-sub' : 'nav-group' }, [
       h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
-      h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null }, [
+      h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null, 'data-nav': i.id }, [
         h('span', { class: 'icon' }, icon(i.id)), h('span', { class: 'nav-label' }, i.label)
       ])))
     ]))),
+    // Capture: say or type what happened; AI proposes notes, tasks and dates (js/capture.js).
+    rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-btn', 'data-tour': 'capture', title: mini ? 'Capture' : null, onclick: () => captureDialog(WORK_KIT) }, [
+      h('span', { class: 'icon' }, icon('capture')), h('span', { class: 'nav-label' }, 'Capture')
+    ]) : null,
     h('div', { class: 'foot' }, [
       // Your name opens My Profile (js/people.js): your details and the theme.
       h('a', { class: 'me-link', href: '#/profile', 'data-tour': 'profile-link', 'aria-current': current.route === 'profile' ? 'page' : null, title: mini ? 'My Profile' : null }, [
@@ -492,7 +500,10 @@ function renderApp() {
     h('span', {}, ['Previewing as ', h('b', {}, ROLE_LABELS[me.role] || me.role), '. You see what they see, plus the demo client.']),
     h('button', { class: 'btn btn-sm', type: 'button', onclick: () => setPreview('') }, 'Stop preview')
   ]) : null;
-  fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs]));
+  // On a phone, Capture is a round button above the bottom bar.
+  const fab = rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-fab', 'aria-label': 'Capture', onclick: () => captureDialog(WORK_KIT) }, icon('capture', 24)) : null;
+  fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs, fab]));
+  if (items.some((i) => i.id === 'inbox')) showInboxCount();
 
   const seq = ++state.renderSeq;
   const views = {
@@ -511,6 +522,7 @@ function renderApp() {
     admin: () => viewAdmin(main, seq, current.a || 'roles'),
     guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
+    inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
   };
@@ -524,6 +536,21 @@ function renderApp() {
 }
 
 const stale = (seq) => seq !== state.renderSeq;
+
+/* The Inbox's count beside its menu item: threads waiting on you, asked for at most once a minute. */
+const inboxBadge = { at: 0, n: 0, asking: null };
+function showInboxCount() {
+  const paint = () => {
+    for (const a of document.querySelectorAll('[data-nav="inbox"]')) {
+      const old = a.querySelector('.nav-count');
+      if (old) old.remove();
+      if (inboxBadge.n) a.appendChild(h('span', { class: 'nav-count', 'aria-label': `${inboxBadge.n} new` }, inboxBadge.n > 99 ? '99+' : String(inboxBadge.n)));
+    }
+  };
+  paint();
+  if (Date.now() - inboxBadge.at < 60000 || inboxBadge.asking) return;
+  inboxBadge.asking = inboxCount(WORK_KIT).then((n) => { inboxBadge.n = n; inboxBadge.at = Date.now(); inboxBadge.asking = null; paint(); });
+}
 
 /* ---------- the phone menu: icons along the bottom ---------- */
 
@@ -553,7 +580,7 @@ function moreSheet(items, active, inConsole) {
     h('div', { class: 'msheet-head' }, [h('b', {}, 'Menu'), h('button', { type: 'button', class: 'btn btn-link', onclick: close }, 'Close')]),
     ...navGroups(items).map((g) => h('div', { class: g.sub ? 'msheet-group msheet-sub' : 'msheet-group' }, [
       h('div', { class: 'msheet-label' }, g.label),
-      ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
+      ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null, 'data-nav': i.id }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
     ])),
     isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon' }, icon('admin', 20)), 'Admin Console'])]) : null,
     h('div', { class: 'msheet-foot' }, [h('a', { class: 'me-link', href: '#/profile' }, [avatar(PEOPLE_KIT, state.me.fullName || state.me.email, state.me.personId, 'sm'), h('span', {}, ['My Profile', h('span', { class: 'muted msheet-me' }, state.me.fullName || state.me.email)])]), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
@@ -561,6 +588,7 @@ function moreSheet(items, active, inConsole) {
   const back = h('div', { class: 'modal-back msheet-back', onclick: (e) => { if (e.target === back) close(); } }, sheet);
   document.body.appendChild(back);
   document.addEventListener('keydown', onKey);
+  if (items.some((i) => i.id === 'inbox')) showInboxCount();
   const first = sheet.querySelector('a[aria-current=page]') || sheet.querySelector('a');
   if (first) first.focus();
 }
@@ -570,7 +598,7 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
+const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; } };
 // What the profile pages (js/people.js) borrow on top of that.
 const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 

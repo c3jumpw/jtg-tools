@@ -121,6 +121,14 @@ export function seed() {
       {"id":"invite_discovery_call","kind":"deal","group_name":"Appointments","label":"Invite to Discovery Call","body":"Hi {{firstName}}, it's {{senderFirstName}} — let's find some time for a discovery call so I can get a clear picture of what you're working with and where we can actually help. Here's my calendar: {{discoveryCallLink}}","sort":60,"active":true},
       {"id":"reminder_1","kind":"deal","group_name":"Sales Follow-Up","label":"Send Reminder 1","body":"Hi {{firstName}}, just a friendly nudge on the proposal I sent over — any questions on my end I can answer? Here it is again for easy reference: {{nextActionLink}}","sort":70,"active":true}
     ],
+    // Inbox (lib/inbox.js): two invented Quo lines and a few texts, calls and a voicemail, as Quo sends them.
+    'core.inbox_lines': [
+      { number: '+14045550100', quo_id: 'PNsample1', name: 'Main line', active: true, synced_at: day(0) },
+      { number: '+14045550101', quo_id: 'PNsample2', name: 'Morgan Lee', active: true, synced_at: day(0) }
+    ],
+    'core.inbox_line_people': [],
+    'core.inbox_settings': [{ id: 'quo', webhook_id: 'WHsample', signing_key: 'whsec_c2FtcGxlLW5vdC1hLXJlYWwta2V5LTAwMDAwMDAw', connected_at: day(1), connected_by: P.boss.id, last_event_at: ago(12) }],
+    'core.inbox_items': inboxItems(),
     'frontrow.staff_org_assignments': [
       { person_id: P.boss.id, organization_id: O.mkc }, { person_id: P.boss.id, organization_id: O.jtg }, { person_id: P.boss.id, organization_id: O.mco }, { person_id: P.boss.id, organization_id: O.uny },
       { person_id: P.manager.id, organization_id: O.jtg }, { person_id: P.manager.id, organization_id: O.mco },
@@ -199,6 +207,27 @@ export function seed() {
       { key: 'webhook_seen', value: { at: day(0), event: 'taskUpdated' } }
     ]
   };
+}
+
+// The Inbox's sample conversations, minutes before the harness starts (so they read as today's).
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+function inboxItems() {
+  const rec = (cid) => salesRecords().find((r) => r.clickup_id === cid);
+  const jordan = rec(SALE.lead), priya = rec('smpl-lead-1'), marcus = rec('smpl-lead-2');
+  const it = (n, kind, direction, line, contact, body, min, extra = {}) => ({
+    id: `1b000000-0000-4000-8000-${String(n).padStart(12, '0')}`, quo_id: `smpl-quo-${n}`, kind, direction, line, contact, body, call_status: null, duration: null, summary: null,
+    occurred_at: ago(min), task_id: null, clickup_id: null, matched_by: null, state: direction === 'in' ? 'new' : 'done', logged_at: null, handled_by: null, handled_at: null, created_at: ago(min), ...extra
+  });
+  const on = (r) => ({ task_id: r.id, clickup_id: r.clickup_id, matched_by: 'phone' });
+  const M = '+14045550101', MAIN = '+14045550100';
+  return [
+    it(1, 'text', 'out', M, '+14045550110', 'Thanks Jordan! I’ll put the booking page quote together and send it by Friday.', 26 * 60, { ...on(jordan), logged_at: ago(25 * 60) }),
+    it(2, 'text', 'in', M, '+14045550110', 'Hi Morgan, did you get a chance to put the quote together? We’d love to launch before the spring menu.', 95, on(jordan)),
+    it(3, 'call', 'in', M, '+14045550110', 'Incoming call · completed · 6 min', 60, { ...on(jordan), call_status: 'completed', duration: 372, summary: 'Jordan wants online booking and a gift card page. Budget is about $5k; the spring menu launches in March.\nNext steps: Send the quote by Friday; book a walkthrough next week' }),
+    it(4, 'voicemail', 'in', M, '+16785550199', 'Voicemail · 1 min', 34, { summary: 'Voicemail: Hi, this is Casey from Riverbend Yoga. We need help with our website and class bookings. Could you call me back at this number? Thanks!' }),
+    it(5, 'text', 'in', MAIN, '+14045550111', 'Thanks for the info! I’ll talk it over with my partner and circle back next week.', 12, on(priya)),
+    it(6, 'text', 'in', M, '+14045550112', 'Got it, see you Tuesday.', 3 * 24 * 60, { ...on(marcus), state: 'done', logged_at: ago(3 * 24 * 60 - 30) })
+  ];
 }
 
 // Sales: invented CRM records (Leads, Pipeline, Contacts, Accounts, CRM tasks).

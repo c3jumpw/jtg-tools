@@ -11,6 +11,8 @@ import { GUIDE_STEPS, GUIDE_DECKS } from '../../js/guide.js';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const app = readFileSync(`${ROOT}js/app.js`, 'utf8');
 const sales = readFileSync(`${ROOT}js/sales.js`, 'utf8');
+const inbox = readFileSync(`${ROOT}js/inbox.js`, 'utf8');
+const mywork = readFileSync(`${ROOT}js/mywork.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -44,7 +46,11 @@ const need = [
   ...(app.includes("Note for the email") ? ['publish-dialog'] : []),
   ...(app.includes("href: '#/profile'") ? ['my-profile'] : []),
   ...(sales.includes("'data-tour': 'sales-message'") ? ['sales-message'] : []),
-  ...(app.includes("'data-tour': 'message-templates'") ? ['message-templates'] : [])
+  ...(app.includes("'data-tour': 'message-templates'") ? ['message-templates'] : []),
+  ...(app.includes("'data-tour': 'capture'") ? ['capture'] : []),
+  ...(sales.includes("'data-tour': 'sales-summarize'") ? ['sales-summarize'] : []),
+  ...(inbox.includes("'data-tour': 'inbox-lines'") ? ['inbox-lines'] : []),
+  ...(mywork.includes("'data-tour': 'mywork-sales'") ? ['mywork-sales'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);
