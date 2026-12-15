@@ -10,6 +10,7 @@ import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
+import { icon } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 
 const app = document.getElementById('app');
@@ -28,9 +29,9 @@ const AI_LINKS = [
 ];
 
 const ROLE_LABELS = {
-  super_admin: 'Super admin',
+  super_admin: 'Super Admin',
   manager: 'Manager',
-  account_manager: 'Account manager',
+  account_manager: 'Account Manager',
   supervisor: 'Advisor'      // stored as 'supervisor'; shown as Advisor since Dec 2026
 };
 const ROLE_HELP = {
@@ -56,6 +57,9 @@ function h(tag, attrs, kids) {
   // Every menu option reads in Title Case (js/text.js); what it stands for doesn't change.
   const option = tag === 'option';
   if (option && attrs && attrs.value === undefined && typeof kids === 'string') el.setAttribute('value', kids);
+  // Buttons read in Title Case too (MK, Dec 15), like options and tabs: "New Deal", "Copy Link".
+  const cls = attrs && typeof attrs.class === 'string' ? attrs.class : '';
+  const titled = option || /(^|\s)btn(\s|$)/.test(cls) || (tag === 'button' && !cls);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
     if (k === 'label' && tag === 'optgroup') el.setAttribute('label', titleCase(v));
@@ -68,7 +72,7 @@ function h(tag, attrs, kids) {
   }
   for (const kid of [].concat(kids == null ? [] : kids)) {
     if (kid == null || kid === false) continue;
-    el.appendChild(typeof kid === 'string' || typeof kid === 'number' ? document.createTextNode(option ? titleCase(String(kid)) : String(kid)) : kid);
+    el.appendChild(typeof kid === 'string' || typeof kid === 'number' ? document.createTextNode(titled ? titleCase(String(kid)) : String(kid)) : kid);
   }
   // Set after children so a <select>'s options exist first.
   if (value !== undefined) el.value = value;
@@ -334,8 +338,9 @@ async function boot() {
 // MKC Core's own mark and name. Frontrow keeps its own logo for clients.
 function coreBrand(onLight) {
   return [
-    h('img', { class: 'brand-mark', src: 'assets/brand/core-mark.svg', alt: '', width: 32, height: 32 }),
-    h('span', { class: onLight ? 'brand-word brand-word-dark' : 'brand-word' }, 'MKC Core')
+    h('img', { class: 'brand-mark', src: 'assets/brand/core-mark.png', alt: '', width: 34, height: 34 }),
+    // The logo's lockup: CORE, with MKC small beneath. Read aloud as "MKC Core".
+    h('span', { class: onLight ? 'brand-word brand-word-dark' : 'brand-word', role: 'img', 'aria-label': 'MKC Core' }, [h('span', { 'aria-hidden': 'true' }, 'CORE'), h('small', { 'aria-hidden': 'true' }, 'MKC')])
   ];
 }
 
@@ -399,23 +404,23 @@ const NAV_GROUPS = [
 
 function navItems() {
   return [
-    { id: 'dashboard', label: 'Dashboard', icon: '◧', group: 'day' },
-    rank() >= RANK.supervisor ? { id: 'work', label: 'Work', icon: '✓', group: 'day' } : null,
+    { id: 'dashboard', label: 'Dashboard', group: 'day' },
+    rank() >= RANK.supervisor ? { id: 'work', label: 'Work', group: 'day' } : null,
     // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
     // Accounts and the portal's clients are one Accounts page (route
     // 'clients'); the old 'companies' route opens an account there.
-    rank() >= RANK.manager ? { id: 'leads', label: 'Leads', icon: '☆', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', icon: '▥', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', icon: '☺', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', icon: '☑', group: 'sales' } : null,
-    { id: 'clients', label: 'Accounts', icon: '▤', group: 'clients' },
-    can('manageClients') ? { id: 'requests', label: 'Requests', icon: '✉', group: 'clients' } : null,
-    { id: 'accounts', label: 'Portal Users', icon: '◉', group: 'clients' },
-    { id: 'orgs', label: 'Organizations', icon: '◆', group: 'clients' },
-    { id: 'prompts', label: 'Prompt Library', icon: '✎', group: 'clients' },
-    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', icon: '☰', group: 'team' } : null,
-    rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', icon: '↻', group: 'team' } : null,
-    { id: 'guide', label: 'Guide', icon: '?', group: 'team' }
+    rank() >= RANK.manager ? { id: 'leads', label: 'Leads', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
+    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', group: 'sales' } : null,
+    { id: 'clients', label: 'Accounts', group: 'clients' },
+    can('manageClients') ? { id: 'requests', label: 'Requests', group: 'clients' } : null,
+    { id: 'accounts', label: 'Portal Users', group: 'clients' },
+    { id: 'orgs', label: 'Organizations', group: 'clients' },
+    { id: 'prompts', label: 'Prompt Library', group: 'clients' },
+    (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', group: 'team' } : null,
+    rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', group: 'team' } : null,
+    { id: 'guide', label: 'Guide', group: 'team' }
   ].filter(Boolean);
 }
 
@@ -443,7 +448,7 @@ function renderApp() {
     h('nav', {}, navGroups(items).map((g) => h('div', { class: 'nav-group' }, [
       h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
       h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null }, [
-        h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), h('span', { class: 'nav-label' }, i.label)
+        h('span', { class: 'icon' }, icon(i.id)), h('span', { class: 'nav-label' }, i.label)
       ])))
     ]))),
     h('div', { class: 'foot' }, [
@@ -452,14 +457,16 @@ function renderApp() {
       // Super admins only. The server refuses every Admin Console action to
       // anyone else, so this link is never the only lock.
       isSuper() ? h('a', { class: 'admin-link', href: '#/admin', 'aria-current': inConsole ? 'page' : null, title: mini ? 'Admin Console' : null }, [
-        h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), h('span', { class: 'nav-label' }, 'Admin Console')
+        h('span', { class: 'icon' }, icon('admin')), h('span', { class: 'nav-label' }, 'Admin Console')
       ]) : null,
-      h('button', { type: 'button', class: 'signout', onclick: signOut }, 'Sign Out'),
-      h('button', {
-        type: 'button', class: 'nav-fold', 'aria-pressed': String(mini), 'aria-label': mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
-        title: mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
-        onclick: () => { writePref('nav.mini', mini ? '' : '1'); renderApp(); }
-      }, mini ? '»' : '« Fold')
+      h('div', { class: 'foot-row' }, [
+        h('button', { type: 'button', class: 'signout', onclick: signOut }, 'Sign Out'),
+        h('button', {
+          type: 'button', class: 'nav-fold', 'aria-pressed': String(mini), 'aria-label': mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
+          title: mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
+          onclick: () => { writePref('nav.mini', mini ? '' : '1'); renderApp(); }
+        }, mini ? icon('unfold', 16) : [icon('fold', 16), 'Fold'])
+      ])
     ])
   ]);
 
@@ -509,23 +516,7 @@ const stale = (seq) => seq !== state.renderSeq;
 
 /* ---------- the phone menu: icons along the bottom ---------- */
 
-// Line icons (24 px, stroke) for the phone's bottom bar.
-const TAB_ICON = {
-  work: 'M20 6 9 17l-5-5',
-  dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
-  leads: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
-  clients: 'M3 7h18M3 12h18M3 17h12',
-  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-3.5-3.5',
-  more: 'M5 12h.01M12 12h.01M19 12h.01'
-};
-const tabIcon = (name) => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  for (const [k, v] of Object.entries({ width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', TAB_ICON[name]);
-  svg.appendChild(path);
-  return svg;
-};
+const tabIcon = (name) => icon(name, 22);
 
 /** Up to four places this person uses most, then More (everything, in its groups). */
 function tabBar(items, active, inConsole) {
@@ -551,9 +542,9 @@ function moreSheet(items, active, inConsole) {
     h('div', { class: 'msheet-head' }, [h('b', {}, 'Menu'), h('button', { type: 'button', class: 'btn btn-link', onclick: close }, 'Close')]),
     ...navGroups(items).map((g) => h('div', { class: 'msheet-group' }, [
       h('div', { class: 'msheet-label' }, g.label),
-      ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon', 'aria-hidden': 'true' }, i.icon), i.label]))
+      ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
     ])),
-    isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon', 'aria-hidden': 'true' }, '⚙'), 'Admin Console'])]) : null,
+    isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon' }, icon('admin', 20)), 'Admin Console'])]) : null,
     h('div', { class: 'msheet-foot' }, [h('span', { class: 'muted' }, state.me.fullName || state.me.email), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
   ]);
   const back = h('div', { class: 'modal-back msheet-back', onclick: (e) => { if (e.target === back) close(); } }, sheet);
@@ -568,7 +559,7 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
+const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
@@ -914,7 +905,7 @@ async function viewClient(main, seq, companyId, tab) {
 
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main, head, meta, inactiveNote,
-    h('nav', { class: 'tabs', 'aria-label': 'Account sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, t.label))),
+    h('nav', { class: 'tabs', 'aria-label': 'Account sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, titleCase(t.label)))),
     body);
 
   if (tab === 'crm') return viewAccountRecord(body, seq, WORK_KIT, c.clickupAccountId);
@@ -2347,7 +2338,7 @@ async function viewAdmin(main, seq, section) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main,
     pageHead('Admin Console', 'Super admins only: who has access, and the settings behind MKC Core and Frontrow.'),
-    h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, x.label))),
+    h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, titleCase(x.label)))),
     body);
   if (section === 'roles') return settingsRoles(body, seq);
   if (section === 'demo') return settingsDemo(body, seq);
@@ -2431,9 +2422,9 @@ async function settingsDemo(body, seq) {
     ]),
     h('section', { class: 'card' }, [
       h('h2', {}, 'Preview the Manager as another role'),
-      h('p', { class: 'sub' }, 'See exactly what a Manager, Account manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and the Admin Console is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
+      h('p', { class: 'sub' }, 'See exactly what a Manager, Account Manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and the Admin Console is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
       h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r) }, `Preview as ${ROLE_LABELS[r]}`))),
-      d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account manager and Advisor previews have a client to show.')
+      d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account Manager and Advisor previews have a client to show.')
     ]));
 }
 
