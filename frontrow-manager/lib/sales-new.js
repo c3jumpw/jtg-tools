@@ -34,7 +34,7 @@ export { isCoreRecord };
 const DB = { select, insert, patch, remove };
 const bad = (message) => json(400, { error: message });
 
-const newCoreId = () => `core:${randomUUID().replace(/-/g, '')}`;
+export const newCoreId = () => `core:${randomUUID().replace(/-/g, '')}`;
 
 /** Field kinds the form offers. Links, people and formulas are set elsewhere. */
 export const FORM_TYPES = ['short_text', 'text', 'email', 'phone', 'url', 'number', 'currency', 'date', 'drop_down', 'labels'];
@@ -82,7 +82,7 @@ async function fieldsFromClickUp(l) {
 }
 
 /** The list's fields as its records in MKC Core use them, with every value seen as a choice. */
-async function fieldsFromCopy(l, db) {
+export async function fieldsFromCopy(l, db) {
   const rows = await db.select('core', 'tasks', `select=custom_fields&list_id=eq.${l.id}&gone=eq.false&limit=2000`) || [];
   const byId = new Map();
   for (const r of rows) {

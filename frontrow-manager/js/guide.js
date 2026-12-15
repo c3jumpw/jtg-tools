@@ -181,6 +181,11 @@ export const GUIDE_STEPS = [
     body: 'MKC’s own copy of the CRM lists and the MKC office’s team lists from ClickUp, with every comment. See what is copied and when, how many Sales changes are waiting to reach ClickUp, copy now, and check that ClickUp sends changes as they happen.'
   },
   {
+    id: 'core-keys', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-15', covers: ['core-keys', 'core-key-make', 'core-key-show', 'core-key-revoke'],
+    title: 'Connections: keys for other MKC services',
+    body: 'Connections lists the keys other MKC services use to reach MKC Core, starting with the CRM’s web-form intake. Make a key shows it once, with where to paste it; MKC Core keeps only a fingerprint and shows the key’s last four characters and when it was last used. Making a new key stops the old one; Revoke stops it at once.'
+  },
+  {
     id: 'core-homes', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-14', covers: ['core-homes', 'core-leave', 'core-strays'],
     title: 'Moving lists off ClickUp',
     body: 'Where each list lives shows every copied list, and whether it lives in ClickUp or in MKC Core. Move off ClickUp moves one list here: MKC Core stops copying it, changes made here stay here, and ClickUp keeps its copy as the archive. An edit someone still makes in ClickUp is listed as a ClickUp edit, to bring in or dismiss. Back to ClickUp undoes the move and sends the changes made here.'

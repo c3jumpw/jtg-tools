@@ -94,6 +94,16 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'core-keys': {
+    as: 'boss', hash: '#/admin/core',
+    then: async (page) => {
+      const card = page.locator('[data-tour="core-keys"]');
+      await card.scrollIntoViewIfNeeded();
+      await card.getByRole('button', { name: /Make a/ }).click();
+      await page.waitForSelector('.modal .note');
+      await page.waitForTimeout(200);
+    }
+  },
   'core-homes': {
     as: 'boss', hash: '#/admin/core',
     then: async (page) => {

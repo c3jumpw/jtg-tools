@@ -2551,6 +2551,73 @@ function coreHomesCard(d) {
   ]);
 }
 
+/** Admin Console → MKC Core → Connections: keys other MKC services use to call MKC Core (sql/017, lib/api-keys.js). */
+function coreKeysCard(d) {
+  const k = d.keys || { ready: false, keys: [] };
+  return h('section', { class: 'card', 'data-tour': 'core-keys' }, [
+    h('h2', {}, 'Connections'),
+    h('p', { class: 'sub' }, k.ready
+      ? 'Keys other MKC services use to reach MKC Core. A key is shown once, when it is made; MKC Core keeps only a fingerprint of it.'
+      : 'Keys for other MKC services switch on once migration 017 is applied.'),
+    k.ready ? h('ul', { class: 'core-keys' }, k.keys.map((x) => h('li', { class: 'core-key' }, [
+      h('div', {}, [
+        h('div', { class: 'primary-cell' }, x.label),
+        h('div', { class: 'muted cl-small' }, x.what),
+        h('div', { class: 'cl-small' }, x.live
+          ? `Key ending ${x.live.hint}, made ${fmtDate(x.live.created_at)} · ${x.live.last_used_at ? `last used ${fmtDate(x.live.last_used_at)}` : 'not used yet'}`
+          : 'No key yet.')
+      ]),
+      h('div', { class: 'btn-row' }, [
+        h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => coreKeyMake(x) }, x.live ? 'Make a new key…' : 'Make a key…'),
+        x.live ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => coreKeyRevoke(x) }, 'Revoke…') : null
+      ])
+    ]))) : null
+  ]);
+}
+
+function coreKeyMake(x) {
+  modal({
+    title: `Make a ${x.label} key?`,
+    sub: x.what,
+    body: [
+      h('p', {}, 'MKC Core shows the key once, on the next screen. Copy it straight into its place:'),
+      h('p', { class: 'note' }, x.where),
+      x.live ? h('div', { class: 'note warn' }, `The key ending ${x.live.hint} stops working as soon as this one is made.`) : null
+    ],
+    submitLabel: 'Make the key',
+    onSubmit: async () => {
+      const r = await api('/api/core-sync', { method: 'POST', body: { op: 'key_create', purpose: x.purpose } });
+      const box = h('input', { type: 'text', readonly: true, value: r.key, class: 'core-key-value', 'aria-label': `${x.label} key` });
+      const copy = h('button', { class: 'btn btn-primary btn-sm', type: 'button' }, 'Copy');
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(r.key); copy.textContent = 'Copied'; } catch { box.select(); }
+      };
+      setTimeout(() => modal({
+        title: `${x.label} key`,
+        sub: 'Shown once. Copy it now; MKC Core can’t show it again.',
+        body: [h('div', { class: 'core-key-show' }, [box, copy]), h('p', { class: 'note' }, r.where)],
+        submitLabel: 'Done',
+        cancel: false,
+        onSubmit: async () => { coreRefresh(); }
+      }), 0);
+    }
+  });
+}
+
+function coreKeyRevoke(x) {
+  modal({
+    title: `Revoke the ${x.label} key?`,
+    sub: `The key ending ${x.live.hint} stops working at once.`,
+    body: [h('p', {}, x.purpose === 'crm-intake' ? 'The CRM’s intake goes back to writing into ClickUp until a new key is in place.' : 'The service that uses it can’t reach MKC Core until a new key is in place.')],
+    submitLabel: 'Revoke',
+    onSubmit: async () => {
+      await api('/api/core-sync', { method: 'POST', body: { op: 'key_revoke', purpose: x.purpose } });
+      toast(`${x.label} key revoked.`);
+      coreRefresh();
+    }
+  });
+}
+
 function coreLeaveDialog(l) {
   const crm = String(l.kind).startsWith('crm_');
   const office = String(l.kind).startsWith('office_') || l.kind === 'staff_home';
@@ -2690,6 +2757,7 @@ async function settingsCore(body, seq) {
       h('div', { class: 'btn-row start' }, [copyBtn, hookBtn])
     ]),
     coreHomesCard(d),
+    coreKeysCard(d),
     h('section', { class: 'card' }, [
       h('h2', {}, 'Live changes and the office door'),
       h('p', {}, d.webhooks.hooks.length

@@ -12,7 +12,7 @@
 (function () {
   const MAP = {
     title: 'MKC CRM: how the pieces connect',
-    checked: '2026-12-07',
+    checked: '2026-12-15',
     summary: 'The CRM is one page on GitHub Pages that holds no keys. It signs people in and does all its work through a Cloudflare Worker, which keeps the ClickUp key, the Activity Inbox and the Outbox. The Worker hands AI and sending to server functions on Vercel, which also take in leads and bookings from JTG’s forms. ClickUp holds the records. The Worker’s code is not in the jtg-tools repo, so its part comes from how the CRM calls it.',
     width: 1530,
     height: 1060,
@@ -35,7 +35,7 @@
         lines: ['AI helpers: assistant, triage, quick capture, catch-up, compose, personalize, summaries, bulk import', 'send-message: texts by Quo, email by Resend', 'Intake: lead-activity, booking-created, team-directory'],
         routes: ['assistant', 'booking-created', 'capture-classify', 'catchup-summary', 'compose-message', 'lead-activity', 'parse-import', 'personalize-message', 'send-message', 'summarize-email', 'summarize-thread', 'team-directory', 'team-directory/[clickupId]', 'triage-classify']
       },
-      { id: 'frontrow', kind: 'app', x: 0, y: 630, w: 320, h: 140, title: 'Frontrow Manager', lines: ['frontrow-manager.mkcworkspace.com', 'opens at #/add/<ClickUp id>'], hosts: ['frontrow-manager.mkcworkspace.com'] },
+      { id: 'frontrow', kind: 'app', x: 0, y: 630, w: 320, h: 140, title: 'MKC Core (Frontrow Manager)', lines: ['core.mkcworkspace.com', 'opens at #/add/<ClickUp id>; web-form leads go here once the CRM lists live in MKC Core'], hosts: ['frontrow-manager.mkcworkspace.com', 'core.mkcworkspace.com'] },
       { id: 'clickup', kind: 'data', x: 450, y: 620, w: 440, h: 170, title: 'ClickUp: the CRM’s records', lines: ['Leads, Pipeline, Contacts, Accounts and Tasks lists. Team Directory holds the logins.'], hosts: ['api.clickup.com', 'app.clickup.com'] },
       { id: 'sheets', kind: 'service', x: 24, y: 924, w: 232, h: 106, title: 'Google Sheets', lines: ['read and written by the Worker'], hosts: ['sheets.googleapis.com'] },
       { id: 'zoho', kind: 'service', x: 274, y: 924, w: 232, h: 106, title: 'Zoho Mail', lines: ['email into the Inbox'] },

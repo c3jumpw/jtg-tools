@@ -394,6 +394,7 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup } = {}
     if (table === 'core.mirror_state') Object.assign(d, { value: {} });
     if (table === 'core.work_folders') Object.assign(d, { sort: 0, archived: false, created_by: null });
     if (table === 'core.work_lineup') Object.assign(d, { sort: 0, added_at: now });
+    if (table === 'core.api_keys') Object.assign(d, { label: '', key_hint: '', created_by: null, last_used_at: null, revoked_at: null, revoked_by: null });
     if (table === 'core.clickup_strays') Object.assign(d, { task_id: null, event: '', times: 1, first_seen_at: now, last_seen_at: now, resolved_at: null, resolved_by: null, resolution: null });
     return { ...d, ...row };
   }

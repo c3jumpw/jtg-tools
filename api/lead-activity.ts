@@ -6,10 +6,13 @@
 // sites, Party Designers). When someone takes an action, the form's own
 // backend saves it first, then posts it here. This endpoint:
 //
-//   1. ClickUp CRM: finds the person (Contact > Lead > Deal > Account,
+//   1. The CRM: finds the person (Contact > Lead > Deal > Account,
 //      by email or phone) or creates a Lead, fills the CRM's custom fields
 //      (see api/_lib/clickup.ts for the fill/add/always rules) and logs the
-//      action as a comment on their record.
+//      action as a comment on their record. With MKC_CORE_INTAKE_KEY set,
+//      MKC Core is asked first (api/_lib/core.ts): once the CRM lists live
+//      there it does this part itself, by the same rules; until then, or if
+//      it fails, the record is written in ClickUp as before.
 //   2. Systeme.io, Jump Tech Group sub-account: adds or updates the contact,
 //      creates the "<BRAND> · <Action>" tag if it's new, tags them, and
 //      writes a plain-language "Last action" on the contact.
@@ -47,6 +50,7 @@ import { ACTIONS, BRANDS, catalog, describe, tagName } from './_lib/activities';
 import { addComment, applyActivityFields, createLead, findMarker, marker, resolveEntry } from './_lib/clickup';
 import type { Entry, FieldReport, Person } from './_lib/clickup';
 import { runSysteme } from './_lib/systeme';
+import { coreIntake } from './_lib/core';
 
 export const config = { runtime: 'edge' };
 
@@ -132,7 +136,28 @@ export default async function handler(req: Request) {
   const lastAction = `${tag} (${dateText}): ${description}`;
   const notes = `${brand.name} · ${action.label} on ${dateText}${page ? ` via ${page}` : ''}`;
 
+  // The comment, minus the retry marker (each path adds it with its outcome).
+  const commentLines = [
+    `[ACTIVITY: ${tag}]`,
+    description,
+    // Leads have no Company field, so the company rides in the comment.
+    person.company && !details.some(([k]) => /company|business/i.test(k)) ? `Company: ${person.company}` : '',
+    ...details.map(([k, v]) => `${k}: ${v}`),
+    page ? `Page: ${page}` : '',
+    `Systeme.io tag: ${tag}`,
+  ].filter(Boolean);
+
   const crm = (async () => {
+    const core = await coreIntake({
+      op: 'activity', ref, person,
+      comment: commentLines.join('\n'),
+      lead_note: `First came in through ${tag} on ${dateText}.`,
+      ctx: {
+        branch: brand.branch, sub_branch: brand.subBranch || '', contact_type: action.contactType, lead_source: action.leadSource,
+        notes, optin: `${tag} (${dateText})`, when: when.toISOString(),
+      },
+    });
+    if (core.used) return core.result;
     if (!token) return { ok: false, error: 'CLICKUP_TOKEN is not set on the server.' };
     try {
       let entry: Entry | null = await resolveEntry(token, person.email || '', person.phone || '');
@@ -144,18 +169,8 @@ export default async function handler(req: Request) {
         entry = await createLead(token, person, `First came in through ${tag} on ${dateText}.`);
       }
       const fields: FieldReport = await applyActivityFields(token, entry, { person, brand, action, tag, notes, when });
-      const lines = [
-        `[ACTIVITY: ${tag}]`,
-        description,
-        // Leads have no Company field, so the company rides in the comment.
-        person.company && !details.some(([k]) => /company|business/i.test(k)) ? `Company: ${person.company}` : '',
-        ...details.map(([k, v]) => `${k}: ${v}`),
-        page ? `Page: ${page}` : '',
-        `Systeme.io tag: ${tag}`,
-        marker(ref, outcome),
-      ].filter(Boolean);
-      await addComment(token, entry.id, lines.join('\n'));
-      return { ok: true, action: outcome, entryId: entry.id, entryType: entry.type, entryName: entry.name, fields };
+      await addComment(token, entry.id, [...commentLines, marker(ref, outcome)].join('\n'));
+      return { ok: true, action: outcome, entryId: entry.id, entryType: entry.type, entryName: entry.name, fields, ...(core.error ? { core_error: core.error } : {}) };
     } catch (e: any) {
       return { ok: false, error: e?.message ? String(e.message) : 'ClickUp request failed.' };
     }

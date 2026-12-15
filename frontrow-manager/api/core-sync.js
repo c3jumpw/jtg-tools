@@ -7,6 +7,7 @@ import { clickupAvailable } from '../lib/clickup.js';
 import { runMirror, registerWebhooks, getState, hookEndpoint } from '../lib/mirror.js';
 import { flush, queueSummary } from '../lib/outbox.js';
 import { listsReport, leaveList, rejoinList, straysOf, resolveStray } from '../lib/leave-clickup.js';
+import { keysList, createKey, revokeKey } from '../lib/api-keys.js';
 
 /* MKC Core: the copy of ClickUp work (lib/mirror.js). Super admins only.
  *
@@ -19,6 +20,8 @@ import { listsReport, leaveList, rejoinList, straysOf, resolveStray } from '../l
  *   POST { op: 'leave', list }   move a list off ClickUp: it lives in MKC Core (sql/015)
  *   POST { op: 'rejoin', list }  move it back: its kept changes go to ClickUp
  *   POST { op: 'stray', id, action: 'bring' | 'dismiss' }   one ClickUp edit
+ *   POST { op: 'key_create', purpose }   a key another MKC service uses (shown once, sql/017)
+ *   POST { op: 'key_revoke', purpose }
  *   GET  with Authorization: Bearer $CRON_SECRET   a full pass (the nightly
  *                                job also runs one after the Frontrow sync)
  */
@@ -44,18 +47,21 @@ export default route(async (request) => {
   if (request.method === 'GET') {
     const url = new URL(request.url);
     if (url.searchParams.get('view') === 'strays') return json(200, await straysOf({ list: url.searchParams.get('list') }));
-    const [runs, report, hooks, seen, outbox] = await Promise.all([
+    const [runs, report, hooks, seen, outbox, keys] = await Promise.all([
       select('core', 'mirror_runs', 'select=id,kind,started_at,finished_at,status,counts,error&order=started_at.desc&limit=5'),
       listsReport(),
       getState('webhooks'),
       getState('webhook_seen'),
-      queueSummary()
+      queueSummary(),
+      keysList()
     ]);
     return json(200, {
       connected: clickupAvailable(),
       runs: runs || [],
       // Each copied list, where it lives (ClickUp or MKC Core) and whether it can move.
       homes_ready: report.ready,
+      // Keys other MKC services use to call MKC Core (lib/api-keys.js): hints and dates, never the key.
+      keys,
       lists: report.lists.map((l) => ({ ...l, tasks: l.records })),
       webhooks: { endpoint: hooks.endpoint || null, checked_at: hooks.checked_at || null, hooks: (hooks.hooks || []).map((h) => ({ scope: h.name, id: h.id })) },
       lastEvent: seen.at || null,
@@ -74,6 +80,8 @@ export default route(async (request) => {
   if (body.op === 'leave') return json(200, await leaveList(session, body));
   if (body.op === 'rejoin') return json(200, await rejoinList(session, body));
   if (body.op === 'stray') return json(200, await resolveStray(session, body));
+  if (body.op === 'key_create') return json(200, await createKey(session, body));
+  if (body.op === 'key_revoke') return json(200, await revokeKey(session, body));
 
   if (!clickupAvailable()) return json(503, { error: 'ClickUp isn’t connected yet. Add CLICKUP_API_TOKEN in Vercel, then redeploy.', code: 'clickup_off' });
 
