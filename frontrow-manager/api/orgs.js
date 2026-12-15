@@ -1,6 +1,6 @@
 import { select, insert, patch, json, clean, readJson, originAllowed, UUID_RE, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
-import { requirePower } from '../lib/access.js';
+import { requirePower, visibleCompanyIds } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
 import { ORG_FIELDS, safeBranding, portalBase } from '../lib/directory.js';
 
@@ -13,8 +13,9 @@ import { ORG_FIELDS, safeBranding, portalBase } from '../lib/directory.js';
  *   POST  ?branch     { organizationId, name, clickupValue, logo, tile }
  *   PATCH ?branchId=  { name, clickupValue, logo, tile, active, sort }
  *
- * Anyone signed in can read this (staff need the portal links to share).
- * Changes need manageClients; creating an organization needs manageTeam.
+ * Anyone signed in can read this (staff need the portal links to share);
+ * each organization says whether it is one of theirs (mine). Changes are for
+ * super admins (manageTeam), made in the Admin Console (MK, Dec 15, 2026).
  */
 
 const RESERVED = ['api', 'css', 'js', 'assets', 'signin', 'manager', 'admin', 'app', 'www', 'help', 'frontrow', 'static', 'setup', 'reset'];
@@ -54,11 +55,15 @@ export default route(async (request) => {
   if (request.method === 'GET') {
     const orgs = await select('frontrow', 'organizations', `select=${ORG_FIELDS}&order=name.asc`) || [];
     const branches = await select('frontrow', 'branches', 'select=id,organization_id,name,clickup_value,logo,tile,sort,active&order=sort.asc') || [];
-    const companies = await select('frontrow', 'companies', 'select=organization_id,active&limit=10000') || [];
+    const companies = await select('frontrow', 'companies', 'select=id,organization_id,active&limit=10000') || [];
+    // mine: the organizations this person works in. Managers and super admins work in all of
+    // them; an account manager or advisor in those of the clients they're assigned to.
+    const visible = await visibleCompanyIds(session);
+    const mine = visible === null ? null : new Set(companies.filter((c) => visible.includes(c.id)).map((c) => c.organization_id));
     return json(200, {
       organizations: orgs.map((o) => ({
         id: o.id, slug: o.slug, name: o.name, clickupLabel: o.clickup_label, customDomain: o.custom_domain,
-        branding: safeBranding(o.branding || {}), active: o.active,
+        branding: safeBranding(o.branding || {}), active: o.active, mine: mine === null || mine.has(o.id),
         portalUrl: portalBase(o),
         companies: companies.filter((c) => c.organization_id === o.id).length,
         activeCompanies: companies.filter((c) => c.organization_id === o.id && c.active).length,
@@ -73,7 +78,7 @@ export default route(async (request) => {
   if (error) return error;
 
   if (url.searchParams.has('branch') && request.method === 'POST') {
-    requirePower(session, 'manageClients', 'Only managers can change branches.');
+    requirePower(session, 'manageTeam', 'Only super admins change branches, in the Admin Console.');
     if (!UUID_RE.test(String(body.organizationId || ''))) return json(400, { error: 'Choose an organization.' });
     const row = { organization_id: body.organizationId, ...readBranch({ name: body.name, ...body }) };
     if (!row.name) return json(400, { error: 'Name the branch.' });
@@ -89,7 +94,7 @@ export default route(async (request) => {
 
   const branchId = url.searchParams.get('branchId');
   if (branchId && request.method === 'PATCH') {
-    requirePower(session, 'manageClients', 'Only managers can change branches.');
+    requirePower(session, 'manageTeam', 'Only super admins change branches, in the Admin Console.');
     if (!UUID_RE.test(branchId)) return json(400, { error: 'Choose a branch.' });
     const changes = readBranch(body);
     const rows = await patch('frontrow', 'branches', `id=eq.${branchId}`, changes);
@@ -117,7 +122,7 @@ export default route(async (request) => {
   }
 
   if (request.method === 'PATCH') {
-    requirePower(session, 'manageClients', 'Only managers can change organizations.');
+    requirePower(session, 'manageTeam', 'Only super admins change organizations, in the Admin Console.');
     const id = url.searchParams.get('id');
     if (!UUID_RE.test(String(id || ''))) return json(400, { error: 'Choose an organization.' });
     const rows = await select('frontrow', 'organizations', `select=${ORG_FIELDS}&id=eq.${id}`);

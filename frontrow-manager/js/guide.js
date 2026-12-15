@@ -15,7 +15,7 @@ export const RANK = { supervisor: 1, account_manager: 2, manager: 3, super_admin
 export const GUIDE_DECKS = [
   { id: 'start', title: 'Getting started' },
   { id: 'clients', title: 'Working with clients' },
-  { id: 'admin', title: 'Running Frontrow' },
+  { id: 'admin', title: 'Running MKC Core' },
   { id: 'settings', title: 'Admin Console (super admins)' }
 ];
 
@@ -23,7 +23,7 @@ export const GUIDE_STEPS = [
   {
     id: 'welcome', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: [],
     title: 'Welcome to MKC Core',
-    body: 'MKC Core is the MKC team’s app: your work and projects, plus the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guide in the menu.'
+    body: 'MKC Core is the MKC team’s app: your work and projects, plus the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guides in the menu.'
   },
   {
     id: 'dashboard', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-07', covers: ['nav:dashboard'],
@@ -77,13 +77,13 @@ export const GUIDE_STEPS = [
   },
   {
     id: 'portal-users', deck: 'clients', min: 1, route: '#/accounts', since: '2026-12-07', covers: ['nav:accounts'],
-    title: 'Portal users',
+    title: 'Portal Users',
     body: 'Every client contact who can (or could) sign in to a portal, and when they last did. Formerly called Client accounts.'
   },
   {
     id: 'prompts', deck: 'clients', min: 1, route: '#/prompts', since: '2026-12-07', covers: ['nav:prompts'],
-    title: 'Prompt library',
-    body: 'Ready-made prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
+    title: 'Templates & Prompts',
+    body: 'Templates are messages you send often, ready to go: the client portal invite for each organization you work in, with its sign-in link. Copy the message or the link, or type an email address and MKC Core sends it in the organization’s colours; type a phone number and your own messages app opens with the text ready. Below are the prompts that turn rough notes into a polished update, task or guide in Gemini, Claude or ChatGPT.'
   },
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
@@ -103,7 +103,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work-item-tools', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-item-more', 'work-item-expand', 'work-item-status'],
     title: 'An item, with fewer buttons',
-    body: 'An item shows its status at the top, in its color; click the title to rename it. Everything else (Watch, Duplicate, Move to Another List, Open in ClickUp, Archive) is in its ⋯ menu. ⤢ turns the side panel into a window in the middle of the page, with the details beside the description, and ⤡ goes back; MKC Core remembers which you like. The description saves when you click away.'
+    body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it. The description saves when you click away.'
   },
   {
     id: 'work-colors', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-colors'],
@@ -111,9 +111,9 @@ export const GUIDE_STEPS = [
     body: 'A space’s ⋯ menu has Colors: pick a color for the space (super admins), each folder and list, and each status of a list; a list’s ⋯ menu has Colors & Statuses for that one list. The sidebar’s dots, My Work’s rows and every status dropdown use them, so lists and statuses are easy to tell apart. ∅ goes back to the default.'
   },
   {
-    id: 'work-room', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-fold'],
+    id: 'work-room', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-fold', 'work-resize'],
     title: 'More room on a desktop',
-    body: '« Fold at the foot of the menu folds it down to its icons (» brings the names back), and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). MKC Core remembers both in this browser.'
+    body: 'Fold at the foot of the menu folds it down to its icons, and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). Drag the edge of the spaces list to make it wider or narrower; double-click the edge to put it back. MKC Core remembers all three in this browser.'
   },
   {
     id: 'mobile-more', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],
@@ -133,7 +133,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
     title: 'Sales & Operations: the CRM in MKC Core',
-    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape or × closes it, and Open full page gives it the whole screen). Changes save in MKC Core first and reach the CRM moments later.'
+    body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape, × or a click on the page beside it closes it; the arrows by × open it as a window). Every list also opens as a board, with a column for each status: use List and Board above the list, and drag a card to change its status. Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
     id: 'mywork-calendar', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['mywork-calendar'],
@@ -148,12 +148,12 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-move', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-move'],
     title: 'Move a lead to Contacts',
-    body: 'Move to Contacts on a lead asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. While the lists live in ClickUp it’s moved there first and nothing changes if ClickUp says no. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
+    body: 'Move to Contacts, in a lead’s ⋯ menu, asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. While the lists live in ClickUp it’s moved there first and nothing changes if ClickUp says no. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
   },
   {
     id: 'sales-close', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-close'],
     title: 'Close a deal won or lost',
-    body: 'Closed won on a deal logs the CRM’s Closed/Won line (deposit, remaining balance, terms, notes), fills its Deposit Amount and Remaining Balance and sets it to Closed / Won. Closed lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
+    body: 'Closed Won, in a deal’s ⋯ menu, logs the CRM’s Closed/Won line (deposit, remaining balance, terms, notes), fills its Deposit Amount and Remaining Balance and sets it to Closed / Won. Closed Lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
   },
   {
     id: 'sales-export', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-export'],
@@ -173,17 +173,17 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-record', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['tab:crm'],
     title: 'A lead, deal, contact or account',
-    body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity, setting the next action date in the same step. Previous and Next move through the list you came from, in the order it was filtered and sorted. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
+    body: 'Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity, setting the next action date in the same step. The arrows in the top right corner move through the list you came from, in the order it was filtered and sorted; Edit and the ⋯ menu are beside them. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
   },
   {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
-    title: 'Access requests',
+    title: 'Access Requests',
     body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'
   },
   {
     id: 'orgs', deck: 'admin', min: 1, route: '#/orgs', since: '2026-12-07', covers: ['nav:orgs'],
-    title: 'Organizations',
-    body: 'Each organization has its own branded sign-in page. Copy its link to share with clients.'
+    title: 'My Organizations',
+    body: 'The organizations you work in: managers and super admins see them all, account managers and advisors those of their assigned clients. Each has its own branded sign-in page; copy its link to share with clients. Nothing is changed here: super admins edit organizations in the Admin Console.'
   },
   {
     id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
@@ -194,6 +194,11 @@ export const GUIDE_STEPS = [
     id: 'changelog', deck: 'admin', min: 3, route: '#/changelog', since: '2026-12-07', covers: ['nav:changelog'],
     title: 'Change log',
     body: 'Every change to Frontrow, newest first. What’s new shows each person the changes that apply to them, once, the next time they sign in.'
+  },
+  {
+    id: 'settings-orgs', deck: 'settings', min: 4, route: '#/admin/orgs', since: '2026-12-15', covers: ['settings:orgs'],
+    title: 'Organizations and branches',
+    body: 'Organizations are added and edited here, by super admins: the name, the sign-in page’s address, colours and logos, and each organization’s branches. Everyone else sees the organizations they work in, view-only, under My Organizations in the menu.'
   },
   {
     id: 'settings-roles', deck: 'settings', min: 4, route: '#/admin/roles', since: '2026-12-07', covers: ['admin-link', 'settings:roles'],
@@ -247,8 +252,8 @@ export const GUIDE_STEPS = [
   },
   {
     id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],
-    title: 'Guide and What’s new',
-    body: 'Guide, in the menu, has this tour and a picture of every screen. When something changes that affects you, What’s new tells you once, the next time you sign in.'
+    title: 'Guides and What’s New',
+    body: 'Guides, in the menu, has this tour and a picture of every screen, in tabs (Getting Started, Working With Clients…) with a box to find one. When something changes that affects you, What’s new tells you once, the next time you sign in.'
   }
 ];
 

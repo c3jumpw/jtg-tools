@@ -11,6 +11,7 @@ import { SALES_KEY_OF } from './sales.js';
 import { viewsMenu } from './views.js';
 import { monthCalendar, movedDue } from './calendar.js';
 import { viewMyWork } from './mywork.js';
+import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -38,7 +39,35 @@ export async function viewWork(main, seq, x, a, b, c) {
   // On a desktop the spaces list can be hidden for more room (« in it, ☰ Spaces to bring it back).
   const folded = x.readPref('work.nav') === 'folded';
   const unfold = x.h('button', { class: 'btn btn-secondary btn-sm wk-unfold', type: 'button', onclick: () => { x.writePref('work.nav', ''); x.renderApp(); } }, '☰ Spaces & Lists');
-  x.fill(main, x.h('div', { class: `wk-layout${folded ? ' wk-folded' : ''}` }, [sidebar(x, spaces, a, b), x.h('div', { class: 'wk-content-wrap' }, [folded ? unfold : null, content])]));
+  // Its width can be dragged (MK, Dec 15): the bar between it and the page; double-click puts it back.
+  const NAV_W = { min: 180, max: 480, normal: 230 };
+  const savedW = Math.min(NAV_W.max, Math.max(NAV_W.min, Number(x.readPref('work.navw')) || NAV_W.normal));
+  const layout = x.h('div', { class: `wk-layout${folded ? ' wk-folded' : ''}`, style: `--wk-nav-w:${savedW}px` });
+  const bar = x.h('div', {
+    class: 'wk-resize', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'data-tour': 'work-resize',
+    'aria-label': 'Width of the spaces list. Drag, or use the left and right arrow keys.', title: 'Drag to change the width. Double-click to reset.',
+    'aria-valuemin': String(NAV_W.min), 'aria-valuemax': String(NAV_W.max), 'aria-valuenow': String(savedW)
+  });
+  let width = savedW;
+  const setW = (w, keep) => {
+    width = Math.round(Math.min(NAV_W.max, Math.max(NAV_W.min, w)));
+    layout.style.setProperty('--wk-nav-w', `${width}px`);
+    bar.setAttribute('aria-valuenow', String(width));
+    if (keep) x.writePref('work.navw', width === NAV_W.normal ? '' : String(width));
+  };
+  bar.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const from = e.clientX; const start = width;
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add('wk-dragging');
+    const move = (ev) => setW(start + ev.clientX - from, false);
+    const up = () => { bar.classList.remove('wk-dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); setW(width, true); };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+  bar.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setW(width + (e.key === 'ArrowLeft' ? -16 : 16), true); } });
+  bar.addEventListener('dblclick', () => setW(NAV_W.normal, true));
+  layout.append(sidebar(x, spaces, a, b), bar, x.h('div', { class: 'wk-content-wrap' }, [folded ? unfold : null, content].filter(Boolean)));
+  x.fill(main, layout);
   if (a === 'i' && b) { PANEL_FOR = null; return viewItem(content, seq, x, b); }
   // An item can open in a side panel beside a project (#/work/p/<project>/<item>),
   // a space (#/work/s/<space>/<item>) or My Work (#/work/m/<item>), as in ClickUp.
@@ -269,31 +298,6 @@ const initials = (name) => String(name).split(/\s+/).map((w) => w[0] || '').join
 /** A list's color: its own, else its space's, else its first status's. */
 const listColor = (p, s) => p.color || (s && s.color) || ((p.statuses || [])[0] || {}).color;
 
-/** One ⋯ menu for a page's or an item's less-used actions, instead of a row of buttons.
- *  entries: { label, onClick } or { label, href, external }, danger: true for the last, destructive one. */
-function moreMenu(x, label, entries, tour) {
-  const { h } = x;
-  const list = entries.filter(Boolean);
-  if (!list.length) return null;
-  const menu = h('details', { class: 'wk-more', ...(tour ? { 'data-tour': tour } : {}) });
-  const close = () => { menu.open = false; };
-  // Open towards the side with room, inside the panel or window it's in.
-  menu.addEventListener('toggle', () => {
-    if (!menu.open) return;
-    const pop = menu.querySelector('.wk-more-menu');
-    menu.classList.remove('wk-more-right');
-    const box = (menu.closest('.wk-panel') || document.documentElement).getBoundingClientRect();
-    if (pop.getBoundingClientRect().left < box.left + 4) menu.classList.add('wk-more-right');
-  });
-  menu.append(
-    h('summary', { class: 'btn btn-secondary', 'aria-label': label, title: label }, '⋯'),
-    h('div', { class: 'wk-more-menu', role: 'menu' }, list.map((e) => (e.href
-      ? h('a', { role: 'menuitem', href: e.href, ...(e.external ? { target: '_blank', rel: 'noopener noreferrer' } : {}), onclick: close }, e.label)
-      : h('button', { type: 'button', role: 'menuitem', class: e.danger ? 'wk-danger' : null, onclick: () => { close(); e.onClick(); } }, e.label))))
-  );
-  return menu;
-}
-
 const PALETTE = ['#87909e', '#e5484d', '#f76808', '#d9a300', '#30a46c', '#12a594', '#0091ff', '#3e63dd', '#6e56cf', '#d6409f', '#8d6e63', '#1c2024'];
 
 /** A row of color swatches and a custom pick; calls save(color or null) on a click. */
@@ -337,12 +341,6 @@ function colorsDialog(x, space, onlyList = null) {
     onSubmit: async () => { x.renderApp(); }
   });
 }
-
-/** A status select or chip in its status's color: a colored edge and a light tint. */
-const statusStyle = (color) => {
-  const c = HEX.test(color || '') ? color : '#87909e';
-  return `border-color:${c};box-shadow:inset 4px 0 0 ${c};background-color:${c}14`;
-};
 
 const dot = (color) => {
   const c = HEX.test(color || '') ? color : '#87909e';
@@ -714,7 +712,7 @@ async function viewProject(main, seq, x, id, openId) {
             if (item && item.status !== s.name) save(item, 'status', s.name, `Moved to ${s.name}.`);
           }
         }, [
-          h('h3', {}, [h('span', dot(s.color)), ` ${s.name} `, h('span', { class: 'muted' }, String(col.length))]),
+          h('h3', {}, [statusPill(x, s.name, s.color), h('span', { class: 'muted wk-n' }, String(col.length))]),
           ...col.map((i) => h('article', {
             class: `wk-card${i.id === openId ? ' wk-open' : ''}`, draggable: 'true',
             ondragstart: (e) => { e.dataTransfer.setData('text/x-work-item', i.id); e.dataTransfer.effectAllowed = 'move'; }
@@ -738,7 +736,7 @@ async function viewProject(main, seq, x, id, openId) {
       const toggle = h('button', {
         type: 'button', class: 'wk-fold', 'aria-expanded': String(!folded),
         onclick: () => { if (fold.has(fkey)) fold.delete(fkey); else fold.add(fkey); remember(); draw(); }
-      }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), g.color !== undefined ? h('span', dot(g.color)) : null, ` ${g.name} `, h('span', { class: 'muted' }, String(group.length))]);
+      }, [h('span', { class: 'wk-chev', 'aria-hidden': 'true' }, folded ? '▸' : '▾'), g.color !== undefined ? statusPill(x, g.name, g.color) : ` ${g.name} `, h('span', { class: 'muted wk-n' }, String(group.length))]);
       const allBox = h('input', {
         type: 'checkbox', 'aria-label': `Select every item in ${g.name}`, checked: group.length > 0 && group.every((i) => picked.has(i.id)),
         onchange: (e) => { group.forEach((i) => (e.target.checked ? picked.add(i.id) : picked.delete(i.id))); draw(); }
@@ -874,10 +872,7 @@ async function viewProject(main, seq, x, id, openId) {
       groupSel.value = v.group || 'status'; if (!groupSel.value) groupSel.value = 'status'; sortSel.value = v.sort || '';
       remember(); draw();
     });
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, [['list', 'List'], ['board', 'Board'], ['calendar', 'Calendar']].map(([m, l]) => h('button', {
-    type: 'button', 'aria-pressed': String(VIEW.mode === m),
-    onclick: (e) => { VIEW.mode = m; localStorage.setItem('work.mode', m); seg.querySelectorAll('button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt === e.currentTarget))); draw(); }
-  }, l)));
+  const seg = viewSwitch(x, ['list', 'board', 'calendar'], VIEW.mode, (m) => { VIEW.mode = m; localStorage.setItem('work.mode', m); draw(); });
   fill(main,
     pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], d.project.description || null, [
       isLead(x) ? moreMenu(x, 'List settings', [
@@ -1130,9 +1125,11 @@ async function viewItem(main, seq, x, id, panel = null) {
   const windowed = x.readPref('work.panel') === 'window';
 
   fill(main,
-    pageHead(titleEl, null, [
-      status,
-      moreMenu(x, 'More actions for this item', [
+    itemHead(x, {
+      crumbs: [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, [h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name])],
+      // The tools sit in the top right corner: ⋯, then (in a panel) expand and close.
+      tools: [
+  moreMenu(x, 'More actions for this item', [
         { label: watching ? 'Stop Watching' : 'Watch', onClick: async () => { if (await send(x, { op: 'watch', id: i.id, on: !watching }, watching ? 'Stopped watching.' : 'Watching.')) x.renderApp(); } },
         { label: 'Duplicate', onClick: async () => { const r = await send(x, { op: 'duplicate', id: i.id }, 'Copy made.'); if (r && r.item) location.hash = `#/work/p/${d.project.id}/${r.item.id}`; } },
         i.parent_id ? null : { label: 'Move to Another List…', onClick: () => moveItemDialog(x, i, d) },
@@ -1141,13 +1138,15 @@ async function viewItem(main, seq, x, id, panel = null) {
         panel ? { label: 'Open Full Page', href: `#/work/i/${i.id}` } : null,
         { label: 'Archive', danger: true, onClick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }
       ], 'work-item-more'),
-      panel ? h('button', {
-        class: 'btn btn-secondary wk-panel-size', type: 'button', 'data-tour': 'work-item-expand', 'aria-pressed': String(windowed),
-        'aria-label': windowed ? 'Back to a side panel' : 'Expand to a window', title: windowed ? 'Back to a side panel' : 'Expand to a window',
-        onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); }
-      }, windowed ? '⤡' : '⤢') : null,
-      panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close', title: 'Close (Esc)' }, '×') : null
-    ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, [h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name])]),
+        panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', {
+          'data-tour': 'work-item-expand', 'aria-pressed': String(windowed),
+          onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); }
+        }) : null,
+        panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
+      ],
+      title: titleEl,
+      under: [status]
+    }),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [
         h('section', { class: 'card' }, [field('Description', desc, 'Saves when you click away.')]),

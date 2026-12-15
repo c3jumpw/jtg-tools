@@ -1,27 +1,32 @@
 /* ============================================================
    MKC Core — the team app (work, clients, people). Also runs Frontrow's staff side.
-   Colours follow the MKC CRM: navy sidebar, cool grey page,
-   MKC blue for actions and links (passes contrast on white).
-   Type matches ClickUp's app: Inter throughout.
-   --coral keeps its name but is now the bright MKC blue used for markers.
+   Colours come from the Core logo (Dec 15, 2026): its navy for text, its
+   royal blue for actions and links (6.6:1 on white), its bright blue for
+   focus and markers. As in ClickUp, the menu and the page around the work
+   are a soft grey and the workspace itself is white.
+   Type: Inter throughout; Montserrat for the CORE wordmark only.
+   --coral keeps its name but is the logo's bright blue, used for markers.
    ============================================================ */
 
 /* Inter, SIL OFL 1.1 (assets/fonts/OFL-Inter.txt), the font ClickUp's app uses. */
 @font-face { font-family: 'Inter'; src: url('../assets/fonts/inter-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+/* Montserrat, SIL OFL 1.1 (assets/fonts/OFL-Montserrat.txt), the logo's wordmark face. */
+@font-face { font-family: 'Montserrat'; src: url('../assets/fonts/montserrat-latin-wght.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --ink: #161B26;
-  --ink-2: #222A3A;
-  --paper: #F4F6F9;
-  --steel: #4F586B;
-  --dim: #717B8F;
-  --line: #E3E7EE;
-  --line-dark: #2A3242;
-  --blue: #2297F9;          /* focus rings */
-  --blue-deep: #0A6DC9;     /* links and selected states: 4.9:1 on white */
-  --blue-tint: #E8F2FD;
-  --link: #0A6DC9;
-  --coral: #2297F9;          /* the active menu marker and the mark's centre */
+  --ink: #12263F;           /* text: the logo's navy, deepened */
+  --ink-2: #1B3A5E;
+  --navy: #113960;          /* the logo's navy */
+  --paper: #F3F6FA;         /* the soft grey around the workspace */
+  --steel: #4A5870;
+  --dim: #5F6B80;
+  --line: #E1E6EE;
+  --line-dark: #D5DCE8;     /* borders on the grey */
+  --blue: #3C79F2;          /* the logo's bright blue: focus rings */
+  --blue-deep: #2152C4;     /* the logo's royal blue: links, actions, selected states */
+  --blue-tint: #EAF1FE;
+  --link: #2152C4;
+  --coral: #3C79F2;         /* the active menu marker */
   --danger: #B42318;
   --success: #116B3A;
   --warn: #8A5A00;
@@ -30,6 +35,7 @@
 
   --font-body: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   --font-display: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  --font-brand: 'Montserrat', 'Inter', system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 10px;
 }
@@ -49,14 +55,14 @@ a:hover { text-decoration: underline; }
 
 .login-shell {
   min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
-  background: linear-gradient(135deg, var(--ink) 0%, var(--ink-2) 100%);
+  background: radial-gradient(1200px 600px at 50% -10%, #DCE8FD 0%, transparent 60%), var(--paper);
 }
 .login-card {
   width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 36px 28px;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(17,57,96,0.14);
 }
 .login-card .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 22px; }
-.login-card .brand img { height: 40px; width: auto; }
+.login-card .brand img { height: 52px; width: auto; }
 .login-card h1 { font-size: 24px; font-weight: 800; margin: 0 0 8px; text-align: center; letter-spacing: -.01em; }
 .login-card p { text-align: center; color: var(--steel); font-size: 14px; margin: 0 0 22px; }
 .login-card form { display: grid; gap: 12px; }
@@ -68,55 +74,64 @@ a:hover { text-decoration: underline; }
 .app-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
 
 .sidebar {
-  background: var(--ink); color: #fff; padding: 20px 16px;
+  background: var(--paper); color: var(--ink); padding: 16px 12px 12px;
   display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh;
 }
-.sidebar .brand { display: flex; align-items: center; gap: 10px; padding: 12px 12px 24px; text-decoration: none; }
+.sidebar .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; text-decoration: none; }
 .sidebar .brand:hover { text-decoration: none; opacity: .85; }
-.sidebar .brand img { height: 28px; width: auto; }
-.brand-word { font-weight: 800; font-size: 20px; letter-spacing: .02em; color: #fff; line-height: 28px; }
-.brand-word-dark { color: var(--ink, #161B26); font-size: 28px; line-height: 40px; }
-.brand-mark { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px; }
-.login-card .brand .brand-mark { width: 40px; height: 40px; border-radius: 10px; }
+.sidebar .brand img { height: 34px; width: auto; }
+/* The logo's lockup: CORE, with MKC small beneath. */
+.brand-word { display: inline-flex; flex-direction: column; font-family: var(--font-brand); font-weight: 700; font-size: 20px; letter-spacing: .06em; color: var(--navy); line-height: 1; }
+.brand-word small { font-weight: 500; font-size: 9px; letter-spacing: .34em; margin-top: 4px; color: var(--navy); opacity: .85; }
+.brand-word-dark { font-size: 30px; }
+.brand-word-dark small { font-size: 11px; margin-top: 6px; }
+.brand-mark { flex: 0 0 auto; width: 34px; height: 34px; }
+.login-card .brand .brand-mark { width: 52px; height: 52px; }
 .mobile-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; }
-.mobile-brand .brand-word { font-size: 17px; line-height: 22px; }
+.mobile-brand .brand-word { font-size: 16px; }
+.mobile-brand .brand-word small { font-size: 7.5px; margin-top: 3px; }
 .brand-tag { font-weight: 700; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); border-left: 1px solid var(--line-dark); padding-left: 10px; margin-left: 4px; line-height: 1.3; }
 .sidebar nav { display: grid; gap: 2px; }
 .sidebar nav a {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px;
-  color: #C6CBD6; font-weight: 600; font-size: 14px; text-decoration: none;
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
+  color: var(--steel); font-weight: 500; font-size: 14px; text-decoration: none;
 }
-.sidebar nav a:hover { background: rgba(255,255,255,0.06); color: #fff; }
-.sidebar nav a[aria-current="page"] { background: rgba(255,255,255,0.08); color: #fff; box-shadow: inset 3px 0 0 var(--coral); }
-.sidebar .icon { flex: 0 0 18px; text-align: center; opacity: .85; }
+.sidebar nav a:hover { background: #E6EBF3; color: var(--ink); }
+.sidebar nav a[aria-current="page"] { background: #DFE8F8; color: var(--blue-deep); font-weight: 700; }
+/* One icon set everywhere: 18px line icons that take the text's colour (js/app.js icon()). */
+.ico { flex: none; width: 18px; height: 18px; display: block; }
+.sidebar .icon { flex: 0 0 18px; display: inline-flex; }
 .sidebar nav { overflow-y: auto; min-height: 0; }
 .sidebar .nav-group + .nav-group { margin-top: 14px; }
 .sidebar .nav-group > div[role="group"] { display: grid; gap: 2px; }
-.sidebar .nav-group-label { padding: 0 12px 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
-.sidebar .admin-link { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line-dark); color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; }
-.sidebar .admin-link:hover { background: rgba(255,255,255,0.06); text-decoration: none; }
-.sidebar .admin-link[aria-current="page"] { background: rgba(255,255,255,0.08); box-shadow: inset 3px 0 0 var(--coral); }
-.sidebar .foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line-dark); font-size: 12px; color: var(--dim); }
-.sidebar .foot .who { color: #fff; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.sidebar .nav-group-label { padding: 0 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.sidebar .admin-link { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-dark); background: #fff; color: var(--ink); font-weight: 600; font-size: 13px; text-decoration: none; }
+.sidebar .admin-link:hover { border-color: var(--steel); text-decoration: none; }
+.sidebar .admin-link[aria-current="page"] { background: #DFE8F8; border-color: #C5D5F3; color: var(--blue-deep); }
+.sidebar .foot { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid var(--line-dark); font-size: 12px; color: var(--dim); }
+.sidebar .foot .who { color: var(--ink); font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .sidebar .foot button { background: none; border: none; color: var(--dim); font: 500 12px var(--font-body); cursor: pointer; padding: 6px 0; text-decoration: underline; }
+.sidebar .foot .foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* The menu folded to its icons (desktop; « Fold at its foot, remembered per browser). */
-.sidebar .nav-fold { display: block; margin-top: 8px; background: none; border: 1px solid var(--line-dark); border-radius: 6px; color: var(--dim); font: 600 12px var(--font-body); padding: 5px 8px; text-decoration: none; cursor: pointer; }
-.sidebar .nav-fold:hover { color: #fff; }
+.sidebar .nav-fold { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line-dark); border-radius: 6px; color: var(--dim); font: 600 12px var(--font-body); padding: 4px 8px; text-decoration: none; cursor: pointer; }
+.sidebar .nav-fold:hover { color: var(--ink); border-color: var(--steel); }
 .app-shell.nav-mini { grid-template-columns: 68px minmax(0, 1fr); }
 .nav-mini .sidebar { padding-left: 8px; padding-right: 8px; }
 .nav-mini .sidebar .brand { justify-content: center; padding-left: 0; padding-right: 0; }
-.nav-mini .sidebar .brand span, .nav-mini .nav-label, .nav-mini .nav-group-label, .nav-mini .sidebar .foot .who, .nav-mini .sidebar .foot .role, .nav-mini .sidebar .foot .signout { display: none; }
+.nav-mini .sidebar .brand .brand-word, .nav-mini .nav-label, .nav-mini .nav-group-label, .nav-mini .sidebar .foot .who, .nav-mini .sidebar .foot .role, .nav-mini .sidebar .foot .signout { display: none; }
 .nav-mini .sidebar nav a, .nav-mini .sidebar .admin-link { justify-content: center; padding-left: 0; padding-right: 0; }
-.nav-mini .sidebar .icon { flex: none; font-size: 16px; }
+.nav-mini .sidebar .icon { flex: none; }
+.nav-mini .sidebar nav a { padding-top: 10px; padding-bottom: 10px; }
+.nav-mini .sidebar .foot .foot-row { justify-content: center; }
 .nav-mini .sidebar .nav-group + .nav-group { margin-top: 10px; border-top: 1px solid var(--line-dark); padding-top: 10px; }
 .nav-mini .sidebar .foot { padding: 10px 0; text-align: center; }
 .nav-mini .sidebar .nav-fold { margin: 6px auto 0; }
 /* After the .sidebar rules on purpose: same specificity, so the later rule wins. */
 @media (max-width: 800px) { .app-shell, .app-shell.nav-mini { grid-template-columns: minmax(0, 1fr); } .sidebar { display: none; } }
 
-.mobilenav { display: none; background: var(--ink); color: #fff; padding: 10px 16px; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 30; }
-.mobilenav .brand-mark { width: 22px; height: 22px; border-radius: 6px; }
-.mobile-here { font-weight: 600; font-size: 15px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobilenav { display: none; background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--line-dark); padding: 8px 16px; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 30; }
+.mobilenav .brand-mark { width: 28px; height: 28px; }
+.mobile-here { font-weight: 600; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 800px) { .mobilenav { display: flex; } }
 /* The phone's menu: icons along the bottom, and More for the rest. */
 .tabbar { display: none; }
@@ -138,8 +153,10 @@ a:hover { text-decoration: underline; }
 .msheet .icon { width: 20px; text-align: center; }
 .msheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 
-.main { padding: 28px 32px 80px; max-width: 1180px; width: 100%; }
-@media (max-width: 800px) { .main { padding: 18px 16px 96px; } }
+/* The workspace: a white sheet on the soft grey, as in ClickUp. It uses the room it has. */
+.main { padding: 24px 28px 80px; background: #fff; border: 1px solid var(--line); border-radius: 14px; margin: 8px 8px 8px 0; min-height: calc(100vh - 16px); min-height: calc(100dvh - 16px); }
+.main > * { max-width: 1560px; }
+@media (max-width: 800px) { .main { padding: 16px 14px 96px; margin: 0; border: 0; border-radius: 0; min-height: 0; } }
 
 .crumbs { font-size: 13px; color: var(--steel); margin-bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .crumbs a { color: var(--steel); font-weight: 600; }
@@ -158,11 +175,11 @@ a:hover { text-decoration: underline; }
 @media (max-width: 560px) { .row, .row-3 { grid-template-columns: 1fr; } }
 label { font-size: 13px; font-weight: 700; color: var(--ink); }
 label .opt { color: var(--steel); font-weight: 500; font-size: 12px; }
-input[type=text], input[type=email], input[type=search], select, textarea {
+input[type=text], input[type=email], input[type=search], input[type=date], input[type=number], input[type=url], input[type=tel], select, textarea {
   background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 11px; font: inherit; color: var(--ink); width: 100%;
 }
 /* 16px stops iOS Safari zooming the page when a field is focused. */
-@media (max-width: 800px) { input[type=text], input[type=email], input[type=search], select, textarea { font-size: 16px; } }
+@media (max-width: 800px) { input[type=text], input[type=email], input[type=search], input[type=date], input[type=number], input[type=url], input[type=tel], select, textarea { font-size: 16px; } }
 input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--blue-deep); box-shadow: 0 0 0 3px rgba(34,151,249,.18); }
 input:disabled, select:disabled, textarea:disabled { background: var(--paper); color: var(--steel); }
 select { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%234C5566' d='M6 8L0 0h12z'/%3E%3C/svg%3E") no-repeat right 10px center/10px 6px; padding-right: 28px; }
@@ -181,7 +198,7 @@ textarea.code { font-family: var(--font-mono); font-size: 13px; line-height: 1.4
 .btn:hover { text-decoration: none; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .btn-primary { background: var(--blue-deep); color: #fff; border-color: var(--blue-deep); }
-.btn-primary:hover:not(:disabled) { background: #0859A6; border-color: #0859A6; }
+.btn-primary:hover:not(:disabled) { background: #1A44A6; border-color: #1A44A6; }
 .btn-go { background: var(--success); color: #fff; border-color: var(--success); }
 .btn-go:hover:not(:disabled) { background: #0F5F30; }
 .btn-secondary { background: #fff; color: var(--ink); border-color: var(--line); }
@@ -243,7 +260,7 @@ table.data .muted { color: var(--steel); font-size: 13px; }
 .toolbar input[type=search] { max-width: 320px; }
 .seg { display: inline-flex; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 3px; flex-wrap: wrap; }
 .seg button { background: none; border: none; padding: 7px 14px; font: 600 13px var(--font-body); border-radius: 999px; cursor: pointer; color: var(--steel); min-height: 34px; }
-.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg button[aria-pressed="true"] { background: var(--blue-tint); color: var(--blue-deep); }
 
 /* ===== composer ===== */
 
@@ -438,7 +455,7 @@ blockquote { margin: 8px 0 12px; padding: 10px 14px; background: var(--paper); b
 .opt-label { font-weight: 700; font-size: 13px; min-width: 96px; }
 .seg-opts { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .seg-opt { border: 0; background: none; border-radius: 999px; padding: 6px 14px; font: 600 13px var(--font-body); color: var(--steel); cursor: pointer; }
-.seg-opt[aria-checked="true"] { background: var(--ink); color: #fff; }
+.seg-opt[aria-checked="true"] { background: var(--blue-tint); color: var(--blue-deep); }
 .seg-opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .requests-box summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .requests-box textarea { margin-top: 8px; }
@@ -556,7 +573,7 @@ tr.wk-picked td { background: var(--blue-tint); }
 .wk-av-none { background: #fff; color: var(--dim); border: 1px dashed var(--dim); }
 .wk-assign-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(22,27,38,.14); padding: 8px 10px; display: grid; gap: 4px; }
 .wk-assign-menu .btn { justify-self: start; margin-top: 4px; }
-.wk-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); z-index: 35; background: var(--paper); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(22,27,38,.14); overflow-y: auto; padding: 18px 20px 60px; }
+.wk-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); z-index: 35; background: #fff; border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(22,27,38,.14); overflow-y: auto; padding: 18px 20px 60px; }
 .wk-panel .page-head { margin-bottom: 14px; }
 .wk-panel .page-head h1 { font-size: 20px; }
 .wk-panel .page-head h1:focus { outline: none; }
@@ -914,3 +931,88 @@ a.mw-title:hover { color: var(--blue-deep); }
 .wk-more.wk-more-right .wk-more-menu { left: 0; right: auto; }
 /* A status in a table row is wide enough to read (MK's "pr ▾", Dec 15). */
 td .wk-status { min-width: 150px; max-width: 220px; padding-right: 26px; text-overflow: ellipsis; }
+
+/* ---------- the brighter look (Dec 15): quiet scrollbars, soft surfaces ---------- */
+/* Inner scrollers get a thin, grey scrollbar instead of the browser's white block. */
+.sidebar nav, .wk-nav, .wk-panel, .wk-board, .modal, .msheet, .table-wrap, .wk-assign-menu, .sheet { scrollbar-width: thin; scrollbar-color: #C5CEDC transparent; }
+.sidebar nav::-webkit-scrollbar, .wk-nav::-webkit-scrollbar, .wk-panel::-webkit-scrollbar, .wk-board::-webkit-scrollbar, .modal::-webkit-scrollbar, .msheet::-webkit-scrollbar, .table-wrap::-webkit-scrollbar, .wk-assign-menu::-webkit-scrollbar { width: 8px; height: 8px; }
+.sidebar nav::-webkit-scrollbar-thumb, .wk-nav::-webkit-scrollbar-thumb, .wk-panel::-webkit-scrollbar-thumb, .wk-board::-webkit-scrollbar-thumb, .modal::-webkit-scrollbar-thumb, .msheet::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb, .wk-assign-menu::-webkit-scrollbar-thumb { background: #C5CEDC; border-radius: 8px; }
+.sidebar nav::-webkit-scrollbar-track, .wk-nav::-webkit-scrollbar-track, .wk-panel::-webkit-scrollbar-track, .wk-board::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track, .msheet::-webkit-scrollbar-track, .table-wrap::-webkit-scrollbar-track, .wk-assign-menu::-webkit-scrollbar-track { background: transparent; }
+/* On the white workspace, grouping surfaces are the soft grey. */
+.wk-nav, .wk-col { background: var(--paper); }
+.empty { background: var(--paper); border-style: solid; border-color: var(--line); }
+
+/* ---------- Work and Sales, Dec 15 (MK's interface notes) ---------- */
+/* The spaces list's width can be dragged: the bar between it and the page. */
+.wk-layout { grid-template-columns: var(--wk-nav-w, 230px) 18px minmax(0, 1fr); gap: 0; }
+.wk-resize { align-self: stretch; position: sticky; top: 12px; height: calc(100vh - 40px); cursor: col-resize; display: flex; justify-content: center; touch-action: none; border-radius: 4px; }
+.wk-resize::after { content: ''; width: 3px; border-radius: 3px; background: transparent; transition: background .12s; }
+.wk-resize:hover::after, .wk-resize:focus-visible::after, .wk-resize.wk-dragging::after { background: var(--blue); }
+.wk-resize:focus-visible { outline: none; }
+@media (min-width: 901px) { .wk-layout.wk-folded { grid-template-columns: minmax(0, 1fr); } .wk-layout.wk-folded > .wk-resize { display: none; } }
+@media (max-width: 900px) { .wk-layout { grid-template-columns: minmax(0, 1fr); } .wk-resize { display: none; } }
+/* An item's or record's header: where it is, its tools in the top right corner, then the title. */
+.wk-head { margin-bottom: 16px; }
+.wk-head-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.wk-head-top .crumbs { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-head-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.wk-head h1 { font-size: 22px; font-weight: 800; margin: 8px 0 0; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.wk-head h1:focus { outline: none; }
+.wk-head-under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; font-size: 13.5px; color: var(--steel); }
+/* Every tool in a header is the same square button: ⋯, expand, close, previous, next. */
+.tool-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--steel); cursor: pointer; text-decoration: none; list-style: none; }
+.tool-btn::-webkit-details-marker { display: none; }
+.tool-btn:hover { color: var(--ink); border-color: var(--steel); text-decoration: none; }
+.tool-btn[disabled], .tool-btn[aria-disabled=true] { opacity: .4; cursor: default; }
+.tool-btn[aria-pressed=true] { background: var(--blue-tint); color: var(--blue-deep); border-color: #C5D5F3; }
+.wk-more > summary.tool-btn { min-width: 0; }
+.page-head .actions .tool-btn { width: 40px; height: 40px; border-radius: 999px; }
+.tool-count { font-size: 12.5px; color: var(--steel); white-space: nowrap; padding: 0 2px; }
+.wk-more-menu .wk-menu-item { font-weight: 500; }
+/* Statuses as ClickUp shows them over a group or column: small capital pills in their colour. */
+.st-pill { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; line-height: 1.2; white-space: nowrap; }
+.wk-n { margin-left: 8px; font-size: 13px; font-weight: 600; }
+.wk-col h3 { display: flex; align-items: center; }
+/* The view switch: tabs with icons. */
+.view-seg { border-radius: 10px; padding: 3px; background: var(--paper); border-color: var(--line); }
+.view-seg button { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 6px 12px; }
+.view-seg button[aria-pressed="true"] { background: #fff; color: var(--blue-deep); box-shadow: 0 1px 2px rgba(18,38,63,.12); }
+.sl-embed-head .sub, .wk-head-under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.wk-card-sub { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-meta .wk-late { color: var(--danger); font-weight: 700; }
+/* In a table the name keeps room to read; the table scrolls sideways before it squeezes (Due was cut off). */
+@media (min-width: 641px) {
+  table.data td[data-label="Item"], table.data td[data-label="Name"] { min-width: 230px; }
+  table.data td input[type=date].wk-cell, table.data td input[type=date] { width: 138px; max-width: 138px; }
+}
+.wk-card .wk-status { font-size: 13px; padding: 4px 8px; }
+/* Dates in a table row stay light: no box until you point at them. */
+table.data td input[type=date] { padding: 4px 6px; min-height: 0; border-color: transparent; background: transparent; font-size: 14px; }
+table.data td input[type=date]:hover, table.data td input[type=date]:focus { border-color: var(--line); background: #fff; }
+/* Work's list fits a laptop: tighter cells, and the status menu no wider than it needs. */
+.card.wk-group { padding: 14px 16px; }
+.wk-table th, .wk-table td { padding-left: 8px; padding-right: 8px; }
+.wk-table td .wk-status { min-width: 118px; font-size: 13px; }
+@media (min-width: 641px) { .wk-table td[data-label="Item"] { min-width: 180px; } .wk-table td input[type=date] { width: 128px; max-width: 128px; } }
+
+/* ---------- menus, organizations, templates, guides (Dec 15) ---------- */
+/* Front Row sits under Client Management as a sub-group. */
+.sidebar .nav-group.nav-sub { margin-top: 6px; }
+.sidebar .nav-sub .nav-group-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--steel); padding: 4px 10px 4px 12px; }
+.sidebar .nav-sub > div[role="group"] { margin-left: 18px; padding-left: 6px; border-left: 1px solid var(--line-dark); }
+.nav-mini .sidebar .nav-group.nav-sub { margin-top: 2px; border-top: 0; padding-top: 0; }
+.nav-mini .sidebar .nav-sub > div[role="group"] { margin-left: 0; padding-left: 0; border-left: 0; }
+.msheet-sub { border-top: 0; padding-top: 0; }
+.msheet-sub .msheet-label { text-transform: none; letter-spacing: 0; font-size: 13px; padding-left: 12px; }
+.msheet-sub a { margin-left: 12px; }
+.org-admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.org-admin-head .sub { margin: 0; color: var(--steel); font-size: 14px; max-width: 720px; }
+.section-h { font-size: 18px; margin: 22px 0 10px; }
+.tpl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.tpl-card h3 { margin: 0 0 4px; font-size: 16px; }
+.tpl-card .sub { margin: 0 0 10px; color: var(--steel); font-size: 13.5px; }
+.tpl-text { white-space: pre-wrap; font: 13.5px/1.55 var(--font-body); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0 0 10px; max-height: 190px; overflow: auto; }
+.tpl-send { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tpl-send input { flex: 1 1 170px; width: auto; }
+.tabs .tab-n { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--steel); background: var(--paper); border-radius: 999px; padding: 1px 7px; }
+.tpl-list > .card { margin: 0; }
