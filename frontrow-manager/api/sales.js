@@ -4,6 +4,7 @@ import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../
 import { newRecordForm, createRecord } from '../lib/sales-new.js';
 import { editForm, editRecord } from '../lib/sales-edit.js';
 import { moveForm, moveRecord, closeDeal } from '../lib/sales-move.js';
+import { salesExport } from '../lib/sales-export.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
@@ -24,6 +25,10 @@ import { moveForm, moveRecord, closeDeal } from '../lib/sales-move.js';
  *        a new record: in ClickUp while its list lives there, else in MKC Core
  *   POST { op: 'edit', id, name?, description?, fields? }   saved in MKC Core first, queued for ClickUp
  *   GET ?view=edit&id=   the Edit form: name, details and fields with their values (lib/sales-edit.js)
+ *   GET ?view=move&id=   the Move to Contacts form (lib/sales-move.js)
+ *   POST { op: 'move', id, outcome: contact | not_fit, types? }   a lead to Contacts, or not a fit
+ *   POST { op: 'close', id, outcome: won | lost, … }   a deal closed, as the CRM logs it
+ *   GET ?view=export&key=   the whole list as CSV: { filename, count, csv } (lib/sales-export.js)
  *
  * Every write goes in core.audit_log (tool 'sales'). */
 
@@ -39,6 +44,10 @@ export default route(async (request) => {
     if (view === 'new') return json(200, await newRecordForm(session, url.searchParams.get('key') || ''));
     if (view === 'edit') return json(200, await editForm(session, url.searchParams.get('id') || ''));
     if (view === 'move') return json(200, await moveForm(session, url.searchParams.get('id') || ''));
+    if (view === 'export') {
+      if (rateLimited(`sales-export:${session.email}`, 10, 60_000)) return json(429, { error: 'Too many downloads at once. Try again in a minute.' });
+      return json(200, await salesExport(session, url.searchParams.get('key') || ''));
+    }
     return json(400, { error: 'Unknown view.' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });

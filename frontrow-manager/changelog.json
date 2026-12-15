@@ -917,6 +917,24 @@
         "sales-move",
         "sales-close"
       ]
+    },
+    {
+      "id": "sales-export",
+      "date": "2026-12-15",
+      "version": "3.30",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Download a Sales list as a spreadsheet",
+      "summary": "Each Sales list (Leads, Pipeline, Contacts, Accounts, CRM tasks) has Download CSV: every record, archived ones too, with all of its fields, ready for Excel or Google Sheets.",
+      "details": [
+        "Dates come as days, amounts as numbers, several choices or linked records separated by semicolons. A cell that a spreadsheet would run as a formula starts with an apostrophe instead.",
+        "Each download is recorded in the audit log."
+      ],
+      "slides": [
+        "sales-export"
+      ]
     }
   ]
 }
