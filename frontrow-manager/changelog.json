@@ -898,6 +898,25 @@
         "The follow-up task is made only once Master CRM Tasks lives in MKC Core; until then the booking is still logged and the answer says the task wasn't made."
       ],
       "slides": []
+    },
+    {
+      "id": "sales-move-close",
+      "date": "2026-12-15",
+      "version": "3.29",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Move leads to Contacts, close deals won or lost",
+      "summary": "A lead now has Move to Contacts: say what the person is (client, supporter, partner…) and the same record moves to Contacts with its history, or mark it as not a fit and it stays in Leads. A deal has Closed won and Closed lost, logged as the CRM logs them, with the deposit and remaining balance.",
+      "details": [
+        "While the lists live in ClickUp, a lead is moved there first; if ClickUp says no, nothing changes. A lead needs an email or phone before it can move.",
+        "Closed won fills the deal's Deposit Amount and Remaining Balance and sets it to Closed / Won; Closed lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead."
+      ],
+      "slides": [
+        "sales-move",
+        "sales-close"
+      ]
     }
   ]
 }

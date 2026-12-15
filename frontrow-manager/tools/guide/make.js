@@ -95,6 +95,28 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'sales-move': {
+    as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
+    then: async (page) => {
+      await page.waitForSelector('[data-tour="sales-move"]');
+      await page.click('[data-tour="sales-move"]');
+      await page.waitForSelector('.modal .sl-choice');
+      await page.locator('.modal .sl-new-checks input[value="Client"]').check();
+      await page.waitForTimeout(200);
+    }
+  },
+  'sales-close': {
+    as: 'boss', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => {
+      await page.waitForSelector('[data-tour="sales-close"]');
+      await page.click('[data-tour="sales-close"]');
+      await page.waitForSelector('.modal input[type="checkbox"]');
+      await page.locator('.modal input[type="checkbox"]').first().check();
+      await page.locator('.modal input[inputmode="decimal"]').first().fill('$1,200');
+      await page.locator('.modal input[inputmode="decimal"]').nth(1).fill('3,600');
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-new': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

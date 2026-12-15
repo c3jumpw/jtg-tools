@@ -3,6 +3,7 @@ import { requireSession } from '../lib/auth.js';
 import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
 import { newRecordForm, createRecord } from '../lib/sales-new.js';
 import { editForm, editRecord } from '../lib/sales-edit.js';
+import { moveForm, moveRecord, closeDeal } from '../lib/sales-move.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
@@ -37,6 +38,7 @@ export default route(async (request) => {
     if (view === 'record') return json(200, await salesRecord(session, url.searchParams.get('id') || ''));
     if (view === 'new') return json(200, await newRecordForm(session, url.searchParams.get('key') || ''));
     if (view === 'edit') return json(200, await editForm(session, url.searchParams.get('id') || ''));
+    if (view === 'move') return json(200, await moveForm(session, url.searchParams.get('id') || ''));
     return json(400, { error: 'Unknown view.' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
@@ -48,5 +50,7 @@ export default route(async (request) => {
   if (op === 'note') return json(200, await addNote(session, body));
   if (op === 'create') return json(200, await createRecord(session, body));
   if (op === 'edit') return json(200, await editRecord(session, body));
+  if (op === 'move') return json(200, await moveRecord(session, body));
+  if (op === 'close') return json(200, await closeDeal(session, body));
   return json(400, { error: 'Unknown op.' });
 });

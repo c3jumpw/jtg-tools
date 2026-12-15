@@ -188,7 +188,8 @@ const SALES_STATUSES = {
 };
 const ms = (n) => String(Date.UTC(2026, 11, 7) - n * 864e5 + 5 * 36e5); // midnight in New York, n days before Dec 7
 const SL = CORE_LISTS.slice(0, 5).map(([id]) => id);
-export const SALE = { lead: 'smpl-lead-0', deal: 'smpl-deal-0', account: 'smpl-acct-0', contact: 'smpl-cont-0' };
+// coreLead was made in MKC Core (never in ClickUp), so the tour can move it to Contacts without ClickUp.
+export const SALE = { lead: 'smpl-lead-0', deal: 'smpl-deal-0', account: 'smpl-acct-0', contact: 'smpl-cont-0', coreLead: 'core:5a3e1f0c9b7d4e2a8c6f1b0d3e5a7c9f' };
 const f = (name, type, value) => ({ id: `fld-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name, type, value });
 const rec = (list, n, clickup_id, name, status, type, fields, extra = {}) => ({
   id: `ce000000-0000-4000-8${String(list).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id, list_id: SL[list], name, description: '', status, status_type: type, closed: type === 'closed',
@@ -205,12 +206,12 @@ function salesRecords() {
     ['Ava Chen', 'nurturing', 'custom', 'ava@orchid.example.com', 'Instagram', 'MCO', -6],
     ['Rob Quinn', 'pre-engagement', 'open', 'rob@northwind.example.com', 'Cold outreach', 'JTG', null],
     ['Sofia Grant', 'churned/disqualified', 'closed', 'sofia@pinecrest.example.com', 'Event', 'UNY', null]
-  ].map(([name, status, type, email, source, branch, next], n) => rec(0, n, n ? `smpl-lead-${n}` : SALE.lead, name, status, type, [
+  ].map(([name, status, type, email, source, branch, next], n) => rec(0, n, n === 6 ? SALE.coreLead : n ? `smpl-lead-${n}` : SALE.lead, name, status, type, [
     f('Primary Contact Email', 'email', email), f('Phone', 'phone', `+1 (404) 555-01${String(10 + n)}`),
     f('Lead Source', 'labels', [source]), f('Branch', 'labels', [branch]),
     ...(next === null ? [] : [f('Next Action Date', 'date', ms(next))]),
     f('Lead Source Notes', 'text', n ? '' : 'Asked about a new booking page after seeing the spring promotion.')
-  ].filter((x) => x.value !== '')));
+  ].filter((x) => x.value !== ''), n === 6 ? { url: '' } : {}));
   const deals = [
     ['Sunrise Bakery: website refresh', 'proposal sent', 'custom', 'Sunrise Bakery', 4800, 'Growth', 'Send proposal', -1],
     ['Harbor Fitness: lead follow-up system', 'discovery', 'custom', 'Harbor Fitness', 2400, 'Starter', 'Discovery call', 2],

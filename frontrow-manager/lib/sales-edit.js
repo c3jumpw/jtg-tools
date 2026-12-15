@@ -24,13 +24,13 @@ import { FORM_TYPES, fieldsFromClickUp, fieldsFromCopy, fieldValue, formField } 
 const DB = { select, insert, patch, remove };
 const bad = (message) => json(400, { error: message });
 const SET_BY_APP = /^(mkc id|related .*\bid)$/i;
-const signer = (session) => clean(String(session.fullName || session.email || 'MKC Core').replace(/[|—\n]/g, ' '), 60).trim() || 'MKC Core';
+export const signer = (session) => clean(String(session.fullName || session.email || 'MKC Core').replace(/[|—\n]/g, ' '), 60).trim() || 'MKC Core';
 
-function requireSales(session) {
+export function requireSales(session) {
   if (!canUseWork(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
 }
 
-async function recordOf(id, db) {
+export async function recordOf(id, db) {
   const cid = String(id || '');
   if (!okClickUpId(cid) && !isCoreRecord(cid)) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(cid)}&gone=eq.false`) || [];
@@ -41,7 +41,7 @@ async function recordOf(id, db) {
 }
 
 /** The list's fields: ClickUp's (with every choice) while it lives there and answers, else as its records use them. */
-async function fieldsOf(list, home, db, env) {
+export async function fieldsOf(list, home, db, env) {
   if (home === 'clickup' && clickupAvailable(env)) {
     try { return await fieldsFromClickUp(list); } catch (e) { console.error('sales edit: ClickUp fields failed', e && e.message); }
   }

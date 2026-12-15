@@ -477,6 +477,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
       : pageHead(r.name, statusLine, [nav,
         h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
+        key === 'leads' ? h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-move', onclick: () => moveDialog(x, r) }, 'Move to Contacts') : null,
+        key === 'pipeline' && !r.closed ? h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'sales-close', onclick: () => closeDialog(x, r, 'won') }, 'Closed won') : null,
+        key === 'pipeline' && !r.closed ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => closeDialog(x, r, 'lost') }, 'Closed lost') : null,
         openIn,
         panel ? h('a', { class: 'btn btn-link', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` }, 'Open full page') : null,
         panel ? h('a', { class: 'btn btn-secondary wk-panel-close', href: panel.back, 'aria-label': 'Close the panel' }, '×') : null].filter(Boolean), [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : d.label), ' › ', r.name]),
@@ -559,6 +562,91 @@ async function editRecordDialog(x, key, r) {
       if (!res.changed.length) x.toast('Nothing changed.');
       else if (res.state === 'failed') x.toast(`Saved here, but ClickUp refused it: ${res.error || 'no reason given'}`, 'err');
       else x.toast(res.state === 'sent' || res.state === 'kept' ? `Saved: ${res.changed.join(', ')}.` : `Saved: ${res.changed.join(', ')}. ClickUp gets it as soon as it answers.`);
+      x.renderApp();
+    }
+  });
+}
+
+/**
+ * Move to Contacts (lib/sales-move.js): say what the person is and the record
+ * moves with its history; or mark the lead as not a fit, and it stays in Leads.
+ */
+async function moveDialog(x, r) {
+  const { h, field, modal } = x;
+  let f;
+  try { f = await x.api(`/api/sales?view=move&id=${encodeURIComponent(r.clickup_id)}`); } catch (e) { x.fail(e); return; }
+  if (!f.can_move) { x.toast(f.why || 'This lead can’t be moved right now.', 'err'); return; }
+  const on = new Set(f.current.map((t) => t.toLowerCase()));
+  const pick = (value, title, note, checked) => h('label', { class: 'sl-choice' }, [
+    h('input', { type: 'radio', name: 'sl-move-outcome', value, ...(checked ? { checked: true } : {}) }),
+    h('span', {}, [h('b', {}, title), h('br'), h('small', { class: 'muted' }, note)])
+  ]);
+  const outcomes = h('div', { class: 'stack' }, [
+    pick('contact', `Move to ${f.to}`, 'Someone worth keeping: a client, supporter, partner…', true),
+    f.not_fit ? pick('not_fit', 'Not a fit / junk', `Stays in ${f.from} as ${f.not_fit}.`, false) : null
+  ]);
+  const types = h('div', { class: 'sl-new-checks' }, f.types.map((t) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: t, ...(on.has(t.toLowerCase()) ? { checked: true } : {}) }), ` ${t}`])));
+  const typesBox = h('fieldset', { class: 'field sl-new-group' }, [h('legend', {}, 'What is this person? (pick at least one)'), types]);
+  const blocked = f.missing.length ? h('p', { class: 'note warn' }, `This lead needs ${f.missing.join(' and ')} before it can be a contact. Add it with Edit, then move it.`) : null;
+  const outcome = () => (outcomes.querySelector('input:checked') || {}).value || 'contact';
+  outcomes.addEventListener('change', () => {
+    const junk = outcome() === 'not_fit';
+    typesBox.hidden = junk;
+    if (blocked) blocked.hidden = junk;
+  });
+  modal({
+    title: `Move ${f.name} to ${f.to}`,
+    sub: f.where === 'core' ? 'The record moves with its history, fields and links.' : `ClickUp moves it first, with its history, fields and links; MKC Core follows. Nothing changes if ClickUp says no.`,
+    body: [outcomes, typesBox, blocked],
+    submitLabel: 'Save',
+    onSubmit: async () => {
+      const junk = outcome() === 'not_fit';
+      const picked = [...types.querySelectorAll('input:checked')].map((i) => i.value);
+      if (!junk && !picked.length) throw new Error('Pick what the person is: at least one type.');
+      if (!junk && f.missing.length) throw new Error(`This lead needs ${f.missing.join(' and ')} first.`);
+      const res = await x.api('/api/sales', { method: 'POST', body: { op: 'move', id: r.clickup_id, outcome: junk ? 'not_fit' : 'contact', types: picked } });
+      const tail = res.state === 'failed' ? ` ClickUp refused part of it: ${res.error || 'no reason given'}` : '';
+      x.toast(junk ? `Marked as not a fit: ${res.status}.${tail}` : `Moved to ${f.to} as ${picked.join(', ')}.${tail}`, res.state === 'failed' ? 'err' : undefined);
+      if (junk) x.renderApp();
+      else location.hash = `#/contacts/${encodeURIComponent(r.clickup_id)}`;
+    }
+  });
+}
+
+/** Closed won / Closed lost (lib/sales-move.js), logged as the CRM logs them. */
+function closeDialog(x, r, outcome) {
+  const { h, field, modal } = x;
+  const won = outcome === 'won';
+  const made = h('input', { type: 'checkbox' });
+  const deposit = h('input', { type: 'text', inputmode: 'decimal', maxlength: 40, placeholder: '$' });
+  const depositRow = field('Deposit amount', deposit, null, '(optional)');
+  depositRow.hidden = true;
+  made.addEventListener('change', () => { depositRow.hidden = !made.checked; });
+  const balance = h('input', { type: 'text', inputmode: 'decimal', maxlength: 40, placeholder: '$' });
+  const terms = h('input', { type: 'text', maxlength: 300 });
+  const notes = h('textarea', { rows: 3, maxlength: 2000 });
+  const reason = h('textarea', { rows: 3, maxlength: 2000 });
+  const archive = h('input', { type: 'checkbox' });
+  modal({
+    title: `${won ? 'Closed won' : 'Closed lost'}: ${r.name}`,
+    sub: won ? 'Logged on the deal as the CRM logs it. The amounts go in its Deposit and Remaining Balance fields.' : 'Logged on the deal as the CRM logs it.',
+    body: won ? [
+      h('label', { class: 'check-row' }, [made, ' A deposit was made']),
+      depositRow,
+      field('Remaining balance', balance, null, '(optional)'),
+      field('Balance terms', terms, null, '(optional)'),
+      field('Notes', notes, null, '(optional)'),
+      h('label', { class: 'check-row' }, [archive, ' Archive the deal too'])
+    ] : [
+      field('Reason', reason, null, '(optional)'),
+      h('label', { class: 'check-row' }, [archive, ' Archive the deal too'])
+    ],
+    submitLabel: won ? 'Close as won' : 'Close as lost',
+    onSubmit: async () => {
+      const res = await x.api('/api/sales', { method: 'POST', body: won
+        ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, notes: notes.value, archive: archive.checked }
+        : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
+      x.toast(res.state === 'failed' ? `Saved here, but ClickUp refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
       x.renderApp();
     }
   });
