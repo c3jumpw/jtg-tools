@@ -8,7 +8,7 @@ let aacPromise = null;
 
 export function ensureDolby() {
   if (!ac3Promise) {
-    ac3Promise = import('../vendor/mediabunny-ac3.min.mjs')
+    ac3Promise = import('../vendor/mediabunny-ac3.min.js')
       .then(m => { m.registerAc3Decoder(); m.registerAc3Encoder(); return true; })
       .catch(err => { console.warn('Dolby add-on failed to load', err); ac3Promise = null; return false; });
   }
@@ -19,7 +19,7 @@ export function ensureAacEncoder() {
   if (!aacPromise) {
     aacPromise = (async () => {
       if (await canEncodeAudio('aac').catch(() => false)) return true;
-      const m = await import('../vendor/mediabunny-aac-encoder.min.mjs');
+      const m = await import('../vendor/mediabunny-aac-encoder.min.js');
       m.registerAacEncoder();
       return true;
     })().catch(err => { console.warn('AAC add-on failed to load', err); aacPromise = null; return false; });

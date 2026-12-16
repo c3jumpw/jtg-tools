@@ -52,7 +52,7 @@ Libraries (vendored in `vendor/`, MPL-2.0 / MIT; licenses alongside):
 - `@mediabunny/ac3` and `@mediabunny/aac-encoder` 1.66.8: Dolby decoding and AAC encoding (WASM builds of FFmpeg's coders, loaded on demand).
 - [client-zip](https://github.com/Touffy/client-zip) 2.6.0: streaming .zip creation.
 
-To update a library: `npm install mediabunny@x.y.z @mediabunny/ac3@x.y.z @mediabunny/aac-encoder@x.y.z` somewhere, then copy `dist/bundles/*.min.mjs` into `vendor/`. Keep all three Mediabunny packages on the same version.
+To update a library: `npm install mediabunny@x.y.z @mediabunny/ac3@x.y.z @mediabunny/aac-encoder@x.y.z` somewhere, then copy each `dist/bundles/*.min.mjs` into `vendor/` renamed to `.min.js` (so any web host serves it as JavaScript). Keep all three Mediabunny packages on the same version.
 
 Project file format (`.cutroom.json`): `{ app: "CutRoom", version: 1, name, media: { name, size, duration, … }, clips: [{ id, name, start, end, color, include }], settings }`. Times are seconds.
 
