@@ -55,9 +55,12 @@ export function plan(info, settings) {
 }
 
 /** Rough output size in bytes, used to decide between memory and saving straight to disk. */
-export function estimateSize(file, info, clip, settings) {
+export function estimateSize(media, info, clip, settings) {
   const dur = Math.max(0, clip.end - clip.start);
-  if (settings.mode !== 'encode') return file.size * (dur / Math.max(0.001, info.duration));
+  if (settings.mode !== 'encode') {
+    if (media.size) return media.size * (dur / Math.max(0.001, info.duration));
+    return info.videoBitrate ? ((info.videoBitrate + 192_000) / 8) * dur : null;
+  }
   const t = info.hasVideo ? videoTransform(info, settings) : null;
   const videoBps = t ? t.width * t.height * Math.min(info.fps, 60) * 0.11 : 0;
   return ((videoBps + 192_000) / 8) * dur;

@@ -1,6 +1,10 @@
 // CutRoom: main controller. Wires the player, timeline, clip list, export and
 // local project storage together.
 import { MediaFile, ACCEPT, describeMedia, audioTrackLabel } from './media.js';
+import { parseYouTubeUrl, youtubeLink } from './youtube.js';
+import {
+  savedPasscode, savePasscode, forgetPasscode, checkPasscode, suggestFromMedia, suggestFromYouTube,
+} from './ai.js';
 import { Player } from './player.js';
 import { Timeline } from './timeline.js';
 import {
@@ -16,7 +20,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -37,10 +41,13 @@ const D = {
   optAudio: $('opt-audio'), optAudioWrap: $('opt-audio-wrap'), exportNote: $('export-note'),
   btnExport: $('btn-export'), btnFolder: $('btn-folder'), run: $('export-run'), runBar: $('run-bar'), runLabel: $('run-label'),
   done: $('export-done'), btnZip: $('btn-zip'), meta: $('media-meta'), zoom: $('zoom'), btnWave: $('btn-wave'),
+  ytHost: $('yt-host'), exportPanel: $('export'), plan: $('plan'), btnAi: $('btn-ai'),
+  linkForm: $('link-form'), linkInput: $('link-input'),
   modal: $('modal'), modalTitle: $('modal-title'), modalBody: $('modal-body'), modalActions: $('modal-actions'), toasts: $('toasts'),
 };
 
 const S = {
+  mode: null,           // 'file' | 'url' | 'youtube'
   project: null,
   media: null,
   info: null,
@@ -101,6 +108,8 @@ function wireWelcome() {
     if (f) openMedia(f);
   });
   $('btn-open-project-file').addEventListener('click', () => openProjectFile());
+  D.linkForm.addEventListener('submit', e => { e.preventDefault(); openLink(D.linkInput.value); });
+  D.linkInput.addEventListener('click', e => e.stopPropagation());
   D.projectInput.addEventListener('change', async () => {
     const f = D.projectInput.files?.[0];
     D.projectInput.value = '';
@@ -118,7 +127,7 @@ async function renderRecent() {
       el('div', {},
         el('b', {}, p.name || 'Untitled project'),
         el('span', { class: 'meta' },
-          `${p.media?.name || 'unknown file'} · ${formatBytes(p.media?.size)} · ${clips} clip${clips === 1 ? '' : 's'} · ${relativeDate(p.updatedAt)}`)),
+          `${recentSource(p.media)} · ${clips} clip${clips === 1 ? '' : 's'} · ${relativeDate(p.updatedAt)}`)),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sm', html: `${icon('open')}Open` }),
         el('button', { class: 'btn ghost sm icon-only danger', title: 'Remove from this list', 'aria-label': 'Remove', html: icon('trash'), 'data-remove': '' })));
@@ -157,7 +166,7 @@ function showEditor() {
 }
 
 // ============================================================ open media
-async function chooseMedia() {
+async function chooseMedia({ project = null } = {}) {
   if (supportsFileSystemAccess) {
     try {
       const [handle] = await window.showOpenFilePicker({
@@ -165,13 +174,15 @@ async function chooseMedia() {
         types: [{ description: 'Video or audio', accept: { 'video/*': MEDIA_EXTS.slice(0, 8), 'audio/*': MEDIA_EXTS.slice(8) } }],
       });
       const file = await handle.getFile();
-      return openMedia(file, { handle });
+      return openMedia(file, { handle, project });
     } catch (err) {
       if (err?.name === 'AbortError') return;
       // fall through to the classic picker
     }
   }
-  D.fileInput.click();
+  if (!project) { D.fileInput.click(); return; }
+  const file = await pickFileClassic(ACCEPT);
+  if (file) openMedia(file, { project });
 }
 
 function pickFileClassic(accept) {
@@ -184,6 +195,9 @@ function pickFileClassic(accept) {
 }
 
 function closeMedia() {
+  S.mode = null;
+  app.classList.remove('is-youtube');
+  if (D.ytHost) D.ytHost.hidden = true;
   S.thumbAbort?.abort();
   S.waveAbort?.abort();
   player.unload();
@@ -197,78 +211,125 @@ function closeMedia() {
 }
 
 /**
- * Opens a media file. With `project`, it's re-attached to a saved project;
- * otherwise a new project starts.
+ * Opens a media file (a File, or the URL of a file). With `project`, it's
+ * re-attached to a saved project; otherwise a new project starts.
  */
-async function openMedia(file, { handle = null, project = null } = {}) {
-  if (S.exporting) { toast('Wait for the export to finish (or cancel it) before opening another file.', 'warn'); return; }
-  pauseAll();
-  flushSave();
-  document.activeElement?.blur?.();
+async function openMedia(src, { handle = null, project = null } = {}) {
+  if (!beginOpen()) return;
   const hadProject = !!S.project && !project;
-  showEditor();
-  D.viewerLoading.hidden = false;
-  D.viewerNote.hidden = true;
-  closeMedia();
-
-  const media = new MediaFile(file);
+  const media = new MediaFile(src);
   let info;
   try {
     info = await media.probe();
   } catch (err) {
     console.error(err);
-    D.viewerLoading.hidden = true;
     media.dispose();
-    await ask({
-      title: 'This file can’t be opened',
-      body: `${err.message || err} (${file.name})`,
-      buttons: [{ label: 'OK', value: true, kind: 'primary' }],
-    });
-    if (!S.project) showWelcome(); else reopenCurrentIfPossible();
-    return;
+    return openFailed('This file can’t be opened', `${err.message || err}${media.url ? '' : ` (${media.name})`}`);
   }
 
+  S.mode = media.url ? 'url' : 'file';
   S.media = media;
   S.info = info;
   S.handle = handle;
-  S.project = project ? normalizeProject(project, file, info) : newProject(file, info);
+  const fromYouTube = project?.media?.kind === 'youtube' ? project.media : null;
+  S.project = project ? normalizeProject(project, media, info) : newProject(media, info);
+
+  const { mode } = await player.load(media);
+  D.video.hidden = mode !== 'video' || !info.hasVideo;
+  D.frames.hidden = mode !== 'frames';
+  D.audioPoster.hidden = info.hasVideo;
+  D.ytHost.hidden = true;
+  $('audio-poster-name').textContent = media.name;
+  showViewerNote(mode, info);
+  const sizeText = media.size ? ` · ${formatBytes(media.size)}` : '';
+  enterEditor({
+    meta: `${media.name}${sizeText}${media.url ? ' · link' : ''} · ${formatDuration(info.duration)} · ${describeMedia(info)}`,
+    hadProject, restored: fromYouTube ? null : project,
+  });
+  if (fromYouTube) {
+    const diff = info.duration - (fromYouTube.duration || 0);
+    if (Math.abs(diff) > 1.5) {
+      toast(`This file is ${formatDuration(Math.abs(diff))} ${diff > 0 ? 'longer' : 'shorter'} than the YouTube video, so clip times may be off. Check a clip or two before exporting.`, 'warn', { timeout: 10000 });
+    } else {
+      toast('Original file attached. Your clips are ready to export.', 'ok');
+    }
+  }
+}
+
+/** Opens a public YouTube video in YouTube's own player, for marking clips. */
+async function openYouTube(url, { project = null } = {}) {
+  const yt = parseYouTubeUrl(url);
+  if (!yt) { toast('That doesn’t look like a YouTube video link.', 'warn'); return; }
+  if (!beginOpen()) return;
+  const hadProject = !!S.project && !project;
+  D.video.hidden = true; D.frames.hidden = true; D.audioPoster.hidden = true;
+  D.ytHost.hidden = false;
+  let res;
+  try {
+    res = await player.loadYouTube(yt.id, D.ytHost);
+  } catch (err) {
+    D.ytHost.hidden = true;
+    return openFailed('This YouTube video can’t be opened', err.message || String(err));
+  }
+  const info = {
+    formatName: 'YouTube', hasVideo: true, hasAudio: true, duration: res.duration, fps: 30, width: 0, height: 0,
+    videoCodec: null, audioCodec: null, audioTracks: [], primaryAudioId: null, primaryVideoId: null,
+    canDecodeVideo: false, canDecodeAudio: false,
+  };
+  S.mode = 'youtube';
+  S.media = { kind: 'youtube', id: yt.id, url: yt.url, name: res.title, size: 0, info, dispose() {} };
+  S.info = info;
+  S.handle = null;
+  S.project = project ? normalizeProject(project, S.media, info) : newProject(S.media, info);
+  D.viewerNote.hidden = true;
+  enterEditor({ meta: `YouTube · ${res.title} · ${formatDuration(info.duration)}`, hadProject, restored: project });
+}
+
+/** Shared start of every open: returns false if opening isn't possible right now. */
+function beginOpen() {
+  if (S.exporting) { toast('Wait for the export to finish (or cancel it) before opening another file.', 'warn'); return false; }
+  pauseAll();
+  flushSave();
+  document.activeElement?.blur?.();
+  showEditor();
+  D.viewerLoading.hidden = false;
+  D.viewerNote.hidden = true;
+  closeMedia();
+  return true;
+}
+
+async function openFailed(title, message) {
+  D.viewerLoading.hidden = true;
+  await ask({ title, body: message, buttons: [{ label: 'OK', value: true, kind: 'primary' }] });
+  S.project = null;
+  showWelcome();
+}
+
+function enterEditor({ meta, hadProject, restored }) {
+  const info = S.info;
+  D.viewerLoading.hidden = true;
   S.selectedId = S.project.clips[0]?.id || null;
   S.pendingIn = null;
   S.undo = []; S.redo = [];
   S.previewEnd = null;
   requestPersistence();
-
-  const { mode } = await player.load(media);
-  D.viewerLoading.hidden = true;
-  D.video.hidden = mode !== 'video' || !info.hasVideo;
-  D.frames.hidden = mode !== 'frames';
-  D.audioPoster.hidden = info.hasVideo;
-  $('audio-poster-name').textContent = file.name;
+  app.classList.toggle('is-youtube', S.mode === 'youtube');
   player.playbackRate = Number(D.speed.value);
-  showViewerNote(mode, info);
-
   timeline.setMedia({ duration: info.duration, hasVideo: info.hasVideo, fps: info.fps });
   timeline.setClips(S.project.clips, S.selectedId);
   timeline.setPendingIn(null);
   seek(0);
-
   D.name.value = S.project.name;
   document.title = `${S.project.name} · CutRoom`;
   D.tcDuration.textContent = fmt(info.duration);
-  D.meta.textContent = `${file.name} · ${formatBytes(file.size)} · ${formatDuration(info.duration)} · ${describeMedia(info)}`;
-  D.meta.title = D.meta.textContent;
+  D.meta.textContent = meta;
+  D.meta.title = meta;
   renderAll();
   persist(true);
   startThumbnails();
   maybeStartWaveform();
   if (hadProject) toast('Your previous project is saved under Recent projects.', 'ok');
-  if (project && project.clips.length) toast(`Welcome back: ${project.clips.length} clip${project.clips.length === 1 ? '' : 's'} restored.`, 'ok');
-}
-
-function reopenCurrentIfPossible() {
-  // The previous media was closed before the failed open; go back to the start screen safely.
-  S.project = null;
-  showWelcome();
+  if (restored && restored.clips?.length) toast(`Welcome back: ${restored.clips.length} clip${restored.clips.length === 1 ? '' : 's'} restored.`, 'ok');
 }
 
 function showViewerNote(mode, info) {
@@ -292,22 +353,26 @@ function showViewerNote(mode, info) {
   D.viewerNote.hidden = false;
 }
 
-function mediaMeta(file, info) {
+function mediaMeta(media, info) {
+  if (media.kind === 'youtube') {
+    return { kind: 'youtube', id: media.id, url: media.url, name: media.name, size: 0, duration: info.duration, hasVideo: true, hasAudio: true };
+  }
   return {
-    name: file.name, size: file.size, lastModified: file.lastModified, type: file.type,
+    kind: media.url ? 'url' : 'file', url: media.url || undefined,
+    name: media.name, size: media.size, lastModified: media.lastModified, type: media.type,
     duration: info.duration, width: info.width, height: info.height, hasVideo: info.hasVideo, hasAudio: info.hasAudio,
   };
 }
 
-function newProject(file, info) {
+function newProject(media, info) {
   const now = Date.now();
   return {
-    id: uid('p_'), name: baseName(file.name) || 'Untitled project', createdAt: now, updatedAt: now,
-    media: mediaMeta(file, info), clips: [], colorIndex: 0, settings: { ...DEFAULT_SETTINGS },
+    id: uid('p_'), name: baseName(media.name) || 'Untitled project', createdAt: now, updatedAt: now,
+    media: mediaMeta(media, info), clips: [], colorIndex: 0, settings: { ...DEFAULT_SETTINGS },
   };
 }
 
-function normalizeProject(p, file, info) {
+function normalizeProject(p, media, info) {
   const d = info.duration;
   const clips = (p.clips || [])
     .map(c => ({ ...c, id: c.id || uid('c_'), start: clamp(c.start, 0, d), end: clamp(c.end, 0, d), include: c.include !== false, color: c.color || CLIP_COLORS[0] }))
@@ -315,9 +380,10 @@ function normalizeProject(p, file, info) {
     .sort((a, b) => a.start - b.start);
   const { handle, ...rest } = p;
   void handle;
+  if (p.media?.kind === 'youtube' && media.kind !== 'youtube') rest.youtube = { id: p.media.id, url: p.media.url };
   return {
     ...rest,
-    media: mediaMeta(file, info),
+    media: mediaMeta(media, info),
     clips,
     colorIndex: p.colorIndex ?? clips.length,
     settings: { ...DEFAULT_SETTINGS, ...(p.settings || {}) },
@@ -328,7 +394,7 @@ function normalizeProject(p, file, info) {
 // ============================================================ thumbnails
 async function startThumbnails() {
   const info = S.info;
-  if (!info?.hasVideo) return;
+  if (!info?.hasVideo || !S.media?.input) return;
   const ctrl = new AbortController();
   S.thumbAbort = ctrl;
   const count = clamp(Math.round(info.duration / 15), 24, 180);
@@ -343,6 +409,8 @@ async function startThumbnails() {
 
 function maybeStartWaveform() {
   const info = S.info;
+  D.btnWave.hidden = true;
+  if (!S.media?.input) return;
   const a = info && chosenAudio(info, S.project.settings);
   const possible = !!(a && a.canDecode);
   D.btnWave.hidden = true;
@@ -687,7 +755,7 @@ function clipCard(c, i) {
   const node = el('div', { class: `clip${c.id === S.selectedId ? ' selected' : ''}${c.include === false ? ' excluded' : ''}`, 'data-id': c.id, style: { '--c': c.color } },
     el('div', { class: 'clip-top' },
       el('input', { type: 'checkbox', class: 'clip-check', 'data-act': 'include', title: 'Include in export', 'aria-label': 'Include in export', checked: c.include !== false }),
-      S.info?.hasVideo ? el('div', { class: 'clip-thumb', style: thumb?.url ? { backgroundImage: `url("${thumb.url}")` } : {} }) : null,
+      S.info?.hasVideo && S.media?.input ? el('div', { class: 'clip-thumb', style: thumb?.url ? { backgroundImage: `url("${thumb.url}")` } : {} }) : null,
       el('span', { class: 'clip-num' }, i + 1),
       el('input', { class: 'clip-name', 'data-field': 'name', value: c.name, spellcheck: 'false', 'aria-label': 'Clip name' }),
       el('button', { class: 'btn ghost sm icon-only', 'data-act': 'play', title: 'Play this clip (P)', 'aria-label': 'Play this clip', html: icon('play') }),
@@ -720,6 +788,10 @@ function resultValid(c) {
 }
 
 function clipStatus(c) {
+  if (S.mode === 'youtube') {
+    return el('div', { class: 'clip-status', 'data-status': '' },
+      el('button', { class: 'btn ghost sm', 'data-act': 'yt-link', title: 'Copy a YouTube link that starts at this clip', html: `${icon('link')}Copy link` }));
+  }
   const prog = S.progress.get(c.id);
   const r = resultValid(c);
   const wrap = el('div', { class: 'clip-status', 'data-status': '' });
@@ -742,7 +814,7 @@ function clipStatus(c) {
     wrap.append(el('span', { html: `${icon('check')} Saved to “${escapeHtml(r.savedTo)}”` }));
     return wrap;
   }
-  const est = S.media ? estimateSize(S.media.file, S.info, c, S.project.settings) : null;
+  const est = S.media ? estimateSize(S.media, S.info, c, S.project.settings) : null;
   wrap.append(el('button', { class: 'btn ghost sm', 'data-act': 'export-one', title: 'Export and download just this clip', html: `${icon('download')}Export` }),
     el('span', { class: 'muted' }, est ? `≈ ${formatBytes(est)}` : ''));
   return wrap;
@@ -773,6 +845,11 @@ function clipSig(c) {
 
 function renderExport() {
   if (!S.info || !S.project) return;
+  const yt = S.mode === 'youtube';
+  D.exportPanel.hidden = yt;
+  D.plan.hidden = !yt;
+  renderAiButton();
+  if (yt) return;
   const s = settings();
   const info = S.info;
   const canEncode = typeof window.VideoEncoder === 'function' || !info.hasVideo;
@@ -821,7 +898,7 @@ function renderExport() {
 
   // size estimate + notes
   const inc = clips().filter(c => c.include !== false);
-  const est = inc.reduce((sum, c) => sum + (estimateSize(S.media.file, info, c, s) || 0), 0);
+  const est = inc.reduce((sum, c) => sum + (estimateSize(S.media, info, c, s) || 0), 0);
   const notes = [];
   if (ap.note) notes.push(ap.note);
   if (est > LARGE_TOTAL && !supportsFolderSave) notes.push('These clips are large. This browser has to hold each one in memory, so very big clips may fail. Chrome or Edge can save them straight to a folder.');
@@ -848,6 +925,7 @@ function setSetting(patch) {
 
 // ============================================================ exporting
 async function exportClips(list, { toFolder = false, autoDownload = false } = {}) {
+  if (S.mode === 'youtube') { attachOriginal(); return; }
   if (!list.length || S.exporting) return;
   pauseAll();
   const s = { ...settings() };
@@ -856,7 +934,7 @@ async function exportClips(list, { toFolder = false, autoDownload = false } = {}
 
   if (!toFolder) {
     const todo = list.filter(c => !resultValid(c)?.blob);
-    const sizes = todo.map(c => estimateSize(S.media.file, info, c, s) || 0);
+    const sizes = todo.map(c => estimateSize(S.media, info, c, s) || 0);
     const total = sizes.reduce((a, b) => a + b, 0);
     if (total > LARGE_TOTAL || sizes.some(x => x > LARGE_ONE)) {
       if (supportsFolderSave) {
@@ -1051,8 +1129,17 @@ function setSaveState(state) {
     : state === 'error' ? 'Couldn’t save in this browser' : 'Saving…';
 }
 
+function recentSource(m) {
+  if (!m) return 'unknown file';
+  if (m.kind === 'youtube') return `YouTube · ${m.name}`;
+  if (m.kind === 'url') return `${m.name} · link`;
+  return `${m.name} · ${formatBytes(m.size)}`;
+}
+
 async function resumeProject(record) {
   const full = (await getProject(record.id).catch(() => null)) || record;
+  if (full.media?.kind === 'youtube') return openYouTube(full.media.url, { project: full });
+  if (full.media?.kind === 'url' && full.media.url) return openMedia(full.media.url, { project: full });
   if (full.handle) {
     try {
       let perm = await full.handle.queryPermission?.({ mode: 'read' });
@@ -1221,6 +1308,299 @@ async function importList() {
   toast(`Added ${added} clip${added === 1 ? '' : 's'}.`, 'ok');
 }
 
+// ============================================================ links & YouTube
+/** Opens whatever was pasted: a YouTube link plans clips, any other link is read as a file. */
+function openLink(text, { project = null } = {}) {
+  const t = String(text || '').trim();
+  if (!t) return;
+  if (parseYouTubeUrl(t)) return openYouTube(t, { project });
+  if (/^https?:\/\//i.test(t)) return openMedia(t, { project });
+  toast('Paste a full link starting with https://', 'warn');
+}
+
+async function openLinkPrompt() {
+  const input = el('input', { type: 'url', class: 'text-input', placeholder: 'https://…', spellcheck: 'false', 'aria-label': 'Link' });
+  const body = el('div', {},
+    el('p', {}, 'Paste a YouTube link to mark clips on it, or a direct link to a video or audio file.'),
+    input,
+    el('p', { class: 'muted small' }, 'File links must lead straight to the file, and the site must allow other websites to read it.'));
+  setTimeout(() => input.focus(), 40);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); D.modalActions.querySelector('.primary')?.click(); } });
+  const go = await ask({ title: 'Open a link', body, buttons: [{ label: 'Cancel', value: false }, { label: 'Open', value: true, kind: 'primary' }] });
+  if (go) openLink(input.value);
+}
+
+async function attachOriginal() {
+  if (S.mode !== 'youtube') return;
+  const go = await ask({
+    title: 'Open the original video file',
+    body: el('div', {},
+      el('p', {}, 'Clips can’t be downloaded from YouTube. Open the original video file and your clips will move onto it, ready to export.'),
+      el('p', { class: 'muted small' }, 'For your own channel, YouTube Studio → Content → ⋮ → Download gives you the MP4. Your team’s original edit is even better quality.')),
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Choose file…', value: true, kind: 'primary' }],
+  });
+  if (!go) return;
+  flushSave();
+  chooseMedia({ project: S.project });
+}
+
+async function copyText(text, message = 'Copied.') {
+  try { await navigator.clipboard.writeText(text); toast(message, 'ok'); }
+  catch { toast('Couldn’t copy. Your browser blocked the clipboard.', 'warn'); }
+}
+
+function copyClipLinks() {
+  const id = S.mode === 'youtube' ? S.media.id : S.project?.youtube?.id;
+  if (!id) return;
+  const text = clips().map((c, i) => `${i + 1}. ${c.name} (${fmt(c.start)} to ${fmt(c.end)}): ${youtubeLink(id, c.start)}`).join('\n');
+  copyText(text || '(no clips yet)', 'Clip links copied. Paste them into a message or doc.');
+}
+
+// When someone clicks inside the YouTube player, give keyboard focus back to
+// CutRoom so the I/O shortcuts keep working.
+window.addEventListener('blur', () => {
+  if (S.mode !== 'youtube') return;
+  setTimeout(() => {
+    if (document.activeElement?.tagName === 'IFRAME') { document.activeElement.blur(); window.focus(); }
+  }, 200);
+});
+
+// ============================================================ AI suggestions
+const BRIEF_KEY = 'cutroom.ai.brief';
+const QUICK_BRIEFS = [
+  'Best highlights for social media',
+  'Quotable soundbites',
+  'Funny moments',
+  'Product or service mentions',
+  'Questions and answers',
+  'Emotional, inspiring moments',
+];
+const LENGTHS = {
+  short: { label: 'Short · 10–30 s (Reels, TikTok, Shorts)', min: 10, max: 30 },
+  medium: { label: 'Medium · 30–60 s', min: 30, max: 60 },
+  long: { label: 'Long · 1–3 min', min: 60, max: 180 },
+};
+
+function aiAvailable() {
+  if (!S.info) return false;
+  if (S.mode === 'youtube') return true;
+  const a = chosenAudio(S.info, settings());
+  return !!(a && a.canDecode);
+}
+
+function renderAiButton() {
+  D.btnAi.hidden = !S.info;
+  D.btnAi.disabled = !aiAvailable();
+  D.btnAi.title = aiAvailable()
+    ? 'Let Gemini suggest clips (needs the team passcode)'
+    : 'AI suggestions need sound this browser can read';
+}
+
+function storedBrief() {
+  try { return JSON.parse(localStorage.getItem(BRIEF_KEY) || '{}'); } catch { return {}; }
+}
+
+async function openAiDialog() {
+  if (!aiAvailable()) {
+    toast(S.info?.hasAudio ? 'This browser can’t read this file’s sound, so Gemini can’t listen to it.' : 'AI suggestions listen to the sound, and this file has none.', 'warn');
+    return;
+  }
+  pauseAll();
+  let passcode = savedPasscode();
+  if (!passcode) {
+    passcode = await askPasscode();
+    if (!passcode) return;
+  }
+  aiBriefStep(passcode);
+}
+
+function askPasscode(message = '') {
+  return new Promise(resolve => {
+    const input = el('input', { type: 'password', class: 'text-input passcode', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Passcode', 'aria-label': 'Passcode' });
+    const remember = el('input', { type: 'checkbox', checked: true });
+    const error = el('p', { class: 'form-error', role: 'alert' }, message);
+    const body = el('div', {},
+      el('p', {}, 'AI features are for the team. Enter the passcode to continue.'),
+      input,
+      el('label', { class: 'check-row' }, remember, 'Remember on this computer'),
+      error);
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    const submit = async btn => {
+      const code = input.value.trim();
+      if (!code) { input.focus(); return; }
+      btn.disabled = true;
+      btn.textContent = 'Checking…';
+      error.textContent = '';
+      try {
+        await checkPasscode(code);
+        savePasscode(code, remember.checked);
+        finish(code);
+        d.close('ok');
+      } catch (err) {
+        error.textContent = err.message;
+        input.value = '';
+        input.focus();
+        btn.disabled = !!err.locked;
+        btn.textContent = 'Unlock';
+      }
+    };
+    const d = dialog({
+      title: 'Team passcode',
+      body,
+      buttons: [{ label: 'Cancel', onClick: () => d.close() }, { label: 'Unlock', kind: 'primary', onClick: submit }],
+      onClose: () => finish(null),
+    });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); D.modalActions.querySelector('.primary')?.click(); } });
+    setTimeout(() => input.focus(), 40);
+  });
+}
+
+function aiBriefStep(passcode) {
+  const prev = storedBrief();
+  const area = el('textarea', { rows: 3, placeholder: 'e.g. Moments where the founder explains why customers switch to us', spellcheck: 'true' });
+  area.value = prev.brief || '';
+  area.style.minHeight = '84px';
+  const chips = el('div', { class: 'chips' }, ...QUICK_BRIEFS.map(q => {
+    const b = el('button', { type: 'button', class: 'chip' }, q);
+    b.addEventListener('click', () => { area.value = q; area.focus(); });
+    return b;
+  }));
+  const length = el('select', { class: 'select' }, ...Object.entries(LENGTHS).map(([k, v]) => el('option', { value: k }, v.label)));
+  length.value = prev.length || 'short';
+  const count = el('select', { class: 'select' }, ...[5, 8, 12, 20].map(n => el('option', { value: n }, `${n} clips`)));
+  count.value = String(prev.count || 8);
+  const yt = S.mode === 'youtube';
+  const parts = yt ? 1 : Math.max(1, Math.ceil(S.info.duration / 600));
+  const forget = el('button', { type: 'button', class: 'link small' }, 'Forget passcode');
+  forget.addEventListener('click', () => { forgetPasscode(); d.close(); toast('Passcode forgotten on this computer.', 'ok'); });
+  const body = el('div', { class: 'ai-form' },
+    el('p', {}, yt
+      ? 'Gemini watches this public YouTube video and suggests moments to clip.'
+      : `Gemini listens to this file’s sound and suggests moments to clip. Only a compressed copy of the sound is sent to Google; the video stays on this computer.${parts > 2 ? ` A file this long is checked in ${parts} parts, which takes a few minutes.` : ''}`),
+    el('label', { class: 'field' }, el('span', {}, 'What should Gemini look for?'), area),
+    chips,
+    el('div', { class: 'field-row' },
+      el('label', { class: 'field' }, el('span', {}, 'Clip length'), length),
+      el('label', { class: 'field' }, el('span', {}, 'How many'), count)),
+    el('p', { class: 'muted small' }, 'Suggestions are a starting point. You review them before anything is added. ', forget));
+  const d = dialog({
+    title: 'Find clips with AI',
+    body,
+    buttons: [
+      { label: 'Cancel', onClick: () => d.close() },
+      {
+        label: 'Find clips', kind: 'primary',
+        onClick: () => {
+          const opts = { brief: area.value.trim(), length: length.value, count: Number(count.value) };
+          try { localStorage.setItem(BRIEF_KEY, JSON.stringify(opts)); } catch { /* ignore */ }
+          aiRunStep(passcode, opts, d);
+        },
+      },
+    ],
+  });
+  setTimeout(() => area.focus(), 40);
+}
+
+async function aiRunStep(passcode, opts, d) {
+  const ctrl = new AbortController();
+  const yt = S.mode === 'youtube';
+  const bar = el('div', { class: `bar${yt ? ' indeterminate' : ''}` }, el('div', { class: 'bar-fill' }));
+  const label = el('p', { class: 'muted' }, yt ? 'Gemini is watching the video. Long videos can take a minute or two.' : 'Preparing the sound…');
+  d.setTitle('Finding clips…');
+  d.setBody(el('div', { class: 'ai-run' }, bar, label));
+  d.setButtons([{ label: 'Cancel', onClick: () => { ctrl.abort(); d.close(); } }]);
+  // Esc / backdrop also cancels
+  modalClose = () => ctrl.abort();
+
+  const len = LENGTHS[opts.length] || LENGTHS.short;
+  const common = { passcode, brief: opts.brief, count: opts.count, minLen: len.min, maxLen: len.max, signal: ctrl.signal };
+  let suggestions;
+  try {
+    if (yt) {
+      suggestions = await suggestFromYouTube({ ...common, url: S.media.url, duration: S.info.duration });
+    } else {
+      const a = chosenAudio(S.info, settings());
+      suggestions = await suggestFromMedia({
+        ...common, media: S.media, audioTrackId: a.id,
+        onProgress: ({ prepared, analyzed, total }) => {
+          bar.firstChild.style.width = `${Math.round(((prepared + analyzed) / (2 * total)) * 100)}%`;
+          label.textContent = total === 1
+            ? (prepared ? 'Gemini is listening…' : 'Preparing the sound…')
+            : `Part ${Math.min(total, prepared + (prepared < total ? 1 : 0))} of ${total} · ${analyzed} reviewed by Gemini`;
+        },
+      });
+    }
+  } catch (err) {
+    if (ctrl.signal.aborted || err?.name === 'AbortError') return;
+    if (err.wrongPasscode) {
+      forgetPasscode();
+      const code = await askPasscode('The passcode has changed. Enter the new one.');
+      if (code) aiRunStep(code, opts, dialog({ title: 'Finding clips…', body: '' }));
+      return;
+    }
+    d.setTitle('Couldn’t get suggestions');
+    d.setBody(el('p', {}, err.message || String(err)));
+    d.setButtons([
+      { label: 'Close', onClick: () => d.close() },
+      { label: 'Try again', kind: 'primary', onClick: () => aiBriefStep(passcode) },
+    ]);
+    modalClose = null;
+    return;
+  }
+  modalClose = null;
+  aiResultsStep(passcode, suggestions, d);
+}
+
+function aiResultsStep(passcode, suggestions, d) {
+  if (!suggestions.length) {
+    d.setTitle('No matching moments');
+    d.setBody(el('p', {}, 'Gemini didn’t find moments that match. Try describing what you want more broadly.'));
+    d.setButtons([{ label: 'Close', onClick: () => d.close() }, { label: 'Try again', kind: 'primary', onClick: () => aiBriefStep(passcode) }]);
+    return;
+  }
+  const chosen = new Set(suggestions.map((_, i) => i));
+  const addBtnLabel = () => `Add ${chosen.size} clip${chosen.size === 1 ? '' : 's'}`;
+  const list = el('div', { class: 'ai-results' }, ...suggestions.map((sug, i) => {
+    const box = el('input', { type: 'checkbox', checked: true, 'aria-label': `Include ${sug.title || 'suggestion'}` });
+    box.addEventListener('change', () => {
+      if (box.checked) chosen.add(i); else chosen.delete(i);
+      D.modalActions.querySelector('.primary').textContent = addBtnLabel();
+      D.modalActions.querySelector('.primary').disabled = !chosen.size;
+    });
+    return el('label', { class: 'ai-item' }, box,
+      el('div', {},
+        el('div', { class: 'ai-item-top' },
+          el('b', {}, sug.title || `Moment ${i + 1}`),
+          el('span', { class: 'ai-time' }, `${fmt(sug.start)} – ${fmt(sug.end)} · ${formatDuration(sug.end - sug.start)}`)),
+        sug.why ? el('div', { class: 'muted small' }, sug.why) : null,
+        sug.quote ? el('div', { class: 'ai-quote' }, `“${sug.quote}”`) : null));
+  }));
+  d.setTitle(`${suggestions.length} suggested clip${suggestions.length === 1 ? '' : 's'}`);
+  d.setBody(el('div', {}, el('p', { class: 'muted small' }, 'Untick any you don’t want. Added clips can be previewed, fine-tuned or deleted like any other.'), list));
+  d.setButtons([
+    { label: 'Back', onClick: () => aiBriefStep(passcode) },
+    {
+      label: addBtnLabel(), kind: 'primary',
+      onClick: () => {
+        const picked = suggestions.filter((_, i) => chosen.has(i));
+        if (!picked.length) return;
+        pushHistory();
+        let first = null;
+        for (const sug of picked) {
+          const c = addClip(sug.start, sug.end, sug.title || undefined);
+          if (c) first ??= c;
+        }
+        if (first) S.selectedId = first.id;
+        changed();
+        d.close();
+        if (first) { select(first.id); scrollClipIntoView(first.id); }
+        toast(`Added ${picked.length} AI-suggested clip${picked.length === 1 ? '' : 's'}. Press P to preview the selected one.`, 'ok', { timeout: 5000 });
+      },
+    },
+  ]);
+}
+
 // ============================================================ wiring
 function wireEditor() {
   D.play.addEventListener('click', togglePlay);
@@ -1243,6 +1623,9 @@ function wireEditor() {
   D.tcCurrent.addEventListener('blur', () => { D.tcCurrent.value = fmt(now()); });
   D.tcCurrent.addEventListener('focus', () => D.tcCurrent.select());
 
+  D.btnAi.addEventListener('click', openAiDialog);
+  $('btn-attach').addEventListener('click', attachOriginal);
+  $('btn-copy-links').addEventListener('click', copyClipLinks);
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
   $('btn-help').addEventListener('click', showShortcuts);
@@ -1267,6 +1650,7 @@ function wireEditor() {
       'save-file': saveProjectFile,
       'open-file': openProjectFile,
       'import-list': importList,
+      'open-link': openLinkPrompt,
       'export-csv': exportCsv,
       'copy-list': copyList,
     })[b.dataset.action]?.();
@@ -1298,6 +1682,7 @@ function wireEditor() {
     if (act === 'set-start') { select(id, { seek: false }); return setEdgeToPlayhead(id, 'start'); }
     if (act === 'set-end') { select(id, { seek: false }); return setEdgeToPlayhead(id, 'end'); }
     if (act === 'download') return downloadClip(id);
+    if (act === 'yt-link') return copyText(youtubeLink(S.media.id, getClip(id).start), 'Link copied. It starts at this clip.');
     if (act === 'export-one') return exportClips([getClip(id)], { autoDownload: true });
     if (act === 'include') return;
     if (e.target.closest('input, button, label')) { if (S.selectedId !== id) select(id, { seek: false }); return; }
@@ -1449,28 +1834,49 @@ function wireDragDrop() {
 }
 
 // ============================================================ dialogs
-let modalResolve = null;
+let modalClose = null;
+
+/** Low-level dialog. Buttons: { label, kind, onClick(btn) }. onClose runs on Esc, backdrop or close(). */
+function dialog({ title, body, buttons = [], onClose }) {
+  if (modalClose) closeModal(null);
+  const api = {
+    setTitle(t) { D.modalTitle.textContent = t; },
+    setBody(node) { D.modalBody.replaceChildren(typeof node === 'string' ? el('p', {}, node) : node); },
+    setButtons(list) {
+      D.modalActions.replaceChildren(...list.map(b => {
+        const btn = el('button', { class: `btn ${b.kind || ''}`, type: 'button' }, b.label);
+        if (b.disabled) btn.disabled = true;
+        btn.addEventListener('click', () => b.onClick?.(btn));
+        return btn;
+      }));
+    },
+    close(value = null) { closeModal(value); },
+  };
+  api.setTitle(title);
+  api.setBody(body);
+  api.setButtons(buttons);
+  D.modal.hidden = false;
+  modalClose = value => onClose?.(value);
+  return api;
+}
 
 function ask({ title, body, buttons }) {
-  if (modalResolve) closeModal(null);
-  D.modalTitle.textContent = title;
-  D.modalBody.replaceChildren(typeof body === 'string' ? el('p', {}, body) : body);
-  D.modalActions.replaceChildren(...buttons.map(b => {
-    const btn = el('button', { class: `btn ${b.kind || ''}` }, b.label);
-    btn.addEventListener('click', () => closeModal(b.value));
-    return btn;
-  }));
-  D.modal.hidden = false;
-  const primary = D.modalActions.querySelector('.primary');
-  if (!D.modalBody.querySelector('textarea, input')) setTimeout(() => primary?.focus(), 30);
-  return new Promise(res => { modalResolve = res; });
+  return new Promise(resolve => {
+    const d = dialog({
+      title, body,
+      buttons: buttons.map(b => ({ ...b, onClick: () => d.close(b.value) })),
+      onClose: value => resolve(value),
+    });
+    const primary = D.modalActions.querySelector('.primary');
+    if (!D.modalBody.querySelector('textarea, input')) setTimeout(() => primary?.focus(), 30);
+  });
 }
 
 function closeModal(value) {
   D.modal.hidden = true;
-  const r = modalResolve;
-  modalResolve = null;
-  r?.(value);
+  const fn = modalClose;
+  modalClose = null;
+  fn?.(value);
 }
 
 D.modal.addEventListener('mousedown', e => { if (e.target === D.modal) closeModal(null); });

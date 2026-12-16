@@ -1,0 +1,6 @@
+{
+  "name": "cutroom",
+  "private": true,
+  "type": "module",
+  "description": "CutRoom: browser-based clipper. Static site plus one Vercel function (api/ai.js) for Gemini clip suggestions."
+}

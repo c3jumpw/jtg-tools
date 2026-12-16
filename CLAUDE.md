@@ -36,7 +36,9 @@ Details are in `frontrow-manager/tools/README.md`. Sample data for screenshots i
 
 ## CutRoom (`cutroom/`)
 
-Browser-only video clipper (no server, no build step). Details, architecture and roadmap are in `cutroom/README.md`.
+Browser-based video clipper (no build step). Details, architecture and roadmap are in `cutroom/README.md`. Served two ways: GitHub Pages (`/cutroom/`) and the Vercel project `jtg-tools-cutroom` (root `cutroom/`, domain `cutroom.mkcworkspace.com`), which also runs `cutroom/api/ai.js` for Gemini suggestions.
+
+- Never commit the AI passcode or Gemini key: they are Vercel environment variables (`CUTROOM_AI_PASSCODE`, `GEMINI_API_KEY`).
 
 - Libraries are vendored in `cutroom/vendor/`; keep `mediabunny`, `@mediabunny/ac3` and `@mediabunny/aac-encoder` on the same version.
 - Bump `VERSION` in `cutroom/js/app.js` and add a line under **Versions** in `cutroom/README.md` for user-visible changes.

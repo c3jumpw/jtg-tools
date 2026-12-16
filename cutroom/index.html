@@ -34,6 +34,7 @@
           <button role="menuitem" data-action="new" data-icon="plus">New project / other video</button>
           <button role="menuitem" data-action="save-file" data-icon="save">Save project file… <kbd class="mod">S</kbd></button>
           <button role="menuitem" data-action="open-file" data-icon="open">Open project file…</button>
+          <button role="menuitem" data-action="open-link" data-icon="link">Open a link…</button>
           <hr>
           <button role="menuitem" data-action="import-list" data-icon="list">Add clips from a list…</button>
           <button role="menuitem" data-action="export-csv" data-icon="table">Download clip list (CSV)</button>
@@ -57,7 +58,13 @@
         <span class="dz-note"><span data-icon="lock"></span>Your file stays on your computer. Nothing is uploaded, so even 50&nbsp;GB movies open instantly.</span>
       </div>
       <input type="file" id="file-input" hidden>
+      <form class="link-row" id="link-form" autocomplete="off">
+        <span class="link-ic" data-icon="link"></span>
+        <input id="link-input" type="url" placeholder="Or paste a YouTube link, or a link to a video file" aria-label="Paste a YouTube link or a link to a video file" spellcheck="false">
+        <button class="btn" type="submit">Open link</button>
+      </form>
       <p class="formats">MP4 · MOV · MKV · WebM · MPEG-TS · MP3 · WAV · M4A · FLAC &nbsp;·&nbsp; H.264, HEVC, AV1, VP9, ProRes · AAC, Dolby Digital</p>
+      <p class="formats">YouTube links open in YouTube’s player to <b>mark</b> clips; export them from the original file.</p>
       <p class="secondary-actions">
         <button class="link" id="btn-open-project-file" data-icon="open">Open a project file</button>
       </p>
@@ -87,6 +94,7 @@
       <div class="viewer" id="viewer">
         <video id="video" playsinline preload="auto"></video>
         <canvas id="frames" hidden></canvas>
+        <div class="yt-host" id="yt-host" hidden></div>
         <div class="audio-poster" id="audio-poster" hidden><span data-icon="wave"></span><b id="audio-poster-name"></b></div>
         <div class="viewer-note" id="viewer-note" hidden></div>
         <div class="viewer-loading" id="viewer-loading" hidden><span class="spinner"></span><span>Opening…</span></div>
@@ -129,9 +137,16 @@
         </div>
         <div class="side-head-actions">
           <button class="btn ghost sm" id="btn-toggle-all" title="Include or leave out every clip">Select all</button>
+          <button class="btn sm ai-btn" id="btn-ai" data-icon="sparkle" hidden>Suggest clips</button>
         </div>
       </div>
       <div class="clip-list" id="clip-list"></div>
+
+      <div class="export plan" id="plan" hidden>
+        <p class="export-desc"><b>Planning on YouTube.</b> Mark clips here, then open the original video file to export them. Clips can’t be downloaded from YouTube.</p>
+        <button class="btn primary block" id="btn-attach" data-icon="open">Open the original file to export</button>
+        <button class="btn block" id="btn-copy-links" data-icon="link">Copy clip links</button>
+      </div>
 
       <div class="export" id="export">
         <div class="seg" role="radiogroup" aria-label="Export mode">

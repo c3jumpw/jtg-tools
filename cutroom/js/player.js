@@ -3,8 +3,11 @@
 //  - 'frames': for files the browser can't play (many MKVs, some codecs), frames
 //    are decoded with WebCodecs and drawn on a canvas. Silent, but you can
 //    scrub, step and play through to find your cut points.
+//  - 'youtube': YouTube's own embedded player, for marking clips on a public
+//    video (planning only; nothing is downloaded).
 import { CanvasSink } from 'mediabunny';
 import { clamp } from './util.js';
+import { createYouTubePlayer } from './youtube.js';
 
 export class Player extends EventTarget {
   constructor(videoEl, canvasEl) {
@@ -35,9 +38,15 @@ export class Player extends EventTarget {
     this.media = media;
     const info = media.info;
     this.duration = info.duration;
-    this._url = URL.createObjectURL(media.file);
     const v = this.video;
-    v.src = this._url;
+    if (media.url) {
+      v.crossOrigin = 'anonymous';
+      v.src = media.url;
+    } else {
+      v.removeAttribute('crossorigin');
+      this._url = URL.createObjectURL(media.file);
+      v.src = this._url;
+    }
     const ok = await new Promise(resolve => {
       const done = r => { clearTimeout(timer); v.removeEventListener('loadeddata', onOk); v.removeEventListener('error', onErr); resolve(r); };
       const onOk = () => done(!(info.hasVideo && v.videoWidth === 0));
@@ -65,7 +74,28 @@ export class Player extends EventTarget {
     return { mode: 'none' };
   }
 
+  /** YouTube planning mode. Resolves with { duration, title }. */
+  async loadYouTube(id, host) {
+    this.unload();
+    this.ytHost = host;
+    const { player, duration, title } = await createYouTubePlayer(host, id, {
+      onState: s => {
+        if (this.mode !== 'youtube') return;
+        if (s === 1) this.emit('play');
+        else if (s === 2) this.emit('pause');
+        else if (s === 0) { this.emit('ended'); this.emit('pause'); }
+      },
+    });
+    this.yt = player;
+    this.mode = 'youtube';
+    this.duration = duration;
+    this.yt.setPlaybackRate?.(this._rate > 2 ? 2 : this._rate);
+    return { duration, title };
+  }
+
   unload() {
+    if (this.yt) { try { this.yt.destroy(); } catch { /* already gone */ } this.yt = null; }
+    if (this.ytHost) { this.ytHost.replaceChildren(); this.ytHost = null; }
     this.stopFrames();
     if (this._url) { URL.revokeObjectURL(this._url); this._url = null; }
     this.video.pause();
@@ -79,6 +109,10 @@ export class Player extends EventTarget {
   }
 
   get currentTime() {
+    if (this.mode === 'youtube') {
+      if (this._ytTarget != null && performance.now() - this._ytTargetAt < 600) return this._ytTarget;
+      return this.yt?.getCurrentTime?.() || 0;
+    }
     if (this.mode === 'video') {
       // While a seek is still in flight, report where we're heading so quick
       // repeated nudges (holding an arrow key) add up correctly.
@@ -92,6 +126,12 @@ export class Player extends EventTarget {
 
   set currentTime(t) {
     t = clamp(t, 0, this.duration);
+    if (this.mode === 'youtube') {
+      this._ytTarget = t; this._ytTargetAt = performance.now();
+      this.yt?.seekTo(t, true);
+      this.emit('seeked');
+      return;
+    }
     if (this.mode === 'video') {
       if (this.video.seeking) this._pendingSeek = t;
       else { this._seekTarget = t; this.video.currentTime = t; }
@@ -103,21 +143,32 @@ export class Player extends EventTarget {
     this.emit('seeked');
   }
 
-  get paused() { return this.mode === 'video' ? this.video.paused : !this._playing; }
+  get paused() {
+    if (this.mode === 'youtube') { const s = this.yt?.getPlayerState?.(); return !(s === 1 || s === 3); }
+    return this.mode === 'video' ? this.video.paused : !this._playing;
+  }
 
   get playbackRate() { return this._rate; }
   set playbackRate(r) {
     this._rate = r;
     this.video.playbackRate = r;
+    if (this.mode === 'youtube') { this.yt?.setPlaybackRate?.(Math.min(2, r)); return; }
     if (this._playing) { const t = this.currentTime; this.stopFrames(); this._t = t; this.play(); }
   }
 
-  set muted(m) { this.video.muted = m; }
-  get muted() { return this.video.muted; }
-  set volume(v) { this.video.volume = v; }
+  set muted(m) {
+    this.video.muted = m;
+    if (this.mode === 'youtube') { if (m) this.yt?.mute(); else this.yt?.unMute(); }
+  }
+  get muted() { return this.mode === 'youtube' ? !!this.yt?.isMuted?.() : this.video.muted; }
+  set volume(v) {
+    this.video.volume = v;
+    if (this.mode === 'youtube') this.yt?.setVolume?.(Math.round(v * 100));
+  }
   get volume() { return this.video.volume; }
 
   play() {
+    if (this.mode === 'youtube') { this.yt?.playVideo(); return Promise.resolve(); }
     if (this.mode === 'video') return this.video.play().catch(() => {});
     if (this._playing) return Promise.resolve();
     if (this._t >= this.duration - 0.01) this._t = 0;
@@ -131,6 +182,7 @@ export class Player extends EventTarget {
   }
 
   pause() {
+    if (this.mode === 'youtube') { this.yt?.pauseVideo(); return; }
     if (this.mode === 'video') { this.video.pause(); return; }
     if (!this._playing) return;
     this._t = this.currentTime;

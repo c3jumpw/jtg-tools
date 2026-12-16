@@ -1,7 +1,8 @@
 // Reading media: probing, thumbnails, waveform. Files are read lazily from
-// disk (BlobSource), so multi-gigabyte files never get loaded into memory.
+// disk (BlobSource) or over the network in ranges (UrlSource), so
+// multi-gigabyte files never get loaded into memory.
 import {
-  Input, BlobSource, ALL_FORMATS, CanvasSink, AudioSampleSink, EncodedPacketSink,
+  Input, BlobSource, UrlSource, ALL_FORMATS, CanvasSink, AudioSampleSink, EncodedPacketSink,
   MP4, QTFF, WEBM, MATROSKA, MP3, WAVE, OGG, FLAC, ADTS, MPEG_TS,
   Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, Mp3OutputFormat,
   WavOutputFormat, OggOutputFormat, FlacOutputFormat, AdtsOutputFormat,
@@ -11,15 +12,46 @@ import { DOLBY, ensureDolby } from './codecs.js';
 export const ACCEPT = 'video/*,audio/*,.mp4,.m4v,.mov,.webm,.mkv,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.ts,.mts';
 
 export class MediaFile {
-  constructor(file) {
-    this.file = file;
-    this.input = new Input({ source: new BlobSource(file, { maxCacheSize: 32 * 1024 * 1024 }), formats: ALL_FORMATS });
+  /** @param src a File, or the URL of a video/audio file */
+  constructor(src) {
     this.info = null;
+    if (typeof src === 'string') {
+      this.url = src;
+      this.file = null;
+      this.name = nameFromUrl(src);
+      this.size = 0;
+      this.lastModified = 0;
+      this.type = '';
+      this.input = new Input({
+        source: new UrlSource(src, { maxCacheSize: 32 * 1024 * 1024, getRetryDelay: n => (n < 2 ? 800 : null) }),
+        formats: ALL_FORMATS,
+      });
+    } else {
+      this.url = null;
+      this.file = src;
+      this.name = src.name;
+      this.size = src.size;
+      this.lastModified = src.lastModified;
+      this.type = src.type;
+      this.input = new Input({ source: new BlobSource(src, { maxCacheSize: 32 * 1024 * 1024 }), formats: ALL_FORMATS });
+    }
   }
 
   async probe() {
     const input = this.input;
-    if (!(await input.canRead())) throw new Error('This file type isn’t supported. Try MP4, MOV, MKV, WebM, MP3, WAV or M4A.');
+    let readable;
+    try {
+      readable = await input.canRead();
+    } catch (err) {
+      if (this.url) throw new Error(LINK_HELP);
+      throw err;
+    }
+    if (!readable) {
+      throw new Error(this.url
+        ? `That link doesn’t lead to a video or audio file CutRoom can read. ${LINK_HELP}`
+        : 'This file type isn’t supported. Try MP4, MOV, MKV, WebM, MP3, WAV or M4A.');
+    }
+    if (this.url) this.size = (await input.source.getSizeOrNull().catch(() => null)) || 0;
     const format = await input.getFormat();
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
@@ -116,8 +148,9 @@ export class MediaFile {
   }
 
   async *thumbnailsViaVideoElement(times, height, signal) {
-    const url = URL.createObjectURL(this.file);
+    const url = this.url || URL.createObjectURL(this.file);
     const v = document.createElement('video');
+    if (this.url) v.crossOrigin = 'anonymous';
     v.muted = true; v.preload = 'auto'; v.src = url;
     try {
       await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot play')); });
@@ -135,7 +168,7 @@ export class MediaFile {
       /* no thumbnails available */
     } finally {
       v.removeAttribute('src'); v.load();
-      URL.revokeObjectURL(url);
+      if (!this.url) URL.revokeObjectURL(url);
     }
   }
 
@@ -182,6 +215,16 @@ export class MediaFile {
   dispose() {
     try { this.input.dispose(); } catch { /* ignore */ }
   }
+}
+
+const LINK_HELP = 'CutRoom couldn’t read that link. It has to point straight at a video or audio file (not a web page), and the site has to allow other websites to read it, which Google Drive, Dropbox previews and social sites don’t. If it won’t open, download the file and open it from your computer.';
+
+function nameFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const last = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+    return last || u.hostname;
+  } catch { return 'linked video'; }
 }
 
 async function canvasToUrl(canvas) {
