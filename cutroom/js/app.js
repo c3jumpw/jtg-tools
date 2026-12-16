@@ -20,7 +20,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -72,6 +72,7 @@ const timeline = new Timeline($('timeline'), {
   onSelect: id => select(id, { seek: false }),
   onClipEdit: (id, range, phase) => onTimelineEdit(id, range, phase),
   onZoom: level => { D.zoom.value = level; },
+  onClipDblClick: id => zoomToClip(id),
 });
 
 // ===================================================================== init
@@ -407,37 +408,75 @@ async function startThumbnails() {
   if (!ctrl.signal.aborted) refreshClipThumbs();
 }
 
+const WAVE_PREF = 'cutroom.wave';
+const wavePref = () => { try { return localStorage.getItem(WAVE_PREF) !== 'off'; } catch { return true; } };
+
+/** The sound wave is built in the background for any file whose sound this browser can read. */
 function maybeStartWaveform() {
-  const info = S.info;
-  D.btnWave.hidden = true;
-  if (!S.media?.input) return;
-  const a = info && chosenAudio(info, S.project.settings);
-  const possible = !!(a && a.canDecode);
-  D.btnWave.hidden = true;
-  if (!possible) return;
-  const auto = info.hasVideo ? info.duration <= 30 * 60 : info.duration <= 4 * 3600;
-  if (auto) startWaveform();
-  else D.btnWave.hidden = false;
+  S.waveAbort?.abort();
+  S.wave = { state: 'none', progress: 0 };
+  const a = S.info && S.media?.input ? chosenAudio(S.info, S.project.settings) : null;
+  if (!a || !a.canDecode || S.info.duration > 8 * 3600) { renderWaveButton(); return; }
+  S.wave.state = 'off';
+  timeline.setWaveVisible(wavePref());
+  if (wavePref()) startWaveform();
+  else renderWaveButton();
 }
 
 async function startWaveform() {
-  D.btnWave.hidden = true;
   S.waveAbort?.abort();
   const ctrl = new AbortController();
   S.waveAbort = ctrl;
-  const buckets = Math.min(40000, Math.max(2000, Math.round(S.info.duration * 20)));
+  S.wave = { state: 'building', progress: 0 };
+  timeline.setWaveVisible(true);
+  renderWaveButton();
+  const buckets = Math.min(240000, Math.max(2000, Math.round(S.info.duration * 25)));
   try {
     const peaks = await S.media.waveform(buckets, {
       signal: ctrl.signal,
-      onPartial: p => {
-        let max = 0; for (const v of p) if (v > max) max = v;
-        const view = new Float32Array(p.length);
-        if (max > 0) for (let i = 0; i < p.length; i++) view[i] = p[i] / max;
-        timeline.setPeaks(view);
+      onPartial: (p, progress) => {
+        if (ctrl.signal.aborted) return;
+        S.wave.progress = progress;
+        timeline.setPeaks(p);
+        renderWaveButton();
       },
     });
-    if (peaks && !ctrl.signal.aborted) timeline.setPeaks(peaks);
-  } catch (err) { console.warn('waveform', err); }
+    if (peaks && !ctrl.signal.aborted) {
+      timeline.setPeaks(peaks);
+      S.wave = { state: 'ready', progress: 1 };
+    }
+  } catch (err) {
+    console.warn('waveform', err);
+    if (!ctrl.signal.aborted) S.wave = { state: 'none', progress: 0 };
+  }
+  if (!ctrl.signal.aborted) renderWaveButton();
+}
+
+function toggleWave() {
+  if (!S.wave || S.wave.state === 'none') return;
+  const showing = timeline.waveVisible && S.wave.state !== 'off';
+  if (showing) {
+    timeline.setWaveVisible(false);
+    if (S.wave.state === 'building') { S.waveAbort?.abort(); S.wave.state = 'off'; timeline.setPeaks(null); }
+    try { localStorage.setItem(WAVE_PREF, 'off'); } catch { /* ignore */ }
+  } else {
+    try { localStorage.removeItem(WAVE_PREF); } catch { /* ignore */ }
+    if (S.wave.state === 'ready') timeline.setWaveVisible(true); else startWaveform();
+  }
+  renderWaveButton();
+}
+
+function renderWaveButton() {
+  const w = S.wave || { state: 'none' };
+  D.btnWave.hidden = w.state === 'none';
+  const label = w.state === 'building'
+    ? `Audio wave ${Math.round((w.progress || 0) * 100)}%`
+    : timeline.waveVisible && w.state === 'ready' ? 'Hide audio wave' : 'Show audio wave';
+  D.btnWave.lastChild.textContent = label;
+  D.btnWave.classList.toggle('on', timeline.waveVisible && w.state !== 'off');
+  D.btnWave.title = w.state === 'building'
+    ? 'Building the sound wave in the background. You can keep working.'
+    : 'The sound wave helps you cut at pauses and find speech';
 }
 
 const refreshClipThumbs = debounce(async () => {
@@ -692,6 +731,17 @@ function onTimelineEdit(id, range, phase) {
     invalidate(id);
     changed();
   }
+}
+
+/** Zooms the timeline in on a clip (or back out, if it's already zoomed to it). */
+function zoomToClip(id) {
+  const c = getClip(id);
+  if (!c) return;
+  select(id, { seek: false });
+  const len = c.end - c.start;
+  const visible = timeline.viewW / timeline.pps;
+  if (timeline.zoom > 1 && visible < len * 2) { timeline.fit(); return; }
+  timeline.zoomToRange(c.start, c.end);
 }
 
 function scrollClipIntoView(id) {
@@ -1662,7 +1712,7 @@ function wireEditor() {
   $('btn-zoom-out').addEventListener('click', () => timeline.zoomOut());
   $('btn-fit').addEventListener('click', () => timeline.fit());
   D.zoom.addEventListener('input', () => timeline.setZoomLevel(Number(D.zoom.value)));
-  D.btnWave.addEventListener('click', startWaveform);
+  D.btnWave.addEventListener('click', toggleWave);
 
   // clip list (event delegation)
   D.toggleAll.addEventListener('click', () => {
@@ -1737,7 +1787,7 @@ function wireEditor() {
   D.optFrame.addEventListener('change', () => setSetting({ frame: D.optFrame.value }));
   D.optCrop.addEventListener('change', () => setSetting({ cropPosition: Number(D.optCrop.value) }));
   D.optSize.addEventListener('change', () => setSetting({ size: Number(D.optSize.value) }));
-  D.optTrack.addEventListener('change', () => setSetting({ audioTrackId: Number(D.optTrack.value) }));
+  D.optTrack.addEventListener('change', () => { setSetting({ audioTrackId: Number(D.optTrack.value) }); timeline.setPeaks(null); maybeStartWaveform(); });
   D.optAudio.addEventListener('change', () => setSetting({ audio: D.optAudio.value }));
   D.btnExport.addEventListener('click', () => exportClips(clips().filter(c => c.include !== false)));
   D.btnFolder.addEventListener('click', () => exportClips(clips().filter(c => c.include !== false), { toFolder: true }));
@@ -1799,6 +1849,7 @@ function wireKeyboard() {
         case '+': case '=': timeline.zoomIn(); return true;
         case '-': case '_': timeline.zoomOut(); return true;
         case '0': timeline.fit(); return true;
+        case 'z': if (sel) zoomToClip(sel.id); return true;
         case 'm': toggleMute(); return true;
         case '?': showShortcuts(); return true;
         default: return false;
@@ -1810,26 +1861,58 @@ function wireKeyboard() {
 
 function wireDragDrop() {
   let depth = 0;
+  const FILE_TYPES = ['Files', 'application/x-moz-file', 'public.file-url'];
+  const hasFiles = dt => !!dt && [...(dt.types || [])].some(t => FILE_TYPES.includes(t));
+  const reset = () => {
+    depth = 0;
+    document.body.classList.remove('dragging');
+    D.dropzone.classList.remove('over');
+  };
   window.addEventListener('dragenter', e => {
-    if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-    depth++; document.body.classList.add('dragging'); D.dropzone.classList.add('over');
-  });
-  window.addEventListener('dragleave', () => {
-    depth = Math.max(0, depth - 1);
-    if (!depth) { document.body.classList.remove('dragging'); D.dropzone.classList.remove('over'); }
-  });
-  window.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
-  window.addEventListener('drop', async e => {
+    if (!hasFiles(e.dataTransfer)) return;
     e.preventDefault();
-    depth = 0; document.body.classList.remove('dragging'); D.dropzone.classList.remove('over');
-    const item = [...(e.dataTransfer?.items || [])].find(i => i.kind === 'file');
-    if (!item) return;
-    const handlePromise = item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
-    const file = item.getAsFile();
-    if (!file) return;
-    if (/\.json$/i.test(file.name) || file.type === 'application/json') return importProjectFile(file);
-    const handle = await handlePromise;
-    openMedia(file, { handle: handle?.kind === 'file' ? handle : null });
+    depth++;
+    document.body.classList.add('dragging');
+    D.dropzone.classList.add('over');
+  });
+  window.addEventListener('dragleave', e => {
+    depth = Math.max(0, depth - 1);
+    if (!depth || !e.relatedTarget) reset();
+  });
+  // Always claim the drop, so the browser never opens the file in its own tab instead.
+  window.addEventListener('dragover', e => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = hasFiles(e.dataTransfer) ? 'copy' : 'none';
+  });
+  window.addEventListener('dragend', reset);
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    reset();
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    // Everything has to be read now: the browser empties the drop once this handler returns.
+    const items = [...(dt.items || [])].filter(i => i.kind === 'file');
+    let handlePromise = Promise.resolve(null);
+    try {
+      if (items[0]?.getAsFileSystemHandle) handlePromise = items[0].getAsFileSystemHandle().catch(() => null);
+    } catch { /* not available for this drop */ }
+    const files = [...(dt.files || [])];
+    let file = files[0] || null;
+    if (!file) { try { file = items[0]?.getAsFile() || null; } catch { file = null; } }
+    const count = Math.max(files.length, items.length);
+    handlePromise.then(handle => {
+      if (handle?.kind === 'directory') { toast('That’s a folder. Drop a single video or audio file.', 'warn'); return; }
+      if (!file) {
+        toast('That didn’t come through as a file. If it’s in iCloud, Google Drive or the Photos app, save it to your computer first, or use “Choose a file”.', 'warn', { timeout: 9000 });
+        return;
+      }
+      if (/\.json$/i.test(file.name) || file.type === 'application/json') { importProjectFile(file); return; }
+      if (count > 1) {
+        const others = count - 1 === 1 ? 'the other file wasn’t' : `the other ${count - 1} files weren’t`;
+        toast(`Opened ${file.name}. CutRoom works on one video at a time, so ${others} opened.`, 'info', { timeout: 7000 });
+      }
+      openMedia(file, { handle: handle?.kind === 'file' ? handle : null });
+    });
   });
 }
 
@@ -1899,6 +1982,7 @@ function showShortcuts() {
     [`${m} + Z`, 'Undo'],
     [`${m} + Shift + Z`, 'Redo'],
     ['+  −  0', 'Zoom timeline in / out / fit'],
+    ['Z', 'Zoom in on the selected clip (again to zoom out). Double-clicking a clip does the same.'],
     [`${m} + scroll`, 'Zoom timeline at the mouse'],
     [`${m} + E`, 'Export clips'],
     [`${m} + S`, 'Save project file'],

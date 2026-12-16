@@ -12,7 +12,7 @@ No login and no upload. Clipping happens in the browser on your own computer, wh
    - a **YouTube link** opens in YouTube's own player so you can *mark* clips on it (planning only: YouTube doesn't allow downloads). When you're ready, *Open the original file to export* moves your clips onto the real file. *Copy clip links* gives timestamped YouTube links for reviews.
    - a **direct link to a video file** (your own storage or CDN) opens without downloading the whole file first. The site has to allow other websites to read it; Google Drive and social sites don't.
 2. **Mark** clips: press **I** where a moment starts and **O** where it ends. Repeat for every clip.
-   - Fine-tune by dragging a clip's edges on the timeline, typing a time, or using the ⌖ button to set an edge to the playhead.
+   - Fine-tune by dragging a clip's edges on the timeline, typing a time, or using the ⌖ button to set an edge to the playhead. Double-click a clip (or press **Z**) to zoom in on it; the sound wave under the thumbnails shows pauses and speech so you can cut cleanly.
    - **P** plays the selected clip. **Ctrl/⌘+Z** undoes. **?** shows every shortcut.
    - *Project → Add clips from a list* turns pasted time ranges (from notes, a transcript or an AI summary) into clips.
    - **Suggest clips** (✦, team passcode) asks Google Gemini to find moments, e.g. "quotable soundbites" or "product mentions", at the length you choose. For a file, only a compressed mono copy of the sound is sent (about 2.4 MB per 10 minutes; long files go in 10-minute parts). For a YouTube link, Gemini watches the public video directly. You review the suggestions before any become clips.
@@ -89,6 +89,8 @@ The tool stays a clipper first. Next steps, roughly in order:
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+- **1.2.0** (2026-12-16): the sound wave now shows for files of any length (built in the background, with a Show/Hide button) and is scaled so speech stays visible next to loud moments; double-click a clip or press Z to zoom in on it for precise trimming; sturdier drag and drop with clear messages for folders, several files, and cloud or Photos files that aren't on the computer yet.
 
 - **1.1.0** (2026-12-16): open from a link; YouTube planning mode (mark on YouTube, export from the original file, copy timestamped links); AI clip suggestions with Gemini behind a team passcode.
 

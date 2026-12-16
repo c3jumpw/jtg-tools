@@ -8,6 +8,7 @@ const PAD = 14;
 const MIN_CLIP = 0.1;
 const SNAP_PX = 8;
 const MAX_PPS = 400; // pixels per second at the deepest zoom
+const WAVE_H = 46;  // height of the sound wave band under the thumbnails
 
 export class Timeline {
   constructor(root, handlers) {
@@ -22,6 +23,8 @@ export class Timeline {
     this.thumbs = [];
     this.thumbImages = [];
     this.peaks = null;
+    this.waveScale = 1;
+    this.waveVisible = true;
     this.hasVideo = true;
     this.fps = 30;
 
@@ -50,6 +53,13 @@ export class Timeline {
     this.content.addEventListener('pointerdown', e => this.onPointerDown(e));
     this.content.addEventListener('pointermove', e => this.onHover(e));
     this.content.addEventListener('pointerleave', () => this.hoverEl.classList.remove('show'));
+    // Pointer capture retargets the double-click to the timeline itself, so
+    // remember which clip the last press landed on.
+    this.content.addEventListener('dblclick', e => {
+      const id = e.target.closest('.tl-clip')?.dataset.id
+        || (this._lastPress && performance.now() - this._lastPress.at < 600 ? this._lastPress.id : null);
+      if (id) this.h.onClipDblClick?.(id);
+    });
     new ResizeObserver(() => this.layout()).observe(this.scroll);
   }
 
@@ -59,6 +69,7 @@ export class Timeline {
   get fitPps() { return this.duration > 0 ? (this.viewW - PAD * 2) / this.duration : 1; }
   get pps() { return this.fitPps * this.zoom; }
   get maxZoom() { return Math.max(1, MAX_PPS / this.fitPps); }
+  get showWave() { return !!this.peaks && this.waveVisible; }
   t2x(t) { return PAD + t * this.pps; }
   x2t(x) { return clamp((x - PAD) / this.pps, 0, this.duration); }
   eventTime(e) {
@@ -73,6 +84,7 @@ export class Timeline {
     this.fps = fps || 30;
     this.zoom = 1;
     this.thumbs = []; this.thumbImages = []; this.peaks = null;
+    this.root.classList.remove('has-wave');
     this.root.classList.toggle('audio-only', !hasVideo);
     this.layout();
   }
@@ -90,7 +102,33 @@ export class Timeline {
     img.onload = () => { this.thumbImages[index] = img; this.schedulePaint(); };
     img.src = url;
   }
-  setPeaks(peaks) { this.peaks = peaks; this.schedulePaint(); }
+  /** Raw peak levels. Scaled so one very loud moment (an explosion, a clap) doesn't flatten speech. */
+  setPeaks(peaks) {
+    this.peaks = peaks;
+    if (peaks) {
+      const sample = [];
+      const step = Math.max(1, Math.floor(peaks.length / 20000));
+      for (let i = 0; i < peaks.length; i += step) if (peaks[i] > 0) sample.push(peaks[i]);
+      sample.sort((a, b) => a - b);
+      const ref = sample.length ? sample[Math.floor(sample.length * 0.995)] : 1;
+      this.waveScale = ref > 0 ? 1 / ref : 1;
+    }
+    this.root.classList.toggle('has-wave', !!peaks && this.waveVisible);
+    this.schedulePaint();
+  }
+  setWaveVisible(v) {
+    this.waveVisible = v;
+    this.root.classList.toggle('has-wave', !!this.peaks && v);
+    this.schedulePaint();
+  }
+  /** Zooms so [start, end] fills most of the view. */
+  zoomToRange(start, end) {
+    const len = Math.max(0.2, end - start);
+    const z = (this.duration / len) / 1.35;
+    this.setZoom(z, start, 0);
+    this.scroll.scrollLeft = this.t2x(start) - (this.viewW - len * this.pps) / 2;
+    this.paint();
+  }
 
   // ---- zoom -------------------------------------------------------------
   setZoom(z, anchorTime = null, anchorX = null) {
@@ -183,7 +221,7 @@ export class Timeline {
       const n = this.thumbs.length, slot = this.duration / n;
       const tStart = this.x2t(left), tEnd = this.x2t(left + W);
       const iStart = Math.max(0, Math.floor(tStart / slot)), iEnd = Math.min(n - 1, Math.floor(tEnd / slot));
-      const stripH = this.peaks ? lane.h - 26 : lane.h;
+      const stripH = this.showWave ? lane.h - WAVE_H : lane.h;
       for (let i = iStart; i <= iEnd; i++) {
         const img = this.thumbImages[i] || nearestImage(this.thumbImages, i);
         if (!img) continue;
@@ -199,22 +237,25 @@ export class Timeline {
     }
 
     // waveform
-    if (this.peaks) {
-      const p = this.peaks, n = p.length;
-      const wTop = this.hasVideo ? lane.top + lane.h - 26 : lane.top + 6;
-      const wH = this.hasVideo ? 26 : lane.h - 12;
-      const mid = wTop + wH / 2;
-      ctx.fillStyle = this.hasVideo ? 'rgba(10,12,16,0.85)' : 'transparent';
-      if (this.hasVideo) ctx.fillRect(Math.max(0, x0), wTop, Math.min(W, x1) - Math.max(0, x0), wH);
+    if (this.showWave) {
+      const p = this.peaks, n = p.length, k = this.waveScale;
+      const wTop = this.hasVideo ? lane.top + lane.h - WAVE_H : lane.top + 6;
+      const wH = this.hasVideo ? WAVE_H - 4 : lane.h - 12;
+      const mid = wTop + (this.hasVideo ? 2 : 0) + wH / 2;
+      if (this.hasVideo) {
+        ctx.fillStyle = 'rgba(9,11,15,0.92)';
+        ctx.fillRect(Math.max(0, x0), wTop, Math.min(W, x1) - Math.max(0, x0), WAVE_H);
+      }
       ctx.fillStyle = css.getPropertyValue('--tl-wave').trim() || '#6ea8ff';
       const start = Math.max(0, Math.floor(x0 < 0 ? 0 : x0)), end = Math.min(W, Math.ceil(x1));
       for (let x = start; x < end; x += 2) {
         const ta = this.x2t(x + left), tb = this.x2t(x + 2 + left);
-        let ia = Math.floor((ta / this.duration) * n), ib = Math.max(ia + 1, Math.floor((tb / this.duration) * n));
+        const ia = Math.floor((ta / this.duration) * n), ib = Math.max(ia + 1, Math.floor((tb / this.duration) * n));
         let v = 0;
         for (let i = ia; i < ib && i < n; i++) if (p[i] > v) v = p[i];
-        const hh = Math.max(1, v * wH * 0.9);
-        ctx.fillRect(x, mid - hh / 2, 1.4, hh);
+        v = Math.pow(Math.min(1, v * k), 0.7);
+        const hh = Math.max(1, v * wH);
+        ctx.fillRect(x, mid - hh / 2, 1.5, hh);
       }
     }
 
@@ -318,6 +359,7 @@ export class Timeline {
     this.content.setPointerCapture(e.pointerId);
     this.hoverEl.classList.remove('show');
 
+    this._lastPress = { id: clipEl?.dataset.id || null, at: performance.now() };
     if (clipEl) {
       const clip = this.clips.find(c => c.id === clipEl.dataset.id);
       if (!clip) return;

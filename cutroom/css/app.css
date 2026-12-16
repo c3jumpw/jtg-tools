@@ -171,7 +171,7 @@ kbd {
 .viewer-loading { position: absolute; inset: 0; display: flex; gap: 10px; align-items: center; justify-content: center; color: var(--muted); background: rgba(0,0,0,.6); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.drop-overlay { position: absolute; inset: 0; display: none; place-items: center; align-content: center; gap: 8px; background: rgba(255,107,74,.16); border: 2px dashed var(--accent); border-radius: var(--radius); font-weight: 650; }
+.drop-overlay { position: absolute; inset: 0; display: none; pointer-events: none; place-items: center; align-content: center; gap: 8px; background: rgba(255,107,74,.16); border: 2px dashed var(--accent); border-radius: var(--radius); font-weight: 650; }
 .drop-overlay .ic { width: 36px; height: 36px; color: var(--accent); }
 body.dragging .drop-overlay { display: grid; }
 
@@ -267,6 +267,10 @@ body.dragging .drop-overlay { display: grid; }
 .tl-tools-right { display: flex; align-items: center; gap: 4px; }
 .zoom { width: 150px; accent-color: var(--accent); }
 .timeline { height: 156px; position: relative; }
+.timeline.has-wave { height: 184px; }
+.timeline.audio-only.has-wave { height: 150px; }
+#btn-wave.on { color: var(--tl-wave); }
+#btn-wave.on .ic { color: var(--tl-wave); }
 .timeline.audio-only { height: 136px; }
 .tl { user-select: none; -webkit-user-select: none; }
 .tl-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: #3a4150 transparent; }

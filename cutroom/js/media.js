@@ -172,7 +172,7 @@ export class MediaFile {
     }
   }
 
-  /** Coarse peak levels (0..1) for a waveform, in `buckets` slices. Calls onPartial as it goes. */
+  /** Peak levels for a waveform, in `buckets` slices (raw, not normalized). onPartial(peaks, progress 0..1) runs as it goes. */
   async waveform(buckets, { signal, onPartial } = {}) {
     if (!this.audioTrack || !this.info.canDecodeAudio) return null;
     const { duration } = this.info;
@@ -194,11 +194,11 @@ export class MediaFile {
         if (v > peaks[b]) peaks[b] = v;
       }
       sample.close();
-      if (onPartial && performance.now() - lastReport > 250) { lastReport = performance.now(); onPartial(peaks); }
+      if (onPartial && performance.now() - lastReport > 300) {
+        lastReport = performance.now();
+        onPartial(peaks, Math.min(1, (t0 + frames / rate) / duration));
+      }
     }
-    let max = 0;
-    for (const p of peaks) max = Math.max(max, p);
-    if (max > 0) for (let i = 0; i < peaks.length; i++) peaks[i] = Math.min(1, peaks[i] / max);
     return peaks;
   }
 
