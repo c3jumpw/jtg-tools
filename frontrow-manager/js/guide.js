@@ -236,6 +236,11 @@ export const GUIDE_STEPS = [
     body: 'Everyone who can use MKC Core: their position, role, main organization, phone and email. Super admins add people and change roles; everyone signs in with an emailed link.'
   },
   {
+    id: 'assistants', deck: 'admin', min: 3, route: '#/assistants', since: '2026-12-16', covers: ['nav:assistants'],
+    title: 'Assistants and their files',
+    body: 'Assistants, under Team, lists each Digital Team assistant’s files: strategies, playbooks, reports and deliverables, with every version kept. The assistants save text files themselves from their Claude chats. Pictures and PDFs can’t travel that way, so Upload a File puts them in the assistant’s private file store, for MKC or for a client; a title the assistant already has becomes its next version. Click a file to open it (an uploaded file opens through a link that lasts five minutes).'
+  },
+  {
     id: 'team-member', deck: 'settings', min: 4, route: '#/team', since: '2026-12-15', covers: ['team-member'],
     title: 'A team member’s page',
     body: 'Super admins open anyone from Team. Overview shows their work, organizations, accounts and contact details. Details & Work edits their name, sign-in email (changing it signs them out), phone, position, department, type, status, dates, who they report to and the Quo line their template texts come from. Organizations & Accounts sets the organizations they’re part of, their main one, and the client accounts they see. Personal holds personal contact, birthday, time zone and an emergency contact; HR Notes are for super admins only, never the person.'

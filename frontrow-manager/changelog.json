@@ -1331,6 +1331,24 @@
         "Answers given here, in the MKC office or in Claude Duet land in the same place, with who, when and where.",
         "Duty items close themselves when their run ends. One still open 24 hours after it was due is archived with a note."
       ]
+    },
+    {
+      "id": "assistant-uploads",
+      "date": "2026-12-16",
+      "version": "3.52",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Upload pictures and PDFs for your assistants",
+      "summary": "Assistants, under Team, lists each Digital Team assistant's files with every version kept. Upload a File puts a picture or PDF (up to 25 MB) in the assistant's private file store, for MKC or a client; uploading under a title it already has saves the next version.",
+      "details": [
+        "The assistants still save their text files from their Claude chats, and those show here too.",
+        "An uploaded file opens through a private link that lasts five minutes."
+      ],
+      "slides": [
+        "assistants"
+      ]
     }
   ]
 }

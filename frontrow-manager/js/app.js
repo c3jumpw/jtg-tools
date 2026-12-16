@@ -15,6 +15,7 @@ import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 import { viewPerson, applyTheme, avatar } from './people.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
+import { viewAssistants } from './assistants.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -427,6 +428,8 @@ function navItems() {
     { id: 'accounts', label: 'Portal Users', group: 'frontrow' },
     { id: 'orgs', label: 'My Organizations', group: 'frontrow' },
     (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', group: 'team' } : null,
+    // The Digital Team assistants' files: what they saved, and pictures and PDFs uploaded for them (js/assistants.js).
+    can('seeAll') ? { id: 'assistants', label: 'Assistants', group: 'team' } : null,
     rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', group: 'team' } : null,
     { id: 'guide', label: 'Guides', group: 'team' }
   ].filter(Boolean);
@@ -523,6 +526,7 @@ function renderApp() {
     guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
     inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
+    assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
   };
