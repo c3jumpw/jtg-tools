@@ -33,3 +33,11 @@ Every change to Frontrow, however small, needs these before it merges:
 
 Details are in `frontrow-manager/tools/README.md`. Sample data for screenshots is invented (`frontrow-manager/tools/harness/fixtures.js`); never put real records in it.
 
+
+## CutRoom (`cutroom/`)
+
+Browser-only video clipper (no server, no build step). Details, architecture and roadmap are in `cutroom/README.md`.
+
+- Libraries are vendored in `cutroom/vendor/`; keep `mediabunny`, `@mediabunny/ac3` and `@mediabunny/aac-encoder` on the same version.
+- Bump `VERSION` in `cutroom/js/app.js` and add a line under **Versions** in `cutroom/README.md` for user-visible changes.
+- Test in Chrome with real files before merging: open, mark with I/O, export Fast and Re-encode, zip, reopen from Recent projects.

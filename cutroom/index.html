@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CutRoom · clip long videos in your browser</title>
+<meta name="description" content="CutRoom: open a long video or movie file, mark as many clips as you need, and download them one by one or all at once. Nothing is uploaded.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }
+</script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="app" class="is-welcome">
+
+  <!-- ============ Top bar ============ -->
+  <header class="topbar">
+    <a class="brand" href="./" title="CutRoom home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)"/><path d="M11 8H8v16h3M21 8h3v16h-3" fill="none" stroke="#14161c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 11.5v9l7-4.5z" fill="#14161c"/></svg>
+      <span class="brand-name">Cut<b>Room</b></span>
+    </a>
+    <div class="project-title editor-only">
+      <input id="project-name" class="name-input" aria-label="Project name" spellcheck="false">
+      <span id="save-state" class="save-state" title="Projects save automatically in this browser"></span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost icon-only editor-only" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo"></button>
+      <button class="btn ghost icon-only editor-only" id="btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" data-icon="redo"></button>
+      <div class="menu-wrap editor-only">
+        <button class="btn ghost" id="btn-project-menu" aria-haspopup="true" data-icon="folder">Project</button>
+        <div class="menu" id="project-menu" role="menu" hidden>
+          <button role="menuitem" data-action="new" data-icon="plus">New project / other video</button>
+          <button role="menuitem" data-action="save-file" data-icon="save">Save project file… <kbd class="mod">S</kbd></button>
+          <button role="menuitem" data-action="open-file" data-icon="open">Open project file…</button>
+          <hr>
+          <button role="menuitem" data-action="import-list" data-icon="list">Add clips from a list…</button>
+          <button role="menuitem" data-action="export-csv" data-icon="table">Download clip list (CSV)</button>
+          <button role="menuitem" data-action="copy-list" data-icon="copy">Copy clip list</button>
+        </div>
+      </div>
+      <button class="btn ghost" id="btn-help" data-icon="keyboard" title="Keyboard shortcuts (?)">Shortcuts</button>
+    </div>
+  </header>
+
+  <!-- ============ Welcome ============ -->
+  <main class="welcome" id="welcome">
+    <section class="hero">
+      <h1>Pull the best moments out of long videos.</h1>
+      <p class="lede">Open a movie, webinar, interview or podcast recording. Mark as many clips as you need, then download them one by one or all at once.</p>
+      <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose a video or audio file">
+        <span class="dz-icon" data-icon="film"></span>
+        <span class="dz-title">Drop a video or audio file here</span>
+        <span class="dz-or">or</span>
+        <span class="btn primary lg" id="btn-choose" data-icon="open">Choose a file</span>
+        <span class="dz-note"><span data-icon="lock"></span>Your file stays on your computer. Nothing is uploaded, so even 50&nbsp;GB movies open instantly.</span>
+      </div>
+      <input type="file" id="file-input" hidden>
+      <p class="formats">MP4 · MOV · MKV · WebM · MPEG-TS · MP3 · WAV · M4A · FLAC &nbsp;·&nbsp; H.264, HEVC, AV1, VP9, ProRes · AAC, Dolby Digital</p>
+      <p class="secondary-actions">
+        <button class="link" id="btn-open-project-file" data-icon="open">Open a project file</button>
+      </p>
+    </section>
+
+    <section class="steps">
+      <div class="step"><span class="step-n">1</span><div><b>Open</b><p>Any size. Scrub the timeline to find your moment.</p></div></div>
+      <div class="step"><span class="step-n">2</span><div><b>Mark</b><p>Press <kbd>I</kbd> at the start and <kbd>O</kbd> at the end. Repeat for every clip.</p></div></div>
+      <div class="step"><span class="step-n">3</span><div><b>Export</b><p>Download each clip, or all of them as one .zip or into a folder.</p></div></div>
+    </section>
+
+    <section class="recent" id="recent" hidden>
+      <h2>Recent projects <span class="muted">saved in this browser</span></h2>
+      <div class="recent-list" id="recent-list"></div>
+    </section>
+
+    <footer class="welcome-foot">
+      <span>CutRoom <span id="app-version"></span></span>
+      <span class="dot">·</span>
+      <span id="browser-note"></span>
+    </footer>
+  </main>
+
+  <!-- ============ Editor ============ -->
+  <main class="editor" id="editor" hidden>
+    <section class="stage">
+      <div class="viewer" id="viewer">
+        <video id="video" playsinline preload="auto"></video>
+        <canvas id="frames" hidden></canvas>
+        <div class="audio-poster" id="audio-poster" hidden><span data-icon="wave"></span><b id="audio-poster-name"></b></div>
+        <div class="viewer-note" id="viewer-note" hidden></div>
+        <div class="viewer-loading" id="viewer-loading" hidden><span class="spinner"></span><span>Opening…</span></div>
+        <div class="drop-overlay"><span data-icon="film"></span>Drop to open this file</div>
+      </div>
+
+      <div class="transport">
+        <div class="t-left">
+          <button class="btn ghost icon-only" id="btn-back" title="Back 5 seconds (Shift+←)" data-icon="back5" aria-label="Back 5 seconds"></button>
+          <button class="btn ghost icon-only" id="btn-frame-back" title="Previous frame (,)" data-icon="frameback" aria-label="Previous frame"></button>
+          <button class="btn play" id="btn-play" title="Play / pause (Space)" data-icon="play" aria-label="Play"></button>
+          <button class="btn ghost icon-only" id="btn-frame-fwd" title="Next frame (.)" data-icon="framefwd" aria-label="Next frame"></button>
+          <button class="btn ghost icon-only" id="btn-fwd" title="Forward 5 seconds (Shift+→)" data-icon="fwd5" aria-label="Forward 5 seconds"></button>
+          <div class="timecode">
+            <input id="tc-current" class="tc-input" spellcheck="false" title="Type a time and press Enter to jump there" aria-label="Current time">
+            <span class="tc-sep">/</span>
+            <span id="tc-duration" class="tc-dur"></span>
+          </div>
+        </div>
+        <div class="t-mark">
+          <button class="btn mark" id="btn-in" title="Mark the start of a clip at the playhead (I)"><span data-icon="in"></span>Mark start <kbd>I</kbd></button>
+          <button class="btn mark" id="btn-out" title="Mark the end and add the clip (O)"><span data-icon="out"></span>Mark end <kbd>O</kbd></button>
+        </div>
+        <div class="t-right">
+          <select id="speed" class="select sm" title="Playback speed" aria-label="Playback speed">
+            <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option>
+          </select>
+          <button class="btn ghost icon-only" id="btn-mute" title="Mute (M)" data-icon="volume" aria-label="Mute"></button>
+          <input type="range" id="volume" min="0" max="1" step="0.05" value="1" class="volume" aria-label="Volume">
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="side-head">
+        <div>
+          <h2>Clips <span class="count" id="clip-count">0</span></h2>
+          <div class="muted small" id="clip-total"></div>
+        </div>
+        <div class="side-head-actions">
+          <button class="btn ghost sm" id="btn-toggle-all" title="Include or leave out every clip">Select all</button>
+        </div>
+      </div>
+      <div class="clip-list" id="clip-list"></div>
+
+      <div class="export" id="export">
+        <div class="seg" role="radiogroup" aria-label="Export mode">
+          <button role="radio" data-mode="fast" class="seg-btn"><b>Fast</b><span>Original quality</span></button>
+          <button role="radio" data-mode="encode" class="seg-btn"><b>Re-encode</b><span>Resize or reframe</span></button>
+        </div>
+        <p class="export-desc" id="export-desc"></p>
+        <div class="export-opts" id="opts-encode">
+          <label class="wide">Frame
+            <select id="opt-frame" class="select sm">
+              <option value="original">Original shape</option>
+              <option value="9:16">Vertical 9:16 (Reels, TikTok, Shorts)</option>
+              <option value="1:1">Square 1:1</option>
+              <option value="4:5">Portrait 4:5 (feed)</option>
+            </select>
+          </label>
+          <label id="opt-crop-wrap">Keep
+            <select id="opt-crop" class="select sm">
+              <option value="0">Left side</option><option value="0.5" selected>Center</option><option value="1">Right side</option>
+            </select>
+          </label>
+          <label>Size
+            <select id="opt-size" class="select sm">
+              <option value="0">Original</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
+            </select>
+          </label>
+        </div>
+        <div class="export-opts" id="opts-audio">
+          <label id="opt-track-wrap" class="wide">Audio track
+            <select id="opt-track" class="select sm"></select>
+          </label>
+          <label id="opt-audio-wrap" class="wide">Sound
+            <select id="opt-audio" class="select sm">
+              <option value="auto">Convert to AAC stereo (plays everywhere)</option>
+              <option value="original">Keep original</option>
+            </select>
+          </label>
+        </div>
+        <div class="export-note" id="export-note" hidden></div>
+        <div class="export-actions">
+          <button class="btn primary block" id="btn-export" data-icon="scissors">Export clips</button>
+          <button class="btn block" id="btn-folder" data-icon="folder" title="Writes clips straight to a folder on your computer. Best for big clips.">Save to a folder…</button>
+        </div>
+        <div class="export-run" id="export-run" hidden>
+          <div class="bar"><div class="bar-fill" id="run-bar"></div></div>
+          <div class="run-row"><span id="run-label"></span><button class="btn ghost sm" id="btn-cancel">Cancel</button></div>
+        </div>
+        <div class="export-done" id="export-done" hidden>
+          <button class="btn success block" id="btn-zip" data-icon="download">Download all (.zip)</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="timeline-wrap">
+      <div class="tl-toolbar">
+        <div class="tl-tools-left">
+          <span class="muted small" id="media-meta"></span>
+        </div>
+        <div class="tl-tools-right">
+          <button class="btn ghost sm" id="btn-wave" data-icon="wave" hidden title="Show the sound wave (helps find speech and pauses)">Show audio wave</button>
+          <button class="btn ghost icon-only sm" id="btn-zoom-out" title="Zoom out (−)" data-icon="zoomout" aria-label="Zoom out"></button>
+          <input type="range" id="zoom" min="0" max="1" step="0.001" value="0" class="zoom" aria-label="Timeline zoom">
+          <button class="btn ghost icon-only sm" id="btn-zoom-in" title="Zoom in (+)" data-icon="zoomin" aria-label="Zoom in"></button>
+          <button class="btn ghost sm" id="btn-fit" title="Show the whole file (0)">Fit</button>
+        </div>
+      </div>
+      <div id="timeline" class="timeline"></div>
+    </section>
+  </main>
+
+  <!-- ============ Dialogs ============ -->
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <input type="file" id="project-input" accept=".json,.cutroom,application/json" hidden>
+</div>
+</body>
+</html>
