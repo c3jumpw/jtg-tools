@@ -231,6 +231,11 @@ export const GUIDE_STEPS = [
     body: 'The organizations you work in: managers and super admins see them all, account managers and advisors those of their assigned clients. Each has its own branded sign-in page; copy its link to share with clients. Nothing is changed here: super admins edit organizations in the Admin Console.'
   },
   {
+    id: 'team-requests', deck: 'settings', min: 4, route: '#/team', since: '2026-12-15', covers: ['team-requests'],
+    title: 'Profile changes to review',
+    body: 'When a manager or team member changes their own details, it waits at the top of Team for a super admin: each field, what it was and what they asked for. Approve saves it on their profile; Decline leaves it as it was, with a note if you like. Either way they’re told, by email and push. The number beside Team in the menu is how many are waiting.'
+  },
+  {
     id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
     title: 'Team',
     body: 'Everyone who can use MKC Core: their position, role, main organization, phone and email. Super admins add people and change roles; everyone signs in with an emailed link.'
@@ -308,17 +313,22 @@ export const GUIDE_STEPS = [
   {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
-    body: 'How Frontrow’s apps, database and outside services connect. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
+    body: 'How MKC Core’s and Frontrow’s apps, database and outside services connect. Below the map: the database, with how it’s protected, the scheduled jobs and every table and what it holds. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
   },
   {
     id: 'profile', deck: 'start', min: 1, route: '#/profile', since: '2026-12-15', covers: ['my-profile'],
     title: 'My Profile',
-    body: 'Click your name at the bottom of the menu (on a phone: More, then My Profile). It shows your position, organizations, accounts and contact details. Change the name you go by, your phone, personal contact, birthday, time zone and emergency contact; your position, organizations and accounts are set by super admins.'
+    body: 'Click your name at the bottom of the menu (on a phone: More, then My Profile). It shows your position, organizations, accounts and contact details. Changes to your details (the name you go by, phones, personal contact, birthday, emergency contact, booking links, the address your emails go out as) are sent to a super admin to approve; you see what’s waiting, and can take it back. Super admins’ own changes save at once. Your position, organizations and accounts are set by super admins.'
   },
   {
-    id: 'themes', deck: 'start', min: 1, route: '#/profile/theme', since: '2026-12-15', covers: ['themes'],
-    title: 'Pick a theme',
-    body: 'My Profile → Theme has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal). Your pick changes MKC Core at once and follows you to any device you sign in on.'
+    id: 'themes', deck: 'start', min: 1, route: '#/profile/appearance', since: '2026-12-15', covers: ['themes'],
+    title: 'Appearance: theme and time zone',
+    body: 'My Profile → Appearance has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal), and your time zone. Both save at once and follow you to any device you sign in on. Every date and time MKC Core shows you, and the time you pick when scheduling a message, is in your time zone; daily emails and due days follow New York time.'
+  },
+  {
+    id: 'profile-notifications', deck: 'start', min: 1, route: '#/profile/notifications', since: '2026-12-15', covers: ['profile-notifications'],
+    title: 'Push notifications',
+    body: 'My Profile → Notifications turns on push notifications for the phone or computer you’re on: texts and calls in your Inbox, profile changes to review (super admins), the answer to yours, and Work assigned to you. Choose which kinds you want, send a test, and remove old devices. On an iPhone or iPad, add MKC Core to your Home Screen first (Share → Add to Home Screen) and open it from there. The push carries no text: your device asks MKC Core what to show, with your sign-in.'
   },
   {
     id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],

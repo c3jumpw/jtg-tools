@@ -121,6 +121,13 @@ export function seed() {
       {"id":"invite_discovery_call","kind":"deal","group_name":"Appointments","label":"Invite to Discovery Call","body":"Hi {{firstName}}, it's {{senderFirstName}} — let's find some time for a discovery call so I can get a clear picture of what you're working with and where we can actually help. Here's my calendar: {{discoveryCallLink}}","sort":60,"active":true},
       {"id":"reminder_1","kind":"deal","group_name":"Sales Follow-Up","label":"Send Reminder 1","body":"Hi {{firstName}}, just a friendly nudge on the proposal I sent over — any questions on my end I can answer? Here it is again for easy reference: {{nextActionLink}}","sort":70,"active":true}
     ],
+    // A profile change waiting for a super admin (lib/people.js), and nobody's devices yet (lib/push.js).
+    'core.profile_requests': [{ id: '1c000000-0000-4000-8000-000000000001', person_id: P.am.id, status: 'pending', requested_at: day(0), changes: { phone: '(404) 555-0188', intro_call_link: 'https://book.example.com/avery' }, diff: [
+      { field: 'intro_call_link', label: 'Intro call link', from: '', to: 'https://book.example.com/avery' },
+      { field: 'phone', label: 'Work phone', from: '(404) 555-0102', to: '(404) 555-0188' }
+    ] }],
+    'core.notifications': [],
+    'core.push_subscriptions': [],
     // Inbox (lib/inbox.js): two invented Quo lines and a few texts, calls and a voicemail, as Quo sends them.
     'core.inbox_lines': [
       { number: '+14045550100', quo_id: 'PNsample1', name: 'Main line', active: true, synced_at: day(0) },

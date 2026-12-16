@@ -1,4 +1,6 @@
 import { select } from './core.js';
+import { SYSTEME_ACCOUNTS, systemeKey } from './systeme.js';
+import { configuredKeys } from './senders.js';
 
 /* MKC Core — the CRM cut-over checklist (MK, Dec 15, 2026: retire the MKC CRM
  * into Core). What Admin Console → MKC Core shows so the day can be checked
@@ -15,7 +17,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 
 export async function cutoverReport({ keys = [], lists = [] } = {}, env = process.env, db = DB) {
   const safe = async (fn, fallback) => { try { return await fn(); } catch { return fallback; } };
   const [settings] = await safe(() => db.select('core', 'inbox_settings', 'select=webhook_id,last_event_at&id=eq.quo'), []) || [];
-  const profiles = await safe(() => db.select('core', 'person_profiles', 'select=person_id,quo_line,intro_call_link,discovery_call_link,walkthrough_call_link'), []) || [];
+  const profiles = await safe(() => db.select('core', 'person_profiles', 'select=person_id,quo_line,intro_call_link,discovery_call_link,walkthrough_call_link,send_from_email'), []) || [];
   const key = (p) => (keys.find((k) => k.purpose === p) || {}).live || null;
   const crm = lists.filter((l) => CRM_KINDS[l.kind]);
   const moved = crm.filter((l) => l.home === 'core');
@@ -24,7 +26,10 @@ export async function cutoverReport({ keys = [], lists = [] } = {}, env = proces
   const intake = key('crm-intake');
   const forms = key('forms');
   const secret = Boolean(String(env.FORM_SECRET || '').trim() || String(env.INTAKE_SECRET || '').trim());
-  const systeme = Boolean(String(env.SYSTEME_API_KEY || '').trim());
+  const systeme = Boolean(systemeKey('JTG', env));
+  const subs = Object.entries(SYSTEME_ACCOUNTS).map(([k, a]) => `${a.name} ${systemeKey(k, env) ? 'set' : 'not set'}`).join(', ');
+  const resend = configuredKeys(env);
+  const senders = profiles.filter((p) => p.send_from_email).length;
 
   const steps = [
     { id: 'quo', title: 'Inbox connected to Quo', state: settings && settings.webhook_id ? 'done' : 'todo',
@@ -40,7 +45,13 @@ export async function cutoverReport({ keys = [], lists = [] } = {}, env = proces
     { id: 'forms', title: 'MKC Core can take the sites’ forms and bookings', state: (secret || forms) && systeme ? 'done' : 'todo',
       detail: [
         secret || forms ? `Callers can sign in with ${[secret ? 'the CRM’s form secret' : '', forms ? `a forms key${forms.last_used_at ? ` (last used ${when(forms.last_used_at)})` : ''}` : ''].filter(Boolean).join(' or ')}.` : 'Paste FORM_SECRET (and INTAKE_SECRET) into MKC Core’s Vercel settings, or make a forms key under Connections.',
-        systeme ? 'Systeme.io is set up.' : 'Paste SYSTEME_API_KEY (the Jump Tech Group sub-account key) into MKC Core’s Vercel settings.'
+        systeme ? `Systeme.io keys: ${subs}.` : `Paste SYSTEME_API_KEY (the Jump Tech Group sub-account’s key) into MKC Core’s Vercel settings. Systeme.io keys: ${subs}.`
+      ].join(' ') },
+    { id: 'senders', title: 'Emails go out as each person, as the CRM’s did', state: resend.length && senders ? 'done' : 'todo',
+      detail: [
+        resend.length ? `Resend accounts set: ${resend.map((k) => k.account).join(', ')}.` : 'No Resend account keys yet: add each account’s key as RESEND_API_KEY_A, _B… in MKC Core’s Vercel settings.',
+        senders ? `${senders} ${senders === 1 ? 'person has' : 'people have'} a sending address.` : 'Set each person’s sending address on their profile (Sends email as).',
+        'Until then, Message emails go from MKC Core’s address with their name, and replies go to them.'
       ].join(' ') },
     { id: 'switch', title: 'Point the sites and the booking system at MKC Core', state: forms && forms.last_used_at ? 'done' : 'later',
       detail: 'After the lists move: change their addresses to core.mkcworkspace.com/api/lead-activity, /api/booking-created and /api/team-directory. A forms key shows its last use here; the CRM’s secret doesn’t.' },

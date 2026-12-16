@@ -1318,3 +1318,17 @@ a[href^="tel:"] { white-space: nowrap; }
 .badge.ask-approval { background: var(--blue-tint); color: var(--blue-deep); }
 .badge.ask-fyi { background: var(--fill); color: var(--text-2); }
 .badge.run-missed { background: var(--danger-tint); color: var(--danger); margin-left: 6px; }
+
+/* ---------- Profile change requests, time zone, notifications (Dec 15) ---------- */
+.req-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; border-color: var(--warn-tint-2); background: var(--warn-tint); }
+.req-list { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.team-requests .req { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; display: grid; gap: 8px; }
+.req-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.req-diff { margin: 0; }
+.req-diff th { text-align: left; font-weight: 600; white-space: nowrap; width: 1%; padding-right: 12px; }
+.req-diff td { overflow-wrap: anywhere; }
+.req-from { color: var(--dim); text-decoration: line-through; }
+.req-arrow { color: var(--dim); width: 1%; }
+.req-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tz-now { margin: 4px 0 0; font-size: 13.5px; }
+.stack-sm { display: grid; gap: 6px; }

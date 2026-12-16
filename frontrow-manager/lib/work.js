@@ -1,3 +1,4 @@
+import { notify } from './push.js';
 import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } from './core.js';
 
 /* MKC Core — the Work space (task management), first slice.
@@ -572,6 +573,14 @@ export async function createProject(session, body, db = REAL) {
 }
 
 /** A new item. The first status of the project's workflow unless one is given. */
+/** A push to people newly assigned an item by someone else (lib/push.js); never stops the change. */
+async function tellAssigned(session, item, people, project, db) {
+  const others = people.filter((pid) => pid !== session.personId);
+  if (!others.length) return;
+  const by = session.fullName && !String(session.fullName).includes('@') ? session.fullName : 'Someone';
+  await notify(others, { kind: 'work', title: `Assigned to you: ${item.title}`, body: `${by} assigned you this in ${project.name || 'Work'}.`, url: `/#/work/i/${item.id}` }, { db });
+}
+
 export async function createItem(session, body, db = REAL) {
   const { project } = await loadProject(session, body.project, db);
   const title = clean(body.title, 300);
@@ -603,6 +612,7 @@ export async function createItem(session, body, db = REAL) {
   const [item] = await db.insert('core', 'work_items', row);
   for (const pid of people) await db.insert('core', 'work_assignees', { item_id: item.id, person_id: pid });
   await audit(db, session, 'create', item.id, { title, project: project.id });
+  await tellAssigned(session, item, people, project, db);
   return { ...item, assignee_ids: people };
 }
 
@@ -665,6 +675,7 @@ export async function updateItem(session, body, db = REAL) {
     for (const pid of people) if (!have.includes(pid)) await db.insert('core', 'work_assignees', { item_id: item.id, person_id: pid });
     for (const pid of have) if (!people.includes(pid)) await db.remove('core', 'work_assignees', `item_id=eq.${item.id}&person_id=eq.${pid}`);
     await audit(db, session, 'assign', item.id, { from: have, to: people });
+    await tellAssigned(session, item, people.filter((pid) => !have.includes(pid)), project, db);
     return { ...item, assignee_ids: people };
   }
   if (change === 'project') return moveItem(session, item, project, v, db);

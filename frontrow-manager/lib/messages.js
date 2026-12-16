@@ -4,6 +4,7 @@ import { logStamp } from './mirror.js';
 import { askGemini } from './gemini.js';
 import { e164, sendText, quoLineFor } from './people.js';
 import { sendEmail, clientFrom } from './mail.js';
+import { resendKeyFor } from './senders.js';
 import { audit } from './pipeline.js';
 
 /* MKC Core — Message (MK, Dec 15, 2026): the MKC CRM's CRM Actions, Message
@@ -208,13 +209,19 @@ async function deliver(m, db, env, fetchImpl) {
     failed = await sendText({ from: m.from_addr, to: m.to_addr, content: m.body }, env, fetchImpl);
   } else {
     const name = clean(String(m.sender_name || 'MKC').replace(/[<>"@]/g, ''), 80) || 'MKC';
-    const addr = addressOf(clientFrom(env));
     const [p] = m.person_id ? await db.select('core', 'people', `select=email&id=eq.${m.person_id}`) || [] : [];
-    failed = await sendEmail({
-      to: m.to_addr, subject: m.subject || `A note from ${name}`, from: `${name} <${addr}>`, replyTo: p && p.email ? p.email : undefined,
+    const [prof] = m.person_id ? await db.select('core', 'person_profiles', `select=send_from_email&person_id=eq.${m.person_id}`) || [] : [];
+    // As the person's own address when one of MKC's Resend accounts sends from its domain (the CRM's way);
+    // otherwise MKC Core's sender with their name, replies still to them.
+    const own = prof && prof.send_from_email ? await resendKeyFor(prof.send_from_email, env, fetchImpl) : { ok: false };
+    const mail = {
+      to: m.to_addr, subject: m.subject || `A note from ${name}`,
       text: m.body, html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55">${escapeHtml(m.body).replace(/\n/g, '<br>')}</div>`,
       key: `message-${m.id}`
-    }, env, fetchImpl) || '';
+    };
+    failed = own.ok
+      ? await sendEmail({ ...mail, from: `${name} <${prof.send_from_email}>`, apiKey: own.key }, env, fetchImpl) || ''
+      : await sendEmail({ ...mail, from: `${name} <${addressOf(clientFrom(env))}>`, replyTo: p && p.email ? p.email : undefined }, env, fetchImpl) || '';
   }
   const now = new Date().toISOString();
   if (failed) {

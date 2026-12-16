@@ -2,7 +2,7 @@ import { select, insert, patch, remove, json, clean, readJson, originAllowed, EM
 import { requireSession, bootstrapEmails, TOOL, ROLES } from '../lib/auth.js';
 import { requirePower, can } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
-import { teamProfiles, personDetail, saveByAdmin, quoLines } from '../lib/people.js';
+import { teamProfiles, personDetail, saveByAdmin, quoLines, listRequests, decideRequest } from '../lib/people.js';
 
 /* MKC Core's team. Listing is open to anyone who assigns staff to clients
  * (they need the names, positions and phones); granting, changing and
@@ -11,6 +11,8 @@ import { teamProfiles, personDetail, saveByAdmin, quoLines } from '../lib/people
  *   GET                      the team, with each person's profile basics
  *   GET ?personId=           one person's whole profile (super admins, or the person)
  *   GET ?op=quo-lines        the Quo account's numbers, to choose someone's line
+ *   GET ?op=requests         profile changes people asked for (super admins)
+ *   POST {op:'decide', id, decision: approve|decline, note}   one of them decided
  *   PATCH ?personId= {role}  their role
  *   PATCH ?personId= {op:'profile', …}  their profile, organizations and accounts
  * Bootstrap super admins come from an env var and are
@@ -27,6 +29,7 @@ export default route(async (request) => {
     requirePower(session, 'manageTeam', 'Only super admins choose Quo lines.');
     return json(200, await quoLines());
   }
+  if (request.method === 'GET' && url.searchParams.get('op') === 'requests') return json(200, await listRequests(session));
   if (request.method === 'GET' && url.searchParams.has('personId')) {
     return json(200, { person: await personDetail(session, url.searchParams.get('personId')) });
   }
@@ -49,6 +52,11 @@ export default route(async (request) => {
 
   requirePower(session, 'manageTeam', 'Only super admins can change Frontrow Manager access.');
 
+  if (request.method === 'POST' && url.searchParams.get('op') === 'decide') {
+    const { body, error } = await readJson(request, 2000);
+    if (error) return error;
+    return json(200, await decideRequest(session, body));
+  }
   if (request.method === 'POST') {
     const { body, error } = await readJson(request, 2000);
     if (error) return error;

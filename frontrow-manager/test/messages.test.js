@@ -100,6 +100,26 @@ test('Message: an email goes with the sender’s name, replies to their email', 
   assert.match(mail.html, /Hi Robin,<br>A quick idea\./);
 });
 
+test('Message: with a sending address and its Resend account’s key, the email goes as the person’s own address', async () => {
+  const { b } = world();
+  await runMirror({});
+  const { clearSenderCache } = await import('../lib/senders.js');
+  clearSenderCache();
+  b.db['core.person_profiles'][0].send_from_email = 'bea@befortune5.com';
+  process.env.RESEND_API_KEY_A = 're_account_a';
+  try {
+    const ok = await send('/api/messages', post({ op: 'send', record: 'lead1', channel: 'email', to: 'robin@vale.test', subject: 'Quick idea', body: 'Hi Robin' }));
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const mail = b.sent.emails.at(-1);
+    assert.deepEqual([mail.from, mail.reply_to], ['Bea Boss <bea@befortune5.com>', undefined]);
+    assert.equal(b.sent.emailKeys.at(-1), 're_account_a', 'sent with that account’s key');
+    // No key for the domain: MKC Core's sender with their name, as before.
+    b.db['core.person_profiles'][0].send_from_email = 'bea@j-tgroup.com';
+    await send('/api/messages', post({ op: 'send', record: 'lead1', channel: 'email', to: 'robin@vale.test', subject: 'Again', body: 'Hi again' }));
+    assert.equal(b.sent.emails.at(-1).from, 'Bea Boss <team@mkc.test>');
+  } finally { delete process.env.RESEND_API_KEY_A; }
+});
+
 test('Message: scheduled messages wait for the timer, which needs its key; a scheduled one can be cancelled', async () => {
   const { b } = world();
   await runMirror({});

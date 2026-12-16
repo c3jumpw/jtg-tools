@@ -118,6 +118,8 @@ const UNIQUE = {
   'core.inbox_lines': [['number']],
   'core.inbox_line_people': [['number', 'person_id']],
   'core.inbox_items': [['quo_id']],
+  'core.push_subscriptions': [['endpoint']],
+  'core.push_keys': [['id']],
   'core.inbox_settings': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
@@ -533,8 +535,11 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     const href = String(url);
     if (href.startsWith('https://fake.supabase.test/rest/v1/')) return rest(href, { ...init, headers: init.headers || {} });
     if (href.startsWith('https://api.resend.com/')) {
+      // Listing an account's domains (lib/senders.js): the test's resend() answers, else none.
+      if ((init.method || 'GET') === 'GET') return resend ? resend(init, href) : new Response('{"data":[]}', { status: 200 });
       sent.emails.push(JSON.parse(init.body));
-      return resend ? resend(init) : new Response('{"id":"x"}', { status: 200 });
+      (sent.emailKeys = sent.emailKeys || []).push(String((init.headers || {}).Authorization || '').replace(/^Bearer /, ''));
+      return resend ? resend(init, href) : new Response('{"id":"x"}', { status: 200 });
     }
     if (href.startsWith('https://generativelanguage.googleapis.com/')) {
       sent.gemini.push({ url: href, init });
