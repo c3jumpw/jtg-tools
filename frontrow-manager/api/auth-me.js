@@ -68,11 +68,11 @@ export default route(async (request) => {
     } catch (e) { console.error('staff_seen read failed', e.message); }
   }
   // Their theme and the name they go by (My Profile).
-  let profile = { theme: 'sky', knownAs: '' };
+  let profile = { theme: 'sky', knownAs: '', timezone: '' };
   if (session.personId) {
     try {
-      const rows = await select('core', 'person_profiles', `select=theme,known_as&person_id=eq.${session.personId}`);
-      if (rows && rows[0]) profile = { theme: rows[0].theme || 'sky', knownAs: rows[0].known_as || '' };
+      const rows = await select('core', 'person_profiles', `select=theme,known_as,timezone&person_id=eq.${session.personId}`);
+      if (rows && rows[0]) profile = { theme: rows[0].theme || 'sky', knownAs: rows[0].known_as || '', timezone: rows[0].timezone || '' };
     } catch (e) { console.error('person_profiles read failed', e.message); }
   }
   const res = json(200, {
@@ -81,6 +81,8 @@ export default route(async (request) => {
     fullName: session.fullName,
     knownAs: profile.knownAs,
     theme: profile.theme,
+    // Times are shown in this zone (js/people.js applyTimeZone); empty: the browser's.
+    timezone: profile.timezone,
     personId: session.personId,
     role: session.role,
     can: CAN[session.role],

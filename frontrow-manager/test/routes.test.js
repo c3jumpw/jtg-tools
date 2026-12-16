@@ -1011,11 +1011,21 @@ test('team profiles: super admins edit everything (organizations, accounts, Quo 
   assert.equal((await call(team, `/api/team?personId=${P.sup}`, { cookie: as('am') })).status, 403);
   assert.equal((await edit('am', P.sup, { position: 'Boss' })).status, 403);
 
-  // What a person may change about themselves: not their position, but their theme and personal details.
+  // What a person may change about themselves: never their position; their theme at once; their details by asking a super admin.
   const own = await call(profile, '/api/profile', { method: 'PATCH', cookie: as('am'), body: { theme: 'midnight', knownAs: 'Ave', position: 'CEO', personalEmail: 'ave@home.test' } });
   assert.equal(own.status, 200);
-  const after = (await own.json()).person;
-  assert.deepEqual([after.theme, after.knownAs, after.position, after.personalEmail], ['midnight', 'Ave', 'Account Manager', 'ave@home.test']);
+  const asked = await own.json();
+  assert.deepEqual([asked.person.theme, asked.person.knownAs, asked.person.position, asked.person.personalEmail], ['midnight', '', 'Account Manager', ''], 'only the theme saves at once');
+  assert.deepEqual(asked.request.diff.map((d) => [d.label, d.to]), [['Goes by', 'Ave'], ['Personal email', 'ave@home.test']]);
+  const team2 = (await import('../api/team.js')).default;
+  assert.equal((await call(team2, '/api/team?op=requests', { cookie: as('am') })).status, 403);
+  const open = await (await call(team2, '/api/team?op=requests', { cookie: as('boss') })).json();
+  assert.deepEqual(open.requests.map((r) => [r.personId, r.diff.length]), [[P.am, 2]]);
+  const ok = await call(team2, '/api/team?op=decide', { method: 'POST', cookie: as('boss'), body: { id: open.requests[0].id, decision: 'approve' } });
+  assert.equal(ok.status, 200);
+  const after = (await (await call(profile, '/api/profile', { cookie: as('am') })).json()).person;
+  assert.deepEqual([after.theme, after.knownAs, after.position, after.personalEmail, after.request], ['midnight', 'Ave', 'Account Manager', 'ave@home.test', null]);
+  assert.ok(b.db['core.notifications'].some((n) => n.person_id === P.am && n.title === 'Your profile change was approved'));
   const me = await (await call((await import('../api/auth-me.js')).default, '/api/auth-me', { cookie: as('am') })).json();
   assert.equal(me.theme, 'midnight');
   assert.equal((await call(profile, '/api/profile', { method: 'PATCH', cookie: as('am'), body: { theme: 'neon' } })).status, 400);

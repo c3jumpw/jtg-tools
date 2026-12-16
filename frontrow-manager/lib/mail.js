@@ -180,15 +180,17 @@ export function undeliverable(to) {
   return /(^|\.)(invalid|example)$/.test(domain) || /^example\.(com|net|org)$/.test(domain);
 }
 
-export async function sendEmail({ to, subject, html, text, key, from, replyTo }, env = process.env, fetchImpl = fetch) {
+export async function sendEmail({ to, subject, html, text, key, from, replyTo, apiKey }, env = process.env, fetchImpl = fetch) {
   if (undeliverable(to)) return null;
   const sender = from || clientFrom(env);
-  if (!env.RESEND_API_KEY || !sender) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
+  // apiKey: another Resend account's key, for sending as a person's own address (lib/senders.js).
+  const resendKey = apiKey || env.RESEND_API_KEY;
+  if (!resendKey || !sender) return 'Email is not configured (RESEND_API_KEY / FROM_EMAIL).';
   try {
     const res = await fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        Authorization: `Bearer ${resendKey}`,
         'Content-Type': 'application/json',
         ...(key ? { 'Idempotency-Key': key } : {})
       },

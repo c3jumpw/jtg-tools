@@ -1349,6 +1349,88 @@
       "slides": [
         "assistants"
       ]
+    },
+    {
+      "id": "profile-requests",
+      "date": "2026-12-16",
+      "version": "3.53",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Profile changes now go to a super admin for approval",
+      "summary": "When you change your details on My Profile (the name you go by, phones, personal contact, birthday, emergency contact, booking links or the address your emails go out as), a super admin approves it before it's saved. You see what's waiting and can take it back, and you're told when it's decided. Your theme and time zone still save at once.",
+      "details": [
+        "Super admins review changes at the top of Team, field by field, and approve or decline them with a note.",
+        "The number beside Team in the menu shows super admins how many are waiting."
+      ],
+      "slides": [
+        "profile",
+        "team-requests"
+      ]
+    },
+    {
+      "id": "appearance-timezone",
+      "date": "2026-12-16",
+      "version": "3.54",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Appearance: theme and time zone",
+      "summary": "My Profile → Theme is now Appearance, with your time zone beside the theme. Every date and time MKC Core shows you, and the time you pick when scheduling a message, is in your time zone.",
+      "details": [
+        "Daily emails and due days still follow New York time, as the team does."
+      ],
+      "slides": [
+        "themes"
+      ]
+    },
+    {
+      "id": "push-notifications",
+      "date": "2026-12-16",
+      "version": "3.55",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Push notifications on your phone or computer",
+      "summary": "Turn them on in My Profile → Notifications, once per device: texts, calls and voicemails in your Inbox, profile changes and their answers, and Work assigned to you. Choose which kinds you want and send yourself a test.",
+      "details": [
+        "On an iPhone or iPad, add MKC Core to your Home Screen first (Share → Add to Home Screen) and open it from there.",
+        "The push itself carries no text: your device asks MKC Core what to show, with your sign-in."
+      ],
+      "slides": [
+        "profile-notifications"
+      ]
+    },
+    {
+      "id": "email-as-yourself",
+      "date": "2026-12-16",
+      "version": "3.56",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Message emails can go out as your own address",
+      "summary": "Set Sends email as on your profile (like the CRM's MKC Public Email). When one of MKC's Resend accounts can send from that domain, Message emails come from you; otherwise they come from MKC Core's address with your name, and replies still reach you.",
+      "slides": [
+        "sales-message"
+      ]
+    },
+    {
+      "id": "map-database",
+      "date": "2026-12-16",
+      "version": "3.57",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": true,
+      "title": "The system map now explains the database",
+      "summary": "Admin Console → System Map ends with the database: how it's protected, the scheduled jobs, and every table grouped by what it's for, with one line on what each holds. A check keeps it complete as tables are added. Systeme.io now takes a key per sub-account (Jump Tech Group, Unywebs, Mambay Co).",
+      "slides": [
+        "core-cutover"
+      ]
     }
   ]
 }

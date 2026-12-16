@@ -7,6 +7,7 @@ import { askGemini } from './gemini.js';
 import { e164, sendText } from './people.js';
 import { audit } from './pipeline.js';
 import { TOOL } from './auth.js';
+import { notify } from './push.js';
 
 /* MKC Core — Inbox (MK, Dec 15, 2026): the MKC CRM's Activity Inbox and Smart
  * Triage. Quo sends every text, call, call summary and voicemail to
@@ -205,7 +206,7 @@ export async function ingest(event, db = DB) {
     const transcript = clean(r.transcript || '', 3900);
     if (r.callId) {
       const rows = await db.patch('core', 'inbox_items', `quo_id=eq.${encodeURIComponent(r.callId)}`, { kind: 'voicemail', summary: transcript ? `Voicemail: ${transcript}` : 'Voicemail (no transcript yet)', state: 'new' }) || [];
-      if (rows.length) return { stored: true, updated: true };
+      if (rows.length) { await tellPeople(rows[0], db); return { stored: true, updated: true }; }
     }
     const contact = e164(pick(r.from) || sender);
     const line = await lineOf(ctx, pick(r.to) || recipient, db);
@@ -233,7 +234,36 @@ async function store(item, db) {
     if (sent.some((m) => item.body.startsWith(String(m.body).trim().slice(0, 200)))) item.logged_at = new Date().toISOString();
   }
   try { await db.insert('core', 'inbox_items', { ...item, ...(match || {}) }); } catch (e) { if (!/duplicate|23505|409/i.test(String(e && (e.message || e.status)))) throw e; return { stored: false, duplicate: true }; }
+  if (item.direction === 'in') await tellPeople({ ...item, ...(match || {}) }, db);
   return { stored: true, matched: Boolean(match) };
+}
+
+/** A push to whoever this lands with (lib/push.js): the line's owner, people it's shared with, the record's assignees. */
+async function tellPeople(item, db) {
+  try {
+    const ids = new Set();
+    for (const p of await db.select('core', 'person_profiles', `select=person_id&quo_line=eq.${encodeURIComponent(item.line)}`) || []) ids.add(p.person_id);
+    for (const p of await db.select('core', 'inbox_line_people', `select=person_id&number=eq.${encodeURIComponent(item.line)}`) || []) ids.add(p.person_id);
+    let name = '';
+    if (item.clickup_id) {
+      const [t] = await db.select('core', 'tasks', `select=name,assignees&clickup_id=eq.${encodeURIComponent(item.clickup_id)}`) || [];
+      if (t) {
+        name = t.name;
+        const emails = (t.assignees || []).map((a) => String(a.email || '').toLowerCase()).filter(Boolean);
+        if (emails.length) for (const p of await db.select('core', 'people', `select=id,email&email=in.(${emails.map((e) => `"${e.replace(/"/g, '')}"`).join(',')})`) || []) ids.add(p.id);
+      }
+    }
+    if (!ids.size) return;
+    // Only people the Inbox is open to (managers and super admins, for now).
+    const access = await db.select('core', 'tool_access', `select=person_id,role&tool=eq.frontrow&person_id=in.(${[...ids].join(',')})`) || [];
+    const allowed = access.filter((a) => ['manager', 'super_admin'].includes(a.role)).map((a) => a.person_id);
+    if (!allowed.length) return;
+    const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(item.contact);
+    const who = name || (m ? `(${m[1]}) ${m[2]}-${m[3]}` : item.contact);
+    const title = item.kind === 'text' ? `Text from ${who}` : item.kind === 'voicemail' ? `Voicemail from ${who}` : `${item.call_status === 'completed' ? 'Call' : 'Missed call'} from ${who}`;
+    const body = String((item.kind === 'text' ? item.body : item.summary || item.body) || '').replace(/^Voicemail: /, '').slice(0, 200);
+    await notify(allowed, { kind: 'inbox', title, body, url: `/#/inbox/new/${threadKey(item.line, item.contact)}` }, { db });
+  } catch (e) { console.error('inbox push failed', e && e.message); }
 }
 
 /* ---------- who sees what ---------- */

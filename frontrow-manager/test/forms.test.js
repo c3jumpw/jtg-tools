@@ -175,8 +175,12 @@ test('Cut-over checklist: says what MKC Core can see done, and never shows a sec
   const lists = [{ kind: 'crm_leads', home: 'core' }, { kind: 'crm_contacts', home: 'clickup' }, { kind: 'crm_pipeline', home: 'clickup' }, { kind: 'crm_accounts', home: 'clickup' }, { kind: 'crm_tasks', home: 'clickup' }, { kind: 'office_cleanup', home: 'core' }];
   const keys = [{ purpose: 'crm-intake', live: { last_used_at: '2026-12-14T12:00:00Z' } }, { purpose: 'forms', live: null }];
   const r = await cutoverReport({ keys, lists }, { FORM_SECRET: 'shh-very-secret', SYSTEME_API_KEY: '' }, db);
-  assert.deepEqual(r.steps.map((s) => [s.id, s.state]), [['quo', 'done'], ['lines', 'done'], ['links', 'todo'], ['intake', 'done'], ['lists', 'todo'], ['forms', 'todo'], ['switch', 'later'], ['retire', 'later']]);
+  assert.deepEqual(r.steps.map((s) => [s.id, s.state]), [['quo', 'done'], ['lines', 'done'], ['links', 'todo'], ['intake', 'done'], ['lists', 'todo'], ['forms', 'todo'], ['senders', 'todo'], ['switch', 'later'], ['retire', 'later']]);
   assert.equal(r.done, 3);
   assert.match(r.steps.find((s) => s.id === 'lists').detail, /^1 of 5 moved; still in ClickUp: Contacts, Pipeline, Accounts, Master CRM Tasks\./);
-  assert.ok(!JSON.stringify(r).includes('shh-very-secret'));
+  assert.match(r.steps.find((s) => s.id === 'forms').detail, /Systeme\.io keys: Jump Tech Group not set, Unywebs not set, Mambay Co not set\.$/);
+  const ready = await cutoverReport({ keys, lists }, { SYSTEME_API_KEY: 'jtg', SYSTEME_API_KEY_MAMBAYCO: 'mc', RESEND_API_KEY_A: 're_a' }, { select: async (s, t) => (t === 'person_profiles' ? [{ person_id: 'a', send_from_email: 'mk@befortune5.com' }] : []) });
+  assert.match(ready.steps.find((s) => s.id === 'forms').detail, /Systeme\.io keys: Jump Tech Group set, Unywebs not set, Mambay Co set\.$/);
+  assert.equal(ready.steps.find((s) => s.id === 'senders').state, 'done');
+  assert.ok(!JSON.stringify([r, ready]).match(/shh-very-secret|re_a|"jtg"|"mc"/));
 });

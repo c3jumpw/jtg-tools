@@ -3,7 +3,7 @@ import { select, insert, patch, json, clean, cleanBlock, UUID_RE } from './core.
 import { keyMatches } from './api-keys.js';
 import { TOOL } from './auth.js';
 import { intakeActivity } from './crm-intake.js';
-import { ACTIONS, catalog, describe, findBrand, tagName } from './forms-catalog.js';
+import { ACTIONS, catalog, describe, findBrand, tagName, systemeAccountOf } from './forms-catalog.js';
 import { runSysteme } from './systeme.js';
 
 /* MKC Core — the doors the JTG sites and the booking system use, moved from
@@ -164,7 +164,7 @@ export async function leadActivity(body, { env = process.env, fetchImpl = fetch,
       op: 'activity', ref, person, comment: lines.join('\n'), lead_note: `First came in through ${tag} on ${date}.`,
       ctx: { branch: brand.branch, sub_branch: brand.subBranch || '', contact_type: action.contactType, lead_source: action.leadSource, notes: `${brand.name} · ${action.label} on ${date}${page ? ` via ${page}` : ''}`, optin: `${tag} (${date})`, when: when.toISOString() }
     }, db),
-    runSysteme({ person, tag, lastAction: `${tag} (${date}): ${description}` }, { env, fetchImpl })
+    runSysteme({ person, tag, lastAction: `${tag} (${date}): ${description}` }, { env, fetchImpl, account: systemeAccountOf(brand) })
   ]);
   return answer(crm.ok || systeme.ok ? 200 : 502, { ok: Boolean(crm.ok && systeme.ok), tag, crm, systeme });
 }
@@ -214,7 +214,7 @@ export async function bookingCreated(body, { env = process.env, fetchImpl = fetc
   }, db);
   if (!r.ok) return fail(r.code === 'clickup' ? 503 : 502, r.error);
   if (r.replay) return answer(200, { action: r.action, entryId: r.entryId, entryType: r.entryType, entryName: r.entryName });
-  const systeme = await runSysteme({ person: { email, firstName, lastName, phone, company }, tag, lastAction: `${tag} (${date}): ${describe(brand, booked)} ${topic} on ${when}.` }, { env, fetchImpl });
+  const systeme = await runSysteme({ person: { email, firstName, lastName, phone, company }, tag, lastAction: `${tag} (${date}): ${describe(brand, booked)} ${topic} on ${when}.` }, { env, fetchImpl, account: systemeAccountOf(brand) });
   const warnings = [...(r.warnings || [])];
   if (r.fields && r.fields.failed && r.fields.failed.length) warnings.push(`these CRM fields could not be set: ${r.fields.failed.join(', ')}`);
   if (!systeme.ok) warnings.push(`Systeme.io was not updated (${systeme.error})`);

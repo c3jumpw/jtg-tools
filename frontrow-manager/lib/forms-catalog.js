@@ -6,7 +6,10 @@
  * description and the CRM fields it sets can't drift apart.
  *
  * Tag names are "<BRAND> · <Action>", e.g. "BMS · Brand brief started". Brand
- * codes are the CRM's Sub-Branch codes. Systeme.io tags have no description,
+ * codes are the CRM's Sub-Branch codes. Each brand's contacts go to one
+ * Systeme.io sub-account (lib/systeme.js): every brand here is Jump Tech
+ * Group's for now; a Unywebs or Mambay Co brand adds systeme: 'UNYWEBS' or
+ * 'MAMBAYCO'. Systeme.io tags have no description,
  * so each tag's descriptor lives here, is written on the contact as its "Last
  * action", and is served by GET /api/lead-activity?catalog=1. */
 
@@ -37,6 +40,9 @@ export const ACTIONS = {
   design_request: { label: 'Design request', description: 'Requested a design from {brand} through the "Tell us about it" form.', leadSource: 'inquiry', contactType: 'potential client' },
   updates_signup: { label: 'Updates sign-up', description: 'Signed up for {brand} updates and news.', leadSource: 'opted-in', contactType: 'supporter' }
 };
+
+/** The Systeme.io sub-account a brand's contacts go to. */
+export const systemeAccountOf = (brand) => brand.systeme || 'JTG';
 
 export const tagName = (brand, action) => `${brand.code} · ${action.label}`;
 export const describe = (brand, action) => action.description.replace('{brand}', brand.name).replace('{site}', brand.site);

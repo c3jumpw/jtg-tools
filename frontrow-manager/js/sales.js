@@ -8,6 +8,7 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { zonedToIso } from './people.js';
 import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { titleCase } from './text.js';
@@ -684,7 +685,7 @@ async function messageDialog(x, r) {
     onSubmit: async () => {
       const [ch, to] = toSel.value.split('|');
       if (later.checked && !when.value) { when.focus(); throw new Error('Choose when to send it.'); }
-      const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, template: templateId || null, label, send_at: later.checked ? new Date(when.value).toISOString() : null } });
+      const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, template: templateId || null, label, send_at: later.checked ? zonedToIso(when.value) : null } });
       x.toast(res.status === 'scheduled' ? `Scheduled for ${new Date(res.send_at).toLocaleString()}.` : `${ch === 'text' ? 'Texted' : 'Emailed'} ${to}. Logged on the record.`);
       x.renderApp();
     }

@@ -185,6 +185,18 @@ test('system map: every route and outside service in the code is on it', async (
   }
 });
 
+test('system map: every table the migrations make is described in its database section', async () => {
+  const { DATA, renderMapPage } = await import('../api/_system-map.js');
+  const sqlDir = new URL('../sql/', import.meta.url).pathname;
+  const made = new Set();
+  for (const f of readdirSync(sqlDir).filter((x) => x.endsWith('.sql'))) {
+    for (const m of readFileSync(`${sqlDir}${f}`, 'utf8').matchAll(/create table (?:if not exists )?([a-z_]+\.[a-z_]+)/g)) made.add(m[1]);
+  }
+  const described = new Set(DATA.groups.flatMap((g) => g.tables.flatMap(([names]) => names.split(/,\s*/))));
+  for (const t of made) assert.ok(described.has(t), `${t} is made in sql/ but isn't described in DATA (api/_system-map.js)`);
+  assert.match(renderMapPage(), /<h3>What’s stored where<\/h3>/);
+});
+
 test('writing help: the team level picks the model; super admins set it and test the key', async () => {
   const b = world(async (href, init) => {
     if (init && init.method === 'POST') return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '1. Bookings up 20% in November\n2. "November: a record month"\n3. Your November results' }] } }] }), { status: 200 });

@@ -12,7 +12,7 @@ import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
 import { icon } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
-import { viewPerson, applyTheme, avatar } from './people.js';
+import { viewPerson, applyTheme, applyTimeZone, avatar } from './people.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
 import { viewAssistants } from './assistants.js';
@@ -325,6 +325,7 @@ async function boot() {
     if (me && me.authenticated) {
       state.me = me;
       applyTheme(me.theme);
+      applyTimeZone(me.timezone);
       await loadOrgs().catch(() => null);
       // Came from the CRM's "Add to Frontrow" while signed out: go there now.
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
@@ -507,6 +508,7 @@ function renderApp() {
   const fab = rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-fab', 'aria-label': 'Capture', onclick: () => captureDialog(WORK_KIT) }, icon('capture', 24)) : null;
   fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs, fab]));
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
+  if (isSuper()) showTeamCount();
 
   const seq = ++state.renderSeq;
   const views = {
@@ -540,6 +542,21 @@ function renderApp() {
 }
 
 const stale = (seq) => seq !== state.renderSeq;
+
+/* Team's count beside its menu item, for super admins: profile changes waiting for them. */
+const teamBadge = { at: 0, n: 0, asking: null };
+function paintTeamCount() {
+  for (const a of document.querySelectorAll('[data-nav="team"]')) {
+    const old = a.querySelector('.nav-count');
+    if (old) old.remove();
+    if (teamBadge.n) a.appendChild(h('span', { class: 'nav-count', 'aria-label': `${teamBadge.n} to review` }, String(teamBadge.n)));
+  }
+}
+function showTeamCount() {
+  paintTeamCount();
+  if (Date.now() - teamBadge.at < 120000 || teamBadge.asking) return;
+  teamBadge.asking = api('/api/team?op=requests').then((d) => { teamBadge.n = (d.requests || []).length; }).catch(() => null).finally(() => { teamBadge.at = Date.now(); teamBadge.asking = null; paintTeamCount(); });
+}
 
 /* The Inbox's count beside its menu item: threads waiting on you, asked for at most once a minute. */
 const inboxBadge = { at: 0, n: 0, asking: null };
@@ -593,6 +610,7 @@ function moreSheet(items, active, inConsole) {
   document.body.appendChild(back);
   document.addEventListener('keydown', onKey);
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
+  if (isSuper()) showTeamCount();
   const first = sheet.querySelector('a[aria-current=page]') || sheet.querySelector('a');
   if (first) first.focus();
 }
@@ -2206,8 +2224,39 @@ async function viewTeam(main, seq) {
     }
   }, '+ Add team member')] : [];
 
+  // Profile changes people asked for (lib/people.js): super admins approve or decline them here.
+  let requests = [];
+  if (isSuper()) { try { requests = (await api('/api/team?op=requests')).requests || []; } catch { /* the rest of Team still shows */ } }
+  if (stale(seq)) return;
+  if (isSuper()) { teamBadge.n = requests.length; teamBadge.at = Date.now(); }
+  const decide = (r, decision) => {
+    const note = h('textarea', { rows: 2, maxlength: 500, placeholder: decision === 'decline' ? 'Why, so they know (optional)' : 'A note for them (optional)' });
+    modal({
+      title: `${decision === 'approve' ? 'Approve' : 'Decline'} ${r.name}’s change?`,
+      sub: decision === 'approve' ? 'Saves these on their profile now. They’re told it was approved.' : 'Nothing on their profile changes. They’re told it was declined.',
+      body: [field('Note', note, null, '(optional)')],
+      submitLabel: decision === 'approve' ? 'Approve' : 'Decline', submitClass: decision === 'approve' ? 'btn-primary' : 'btn-danger',
+      onSubmit: async () => { await api('/api/team?op=decide', { method: 'POST', body: { id: r.id, decision, note: note.value } }); teamBadge.at = 0; toast(decision === 'approve' ? 'Approved and saved.' : 'Declined.'); renderApp(); }
+    });
+  };
+  const shown = (v) => (v === '' || v === null || v === undefined ? h('span', { class: 'muted' }, '(empty)') : String(v));
+  const requestsCard = requests.length ? h('section', { class: 'card team-requests', 'data-tour': 'team-requests' }, [
+    h('h2', {}, `Profile changes to review (${requests.length})`),
+    h('p', { class: 'sub' }, 'Managers and team members ask; nothing changes on their profile until a super admin approves.'),
+    ...requests.map((r) => h('div', { class: 'req' }, [
+      h('div', { class: 'req-head' }, [avatar(PEOPLE_KIT, r.name, r.personId, 'sm'), h('b', {}, r.name), h('span', { class: 'muted' }, ` · asked ${fmtDate(r.requestedAt)}`)]),
+      h('table', { class: 'data req-diff' }, h('tbody', {}, r.diff.map((d) => h('tr', {}, [h('th', { scope: 'row' }, d.label), h('td', { class: 'req-from' }, shown(d.from)), h('td', { class: 'req-arrow', 'aria-hidden': 'true' }, '→'), h('td', {}, shown(d.to))])))),
+      h('div', { class: 'req-actions' }, [
+        h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => decide(r, 'approve') }, 'Approve'),
+        h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => decide(r, 'decline') }, 'Decline'),
+        h('a', { class: 'btn btn-link btn-sm', href: `#/team/${r.personId}` }, 'Open Their Profile')
+      ])
+    ]))
+  ]) : null;
+
   fill(main, 
     pageHead('Team', isSuper() ? 'Who can use MKC Core and what each role can do. Open someone to edit their profile, organizations, accounts and HR details.' : 'Who can use MKC Core, and what each role can do.', actions),
+    requestsCard,
     h('div', { class: 'card', style: 'padding:6px 8px' }, team.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
       h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)

@@ -13,6 +13,7 @@ const app = readFileSync(`${ROOT}js/app.js`, 'utf8');
 const sales = readFileSync(`${ROOT}js/sales.js`, 'utf8');
 const inbox = readFileSync(`${ROOT}js/inbox.js`, 'utf8');
 const mywork = readFileSync(`${ROOT}js/mywork.js`, 'utf8');
+const people = readFileSync(`${ROOT}js/people.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -53,7 +54,9 @@ const need = [
   ...(mywork.includes("'data-tour': 'mywork-sales'") ? ['mywork-sales'] : []),
   ...(sales.includes("'data-tour': 'sales-link'") ? ['sales-link'] : []),
   ...(sales.includes("'data-tour': 'sales-conversations'") ? ['sales-conversations'] : []),
-  ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : [])
+  ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : []),
+  ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
+  ...(people.includes("'profile-notifications'") ? ['profile-notifications'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);

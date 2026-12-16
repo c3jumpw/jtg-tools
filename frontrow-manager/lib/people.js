@@ -26,7 +26,7 @@ export const THEMES = ['sky', 'midnight', 'sand'];
 export const EMPLOYMENT = ['full_time', 'part_time', 'contractor', 'intern', 'volunteer'];
 export const STATUSES = ['active', 'on_leave', 'former'];
 
-const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,updated_at,intro_call_link,discovery_call_link,walkthrough_call_link';
+const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,updated_at,intro_call_link,discovery_call_link,walkthrough_call_link,send_from_email,notify';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BIRTHDAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 const TZ = /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
@@ -130,9 +130,13 @@ export async function personDetail(session, personId, db = DB) {
     birthday: p.birthday || '', timezone: p.timezone || '',
     emergency: { name: p.emergency_name || '', phone: p.emergency_phone || '', relation: p.emergency_relation || '' },
     links: { intro: p.intro_call_link || '', discovery: p.discovery_call_link || '', walkthrough: p.walkthrough_call_link || '' },
+    sendFrom: p.send_from_email || '',
     theme: p.theme || 'sky', updatedAt: p.updated_at || null
   };
   if (admin) out.hrNotes = p.hr_notes || '';
+  // A change they asked for that a super admin hasn't decided yet (lib/people.js requests).
+  const [req] = await db.select('core', 'profile_requests', `select=id,diff,requested_at&person_id=eq.${personId}&status=eq.pending`) || [];
+  out.request = req ? { id: req.id, diff: req.diff || [], requestedAt: req.requested_at } : null;
   return out;
 }
 
@@ -194,16 +198,136 @@ async function upsertProfile(personId, row, by, db) {
   await db.insert('core', 'person_profiles', { person_id: personId, ...row, updated_at: new Date().toISOString(), updated_by: by || null }, { onConflict: 'person_id' });
 }
 
-/** A person changing their own profile: name they go by, phone, personal details, theme. */
-export async function saveOwn(session, b, db = DB) {
-  if (!session.personId) throw json(400, { error: 'Your profile isn’t set up yet. Sign out and back in.' });
+/* ---- changes a person asks for (MK, Dec 15: "should send a request to super admins for approval") ---- */
+
+// What each profile column is called, for the request a super admin reads.
+const ASK_LABEL = {
+  phone: 'Work phone', known_as: 'Goes by', personal_email: 'Personal email', personal_phone: 'Personal phone', birthday: 'Birthday',
+  emergency_name: 'Emergency contact', emergency_phone: 'Emergency contact phone', emergency_relation: 'Emergency contact relationship',
+  intro_call_link: 'Intro call link', discovery_call_link: 'Discovery call link', walkthrough_call_link: 'Walkthrough call link', send_from_email: 'Sends email as'
+};
+// Preferences: saved at once, never asked for.
+const PREFS = ['theme', 'timezone'];
+
+/** The checked columns a body would change (profile columns, plus phone for core.people). */
+function askedColumns(b) {
   const row = ownFields(b);
-  if ('phone' in b) await db.patch('core', 'people', `id=eq.${session.personId}`, { phone: checkPhone(b.phone, 'Work phone'), updated_at: new Date().toISOString() });
-  await upsertProfile(session.personId, row, session.personId, db);
-  // Changing only the theme isn't worth a line in the audit log.
-  const keys = Object.keys(row).filter((k) => k !== 'theme').concat('phone' in b ? ['phone'] : []);
-  if (keys.length) await audit(session, 'profile.update', session.personId, { fields: keys }, db);
-  return personDetail(session, session.personId, db);
+  for (const k of PREFS) delete row[k];
+  if ('phone' in b) row.phone = checkPhone(b.phone, 'Work phone');
+  if ('sendFrom' in b) {
+    const e = clean(b.sendFrom, 200).toLowerCase();
+    if (e && !EMAIL_RE.test(e)) bad('Sends email as: type an address like name@befortune5.com.');
+    row.send_from_email = e || null;
+  }
+  return row;
+}
+
+async function currentColumns(personId, db) {
+  const [person] = await db.select('core', 'people', `select=phone&id=eq.${personId}`) || [];
+  const p = (await profilesOf([personId], db)).get(personId) || {};
+  return { ...p, phone: (person && person.phone) || null };
+}
+
+/** Only what's different from now, as { changes, diff }. */
+function differences(cols, now) {
+  const changes = {}, diff = [];
+  for (const [col, v] of Object.entries(cols)) {
+    if ((now[col] ?? null) === (v ?? null)) continue;
+    changes[col] = v ?? null;
+    diff.push({ field: col, label: ASK_LABEL[col] || col, from: now[col] ?? '', to: v ?? '' });
+  }
+  return { changes, diff };
+}
+
+/** Writes approved columns: phone on core.people, the rest on the profile. */
+async function applyColumns(personId, changes, by, db) {
+  const { phone, ...rest } = changes;
+  if ('phone' in changes) await db.patch('core', 'people', `id=eq.${personId}`, { phone: phone ?? null, updated_at: new Date().toISOString() });
+  await upsertProfile(personId, rest, by, db);
+}
+
+/** Tells someone by push and email; never stops what caused it. */
+async function tell(personIds, { title, intro, url, kind }, env, db) {
+  try {
+    const { notify } = await import('./push.js');
+    await notify(personIds, { kind, title, body: intro, url }, { db, env });
+    const { sendEmail, staffEmail } = await import('./mail.js');
+    const { managerUrl } = await import('./notify.js');
+    const people = personIds.length ? await db.select('core', 'people', `select=email&id=in.(${personIds.join(',')})&active=eq.true`) || [] : [];
+    for (const p of people) {
+      if (!p.email) continue;
+      await sendEmail({ to: p.email, ...staffEmail({ title, intro, url: `${managerUrl(env)}/${url.replace(/^\//, '')}`, label: 'Open MKC Core' }, env), from: env.STAFF_FROM_EMAIL || env.FROM_EMAIL }, env);
+    }
+  } catch (e) { console.error('tell failed', e && e.message); }
+}
+
+/** A person changing their own profile. Preferences save at once; details go to super admins as a request. */
+export async function saveOwn(session, b, db = DB, env = process.env) {
+  if (!session.personId) throw json(400, { error: 'Your profile isn’t set up yet. Sign out and back in.' });
+  const me = session.personId;
+  const superAdmin = session.realRole === 'super_admin' && !session.previewing;
+  const prefs = ownFields(Object.fromEntries(PREFS.filter((k) => k in b).map((k) => [k, b[k]])));
+  const cols = askedColumns(Object.fromEntries(Object.entries(b).filter(([k]) => !PREFS.includes(k))));
+  await upsertProfile(me, prefs, me, db);
+  const { changes, diff } = differences(cols, await currentColumns(me, db));
+  if (superAdmin) {
+    // Super admins approve changes, including their own.
+    if (diff.length) { await applyColumns(me, changes, me, db); await audit(session, 'profile.update', me, { fields: Object.keys(changes) }, db); }
+    return { person: await personDetail(session, me, db), request: null };
+  }
+  if (!diff.length) {
+    if (!Object.keys(prefs).length && Object.keys(cols).length) bad('Nothing changed.');
+    return { person: await personDetail(session, me, db), request: null };
+  }
+  // One open request per person: asking again adds to it.
+  const [open] = await db.select('core', 'profile_requests', `select=id,changes&person_id=eq.${me}&status=eq.pending`) || [];
+  const merged = differences({ ...((open && open.changes) || {}), ...changes }, await currentColumns(me, db));
+  let id;
+  if (open) { await db.patch('core', 'profile_requests', `id=eq.${open.id}`, { changes: merged.changes, diff: merged.diff, requested_at: new Date().toISOString() }); id = open.id; }
+  else { const [row] = await db.insert('core', 'profile_requests', [{ person_id: me, status: 'pending', changes: merged.changes, diff: merged.diff, requested_at: new Date().toISOString() }]) || []; id = row && row.id; }
+  await audit(session, 'profile.request', me, { fields: Object.keys(merged.changes) }, db);
+  const { superAdminIds } = await import('./push.js');
+  const name = session.fullName || session.email;
+  await tell((await superAdminIds(db, env)).filter((x) => x !== me), { kind: 'requests', title: `Profile change to review: ${name}`, intro: `${name} asked to change: ${merged.diff.map((d) => d.label).join(', ')}. Approve or decline it in Team.`, url: '/#/team' }, env, db);
+  return { person: await personDetail(session, me, db), request: { id, diff: merged.diff } };
+}
+
+/** Takes back your own open request. */
+export async function cancelRequest(session, db = DB) {
+  await db.patch('core', 'profile_requests', `person_id=eq.${session.personId}&status=eq.pending`, { status: 'cancelled', decided_at: new Date().toISOString() });
+  return { person: await personDetail(session, session.personId, db) };
+}
+
+/** Super admins: the open requests, oldest first. */
+export async function listRequests(session, db = DB) {
+  if (session.realRole !== 'super_admin' || session.previewing) throw json(403, { error: 'Only super admins review profile changes.' });
+  const rows = await db.select('core', 'profile_requests', 'select=id,person_id,diff,requested_at&status=eq.pending&order=requested_at.asc') || [];
+  const people = rows.length ? await db.select('core', 'people', `select=id,full_name,email&id=in.(${[...new Set(rows.map((r) => r.person_id))].join(',')})`) || [] : [];
+  const by = new Map(people.map((p) => [p.id, p]));
+  return { requests: rows.map((r) => ({ id: r.id, personId: r.person_id, name: (by.get(r.person_id) || {}).full_name || (by.get(r.person_id) || {}).email || 'Someone', diff: r.diff || [], requestedAt: r.requested_at })) };
+}
+
+/** Super admins approve (the changes are saved) or decline (with a note); the person hears either way. */
+export async function decideRequest(session, b, db = DB, env = process.env) {
+  if (session.realRole !== 'super_admin' || session.previewing) throw json(403, { error: 'Only super admins review profile changes.' });
+  if (!UUID_RE.test(String(b.id || ''))) bad('Choose a request.');
+  const decision = b.decision === 'approve' ? 'approved' : b.decision === 'decline' ? 'declined' : null;
+  if (!decision) bad('Approve or decline it.');
+  const [req] = await db.select('core', 'profile_requests', `select=id,person_id,changes,diff,status&id=eq.${b.id}`) || [];
+  if (!req) throw json(404, { error: 'That request is gone.' });
+  if (req.status !== 'pending') throw json(409, { error: 'Someone already decided that one.' });
+  const note = clean(b.note, 500) || null;
+  if (decision === 'approved') {
+    // Checked when they asked; saved now.
+    await applyColumns(req.person_id, req.changes || {}, session.personId, db);
+  }
+  await db.patch('core', 'profile_requests', `id=eq.${req.id}`, { status: decision, note, decided_by: session.personId || null, decided_at: new Date().toISOString() });
+  await audit(session, `profile.request_${decision}`, req.person_id, { fields: Object.keys(req.changes || {}) }, db);
+  const labels = (req.diff || []).map((d) => d.label).join(', ');
+  await tell([req.person_id], decision === 'approved'
+    ? { kind: 'requests', title: 'Your profile change was approved', intro: `Saved: ${labels}.`, url: '/#/profile/details' }
+    : { kind: 'requests', title: 'Your profile change was declined', intro: `Not saved: ${labels}.${note ? ` Note: ${note}` : ''}`, url: '/#/profile/details' }, env, db);
+  return { done: true, status: decision };
 }
 
 /** A super admin changing anyone's profile, organizations and accounts. */
@@ -254,6 +378,11 @@ export async function saveByAdmin(session, personId, b, db = DB) {
 
   // core.person_profiles.
   const row = ownFields(b);
+  if ('sendFrom' in b) {
+    const e = clean(b.sendFrom, 200).toLowerCase();
+    if (e && !EMAIL_RE.test(e)) bad('Sends email as: type an address like name@befortune5.com.');
+    row.send_from_email = e || null;
+  }
   if ('position' in b) row.position = opt(b.position, 80);
   if ('department' in b) row.department = opt(b.department, 60);
   if ('employmentType' in b) {
