@@ -1,4 +1,4 @@
-import { select, insert, patch, remove, json, clean, cleanBlock, UUID_RE } from './core.js';
+import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } from './core.js';
 
 /* MKC Core — the Work space (task management), first slice.
  *
@@ -21,7 +21,7 @@ import { select, insert, patch, remove, json, clean, cleanBlock, UUID_RE } from 
  * can pass a fake; routes use the real one.
  */
 
-const REAL = { select, insert, patch, remove };
+const REAL = { select, insert, patch, remove, rpc };
 
 /** Workflow templates. type: open | active | done | closed. */
 export const WORKFLOWS = {
@@ -211,6 +211,12 @@ export function nextDate(iso, every, hasTime = false) {
   return new Date(back).toISOString();
 }
 
+/** The next one's fields: the same, minus a missed run's marks (sql/025), naming the one it follows. */
+function nextFields(fields, id) {
+  const { run_missed, archived_missed, ...rest } = fields || {}; // eslint-disable-line no-unused-vars
+  return { ...rest, repeat_of: id };
+}
+
 /** The dates of the next one of a repeating item. An office duty (fields.office_duty) skips the
  *  dates already gone by, so a missed run doesn't leave the next one in the past. */
 export function nextDates(item, now = Date.now()) {
@@ -318,10 +324,22 @@ export async function projectItems(session, projectId, db = REAL) {
   return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
 }
 
+const COMMENT_COLS = 'id,author_person_id,author_name,body,is_log,created_at';
+// sql/025: a comment's kind (update, fyi, question, approval, answer, system), headline, bullets and MK's answer.
+const FEED_COLS = `${COMMENT_COLS},kind,bot,headline,bullets,about,deadline,state,parent_id,answer,answered_by,answered_at,answer_source`;
+async function commentsOf(itemId, db) {
+  try {
+    return await db.select('core', 'work_comments', `select=${FEED_COLS}&item_id=eq.${itemId}&order=created_at.asc&limit=200`) || [];
+  } catch (e) {
+    if (!(e && e.status === 400 && /column/i.test(String(e.body || e.message || '')))) throw e;
+    return await db.select('core', 'work_comments', `select=${COMMENT_COLS}&item_id=eq.${itemId}&order=created_at.asc&limit=200`) || [];
+  }
+}
+
 /** One item with its comments, links and assignees. */
 export async function itemDetail(session, itemId, db = REAL) {
   const { item, project, space } = await loadItem(session, itemId, db);
-  const comments = await db.select('core', 'work_comments', `select=id,author_person_id,author_name,body,is_log,created_at&item_id=eq.${item.id}&order=created_at.asc&limit=200`) || [];
+  const comments = await commentsOf(item.id, db);
   const links = await db.select('core', 'work_links', `select=id,core_task_id,company_id,other_item_id,relation,created_at&item_id=eq.${item.id}`) || [];
   const taskIds = links.map((l) => l.core_task_id).filter(Boolean);
   const records = taskIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,status,url,list_id&id=in.(${taskIds.join(',')})`) || [] : [];
@@ -713,7 +731,7 @@ export async function makeNext(item, project, db = REAL, { personId = null } = {
   const [next] = await db.insert('core', 'work_items', {
     project_id: item.project_id, parent_id: item.parent_id || null, title: item.title, body: item.body || '', ...statusFields(first),
     priority: item.priority || null, ...nextDates(item), due_has_time: Boolean(item.due_has_time),
-    tags: (item.tags || []).filter((t) => t !== 'waiting-on-mk'), fields: { ...(item.fields || {}), repeat_of: item.id }, time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence,
+    tags: (item.tags || []).filter((t) => t !== 'waiting-on-mk'), fields: nextFields(item.fields, item.id), time_estimate_min: item.time_estimate_min ?? null, recurrence: item.recurrence,
     sort: item.sort || 0, source: 'native', clickup_id: null, archived: false, created_by: personId || null
   });
   const who = await db.select('core', 'work_assignees', `select=person_id&item_id=eq.${item.id}`) || [];
@@ -833,6 +851,31 @@ export async function addComment(session, body, db = REAL) {
   const [row] = await db.insert('core', 'work_comments', { item_id: item.id, author_person_id: session.personId || null, author_name: clean(session.fullName || session.email, 120), body: text, is_log: /^\[LOG\]/.test(text) });
   await audit(db, session, 'comment', item.id, {});
   return row;
+}
+
+const ANSWERS = ['answer', 'approve', 'deny', 'skip', 'resolve'];
+/**
+ * MK's answer to an assistant's question or approval on an item (sql/025):
+ * core.office_answer records who, when, what, and that it came from MKC Core.
+ */
+export async function answerComment(session, body, db = REAL) {
+  const { item } = await loadItem(session, body.id, db);
+  const qid = String(body.question || '');
+  if (!UUID_RE.test(qid)) throw bad('Which question?');
+  const [c] = await db.select('core', 'work_comments', `select=id,item_id,kind,state&id=eq.${qid}`) || [];
+  if (!c || c.item_id !== item.id || !['question', 'approval'].includes(c.kind)) throw bad('That isn’t a question on this item.');
+  const action = String(body.action || 'answer').toLowerCase();
+  if (!ANSWERS.includes(action)) throw bad(`An answer is ${ANSWERS.join(', ')}.`);
+  const text = cleanBlock(String(body.text || ''), 4000).trim();
+  if (action === 'answer' && !text) throw bad('Write the answer first.');
+  let out;
+  try {
+    out = await db.rpc('core', 'office_answer', { p_id: qid, p_answer: text || null, p_source: 'core', p_action: action });
+  } catch (e) {
+    const said = String((e && (e.body || e.message)) || '').match(/office: ([^"\\]+)/);
+    throw bad(said ? said[1].trim() : 'MKC Core did not take the answer.');
+  }
+  return { done: Boolean(out && out.ok), already: Boolean(out && out.already), state: (out && out.state) || null };
 }
 
 /** Links an item to a CRM record (core.tasks id), a Frontrow client or another item. */

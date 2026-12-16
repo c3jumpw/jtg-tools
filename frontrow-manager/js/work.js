@@ -624,7 +624,7 @@ async function viewProject(main, seq, x, id, openId) {
       input.select();
     };
     const pencil = h('button', { type: 'button', class: 'wk-rename', 'aria-label': `Rename ${i.title}`, title: 'Rename', onclick: edit }, '✎');
-    fill(wrap, link, pencil);
+    fill(wrap, link, runMissed(i) ? badge('Run missed', 'run-missed') : null, pencil);
     return wrap;
   }
 
@@ -1098,10 +1098,12 @@ async function viewItem(main, seq, x, id, panel = null) {
     ]))) : h('p', { class: 'muted' }, 'No CRM records or clients linked yet.')
   ]);
 
+  // Activity, newest first (sql/025): each finding is its own comment; MK's answer folds into its question.
+  const shownComments = d.comments.filter((c) => !(c.kind === 'answer' && c.parent_id && d.comments.some((p) => p.id === c.parent_id))).slice().reverse();
   const comments = h('section', { class: 'card', 'aria-labelledby': 'wk-com' }, [
-    h('h2', { id: 'wk-com' }, `Comments (${d.comments.length})`),
-    h('div', { class: 'thread' }, d.comments.map((c) => h('div', { class: 'tmsg' }, [h('div', { class: 'tmsg-who' }, `${c.author_name || 'Someone'} · ${fmtDate(c.created_at)}`), h('div', {}, c.body)]))),
-    inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true)
+    h('h2', { id: 'wk-com' }, `Activity (${shownComments.length})`),
+    inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true),
+    h('div', { class: 'thread' }, shownComments.map((c) => feedEntry(x, i, c)))
   ]);
 
   // The title: click it (or Enter on it) to rename in place.
@@ -1182,6 +1184,54 @@ function moveItemDialog(x, i, d) {
       location.hash = `#/work/p/${to.value}/${i.id}`;
     }
   });
+}
+
+const ASK_TAG = { question: 'Question', approval: 'Approval', fyi: 'FYI' };
+const ANSWERED = { answered: 'Answered', approved: 'Approved', denied: 'Denied', skipped: 'Skipped', resolved: 'Resolved' };
+const VIA = { office: 'the office', duet: 'Claude Duet', core: 'MKC Core' };
+/** One comment in an item's activity: who, when, its tag, a bold headline and up to 3 bullets; buttons when it waits on MK. */
+function feedEntry(x, i, c) {
+  const { h, badge } = x;
+  const fmtDate = (iso) => x.fmtDate(iso, true);
+  const who = h('div', { class: 'tmsg-who' }, [h('b', {}, c.author_name || 'Someone'), h('span', {}, fmtDate(c.created_at)),
+    ASK_TAG[c.kind] ? badge(ASK_TAG[c.kind], `ask-${c.kind}`) : null]);
+  if (!c.headline) return h('div', { class: 'tmsg' }, [who, h('p', {}, c.body)]);
+  const lines = [h('p', { class: 'feed-head' }, h('b', {}, c.headline))];
+  const bullets = Array.isArray(c.bullets) ? c.bullets.slice(0, 3) : [];
+  if (bullets.length) lines.push(h('ul', { class: 'feed-bullets' }, bullets.map((b) => h('li', {}, b))));
+  else if (c.body && c.body.trim() !== c.headline) lines.push(h('details', { class: 'feed-more' }, [h('summary', {}, 'Full text'), h('p', {}, c.body)]));
+  const meta = [c.about ? `About ${c.about}` : '', c.deadline ? `Due ${fmtDate(c.deadline)}` : ''].filter(Boolean).join(' · ');
+  if (meta) lines.push(h('p', { class: 'muted feed-meta' }, meta));
+  const asks = c.kind === 'question' || c.kind === 'approval';
+  if (asks && c.state && c.state !== 'open') {
+    // Answered: kept in the feed, folded, so it can be read back later.
+    return h('details', { class: 'tmsg feed-done' }, [
+      h('summary', {}, [h('span', { class: 'feed-check', 'aria-hidden': 'true' }, '✓ '), `${ANSWERED[c.state] || 'Answered'} by ${c.answered_by || 'MK'} · ${fmtDate(c.answered_at)} · in ${VIA[c.answer_source] || 'MKC Core'}`,
+        c.answer && c.answer !== ANSWERED[c.state] ? h('span', {}, `: ${c.answer}`) : null]),
+      who, ...lines
+    ]);
+  }
+  const card = h('div', { class: `tmsg${asks ? ' feed-ask' : ''}` }, [who, ...lines]);
+  if (asks) {
+    const act = async (action, text) => {
+      const r = await send(x, { op: 'answer', id: i.id, question: c.id, action, text }, action === 'approve' ? 'Approved.' : action === 'skip' ? 'Skipped.' : action === 'resolve' ? 'Resolved.' : 'Answer sent.');
+      if (r) x.renderApp();
+    };
+    const box = h('form', { class: 'wk-inline', hidden: true, onsubmit: async (e) => { e.preventDefault(); const t = e.target.querySelector('textarea').value.trim(); if (t) await act('answer', t); } },
+      [h('textarea', { rows: 2, 'aria-label': `Your answer to: ${c.headline}`, placeholder: 'Your answer' }), h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Send')]);
+    card.append(h('div', { class: 'feed-acts' }, [
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => { box.hidden = false; box.querySelector('textarea').focus(); } }, 'Answer'),
+      c.kind === 'approval' ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => act('approve') }, 'Approve') : null,
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act('skip') }, 'Skip'),
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act('resolve') }, 'Resolve')
+    ]), box);
+  }
+  return card;
+}
+
+/** A duty item is an assistant run's own; 2 hours past due and still open, the run missed it (sql/025). */
+function runMissed(i) {
+  return Boolean(i.fields && i.fields.office_duty) && !i.closed && Boolean(i.due_at) && Date.parse(i.due_at) < Date.now() - 2 * 3600e3;
 }
 
 function inlineAdd(x, label, save, multiline) {

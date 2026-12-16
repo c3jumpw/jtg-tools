@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { select, insert, json, route, rateLimited, clientIp, readJson, clean, cleanBlock } from '../lib/core.js';
 import { cu, clickupAvailable, clickupConfig } from '../lib/clickup.js';
 import { mirrorTask, refreshComments, mirrorConfig, okClickUpId, logStamp } from '../lib/mirror.js';
-import { isItemId, teamFromWork, readItem, updateItem, commentItem, createRequest } from '../lib/office-desk.js';
+import { isItemId, teamFromWork, readItem, updateItem, commentItem, createRequest, needsYou, answerAsk } from '../lib/office-desk.js';
 
 /* The MKC office's one door to MKC Core (office = mkp-office.mkcworkspace.com,
  * repo c3jumpw/mkp-tools, folder office). Server to server: the office's
@@ -23,6 +23,12 @@ import { isItemId, teamFromWork, readItem, updateItem, commentItem, createReques
  *                                      on a CRM record
  *   POST { op: 'create', name, description? }        a new request
  *   POST { op: 'account', name, branch?, description? }  a new CRM account
+ *   POST { op: 'needs' }  -> { ready, items[] }  every open question and
+ *                            approval, urgent first (sql/025's
+ *                            core.office_inbox_sync)
+ *   POST { op: 'answer', id, action: answer|approve|deny|skip|resolve, text? }
+ *                         -> { done, already, state }  MK's answer through
+ *                            core.office_answer, source 'office'
  *   Every write takes { actor } (who approved it: "MK", an assistant's code)
  *   for the audit log.
  *
@@ -137,6 +143,15 @@ export default route(async (request) => {
       todos_scope: 'Only lists MKC Core copies so far (the CRM and the office).',
       more: false
     });
+  }
+
+  // Needs you (sql/025): every open question and approval, and MK's answers to them.
+  if (op === 'needs') {
+    return json(200, { linked: true, source: 'mkc-core', ...(await needsYou()) });
+  }
+  if (op === 'answer') {
+    const out = await answerAsk({ id, action: String(body.action || 'answer'), text: body.text, actor });
+    return json(out.status, out.body);
   }
 
   if (isItemId(id) && ['task', 'update', 'comment'].includes(op)) {

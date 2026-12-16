@@ -5,7 +5,7 @@ import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
 import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
 import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
-import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, answerComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
  * staff only; managers see every space that isn't private, super admins see
@@ -45,6 +45,8 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   POST { op: 'watch', id, on }
  *   POST { op: 'fields', project, fields: [{ key?, name, type, options? }] }
  *   POST { op: 'comment', id, text }
+ *   POST { op: 'answer', id, question, action: answer|approve|deny|skip|resolve, text? }  MK's answer to
+ *        an assistant's question on the item (sql/025's core.office_answer, source 'core')
  *   POST { op: 'link', id, record? | company? | item?, relation? }   record = a CRM record's MKC Core id
  *
  * Every write goes in core.audit_log (tool 'work'). */
@@ -87,6 +89,7 @@ export default route(async (request) => {
   if (op === 'update') return json(200, { item: await updateItem(session, body) });
   if (op === 'duplicate') return json(200, { item: await duplicateItem(session, body) });
   if (op === 'comment') return json(200, { comment: await addComment(session, body) });
+  if (op === 'answer') return json(200, { answer: await answerComment(session, body) });
   if (op === 'link') return json(200, { link: await addLink(session, body) });
   if (op === 'checklist') return json(200, { result: await checklist(session, body) });
   if (op === 'time') return json(200, { result: await trackTime(session, body) });

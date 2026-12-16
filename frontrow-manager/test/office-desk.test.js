@@ -40,9 +40,10 @@ function item(id, project, title, extra = {}) {
 }
 const project = (id, name, kind, statuses) => ({ id, space_id: SPACE, name, kind, statuses, description: '', fields: [], clickup_list_id: null, sort: 0, archived: false });
 
-function world({ places = true } = {}) {
+function world({ places = true, rpc = {} } = {}) {
   const b = fakeBackend({
     sqlPath: SQL,
+    rpc,
     clickup: fakeClickUp({ tasks: [], lists: [] }),
     seed: {
       'core.work_spaces': [{ id: SPACE, slug: 'super-admin', name: 'Super Admin', private: true, sort: 0 }],
@@ -189,4 +190,109 @@ test('create on MKC Core files the request in Digital Team · Requests', async (
   assert.deepEqual([row.project_id, row.status, row.title], [PR.requests, 'not started', 'Order new cards']);
   assert.equal((await post({ op: 'create', system: 'core', name: '' })).status, 400);
   assert.equal(b.clickup.edits.length, calls, 'nothing asked of ClickUp');
+});
+
+/* sql/025: the activity feed, the Needs you inbox and MK's answers. */
+const C = {
+  ask: 'aaaaaaaa-0000-4000-8000-0000000000a1', appr: 'aaaaaaaa-0000-4000-8000-0000000000a2', fyi: 'aaaaaaaa-0000-4000-8000-0000000000a3',
+  done: 'aaaaaaaa-0000-4000-8000-0000000000a4', reply: 'aaaaaaaa-0000-4000-8000-0000000000a5', plain: 'aaaaaaaa-0000-4000-8000-0000000000a6',
+  full: 'aaaaaaaa-0000-4000-8000-0000000000a7'
+};
+function comment(id, itemId, extra = {}) {
+  return {
+    id, item_id: itemId, author_person_id: null, author_name: 'TECH (AI assistant)', body: extra.headline || 'A note', is_log: false,
+    created_at: iso(now - 3600e3), kind: null, bot: null, headline: null, bullets: null, about: null, deadline: null, state: null,
+    parent_id: null, answer: null, answered_by: null, answered_at: null, answer_source: null, acted_at: null, ...extra
+  };
+}
+function feedWorld(opts) {
+  const b = world(opts);
+  b.db['core.work_comments'].push(
+    comment(C.ask, IT.home, { kind: 'question', bot: 'cos', headline: 'Acme Bakery: renew the SSL certificate?', bullets: ['Expires Fri Dec 18'], about: 'Acme Bakery', deadline: iso(now + 2 * 864e5), state: 'open', created_at: iso(now - 600e3) }),
+    comment(C.appr, IT.home, { kind: 'approval', bot: 'cos', headline: 'Zed Co: turn on daily backups', state: 'open', created_at: iso(now - 1200e3) }),
+    comment(C.fyi, IT.home, { kind: 'fyi', bot: 'cos', headline: 'Vercel: all 6 projects deployed', created_at: iso(now - 1800e3) }),
+    comment(C.done, IT.home, { kind: 'question', bot: 'cos', headline: 'Jovel: call Thursday at 2 PM?', state: 'answered', answer: 'Yes, Thursday works', answered_by: 'MK', answered_at: iso(now - 300e3), answer_source: 'duet', created_at: iso(now - 7200e3) }),
+    comment(C.reply, IT.home, { kind: 'answer', bot: 'cos', author_name: 'MK', body: 'Yes, Thursday works', parent_id: C.done, state: 'answered', created_at: iso(now - 300e3) }),
+    comment(C.plain, IT.home, { body: 'An older note, before the feed.', created_at: iso(now - 9000e3) }),
+    comment(C.full, IT.home, { kind: 'update', bot: 'cos', headline: 'Full text from COS', bullets: [], body: '# Scorecard\n\n- Runs: 12\n- Missed: 0', created_at: iso(now - 8000e3) })
+  );
+  return b;
+}
+
+test('needs: open questions and approvals, then items still marked waiting on MK, urgent first', async () => {
+  feedWorld();
+  H = await office();
+  const { status, body } = await post({ op: 'needs' });
+  assert.equal(status, 200);
+  assert.equal(body.ready, true);
+  const ids = body.items.map((i) => i.id);
+  assert.equal(ids[0], C.ask, 'a deadline within 72 hours puts it first');
+  assert.ok(ids.includes(C.appr) && ids.includes(IT.req) && ids.includes(IT.waitingElsewhere));
+  assert.ok(!ids.includes(C.fyi) && !ids.includes(C.done) && !ids.includes(IT.done), 'not fyi, not answered, not closed');
+  const ask = body.items[0];
+  assert.deepEqual([ask.kind, ask.bot, ask.item, ask.about, ask.urgent, ask.source], ['question', 'cos', 'COS · Weekly scorecard', 'Acme Bakery', true, 'comment']);
+  assert.deepEqual(ask.bullets, ['Expires Fri Dec 18']);
+  assert.equal(ask.url, `https://manager.test/#/work/p/${PR.cos}/${IT.home}`);
+  assert.equal(body.items.find((i) => i.id === IT.req).kind, 'waiting');
+});
+
+test('task: the activity feed, newest first, with each answer folded into its question', async () => {
+  feedWorld();
+  H = await office();
+  const { body } = await post({ op: 'task', id: IT.home });
+  const feed = body.item.feed;
+  assert.deepEqual(feed.map((c) => c.id), [C.ask, C.appr, C.fyi, C.done, C.full, C.plain], 'newest first; the answer is not its own entry');
+  const done = feed.find((c) => c.id === C.done);
+  assert.deepEqual([done.state, done.answer, done.answered_by, done.source], ['answered', 'Yes, Thursday works', 'MK', 'duet']);
+  assert.equal(feed[0].text, '', 'headline and bullets say it all');
+  assert.equal(feed.find((c) => c.id === C.plain).text, 'An older note, before the feed.');
+  assert.match(feed.find((c) => c.id === C.full).text, /Runs: 12/, 'long text kept where it says more');
+  assert.equal(body.item.comments.length, 7, 'the older comments list still there for older readers');
+  assert.deepEqual([body.item.duty, body.item.run_missed, body.item.owner], [false, false, null]);
+});
+
+test('answer: MK\'s answer goes to core.office_answer with source office; refusals come back in plain words', async () => {
+  const seen = [];
+  const rpc = {
+    'core.office_answer': (args) => {
+      seen.push(args);
+      if (args.p_id === IT.home) throw new Error('office: that item has 2 open questions; answer each by its own id (core.office_inbox_sync)');
+      if (args.p_id === C.done) return { ok: false, already: true, id: C.done, state: 'answered', source: 'duet' };
+      return { ok: true, id: args.p_id, item_id: IT.home, bot: 'cos', state: args.p_action === 'approve' ? 'approved' : 'answered', source: 'office' };
+    }
+  };
+  feedWorld({ rpc });
+  H = await office();
+  let res = await post({ op: 'answer', id: C.ask, action: 'answer', text: '  Yes, renew it  ' });
+  assert.deepEqual([res.status, res.body.done, res.body.state], [200, true, 'answered']);
+  assert.deepEqual(seen[0], { p_id: C.ask, p_answer: 'Yes, renew it', p_source: 'office', p_action: 'answer' });
+  res = await post({ op: 'answer', id: C.appr, action: 'approve' });
+  assert.deepEqual([res.body.done, res.body.state, seen[1].p_answer], [true, 'approved', null]);
+  res = await post({ op: 'answer', id: C.done, action: 'answer', text: 'Again' });
+  assert.deepEqual([res.status, res.body.done, res.body.already, res.body.source], [200, false, true, 'duet'], 'answered in Duet already');
+  res = await post({ op: 'answer', id: IT.home, action: 'resolve' });
+  assert.equal(res.status, 400);
+  assert.match(res.body.message, /^that item has 2 open questions/);
+  const calls = seen.length;
+  assert.equal((await post({ op: 'answer', id: C.ask, action: 'answer', text: '   ' })).status, 400, 'an empty answer never reaches Core');
+  assert.equal((await post({ op: 'answer', id: C.ask, action: 'shout' })).status, 400);
+  assert.equal((await post({ op: 'answer', id: 'cu1', action: 'skip' })).status, 400, 'not a Core id');
+  assert.equal(seen.length, calls);
+});
+
+test('team, on MKC Core: a duty item the run closed is left out; one 2 hours late shows as a missed run', async () => {
+  const b = world();
+  b.db['core.work_items'].push(
+    item('cccccccc-0000-4000-8000-0000000000d1', PR.cos, 'EA · Midday sweep', { status: 'done', status_type: 'closed', closed: true, fields: { office_bot: 'ea', office_duty: 'midday-sweep' } }),
+    item('cccccccc-0000-4000-8000-0000000000d2', PR.cos, 'EA · Morning brief', { status: 'to do', due_at: iso(now - 3 * 3600e3), fields: { office_bot: 'ea', office_duty: 'morning-brief' } }),
+    item('cccccccc-0000-4000-8000-0000000000d3', PR.cos, 'EA · Evening wrap', { status: 'to do', due_at: iso(now - 3600e3), fields: { office_bot: 'ea', office_duty: 'evening-wrap' } })
+  );
+  H = await office();
+  const { body } = await post({ op: 'team', system: 'core' });
+  const home = body.staff.find((s) => s.code === 'cos').tasks;
+  const byId = Object.fromEntries(home.map((t) => [t.id, t]));
+  assert.equal(byId['cccccccc-0000-4000-8000-0000000000d1'], undefined, 'closed duty hidden');
+  assert.deepEqual([byId['cccccccc-0000-4000-8000-0000000000d2'].duty, byId['cccccccc-0000-4000-8000-0000000000d2'].run_missed], [true, true]);
+  assert.deepEqual([byId['cccccccc-0000-4000-8000-0000000000d3'].duty, byId['cccccccc-0000-4000-8000-0000000000d3'].run_missed], [true, false], 'an hour late is not missed yet');
+  assert.equal(byId[IT.home].duty, false);
 });
