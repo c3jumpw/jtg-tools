@@ -129,6 +129,24 @@ export function seed() {
     'core.inbox_line_people': [],
     'core.inbox_settings': [{ id: 'quo', webhook_id: 'WHsample', signing_key: 'whsec_c2FtcGxlLW5vdC1hLXJlYWwta2V5LTAwMDAwMDAw', connected_at: day(1), connected_by: P.boss.id, last_event_at: ago(12) }],
     'core.inbox_items': inboxItems(),
+    // Assistants (lib/agent-files.js): two invented Digital Team assistants, their files and versions.
+    'core.agents': [
+      { id: '61000000-0000-4000-8000-000000000001', code: 'helper', name: 'Juno', title: 'Personal Assistant', team: 'digital', reports_to: 'mk', status: 'active', platform: 'claude_project', claude_project_url: null, client: null, notes: '', person_id: null, created_at: day(20), updated_at: day(2) },
+      { id: '61000000-0000-4000-8000-000000000002', code: 'design', name: 'Kit', title: 'Designer', team: 'digital', reports_to: 'helper', status: 'onboarding', platform: 'claude_project', claude_project_url: null, client: 'Sample Bakery', notes: '', person_id: null, created_at: day(10), updated_at: day(1) }
+    ],
+    'core.agent_files': [
+      { id: '62000000-0000-4000-8000-000000000001', agent_id: '61000000-0000-4000-8000-000000000001', client: '', title: 'Weekly planning playbook', kind: 'playbook', current_version: 3, archived: false, created_at: day(18), updated_at: day(1) },
+      { id: '62000000-0000-4000-8000-000000000002', agent_id: '61000000-0000-4000-8000-000000000001', client: 'Sample Bakery', title: 'Spring menu flyer', kind: 'deliverable', current_version: 2, archived: false, created_at: day(6), updated_at: day(0) },
+      { id: '62000000-0000-4000-8000-000000000003', agent_id: '61000000-0000-4000-8000-000000000001', client: 'Sample Bakery', title: 'November results', kind: 'report', current_version: 1, archived: false, created_at: day(4), updated_at: day(4) }
+    ],
+    'core.agent_file_versions': [
+      { id: 1, file_id: '62000000-0000-4000-8000-000000000001', version: 1, body: 'Sample playbook text.', storage_path: null, link: null, note: '', chat_url: null, created_at: day(18) },
+      { id: 2, file_id: '62000000-0000-4000-8000-000000000001', version: 2, body: 'Sample playbook text, revised.', storage_path: null, link: null, note: 'Added Friday review', chat_url: null, created_at: day(9) },
+      { id: 3, file_id: '62000000-0000-4000-8000-000000000001', version: 3, body: 'Sample playbook text, revised again.', storage_path: null, link: null, note: '', chat_url: null, created_at: day(1) },
+      { id: 4, file_id: '62000000-0000-4000-8000-000000000002', version: 1, body: null, storage_path: 'agents/helper/sample-bakery/00000000-0000-4000-8000-000000000001-spring-menu-flyer.png', link: null, note: 'Uploaded by Morgan Lee', chat_url: null, created_at: day(6) },
+      { id: 5, file_id: '62000000-0000-4000-8000-000000000002', version: 2, body: null, storage_path: 'agents/helper/sample-bakery/00000000-0000-4000-8000-000000000002-spring-menu-flyer.pdf', link: null, note: 'Uploaded by Morgan Lee: print version', chat_url: null, created_at: day(0) },
+      { id: 6, file_id: '62000000-0000-4000-8000-000000000003', version: 1, body: null, storage_path: null, link: 'https://example.com/sample-report', note: '', chat_url: null, created_at: day(4) }
+    ],
     'frontrow.staff_org_assignments': [
       { person_id: P.boss.id, organization_id: O.mkc }, { person_id: P.boss.id, organization_id: O.jtg }, { person_id: P.boss.id, organization_id: O.mco }, { person_id: P.boss.id, organization_id: O.uny },
       { person_id: P.manager.id, organization_id: O.jtg }, { person_id: P.manager.id, organization_id: O.mco },

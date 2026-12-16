@@ -111,6 +111,7 @@ const SHOTS = {
   'sales-record': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.waitForSelector('.sl-fields'); } },
   orgs: { as: 'manager', hash: '#/orgs' },
   team: { as: 'boss', hash: '#/team' },
+  assistants: { as: 'manager', hash: '#/assistants/helper', then: async (page) => { await page.waitForSelector('.as-files'); } },
   'team-member': { as: 'boss', hash: '#/team/10000000-0000-4000-8000-000000000003', then: async (page) => { await page.waitForSelector('.person-hero'); } },
   profile: { as: 'am', hash: '#/profile', then: async (page) => { await page.waitForSelector('.person-hero'); } },
   themes: { as: 'am', hash: '#/profile/theme', then: async (page) => { await page.waitForSelector('.theme-card'); await page.hover('.theme-card:nth-child(2)'); } },
