@@ -9,7 +9,9 @@ No login and no upload. Clipping happens in the browser on your own computer, wh
 ## Using it
 
 1. **Open** a file: drop it on the page or click *Choose a file*. You can also paste a link:
-   - a **YouTube link** opens in YouTube's own player so you can *mark* clips on it (planning only: YouTube doesn't allow downloads). When you're ready, *Open the original file to export* moves your clips onto the real file. *Copy clip links* gives timestamped YouTube links for reviews.
+   - a **YouTube link** opens in YouTube's own player so you can *mark* clips on it (planning only: YouTube's terms don't allow downloading, so CutRoom never takes video from YouTube). When you're ready, *Open the original file to export* moves your clips onto the real file. *Copy clip links* gives timestamped YouTube links for reviews.
+     - If the owner has turned off playing on other sites, CutRoom asks for the video's length and you mark times **off-site**: *Watch on YouTube* opens it in a window; pause, right-click the video → *Copy video URL at current time*, paste it into CutRoom and press *Start here* / *End here* (typed times like 12:34 work too).
+     - Getting the file: for your own channel's videos, YouTube Studio → ⋮ → *Download* (720p or 360p MP4; the side panel links straight to it). For anyone else's, ask the owner for the file; YouTube's own *Clip* button shares 5–60 seconds without a file.
    - a **direct link to a video file** (your own storage or CDN) opens without downloading the whole file first. The site has to allow other websites to read it; Google Drive and social sites don't.
 2. **Mark** clips: press **I** where a moment starts and **O** where it ends. Repeat for every clip.
    - Fine-tune by dragging a clip's edges on the timeline, typing a time, or using the ⌖ button to set an edge to the playhead. Double-click a clip (or press **Z**) to zoom in on it; the sound wave under the thumbnails shows pauses and speech so you can cut cleanly.
@@ -109,6 +111,8 @@ The tool stays a clipper first. Next steps, roughly in order:
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+- **1.3.1** (2026-12-17): YouTube videos whose owners block playing on other sites no longer dead-end: mark clip times off-site (watch in a YouTube window, paste time links or type times). Clearer wording that YouTube links are for marking only, with a direct YouTube Studio link for downloading your own channel's videos.
 
 - **1.3.0** (2026-12-17): new **Editor** tab for putting clips, photos, text and music into a short video: split, trim, reorder, 16:9/9:16/1:1/4:5 with fit or fill, volume and fades, color tweaks, four text styles placed by dragging, background music, and MP4 export at 480p–1080p. *Send clips to the Editor* moves the Trimmer's clips over. Videos save in the browser.
 

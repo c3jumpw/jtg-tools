@@ -74,6 +74,13 @@ export class Player extends EventTarget {
     return { mode: 'none' };
   }
 
+  /** A clock with no picture, for marking times on a video that plays elsewhere. */
+  loadClock(duration) {
+    this.unload();
+    this.duration = duration;
+    this.mode = 'none';
+  }
+
   /** YouTube planning mode. Resolves with { duration, title }. */
   async loadYouTube(id, host) {
     this.unload();

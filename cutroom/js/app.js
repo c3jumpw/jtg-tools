@@ -1,7 +1,9 @@
 // CutRoom: main controller. Wires the player, timeline, clip list, export and
 // local project storage together.
 import { MediaFile, ACCEPT, describeMedia, audioTrackLabel } from './media.js';
-import { parseYouTubeUrl, youtubeLink } from './youtube.js';
+import {
+  parseYouTubeUrl, youtubeLink, youtubeWatchUrl, youtubeStudioUrl, parseYouTubeTime, EMBED_BLOCKED,
+} from './youtube.js';
 import {
   savedPasscode, savePasscode, forgetPasscode, checkPasscode, suggestFromMedia, suggestFromYouTube,
 } from './ai.js';
@@ -20,7 +22,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -201,6 +203,8 @@ function closeMedia() {
   S.mode = null;
   app.classList.remove('is-youtube');
   if (D.ytHost) D.ytHost.hidden = true;
+  $('yt-offsite').hidden = true;
+  app.classList.remove('is-yt-offsite');
   S.thumbAbort?.abort();
   S.waveAbort?.abort();
   player.unload();
@@ -266,26 +270,139 @@ async function openYouTube(url, { project = null } = {}) {
   if (!beginOpen()) return;
   const hadProject = !!S.project && !project;
   D.video.hidden = true; D.frames.hidden = true; D.audioPoster.hidden = true;
+  // Videos already known to play only on YouTube go straight to off-site marking.
+  if (project?.media?.offsite && project.media.duration > 0) {
+    return startYouTube(yt, { duration: project.media.duration, title: project.media.name, offsite: true, project, hadProject });
+  }
   D.ytHost.hidden = false;
   let res;
   try {
     res = await player.loadYouTube(yt.id, D.ytHost);
   } catch (err) {
     D.ytHost.hidden = true;
+    player.unload();
+    if (EMBED_BLOCKED.has(err.code)) return offerOffsite(yt, { project, hadProject });
     return openFailed('This YouTube video can’t be opened', err.message || String(err));
   }
+  startYouTube(yt, { duration: res.duration, title: res.title, offsite: false, project, hadProject });
+}
+
+function startYouTube(yt, { duration, title, offsite, project, hadProject }) {
   const info = {
-    formatName: 'YouTube', hasVideo: true, hasAudio: true, duration: res.duration, fps: 30, width: 0, height: 0,
+    formatName: 'YouTube', hasVideo: true, hasAudio: true, duration, fps: 30, width: 0, height: 0,
     videoCodec: null, audioCodec: null, audioTracks: [], primaryAudioId: null, primaryVideoId: null,
     canDecodeVideo: false, canDecodeAudio: false,
   };
+  if (offsite) player.loadClock(duration);
   S.mode = 'youtube';
-  S.media = { kind: 'youtube', id: yt.id, url: yt.url, name: res.title, size: 0, info, dispose() {} };
+  S.media = { kind: 'youtube', id: yt.id, url: yt.url, name: title, size: 0, offsite, info, dispose() {} };
   S.info = info;
   S.handle = null;
   S.project = project ? normalizeProject(project, S.media, info) : newProject(S.media, info);
   D.viewerNote.hidden = true;
-  enterEditor({ meta: `YouTube · ${res.title} · ${formatDuration(info.duration)}`, hadProject, restored: project });
+  D.ytHost.hidden = offsite;
+  $('yt-offsite').hidden = !offsite;
+  app.classList.toggle('is-yt-offsite', offsite);
+  $('yt-studio').href = youtubeStudioUrl(yt.id);
+  const where = offsite ? 'YouTube (plays on youtube.com only)' : 'YouTube';
+  enterEditor({ meta: `${where} · ${title} · ${formatDuration(duration)}`, hadProject, restored: project });
+}
+
+/** Asks for the video's length so clips can be marked while it plays on youtube.com. */
+async function offerOffsite(yt, { project, hadProject }) {
+  D.viewerLoading.hidden = true;
+  const length = await askLength({
+    title: 'This video only plays on YouTube',
+    intro: 'Its owner has turned off playing on other sites, so it can’t play inside CutRoom. You can still mark clip times: watch it on YouTube in a separate window and paste or type the times here.',
+    id: yt.id,
+    value: project?.media?.duration,
+    confirm: 'Mark times anyway',
+  });
+  if (length == null) { S.project = null; showWelcome(); return; }
+  startYouTube(yt, { duration: length, title: project?.media?.name || 'YouTube video', offsite: true, project, hadProject });
+}
+
+/** Dialog that asks how long a YouTube video is. Resolves with seconds, or null if canceled. */
+async function askLength({ title, intro, id, value, confirm }) {
+  let error = '';
+  for (;;) {
+    const input = el('input', {
+      class: 'text-input', type: 'text', placeholder: 'e.g. 1:02:15', spellcheck: 'false', 'aria-label': 'Video length',
+    });
+    if (value) input.value = fmtClock(value);
+    const link = el('a', { href: youtubeWatchUrl(id), target: '_blank', rel: 'noopener' }, 'Open it on YouTube');
+    const body = el('div', { class: 'ai-form' },
+      el('p', {}, intro),
+      el('label', { class: 'field' }, el('span', {}, 'How long is the video?'), input),
+      el('p', { class: 'muted small' }, 'The length shows under the YouTube player (e.g. 0:00 / 1:02:15). ', link, ' to check it.'),
+      error ? el('p', { class: 'form-error', role: 'alert' }, error) : null);
+    setTimeout(() => input.focus(), 40);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); D.modalActions.querySelector('.primary')?.click(); } });
+    const go = await ask({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: confirm, value: true, kind: 'primary' }] });
+    if (!go) return null;
+    const secs = parseYouTubeTime(input.value);
+    if (secs != null && secs >= 1 && secs < 24 * 3600) return secs;
+    error = 'Type the length as minutes:seconds or hours:minutes:seconds, like 12:30 or 1:02:15.';
+    value = null;
+  }
+}
+
+const fmtClock = secs => {
+  const s = Math.round(secs);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+};
+
+// ---- off-site marking (video plays on youtube.com)
+let ytWindow = null;
+function watchOnYouTube() {
+  if (!S.media?.offsite) return;
+  const url = youtubeWatchUrl(S.media.id, now());
+  const w = Math.min(1100, screen.availWidth - 80), h = Math.min(700, screen.availHeight - 80);
+  ytWindow = window.open(url, 'cutroom-youtube', `popup,width=${w},height=${h},left=${screen.availWidth - w - 20},top=60`);
+  if (!ytWindow) window.open(url, '_blank', 'noopener');
+}
+
+function offsiteMark(which) {
+  if (!S.media?.offsite) return;
+  const input = $('yt-off-input');
+  const text = input.value.trim();
+  if (text) {
+    const t = parseYouTubeTime(text);
+    if (t == null) {
+      toast('Paste a YouTube link copied at the current time, or type a time like 12:34.', 'warn');
+      input.focus();
+      return;
+    }
+    if (t > S.info.duration + 0.5) {
+      toast(`That’s past the end of the video (${fmtClock(S.info.duration)}). Use “Change video length” if the length is wrong.`, 'warn', { timeout: 7000 });
+      return;
+    }
+    seek(t);
+  }
+  const before = S.project.clips.length;
+  if (which === 'in') markIn(); else markOut();
+  if (which === 'in' || S.project.clips.length > before) input.value = '';
+  input.focus();
+}
+
+async function changeOffsiteLength() {
+  if (!S.media?.offsite) return;
+  const length = await askLength({
+    title: 'Video length', intro: 'Set how long the YouTube video is, so the timeline matches it.',
+    id: S.media.id, value: S.info.duration, confirm: 'Save',
+  });
+  if (length == null) return;
+  const lastEnd = Math.max(0, ...S.project.clips.map(c => c.end));
+  if (length < lastEnd) { toast(`Some clips end at ${fmtClock(lastEnd)}, after that length. Shorten or delete them first.`, 'warn', { timeout: 7000 }); return; }
+  S.info.duration = length;
+  player.duration = length;
+  S.project.media = mediaMeta(S.media, S.info);
+  timeline.setMedia({ duration: length, hasVideo: true, fps: S.info.fps });
+  timeline.setClips(S.project.clips, S.selectedId);
+  D.tcDuration.textContent = fmt(length);
+  D.meta.textContent = `YouTube (plays on youtube.com only) · ${S.media.name} · ${formatDuration(length)}`;
+  changed();
 }
 
 /** Shared start of every open: returns false if opening isn't possible right now. */
@@ -358,7 +475,7 @@ function showViewerNote(mode, info) {
 
 function mediaMeta(media, info) {
   if (media.kind === 'youtube') {
-    return { kind: 'youtube', id: media.id, url: media.url, name: media.name, size: 0, duration: info.duration, hasVideo: true, hasAudio: true };
+    return { kind: 'youtube', id: media.id, url: media.url, name: media.name, size: 0, duration: info.duration, hasVideo: true, hasAudio: true, offsite: !!media.offsite || undefined };
   }
   return {
     kind: media.url ? 'url' : 'file', url: media.url || undefined,
@@ -1457,8 +1574,8 @@ async function attachOriginal() {
   const go = await ask({
     title: 'Open the original video file',
     body: el('div', {},
-      el('p', {}, 'Clips can’t be downloaded from YouTube. Open the original video file and your clips will move onto it, ready to export.'),
-      el('p', { class: 'muted small' }, 'For your own channel, YouTube Studio → Content → ⋮ → Download gives you the MP4. Your team’s original edit is even better quality.')),
+      el('p', {}, 'YouTube doesn’t allow downloading, so clips are exported from the video file itself. Open it and your clips will move onto it, ready to export.'),
+      el('p', { class: 'muted small' }, 'Your channel’s video: ', el('a', { href: youtubeStudioUrl(S.media.id), target: '_blank', rel: 'noopener' }, 'open it in YouTube Studio'), ', then ⋮ → Download. Your team’s original export is even better quality.')),
     buttons: [{ label: 'Cancel', value: false }, { label: 'Choose file…', value: true, kind: 'primary' }],
   });
   if (!go) return;
@@ -1747,6 +1864,25 @@ function wireEditor() {
 
   D.btnAi.addEventListener('click', openAiDialog);
   $('btn-attach').addEventListener('click', attachOriginal);
+  $('yt-off-watch').addEventListener('click', watchOnYouTube);
+  $('yt-off-in').addEventListener('click', () => offsiteMark('in'));
+  $('yt-off-out').addEventListener('click', () => offsiteMark('out'));
+  $('yt-off-length').addEventListener('click', changeOffsiteLength);
+  $('yt-off-form').addEventListener('submit', e => {
+    e.preventDefault();
+    // Enter: start a clip, or finish the one that's started.
+    offsiteMark(S.pendingIn == null ? 'in' : 'out');
+  });
+  // Pasting a YouTube time link anywhere while marking off-site fills the box.
+  document.addEventListener('paste', e => {
+    if (!S.media?.offsite || inEditor() || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    const text = e.clipboardData?.getData('text') || '';
+    if (parseYouTubeTime(text) == null) return;
+    e.preventDefault();
+    const input = $('yt-off-input');
+    input.value = text.trim();
+    input.focus();
+  });
   $('btn-copy-links').addEventListener('click', copyClipLinks);
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
