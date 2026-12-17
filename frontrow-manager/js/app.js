@@ -2568,7 +2568,8 @@ async function viewAdmin(main, seq, section) {
     { id: 'ai', label: 'AI drafting' },
     { id: 'orgs', label: 'Organizations' },
     { id: 'core', label: 'MKC Core' },
-    { id: 'map', label: 'System map' }
+    { id: 'map', label: 'System map' },
+    { id: 'keys', label: 'Keys and domains' }
   ];
   if (!sections.some((x) => x.id === section)) section = 'roles';
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
@@ -2576,13 +2577,114 @@ async function viewAdmin(main, seq, section) {
     pageHead('Admin Console', 'Super admins only: who has access, and the settings behind MKC Core and Frontrow.'),
     h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, titleCase(x.label)))),
     body);
+  // On a phone the tabs scroll sideways: keep the open one in view.
+  const current = main.querySelector('.tabs a[aria-current]');
+  if (current && current.parentNode.scrollWidth > current.parentNode.clientWidth) current.parentNode.scrollLeft = Math.max(0, current.offsetLeft - 16);
   if (section === 'roles') return settingsRoles(body, seq);
   if (section === 'demo') return settingsDemo(body, seq);
   if (section === 'ai') return settingsAi(body, seq);
   if (section === 'notify') return settingsNotify(body, seq);
   if (section === 'orgs') return settingsOrgs(body, seq);
   if (section === 'core') return settingsCore(body, seq);
+  if (section === 'keys') return settingsKeys(body, seq);
   return settingsMap(body, seq);
+}
+
+/* ---------- Keys & Domains (lib/keys.js) ----------
+ * The reference for every server setting, MKC's Resend accounts and their
+ * domains, and the Systeme.io sub-accounts. Values are never shown. */
+async function settingsKeys(body, seq) {
+  let d;
+  try { d = await api('/api/keys'); } catch (e) { if (!stale(seq)) showError(body, e); return; }
+  if (stale(seq)) return;
+  const setBadge = (ok, need) => ok ? badge('Set', 'published') : need === 'required' ? badge('Missing', 'off') : need === 'cutover' ? badge('Needed for the cut-over', 'draft') : badge('Not set', 'archived');
+  const post = async (b, msg) => { d = await api('/api/keys', { method: 'POST', body: b }); if (msg) toast(msg); draw(); };
+
+  const senderDialog = (a) => {
+    const fresh = !a;
+    const used = new Set(d.senders.accounts.map((x) => x.letter));
+    const next = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((l) => !used.has(l)) || '';
+    const letter = h('input', { type: 'text', maxlength: 1, value: a ? a.letter : next, disabled: !fresh || null, style: 'max-width:5em;text-transform:uppercase' });
+    const label = h('input', { type: 'text', maxlength: 80, value: a ? a.label : '', placeholder: 'e.g. Resend · Fortune 5 (MK’s login)' });
+    const domains = h('textarea', { rows: 5, placeholder: 'befortune5.com\nbuildmystart-up.com' }, a ? a.domains.join('\n') : '');
+    const notes = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Which login owns it, anything to remember (optional)' }, a ? a.notes : '');
+    modal({
+      title: fresh ? 'Add a Resend account' : `Resend account ${a.letter}`,
+      sub: 'Type the domains verified in this Resend account, one per line. Its key goes in Vercel as the setting shown; it’s never typed here.',
+      body: [
+        h('div', { class: 'form-grid' }, [field('Letter', letter, 'Its key is RESEND_API_KEY_ plus this letter.'), field('Name', label, null, '(optional)')]),
+        field('Sending domains', domains, 'Exactly as verified in Resend: a subdomain like bcm.mambaykanu.com is its own line.'),
+        field('Notes', notes, null, '(optional)')
+      ],
+      submitLabel: 'Save',
+      onSubmit: () => post({ op: 'sender-save', letter: letter.value, label: label.value, domains: domains.value.split(/[\s,]+/), notes: notes.value }, 'Saved.')
+    });
+  };
+
+  const tester = h('input', { type: 'email', placeholder: 'name@befortune5.com', 'aria-label': 'A sending address to test' });
+  const testOut = h('p', { class: 'muted', 'aria-live': 'polite' });
+  const testBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => {
+    try {
+      const r = await api('/api/keys', { method: 'POST', body: { op: 'sender-test', email: tester.value } });
+      testOut.textContent = r.ok ? `Sends through account ${r.account} (${r.variable})${r.how === 'resend' ? ', as Resend itself confirms' : ''}.` : `${r.error} Message emails from it go from MKC Core’s address, with the person’s name.`;
+    } catch (e) { fail(e); }
+  } }, 'Test');
+
+  function draw() {
+    const groups = [...new Set(d.settings.map((s) => s.group))];
+    const accountsTable = h('div', { class: 'table-wrap' }, h('table', { class: 'data keys-table keys-senders' }, [
+      h('thead', {}, h('tr', {}, ['Account', 'Sending domains', 'Key on MKC Core', 'Checked with Resend', 'Used by', ''].map((c) => h('th', { scope: 'col' }, c)))),
+      h('tbody', {}, d.senders.accounts.map((a) => h('tr', {}, [
+        h('th', { scope: 'row' }, [h('div', { class: 'keys-letter' }, a.letter), a.label ? h('div', { class: 'hint' }, a.label) : null, a.notes ? h('div', { class: 'hint' }, a.notes) : null]),
+        h('td', {}, a.domains.length ? h('ul', { class: 'keys-domains' }, a.domains.map((dm) => h('li', {}, [dm, a.notVerified.includes(dm) ? [' ', badge('Not verified there', 'off')] : null].flat()))) : h('span', { class: 'muted' }, a.listed ? 'No domains yet' : 'Key set, not listed: add its domains')),
+        h('td', {}, [h('code', {}, a.variable), h('div', {}, setBadge(a.keySet, 'optional'))]),
+        h('td', {}, a.check === 'checked'
+          ? (a.notVerified.length || a.notListed.length ? h('div', {}, [a.notListed.length ? h('div', {}, ['Also verified there: ', a.notListed.join(', ')]) : null, a.notVerified.length ? h('div', {}, 'Some listed domains aren’t verified in this account.') : null]) : h('span', {}, '✓ Matches Resend'))
+          : h('span', { class: 'muted' }, a.check === 'sending-only' ? 'Sending-only key: Resend doesn’t say' : 'Needs its key')),
+        h('td', {}, a.people.length ? a.people.map((p) => h('div', {}, [p.name, h('span', { class: 'muted' }, ` · ${p.email}`)])) : h('span', { class: 'muted' }, 'Nobody yet')),
+        h('td', {}, h('div', { class: 'keys-actions' }, [
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => senderDialog(a) }, 'Edit'),
+          a.listed ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => modal({ title: `Take account ${a.letter} off the list?`, sub: `Its domains stop sending as people’s own addresses${a.keySet ? `; its key stays in Vercel (${a.variable}) until you remove it there` : ''}.`, body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: () => post({ op: 'sender-delete', letter: a.letter }, 'Taken off.') }) }, 'Remove') : null
+        ]))
+      ])))
+    ]));
+    fill(body,
+      h('section', { class: 'card', 'data-tour': 'keys-senders' }, [
+        h('h2', {}, 'Email: MKC’s Resend accounts'),
+        h('p', { class: 'sub' }, 'Each Resend account sends from the domains verified in it. When someone’s profile says Sends email as name@domain, Message emails go out through the account that has that domain, with its key RESEND_API_KEY_<letter> on MKC Core. No account for a domain: MKC Core’s own address, with their name, replies to them.'),
+        h('div', { class: 'keys-head-actions' }, [h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => senderDialog(null) }, 'Add an Account')]),
+        accountsTable,
+        d.senders.unmatched.length ? h('p', { class: 'wk-warn' }, ['Sending addresses no account covers yet: ', d.senders.unmatched.map((u) => `${u.name} (${u.email})`).join(', '), '.']) : null,
+        h('div', { class: 'keys-test' }, [field('Test a sending address', tester), testBtn]), testOut,
+        h('details', { class: 'keys-how' }, [h('summary', {}, 'Adding a domain or an account'), h('ol', {}, [
+          h('li', {}, 'Verify the domain in a Resend account (Resend → Domains).'),
+          h('li', {}, 'Here: Edit that account and add the domain, or Add an Account for a new one (the next letter).'),
+          h('li', {}, 'New account: make a key in it (Full access lets MKC Core check its domains), then in Vercel → mkc-core → Settings → Environment Variables add RESEND_API_KEY_<letter>, mark it Sensitive, Production, and redeploy.'),
+          h('li', {}, 'Set Sends email as on each person’s profile, then test their address above.')
+        ])])
+      ]),
+      h('section', { class: 'card', 'data-tour': 'keys-systeme' }, [
+        h('h2', {}, 'Systeme.io sub-accounts'),
+        h('p', { class: 'sub' }, 'Each brand’s form and booking contacts go to one sub-account, with a key made inside it. The main account (where Unybase lives) needs no key: a main-account key would tag into the wrong workspace.'),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'data keys-table keys-systeme' }, [
+          h('thead', {}, h('tr', {}, ['Sub-account', 'Setting', 'Key', 'Brands sent there'].map((c) => h('th', { scope: 'col' }, c)))),
+          h('tbody', {}, d.systeme.map((x) => h('tr', {}, [h('th', { scope: 'row' }, x.name), h('td', {}, h('code', {}, x.variable)), h('td', {}, setBadge(x.set, x.id === 'JTG' ? 'cutover' : 'optional')), h('td', {}, x.brands.length ? x.brands.join(', ') : h('span', { class: 'muted' }, 'None yet'))])))
+        ]))
+      ]),
+      h('section', { class: 'card', 'data-tour': 'keys-settings' }, [
+        h('h2', {}, 'Every server setting'),
+        h('p', { class: 'sub' }, 'What MKC Core reads from Vercel → mkc-core → Settings → Environment Variables. Only whether each is set is shown, never a value. Secrets should be marked Sensitive there; after adding or changing one, redeploy.'),
+        ...groups.map((g) => h('div', { class: 'keys-group' }, [
+          h('h3', {}, g),
+          h('div', { class: 'table-wrap' }, h('table', { class: 'data keys-table keys-settings' }, h('tbody', {}, d.settings.filter((s) => s.group === g).map((s) => h('tr', {}, [
+            h('th', { scope: 'row' }, [h('code', {}, s.name), s.members && s.members.length ? h('div', { class: 'hint' }, s.members.join(', ')) : null]),
+            h('td', {}, setBadge(s.set, s.need)),
+            h('td', {}, [h('div', {}, s.what), h('div', { class: 'hint' }, s.where)])
+          ])))))
+        ]))
+      ]));
+  }
+  draw();
 }
 
 async function settingsRoles(body, seq) {

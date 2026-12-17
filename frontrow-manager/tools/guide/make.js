@@ -261,6 +261,7 @@ const SHOTS = {
     }
   },
   'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
+  'settings-keys': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-senders"] tbody tr'); } },
   guide: { as: 'boss', hash: '#/guide' }
 };
 

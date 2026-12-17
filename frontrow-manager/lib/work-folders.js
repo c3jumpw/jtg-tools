@@ -46,7 +46,7 @@ export function slugFor(name) {
   return s.length >= 2 ? s : '';
 }
 
-/** A new space. Super admins only. private: only super admins see it. */
+/** A new space. Super admins only. private: only super admins and the members they add see it (lib/work.js). */
 export async function createSpace(session, body, db = REAL) {
   if (!session || session.role !== 'super_admin') throw json(403, { error: 'Only super admins add spaces.' });
   const name = clean(body.name, 80);

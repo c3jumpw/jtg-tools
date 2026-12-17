@@ -213,7 +213,7 @@ async function deliver(m, db, env, fetchImpl) {
     const [prof] = m.person_id ? await db.select('core', 'person_profiles', `select=send_from_email&person_id=eq.${m.person_id}`) || [] : [];
     // As the person's own address when one of MKC's Resend accounts sends from its domain (the CRM's way);
     // otherwise MKC Core's sender with their name, replies still to them.
-    const own = prof && prof.send_from_email ? await resendKeyFor(prof.send_from_email, env, fetchImpl) : { ok: false };
+    const own = prof && prof.send_from_email ? await resendKeyFor(prof.send_from_email, env, fetchImpl, db) : { ok: false };
     const mail = {
       to: m.to_addr, subject: m.subject || `A note from ${name}`,
       text: m.body, html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55">${escapeHtml(m.body).replace(/\n/g, '<br>')}</div>`,

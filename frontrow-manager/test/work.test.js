@@ -359,6 +359,31 @@ test('brand teams: a super admin adds account managers to a shared space; they w
   assert.ok(b.db['core.audit_log'].some((a) => a.action === 'space_members'));
 });
 
+test('private spaces: members only (any role), a super admin chooses them; the Super Admin space stays locked', async () => {
+  const b = world();
+  const h = await work();
+  const made = await (await call(h, '/api/work', post('boss', { op: 'space', name: 'Private Brand', private: true }))).json();
+  const space = made.space || made;
+  assert.ok(space.id && space.private);
+  const pr = (await (await call(h, '/api/work', post('boss', { op: 'project', space: space.slug, name: 'Plans', kind: 'tasks' }))).json()).project;
+  await call(h, '/api/work', post('boss', { op: 'create', project: pr.id, title: 'A private plan' }));
+  const slugs = async (who) => (await (await call(h, '/api/work?view=spaces', { cookie: as(who) })).json()).spaces.map((s) => s.slug);
+  assert.ok(!(await slugs('mgr')).includes(space.slug), 'managers don’t see a private space they’re not in');
+  const m = await (await call(h, `/api/work?view=members&id=${space.id}`, { cookie: as('boss') })).json();
+  assert.deepEqual(m.people.map((p) => p.role).sort(), ['account_manager', 'manager'], 'a private space offers managers too');
+  assert.equal((await call(h, '/api/work', post('boss', { op: 'members', space: space.id, people: [P.mgr] }))).status, 200);
+  assert.ok((await slugs('mgr')).includes(space.slug), 'a member manager sees it');
+  assert.equal((await call(h, `/api/work?view=project&id=${pr.id}`, { cookie: as('mgr') })).status, 200);
+  assert.ok(!(await slugs('am')).includes(space.slug));
+  assert.equal((await call(h, `/api/work?view=project&id=${pr.id}`, { cookie: as('am') })).status, 404);
+  const found = await (await call(h, '/api/work?view=search&q=private', { cookie: as('mgr') })).json();
+  assert.deepEqual(found.work.map((i) => i.title), ['A private plan']);
+  // The Super Admin space can't take members, so nobody but super admins ever sees it.
+  assert.equal((await call(h, `/api/work?view=members&id=${S.sa}`, { cookie: as('boss') })).status, 400);
+  b.db['core.work_space_members'].push({ space_id: S.sa, person_id: P.mgr });
+  assert.ok(!(await slugs('mgr')).includes('super-admin'), 'even if a row were added by hand');
+});
+
 test('brand teams before migration 013: account managers are in no space, and nothing breaks', async () => {
   const { loadWorkAccess, canSeeSpace } = await import('../lib/work.js');
   const broken = { select: async () => { throw new Error('relation "core.work_space_members" does not exist'); } };

@@ -21,12 +21,20 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 export async function start({ port = 0 } = {}) {
   const data = seed();
   data['core.sessions'] = data['core.sessions'].map(({ _raw, ...s }) => ({ ...s, token_hash: sha(_raw) }));
-  const backend = fakeBackend({ sqlPath: SQL, seed: data });
+  // Resend (Keys & Domains): sample account A's key may list its domains; others are sending-only.
+  const resend = async (init, href) => {
+    if (!href.endsWith('/domains')) return new Response('{"id":"sample"}', { status: 200 });
+    if (String(init.headers.Authorization) !== 'Bearer sample-resend-a') return new Response('{}', { status: 401 });
+    return new Response(JSON.stringify({ data: ['mkcworkspace.com', 'befortune5.com', 'buildmystart-up.com'].map((name) => ({ name, status: 'verified' })) }), { status: 200 });
+  };
+  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend });
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
     // Invented, so Settings → MKC Core shows the office door as set up.
-    OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000'
+    OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000',
+    // Invented, so Admin Console → Keys and domains shows some set.
+    RESEND_API_KEY_A: 'sample-resend-a', RESEND_API_KEY_C: 'sample-resend-c', SYSTEME_API_KEY_UNYWEBS: 'sample-systeme'
   });
   // The demo client, made the same way Settings makes it.
   const { setupDemo } = await import('../../lib/demo.js');
