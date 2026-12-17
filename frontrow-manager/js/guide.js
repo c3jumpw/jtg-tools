@@ -88,7 +88,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and lists in MKC Core, arranged like ClickUp: Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s ⋯ menu moves it into a folder. « at the top of the sidebar hides it for more room. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose which account managers and supervisors work in a shared space with Team Members in the space’s ⋯ menu.'
+    body: 'Your tasks and lists in MKC Core, arranged like ClickUp: Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s ⋯ menu moves it into a folder. « at the top of the sidebar hides it for more room. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose who works in a space with Team Members in the space’s ⋯ menu: in a shared space, which account managers and supervisors (managers see every shared space); in a private space, exactly who, of any role, since only its members and super admins see it. The Super Admin space stays super admins only.'
   },
   {
     id: 'my-work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: [],
@@ -314,6 +314,11 @@ export const GUIDE_STEPS = [
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How MKC Core’s and Frontrow’s apps, database and outside services connect. Below the map: the database, with how it’s protected, the scheduled jobs and every table and what it holds. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
+  },
+  {
+    id: 'settings-keys', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-17', covers: ['settings:keys', 'keys-senders', 'keys-systeme', 'keys-settings'],
+    title: 'Keys and domains',
+    body: 'The reference for what MKC Core is connected with. Email: MKC’s Resend accounts (A, B, C…), the sending domains verified in each, whether its key RESEND_API_KEY_<letter> is set, what Resend itself says, and who sends through it. Add an Account or Edit one to add a domain; Test a sending address shows which account would send it. Systeme.io: each sub-account, its key and the brands sent there (the main account needs no key). Then every server setting MKC Core reads from Vercel, grouped, with what it’s for and where it comes from: only whether each is set, never a value.'
   },
   {
     id: 'profile', deck: 'start', min: 1, route: '#/profile', since: '2026-12-15', covers: ['my-profile'],

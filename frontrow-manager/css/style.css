@@ -1332,3 +1332,31 @@ a[href^="tel:"] { white-space: nowrap; }
 .req-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .tz-now { margin: 4px 0 0; font-size: 13.5px; }
 .stack-sm { display: grid; gap: 6px; }
+
+/* ---------- Admin Console → Keys & Domains (Dec 17) ---------- */
+.keys-letter { font-size: 20px; font-weight: 800; }
+.keys-domains { margin: 0; padding-left: 16px; }
+.keys-domains li { white-space: nowrap; }
+.keys-table th[scope=row] { text-transform: none; letter-spacing: normal; font-size: 14px; color: var(--ink); font-weight: 600; }
+.keys-table code { font-size: 13px; }
+.keys-senders td:nth-child(5) { min-width: 130px; }
+.keys-systeme th[scope=row] { white-space: nowrap; }
+.keys-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.keys-head-actions { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.keys-test { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; }
+.keys-test .field { flex: 1; min-width: 220px; margin-bottom: 0; }
+.keys-how { margin-top: 12px; font-size: 14px; }
+.keys-how summary { cursor: pointer; font-weight: 600; }
+.keys-group h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--steel); margin: 16px 0 6px; }
+.keys-settings { table-layout: fixed; min-width: 640px; }
+.keys-settings th { width: 34%; overflow-wrap: anywhere; }
+.keys-settings td:nth-child(2) { width: 200px; }
+.keys-senders td, .keys-senders th { vertical-align: top; }
+@media (max-width: 720px) {
+  .keys-senders thead { display: none; }
+  .keys-senders, .keys-senders tbody, .keys-senders tr { display: block; min-width: 0; }
+  .keys-senders tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  table.data.keys-senders th, table.data.keys-senders td { display: block; border: 0; padding: 3px 0; min-width: 0; }
+  table.data.keys-senders th[scope=row] { display: flex; gap: 10px; align-items: baseline; }
+  .keys-senders .keys-actions { margin-top: 6px; }
+}

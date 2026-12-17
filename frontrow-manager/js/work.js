@@ -236,7 +236,7 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} list${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
     isLead(x) ? moreMenu(x, 'Space settings', [
       { label: 'Colors', onClick: () => colorsDialog(x, s) },
-      isSuperRole(x) && !s.private ? { label: s.members === null || s.members === undefined ? 'Team Members' : `Team Members (${s.members})`, onClick: () => editMembers(x, s) } : null,
+      isSuperRole(x) && s.slug !== 'super-admin' ? { label: s.members === null || s.members === undefined ? 'Team Members' : `Team Members (${s.members})`, onClick: () => editMembers(x, s) } : null,
       Array.isArray(s.folders) ? { label: 'New Folder', onClick: () => newFolder(x, spaces, s.id) } : null,
       s.archived_projects ? { label: `Archived Lists (${s.archived_projects})`, onClick: () => showArchived(x, s) } : null
     ], 'work-colors') : null,
@@ -949,12 +949,14 @@ async function editMembers(x, space) {
   const { h, modal } = x;
   let d;
   try { d = await x.api(`/api/work?view=members&id=${encodeURIComponent(space.id)}`); } catch (e) { x.fail(e); return; }
-  const ROLE = { account_manager: 'Account manager', supervisor: 'Supervisor' };
+  const ROLE = { manager: 'Manager', account_manager: 'Account manager', supervisor: 'Supervisor' };
   const boxes = d.people.map((p) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: p.id, checked: p.member, disabled: !d.ready }), ` ${p.name} `, h('span', { class: 'muted' }, ROLE[p.role] || '')]));
   modal({
     title: `Team members: ${space.name}`,
     body: [
-      h('p', { class: 'muted' }, 'Managers and super admins already see every shared space. Tick the account managers and supervisors who work in this one: they see its projects and items, and only Work items in My work and search. They can’t see Sales or the private Super Admin space, add projects or change custom fields.'),
+      h('p', { class: 'muted' }, d.space.private
+        ? 'This space is private: only super admins and the people ticked here see it, its lists and items. Managers ticked here work in it as they do elsewhere; account managers and supervisors see its items, not Sales.'
+        : 'Managers and super admins already see every shared space. Tick the account managers and supervisors who work in this one: they see its projects and items, and only Work items in My work and search. They can’t see Sales or the private Super Admin space, add projects or change custom fields.'),
       d.ready ? null : h('p', { class: 'wk-warn' }, 'Space members switch on once the database change (migration 013) is applied.'),
       boxes.length ? h('div', { class: 'wk-people' }, boxes) : h('div', { class: 'empty' }, 'Nobody on the team is an account manager or supervisor yet. Give someone that role under People first.')
     ],

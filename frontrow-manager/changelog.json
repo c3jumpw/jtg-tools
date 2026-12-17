@@ -1431,6 +1431,39 @@
       "slides": [
         "core-cutover"
       ]
+    },
+    {
+      "id": "keys-domains",
+      "date": "2026-12-17",
+      "version": "3.58",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Keys and domains, beside the system map",
+      "summary": "Admin Console → Keys and Domains is the reference for what MKC Core is connected with. It lists MKC's Resend accounts (A, B, C…) and the sending domains in each, which you can now add to and change there. It shows each account's key, set or not, and what Resend itself says is verified there, and Test a sending address shows which account would send it. It also lists the Systeme.io sub-accounts with the brands sent to each, and every server setting MKC Core reads, with what it's for: only whether each is set, never a value.",
+      "details": [
+        "A new Resend account is a new letter: add it on the page with its domains, then add RESEND_API_KEY_<letter> in Vercel (Sensitive) and redeploy.",
+        "A domain belongs to one account; a key with Full access lets MKC Core check the account's domains.",
+        "A check keeps the settings list complete: a setting the code starts reading must be described there."
+      ],
+      "slides": [
+        "settings-keys"
+      ]
+    },
+    {
+      "id": "work-private-members",
+      "date": "2026-12-17",
+      "version": "3.59",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "Private Work spaces now have members",
+      "summary": "A private Work space can now be shared with exactly the people you choose, of any role, with Team Members in the space's ⋯ menu. Only its members and super admins see it (before, private spaces were for super admins only). The Super Admin space stays super admins only.",
+      "slides": [
+        "work"
+      ]
     }
   ]
 }
