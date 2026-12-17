@@ -31,7 +31,9 @@ export const ORG_IDS = O;
 export const WK = {
   sa: '30000000-0000-4000-8000-000000000001', jtg: '30000000-0000-4000-8000-000000000002', uny: '30000000-0000-4000-8000-000000000003',
   jtgTasks: '31000000-0000-4000-8000-000000000001', jtgContent: '31000000-0000-4000-8000-000000000002', saTasks: '31000000-0000-4000-8000-000000000003',
-  jtgIdeas: '31000000-0000-4000-8000-000000000004', jtgFolder: '36000000-0000-4000-8000-000000000001'
+  jtgIdeas: '31000000-0000-4000-8000-000000000004', jtgFolder: '36000000-0000-4000-8000-000000000001',
+  // A space brought in from ClickUp, members-only (lib/space-import.js). Invented.
+  studio: '30000000-0000-4000-8000-000000000004', studioList: '31000000-0000-4000-8000-000000000010', studioFolder: '36000000-0000-4000-8000-000000000002', studioImport: '37000000-0000-4000-8000-000000000001'
 };
 export const UP = {
   results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
@@ -81,7 +83,8 @@ export function seed() {
       { id: B.bms, organization_id: O.jtg, name: 'Build My Start-Up', clickup_value: 'BMS', logo: null, tile: 'light', sort: 20, active: true },
       { id: B.anvil, organization_id: O.mco, name: 'Anvil', clickup_value: 'Anvil', logo: null, tile: 'light', sort: 20, active: true }
     ],
-    'core.people': Object.values(P).map(({ role, ...p }) => ({ ...p, active: true })),
+    // The team, and the assistant Juno's own row (no sign-in), so Work items and private spaces can be hers.
+    'core.people': [...Object.values(P).map(({ role, ...p }) => ({ ...p, active: true })), { id: '61000000-0000-4000-8000-0000000000a1', email: 'helper@assistants.mkc.invalid', full_name: 'Juno (assistant)', active: true }],
     'core.tool_access': Object.values(P).filter((p) => p.role !== 'super_admin').map((p) => ({ person_id: p.id, tool: 'frontrow', role: p.role })),
     'core.sessions': Object.entries(P).map(([k, p]) => ({ token_hash: null, _raw: `${k}-token`, email: p.email, person_id: p.id, expires_at: '2099-01-01T00:00:00Z' })),
     // Tour finished and every change seen, so no pop-up covers a picture.
@@ -138,7 +141,7 @@ export function seed() {
     'core.inbox_items': inboxItems(),
     // Assistants (lib/agent-files.js): two invented Digital Team assistants, their files and versions.
     'core.agents': [
-      { id: '61000000-0000-4000-8000-000000000001', code: 'helper', name: 'Juno', title: 'Personal Assistant', team: 'digital', reports_to: 'mk', status: 'active', platform: 'claude_project', claude_project_url: null, client: null, notes: '', person_id: null, created_at: day(20), updated_at: day(2) },
+      { id: '61000000-0000-4000-8000-000000000001', code: 'helper', name: 'Juno', title: 'Personal Assistant', team: 'digital', reports_to: 'mk', status: 'active', platform: 'claude_project', claude_project_url: null, client: null, notes: '', person_id: '61000000-0000-4000-8000-0000000000a1', created_at: day(20), updated_at: day(2) },
       { id: '61000000-0000-4000-8000-000000000002', code: 'design', name: 'Kit', title: 'Designer', team: 'digital', reports_to: 'helper', status: 'onboarding', platform: 'claude_project', claude_project_url: null, client: 'Sample Bakery', notes: '', person_id: null, created_at: day(10), updated_at: day(1) }
     ],
     'core.agent_files': [
@@ -373,23 +376,38 @@ function workSeed() {
     item(15, WK.saTasks, 'Tidy the shared drive', 'to do', 'open'),
     item(16, WK.jtgTasks, 'Fix the booking confirmation emails', 'to do', 'open', { priority: 'high' }),
     item(17, WK.jtgIdeas, 'A short video series for new clients', 'idea', 'open'),
-    item(18, WK.saTasks, 'Send the December invoices', 'to do', 'open', { due_at: rel(2), recurrence: 'monthly' })
+    item(18, WK.saTasks, 'Send the December invoices', 'to do', 'open', { due_at: rel(2), recurrence: 'monthly' }),
+    // Brought in from ClickUp (invented): they keep their ClickUp ids.
+    item(19, WK.studioList, 'Choose the launch date', 'in progress', 'active', { source: 'clickup', clickup_id: 'smplcu1', priority: 'high', due_at: rel(5) }),
+    item(20, WK.studioList, 'Draft the announcement', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu2' }),
+    item(21, WK.studioList, 'Book the photographer', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu3', due_at: rel(9) })
   ];
   const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss'],
     [1, 'boss'], [9, 'boss'], [10, 'boss'], [11, 'boss'], [12, 'boss'], [13, 'boss'], [14, 'boss'], [15, 'boss'], [16, 'boss'], [17, 'boss'], [18, 'boss']];
   return {
-    'core.work_spaces': [space(WK.sa, 'super-admin', 'Super Admin', true, 0), space(WK.jtg, 'jtg', 'JTG', false, 2), space(WK.uny, 'unywebs', 'Unywebs', false, 3)],
+    'core.work_spaces': [space(WK.sa, 'super-admin', 'Super Admin', true, 0), space(WK.jtg, 'jtg', 'JTG', false, 2), space(WK.uny, 'unywebs', 'Unywebs', false, 3),
+      { ...space(WK.studio, 'studio-projects', 'Studio Projects', true, 4), members_only: true, clickup_space_id: '90000001' }],
+    // Who is on the members-only space: Bea, Avery and the assistant Juno. Morgan (a manager) and other super admins are not.
+    'core.work_space_members': [P.boss.id, P.am.id, '61000000-0000-4000-8000-0000000000a1'].map((person_id) => ({ space_id: WK.studio, person_id, added_by: P.boss.id, added_at: day(2) })),
+    'core.space_imports': [{
+      id: WK.studioImport, clickup_space_id: '90000001', name: 'Studio Projects', space_id: WK.studio, members_only: true, member_ids: [P.boss.id, P.am.id], keep_fresh: true,
+      status: 'done', phase: 'comments', cursor: { lists: [{ id: '80000001', folder: WK.studioFolder }], li: 1 }, counts: { folders: 1, lists: 1, items: 3, subitems: 1, comments: 6, checklist: 4, members: 3, assignees_unmatched: 2 },
+      error: null, runs: 2, lease_until: null, started_by: P.boss.id, started_at: day(2), finished_at: day(2), created_at: day(2), updated_at: day(2)
+    }],
+    'core.space_import_items': [],
     'core.work_projects': [
       { ...proj(WK.jtgTasks, WK.jtg, 'Admin Tasks & Projects', 'tasks', tasks, 0, [{ key: 'client_budget', name: 'Client budget', type: 'money' }]), folder_id: WK.jtgFolder },
       proj(WK.jtgContent, WK.jtg, 'Content Strategy', 'content', content, 1),
       proj(WK.saTasks, WK.sa, 'Projects & Tasks', 'tasks', tasks, 0),
       { ...proj(WK.jtgIdeas, WK.jtg, 'Lightbulb', 'ideas', [{ name: 'idea', type: 'open', color: '#87909e' }, { name: 'parked', type: 'closed', color: '#a18072' }], 6) },
       // Archived, to show JTG › Archived. Invented.
-      { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) }
+      { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) },
+      { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' }
     ],
     'core.work_items': items,
     // Folders (sql/014): JTG keeps its client lists in one.
-    'core.work_folders': [{ id: WK.jtgFolder, space_id: WK.jtg, name: 'Client work', sort: 0, archived: false, created_by: P.boss.id, created_at: day(20), updated_at: day(20) }],
+    'core.work_folders': [{ id: WK.jtgFolder, space_id: WK.jtg, name: 'Client work', sort: 0, archived: false, created_by: P.boss.id, created_at: day(20), updated_at: day(20) },
+      { id: WK.studioFolder, space_id: WK.studio, name: 'Launches', sort: 0, archived: false, created_by: P.boss.id, created_at: day(2), updated_at: day(2), clickup_folder_id: '70000001' }],
     // Bea's lineup for today.
     'core.work_lineup': [items[8], items[0], items[13]].map((i, n) => ({ person_id: P.boss.id, day: TODAY, ref_id: i.id, source: 'work', sort: n, added_at: rel(0) })),
     'core.work_assignees': assign.map(([n, who]) => ({ item_id: items[n - 1].id, person_id: P[who].id })),

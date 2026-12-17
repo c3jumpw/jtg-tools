@@ -6,7 +6,7 @@
  * entity, each with its own contacts, tags, automations and API keys. Each
  * brand belongs to one sub-account (lib/forms-catalog.js) and is sent with that
  * sub-account's key, made INSIDE it (MK made one called "Core MKC" in each):
- *   Jump Tech Group   SYSTEME_API_KEY  (the CRM's name; SYSTEME_API_KEY_JTG works too)
+ *   Jump Tech Group   SYSTEME_API_KEY_JTG  (the CRM's name, SYSTEME_API_KEY, works too)
  *   Unywebs           SYSTEME_API_KEY_UNYWEBS
  *   Mambay Co         SYSTEME_API_KEY_MAMBAYCO
  * Never the main account's key: it would tag into the wrong workspace, so a
@@ -14,7 +14,7 @@
  * runSysteme() returns a result and never throws. */
 
 export const SYSTEME_ACCOUNTS = {
-  JTG: { name: 'Jump Tech Group', vars: ['SYSTEME_API_KEY', 'SYSTEME_API_KEY_JTG'] },
+  JTG: { name: 'Jump Tech Group', vars: ['SYSTEME_API_KEY_JTG', 'SYSTEME_API_KEY'] },
   UNYWEBS: { name: 'Unywebs', vars: ['SYSTEME_API_KEY_UNYWEBS'] },
   MAMBAYCO: { name: 'Mambay Co', vars: ['SYSTEME_API_KEY_MAMBAYCO'] }
 };

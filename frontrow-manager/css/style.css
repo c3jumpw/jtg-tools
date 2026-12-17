@@ -1360,3 +1360,17 @@ a[href^="tel:"] { white-space: nowrap; }
   table.data.keys-senders th[scope=row] { display: flex; gap: 10px; align-items: baseline; }
   .keys-senders .keys-actions { margin-top: 6px; }
 }
+
+/* ---------- Admin Console → MKC Core → Bring a ClickUp space in (Dec 17) ---------- */
+.check-row[hidden] { display: none; }
+.imp-list { display: grid; gap: 0; margin-bottom: 12px; }
+.imp-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.imp-row:first-child { border-top: 0; padding-top: 0; }
+.imp-row p { margin: 6px 0 0; }
+.imp-row progress { width: 100%; height: 8px; margin-top: 8px; accent-color: var(--blue-deep); }
+.imp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.imp-actions .imp-fresh { margin: 0 0 0 auto; }
+.wk-members-only { background: var(--fill); border-radius: 10px; padding: 10px 12px; }
+@media (max-width: 720px) { .imp-actions .imp-fresh { margin-left: 0; width: 100%; } }
+.imp-who { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+.imp-who legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }

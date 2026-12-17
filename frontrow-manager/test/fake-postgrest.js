@@ -44,6 +44,14 @@ const VIEWS = {
       return [...asks, ...marked].sort((a, b) => (b.urgent - a.urgent) || (when(a.deadline) - when(b.deadline)) || (Date.parse(a.created_at) - Date.parse(b.created_at)));
     }
   },
+  // sql/028: each person's assigned Work items, so My Work asks once however many there are.
+  'core.work_assigned': {
+    cols: ['person_id', 'id', 'project_id', 'parent_id', 'title', 'status', 'status_type', 'closed', 'archived', 'priority', 'due_at', 'due_has_time', 'recurrence', 'completed_at', 'updated_at', 'someday_at'],
+    rows: (db) => (db['core.work_assignees'] || []).map((a) => {
+      const i = (db['core.work_items'] || []).find((x) => x.id === a.item_id);
+      return i ? { person_id: a.person_id, id: i.id, project_id: i.project_id, parent_id: i.parent_id ?? null, title: i.title, status: i.status, status_type: i.status_type, closed: Boolean(i.closed), archived: Boolean(i.archived), priority: i.priority ?? null, due_at: i.due_at ?? null, due_has_time: Boolean(i.due_has_time), recurrence: i.recurrence ?? null, completed_at: i.completed_at ?? null, updated_at: i.updated_at ?? null, someday_at: i.someday_at ?? null } : null;
+    }).filter(Boolean)
+  },
   'frontrow.company_overview': {
     cols: ['company_id', 'contacts', 'accounts', 'drafts', 'last_published_at'],
     rows: (db) => db['frontrow.companies'].map((c) => {
@@ -130,7 +138,16 @@ const UNIQUE = {
   'core.task_comments': [['clickup_comment_id']],
   'core.task_links': [['from_task_id', 'to_clickup_id', 'field_name']],
   'core.mirror_state': [['key']],
-  'core.work_lineup': [['person_id', 'day', 'ref_id']]
+  'core.work_lineup': [['person_id', 'day', 'ref_id']],
+  'core.work_items': [['clickup_id']],
+  'core.work_projects': [['clickup_list_id']],
+  'core.work_spaces': [['slug'], ['clickup_space_id']],
+  'core.work_space_members': [['space_id', 'person_id']],
+  'core.work_assignees': [['item_id', 'person_id']],
+  'core.work_comments': [['clickup_id']],
+  'core.work_checklist': [['clickup_id']],
+  'core.space_imports': [['clickup_space_id']],
+  'core.space_import_items': [['item_id']]
 };
 
 function splitTop(s) {
@@ -194,7 +211,7 @@ function testOr(row, expr) {
 
 /** A small fake ClickUp: tasks by id, list membership, comments, created
  *  tasks, list and folder details, task edits and webhooks. */
-export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists = [], fieldDefs = {} } = {}) {
+export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists = [], fieldDefs = {}, spaces = [], replies = {} } = {}) {
   const store = new Map(tasks.map((t) => [String(t.id), { ...t }]));
   const comments = [];
   const created = [];
@@ -275,6 +292,22 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
       if (st) t.status = { status: st.status, type: st.type, id: st.id };
       return send(200, {});
     }
+    // A space, its folders (each with its lists) and its lists outside folders (lib/space-import.js).
+    // spaces: [{ id, name, folders: [{ id, name }] }]; a list belongs by its space.id and folder.id.
+    if (method === 'GET' && (m = path.match(/^\/team\/([^/]+)\/space$/))) return send(200, { spaces: spaces.map(({ id, name }) => ({ id, name })) });
+    if (method === 'GET' && (m = path.match(/^\/space\/([^/]+)$/))) {
+      const sp = spaces.find((x) => String(x.id) === m[1]);
+      return sp ? send(200, { id: sp.id, name: sp.name }) : send(404, { err: 'Space not found' });
+    }
+    if (method === 'GET' && (m = path.match(/^\/space\/([^/]+)\/folder$/))) {
+      const sp = spaces.find((x) => String(x.id) === m[1]);
+      if (!sp) return send(404, { err: 'Space not found' });
+      return send(200, { folders: (sp.folders || []).map((f) => ({ id: f.id, name: f.name, lists: lists.filter((l) => l.space && String(l.space.id) === m[1] && l.folder && String(l.folder.id) === String(f.id)).map(({ statuses, ...rest }) => rest) })) });
+    }
+    if (method === 'GET' && (m = path.match(/^\/space\/([^/]+)\/list$/))) {
+      return send(200, { lists: lists.filter((l) => l.space && String(l.space.id) === m[1] && !l.folder).map(({ statuses, ...rest }) => rest) });
+    }
+    if (method === 'GET' && (m = path.match(/^\/comment\/([^/]+)\/reply$/))) return send(200, { comments: replies[m[1]] || [] });
     if (method === 'GET' && (m = path.match(/^\/list\/([^/]+)$/))) {
       const l = lists.find((x) => String(x.id) === m[1]);
       return l ? send(200, l) : send(404, { err: 'List not found', ECODE: 'SUBCAT_016' });
@@ -343,7 +376,7 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
-export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {} } = {}) {
+export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {}, maxRows = 1000 } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
@@ -379,7 +412,7 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     let rows = VIEWS[table] ? VIEWS[table].rows(db) : db[table];
     const embedFilters = {};
     for (const [k, v] of params) {
-      if (['select', 'order', 'limit', 'on_conflict'].includes(k)) continue;
+      if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k)) continue;
       if (k === 'or') { rows = rows.filter((r) => testOr(r, v)); continue; }
       if (k.includes('.')) { const [rel, col] = k.split('.'); (embedFilters[rel] ||= []).push([col, v]); continue; }
       if (k.includes('->>')) { const [col, key] = k.split('->>'); const ce = checkCols(table, [col]); if (ce) throw fail(400, ce); rows = rows.filter((r) => test(r[col] && r[col][key] != null ? String(r[col][key]) : null, v)); continue; }
@@ -464,13 +497,15 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
         let { rows, embedFilters } = filterRows(table, params, sel);
         const order = u.searchParams.get('order');
         if (order) {
-          const [col, dir] = order.split('.');
-          // Numbers compare as numbers (like Postgres ints); everything else as text.
+          // order=col.asc,other.desc. Numbers compare as numbers (like Postgres ints); everything else as text.
+          const keys = order.split(',').map((o) => o.split('.'));
           const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '') < String(y ?? '') ? -1 : String(x ?? '') > String(y ?? '') ? 1 : 0);
-          rows = [...rows].sort((a, b) => cmp(a[col], b[col]) * (dir === 'desc' ? -1 : 1));
+          rows = [...rows].sort((a, b) => { for (const [col, dir] of keys) { const c = cmp(a[col], b[col]) * (dir === 'desc' ? -1 : 1); if (c) return c; } return 0; });
         }
-        const limit = Number(u.searchParams.get('limit')) || rows.length;
-        return ok(rows.slice(0, limit).map((r) => {
+        // Like Supabase's API: never more than maxRows a call, whatever limit asks for.
+        const limit = Math.min(Number(u.searchParams.get('limit')) || rows.length, maxRows);
+        const offset = Number(u.searchParams.get('offset')) || 0;
+        return ok(rows.slice(offset, offset + limit).map((r) => {
           const p = project(table, r, sel);
           for (const [rel, f] of Object.entries(embedFilters)) {
             if (Array.isArray(p[rel])) p[rel] = p[rel].filter((k) => f.every(([col, v]) => test(k[col], v)));

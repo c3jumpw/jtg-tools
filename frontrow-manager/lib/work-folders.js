@@ -58,8 +58,14 @@ export async function createSpace(session, body, db = REAL) {
   for (let n = 2; taken.has(slug); n++) slug = `${base.slice(0, 36)}-${n}`;
   const spaces = await db.select('core', 'work_spaces', 'select=sort&order=sort.desc&limit=1') || [];
   const sort = spaces.length ? (Number(spaces[0].sort) || 0) + 1 : 0;
-  const [row] = await db.insert('core', 'work_spaces', { slug, name, private: body.private === true, sort, archived: false, team_id: null }) || [];
-  await audit(db, session, 'space_create', row && row.id, { name, slug, private: body.private === true });
+  // Members-only (sql/028): private, and seen only by the people on it. Whoever makes it is on it.
+  const membersOnly = body.membersOnly === true;
+  const [row] = await db.insert('core', 'work_spaces', { slug, name, private: body.private === true || membersOnly, ...(membersOnly ? { members_only: true } : {}), sort, archived: false, team_id: null }) || [];
+  if (membersOnly && row && session.personId) {
+    await db.insert('core', 'work_space_members', { space_id: row.id, person_id: session.personId, added_by: session.personId });
+    if (session.workSpaceIds) session.workSpaceIds.add(row.id);
+  }
+  await audit(db, session, 'space_create', row && row.id, { name, slug, private: body.private === true || membersOnly, membersOnly });
   return { space: row };
 }
 

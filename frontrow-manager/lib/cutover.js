@@ -45,7 +45,7 @@ export async function cutoverReport({ keys = [], lists = [] } = {}, env = proces
     { id: 'forms', title: 'MKC Core can take the sites’ forms and bookings', state: (secret || forms) && systeme ? 'done' : 'todo',
       detail: [
         secret || forms ? `Callers can sign in with ${[secret ? 'the CRM’s form secret' : '', forms ? `a forms key${forms.last_used_at ? ` (last used ${when(forms.last_used_at)})` : ''}` : ''].filter(Boolean).join(' or ')}.` : 'Paste FORM_SECRET (and INTAKE_SECRET) into MKC Core’s Vercel settings, or make a forms key under Connections.',
-        systeme ? `Systeme.io keys: ${subs}.` : `Paste SYSTEME_API_KEY (the Jump Tech Group sub-account’s key) into MKC Core’s Vercel settings. Systeme.io keys: ${subs}.`
+        systeme ? `Systeme.io keys: ${subs}.` : `Paste SYSTEME_API_KEY_JTG (the Jump Tech Group sub-account’s key) into MKC Core’s Vercel settings. Systeme.io keys: ${subs}.`
       ].join(' ') },
     { id: 'senders', title: 'Emails go out as each person, as the CRM’s did', state: resend.length && senders ? 'done' : 'todo',
       detail: [

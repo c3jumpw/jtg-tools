@@ -207,7 +207,7 @@ export function commentRow(c, taskRowId, now = new Date().toISOString()) {
 /* ---------- talking to ClickUp (read only) ---------- */
 
 /** Every task in a list, subtasks included, with markdown descriptions. */
-async function listAllTasks(listId, opts) {
+export async function listAllTasks(listId, opts) {
   const all = [];
   for (let page = 0; page < 60; page++) {
     const data = await cu(`/list/${encodeURIComponent(listId)}/task?page=${page}&include_closed=true&subtasks=true&archived=false&include_markdown_description=true`, opts);
@@ -263,7 +263,7 @@ export async function discoverLists(cfg, opts) {
 }
 
 /** Every comment on a task, oldest first. ClickUp pages them newest first, 25 at a time. */
-async function allComments(taskClickUpId, opts, maxPages = 40) {
+export async function allComments(taskClickUpId, opts, maxPages = 40) {
   const out = [];
   let start = '';
   for (let page = 0; page < maxPages; page++) {

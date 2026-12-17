@@ -370,7 +370,7 @@ test('private spaces: members only (any role), a super admin chooses them; the S
   const slugs = async (who) => (await (await call(h, '/api/work?view=spaces', { cookie: as(who) })).json()).spaces.map((s) => s.slug);
   assert.ok(!(await slugs('mgr')).includes(space.slug), 'managers don’t see a private space they’re not in');
   const m = await (await call(h, `/api/work?view=members&id=${space.id}`, { cookie: as('boss') })).json();
-  assert.deepEqual(m.people.map((p) => p.role).sort(), ['account_manager', 'manager'], 'a private space offers managers too');
+  assert.deepEqual(m.people.map((p) => p.role).sort(), ['account_manager', 'manager', 'super_admin'], 'a private space offers managers too, and super admins for when it is made members-only');
   assert.equal((await call(h, '/api/work', post('boss', { op: 'members', space: space.id, people: [P.mgr] }))).status, 200);
   assert.ok((await slugs('mgr')).includes(space.slug), 'a member manager sees it');
   assert.equal((await call(h, `/api/work?view=project&id=${pr.id}`, { cookie: as('mgr') })).status, 200);

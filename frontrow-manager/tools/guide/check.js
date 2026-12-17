@@ -55,6 +55,7 @@ const need = [
   ...(sales.includes("'data-tour': 'sales-link'") ? ['sales-link'] : []),
   ...(sales.includes("'data-tour': 'sales-conversations'") ? ['sales-conversations'] : []),
   ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : []),
+  ...(app.includes("'data-tour': 'core-import'") ? ['core-import'] : []),
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
   ...(people.includes("'profile-notifications'") ? ['profile-notifications'] : [])
 ];

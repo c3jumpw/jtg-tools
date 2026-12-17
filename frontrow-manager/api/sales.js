@@ -1,6 +1,7 @@
 import { linkRecords, unlinkRecords } from '../lib/sales-link.js';
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
+import { loadWorkAccess } from '../lib/work.js';
 import { salesSummary, salesList, salesRecord, updateRecord, addNote } from '../lib/sales.js';
 import { newRecordForm, createRecord } from '../lib/sales-new.js';
 import { editForm, editRecord } from '../lib/sales-edit.js';
@@ -36,7 +37,8 @@ import { salesExport } from '../lib/sales-export.js';
 
 export default route(async (request) => {
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
-  const session = await requireSession(request);
+  // Work membership too: a record's linked Work items show only from spaces this person can see.
+  const session = await loadWorkAccess(await requireSession(request));
   if (request.method === 'GET') {
     const url = new URL(request.url);
     const view = url.searchParams.get('view') || 'summary';

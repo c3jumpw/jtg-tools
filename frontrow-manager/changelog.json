@@ -1464,6 +1464,65 @@
       "slides": [
         "work"
       ]
+    },
+    {
+      "id": "space-import",
+      "date": "2026-12-17",
+      "version": "3.60",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Bring a whole ClickUp space into Work",
+      "summary": "Admin Console → MKC Core has a new card, Bring a ClickUp space into Work. Pick a ClickUp space and who is on it, and MKC Core copies it into a private Work space: folders, lists, tasks and sub-tasks with their statuses, dates, assignees, custom fields, checklists and comments. It only reads ClickUp and runs in the background, so you can close the page; the card shows how far it is.",
+      "details": [
+        "Bring In Changes, or the nightly tick box, adds what is new and updates what changed in ClickUp. Anything edited in MKC Core is kept.",
+        "Assignees are matched by email; people who aren't in MKC Core are counted and left off.",
+        "Files and Docs stay in ClickUp. Every item keeps its Open in ClickUp link."
+      ],
+      "slides": [
+        "core-import"
+      ]
+    },
+    {
+      "id": "work-members-only",
+      "date": "2026-12-17",
+      "version": "3.61",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Members-only spaces, and assistants as members",
+      "summary": "A private Work space can now be members-only: tick Members only in Team Members (or when you make the space) and only the people on it see it. Super admins who aren't on it don't see the space, its lists or its items anywhere in MKC Core, including My Work, search and the morning email. Assistants can now be members of a private space too.",
+      "details": [
+        "A members-only space keeps at least one super admin on it, who manages its members.",
+        "The Super Admin space stays as it is."
+      ],
+      "slides": [
+        "work"
+      ]
+    },
+    {
+      "id": "work-large-spaces",
+      "date": "2026-12-17",
+      "version": "3.62",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Work keeps up with very large lists",
+      "summary": "My Work, a list's page, the sidebar's counts and the morning Work email now read in pages, so a space with thousands of items shows all of its open ones. A list shows every open item, then the last 30 days' closed ones."
+    },
+    {
+      "id": "keys-match-resend",
+      "date": "2026-12-17",
+      "version": "3.63",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Keys and Domains: Match Resend, and the Jump Tech Group key's name",
+      "summary": "When a Resend account's key can list its domains and they differ from the page, Match Resend makes the page's list the same in one click. The page now also says where MKC Core's own key (RESEND_API_KEY, no letter) sends from, and shows the Jump Tech Group Systeme.io key as set under SYSTEME_API_KEY_JTG."
     }
   ]
 }
