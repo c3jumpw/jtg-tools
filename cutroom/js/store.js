@@ -2,8 +2,10 @@
 // project files the user saves to their own computer. Nothing is uploaded.
 
 const DB_NAME = 'cutroom';
-const DB_VERSION = 1;
-const STORE = 'projects';
+const DB_VERSION = 2;
+const STORE = 'projects';   // Trimmer projects
+const EDITS = 'edits';      // Editor projects
+const BLOBS = 'blobs';      // media kept inside the browser for Editor projects (photos, sent clips, small files)
 export const PROJECT_FILE_VERSION = 1;
 
 let dbPromise = null;
@@ -18,6 +20,11 @@ function openDb() {
         const s = db.createObjectStore(STORE, { keyPath: 'id' });
         s.createIndex('updatedAt', 'updatedAt');
       }
+      if (!db.objectStoreNames.contains(EDITS)) {
+        const s = db.createObjectStore(EDITS, { keyPath: 'id' });
+        s.createIndex('updatedAt', 'updatedAt');
+      }
+      if (!db.objectStoreNames.contains(BLOBS)) db.createObjectStore(BLOBS, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -25,10 +32,10 @@ function openDb() {
   return dbPromise;
 }
 
-function tx(mode, fn) {
+function tx(mode, fn, storeName = STORE) {
   return openDb().then(db => new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const store = t.objectStore(STORE);
+    const t = db.transaction(storeName, mode);
+    const store = t.objectStore(storeName);
     let result;
     Promise.resolve(fn(store)).then(r => { result = r; });
     t.oncomplete = () => resolve(result);
@@ -116,3 +123,24 @@ export async function requestPersistence() {
     if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist();
   } catch { /* not important */ }
 }
+
+// ---- Editor projects -------------------------------------------------------
+export async function saveEdit(record) {
+  try {
+    await tx('readwrite', store => reqP(store.put(record)), EDITS);
+  } catch (err) {
+    // Browsers that can't store file handles: keep everything else.
+    const clean = { ...record, media: (record.media || []).map(({ handle, ...m }) => m) };
+    await tx('readwrite', store => reqP(store.put(clean)), EDITS);
+  }
+}
+export const getEdit = id => tx('readonly', store => reqP(store.get(id)), EDITS);
+export async function listEdits() {
+  const all = await tx('readonly', store => reqP(store.getAll()), EDITS);
+  return (all || []).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+export const deleteEdit = id => tx('readwrite', store => reqP(store.delete(id)), EDITS);
+
+export const putBlob = (id, blob) => tx('readwrite', store => reqP(store.put({ id, blob })), BLOBS);
+export const getBlob = id => tx('readonly', store => reqP(store.get(id)), BLOBS).then(r => r?.blob || null);
+export const deleteBlob = id => tx('readwrite', store => reqP(store.delete(id)), BLOBS);

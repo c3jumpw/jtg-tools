@@ -389,3 +389,20 @@ body.dragging .drop-overlay { display: grid; }
 .ai-quote { font-size: 12.5px; color: #c4cad6; font-style: italic; margin-top: 3px; }
 .modal { width: min(560px, 100%); }
 .link.small { font-size: 12px; }
+
+/* ---------- v1.3: Trimmer / Editor switch ---------- */
+.mode-switch { display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; flex: none; }
+.mode-switch button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-weight: 650; font-size: 13px; cursor: pointer; }
+.mode-switch button:hover { color: var(--text); }
+.mode-switch button[aria-pressed=true] { background: var(--raise); color: var(--text); box-shadow: 0 0 0 1px var(--line-2) inset; }
+.mode-switch button[aria-pressed=true] .ic { color: var(--accent); }
+.mode-switch .ic { width: 16px; height: 16px; }
+.is-studio .editor-only, .is-studio .project-title { display: none !important; }
+.is-studio .topbar-actions { margin-left: auto; }
+.editor-teaser { width: min(760px, 100%); display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: var(--radius); background: linear-gradient(90deg, rgba(255,107,74,.08), transparent 60%), var(--panel); }
+.editor-teaser p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.editor-teaser > div { flex: 1; }
+.teaser-ic .ic { width: 28px; height: 28px; color: var(--accent); }
+.send-btn { color: #c9cfdc; border: 1px dashed var(--line-2); }
+@media (max-width: 700px) { .mode-switch button { padding: 0 8px; } .brand-name { display: none; } }
+.studio { position: relative; min-height: 0; }

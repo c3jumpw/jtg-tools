@@ -21,6 +21,10 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)"/><path d="M11 8H8v16h3M21 8h3v16h-3" fill="none" stroke="#14161c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 11.5v9l7-4.5z" fill="#14161c"/></svg>
       <span class="brand-name">Cut<b>Room</b></span>
     </a>
+    <nav class="mode-switch" aria-label="Choose a tool">
+      <button type="button" data-mode="trim" aria-pressed="true" title="Cut clips out of long videos"><span data-icon="scissors"></span>Trimmer</button>
+      <button type="button" data-mode="edit" aria-pressed="false" title="Put clips together with text and music"><span data-icon="clapper"></span>Editor</button>
+    </nav>
     <div class="project-title editor-only">
       <input id="project-name" class="name-input" aria-label="Project name" spellcheck="false">
       <span id="save-state" class="save-state" title="Projects save automatically in this browser"></span>
@@ -74,6 +78,12 @@
       <div class="step"><span class="step-n">1</span><div><b>Open</b><p>Any size. Scrub the timeline to find your moment.</p></div></div>
       <div class="step"><span class="step-n">2</span><div><b>Mark</b><p>Press <kbd>I</kbd> at the start and <kbd>O</kbd> at the end. Repeat for every clip.</p></div></div>
       <div class="step"><span class="step-n">3</span><div><b>Export</b><p>Download each clip, or all of them as one .zip or into a folder.</p></div></div>
+    </section>
+
+    <section class="editor-teaser">
+      <span class="teaser-ic" data-icon="clapper"></span>
+      <div><b>Putting a video together?</b><p>The Editor combines clips, photos and music, adds titles, and exports one finished MP4.</p></div>
+      <button class="btn" type="button" data-mode="edit">Open the Editor</button>
     </section>
 
     <section class="recent" id="recent" hidden>
@@ -197,6 +207,7 @@
         <div class="export-done" id="export-done" hidden>
           <button class="btn success block" id="btn-zip" data-icon="download">Download all (.zip)</button>
         </div>
+        <button class="btn ghost block send-btn" id="btn-send" data-icon="send" title="Put the selected clips into the Editor to add text, music and more">Send clips to the Editor</button>
       </div>
     </aside>
 
@@ -216,6 +227,9 @@
       <div id="timeline" class="timeline"></div>
     </section>
   </main>
+
+  <!-- ============ Editor (loaded on first use) ============ -->
+  <main class="studio" id="studio" hidden></main>
 
   <!-- ============ Dialogs ============ -->
   <div class="modal-backdrop" id="modal" hidden>

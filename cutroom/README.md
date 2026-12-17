@@ -1,6 +1,6 @@
 # CutRoom
 
-**Pull the best moments out of long videos.** Open a movie, webinar, interview or podcast recording, mark as many clips as you need, and download them one by one, all at once as a .zip, or straight into a folder.
+**Pull the best moments out of long videos, then turn them into finished posts.** Open a movie, webinar, interview or podcast recording, mark as many clips as you need, and download them one by one, all at once as a .zip, or straight into a folder. The **Editor** (second tab at the top) puts clips, photos, text and music together into a short video, Clipchamp-style.
 
 Live: **https://cutroom.mkcworkspace.com** (also at https://jtg-tools.mkcworkspace.com/cutroom/)
 
@@ -22,6 +22,19 @@ No login and no upload. Clipping happens in the browser on your own computer, wh
    - Each clip gets a **Download** button. **Download all (.zip)** grabs the batch. **Save to a folder…** (Chrome/Edge) writes clips straight to disk, which is the way to go for big clips.
 
 Projects save automatically in the browser and appear under *Recent projects*. In Chrome and Edge, reopening a project reconnects to the video automatically; elsewhere you're asked to pick the same file again. *Project → Save project file* writes a small `.cutroom.json` you can keep, back up or send to a teammate.
+
+## The Editor
+
+A separate screen (switch with **Trimmer | Editor** at the top, or go to `#editor`) for making short videos from clips, photos and music. It is loaded only when opened, so the Trimmer stays light.
+
+- **Add media**: drop files on the Editor (they go to the Media panel, and onto the timeline when it's empty), use *Video → Add media…*, or press **Send clips to the Editor** under the Trimmer's export panel to bring the marked clips over. Drag a card from the Media panel onto the timeline, or click its **+** to add it at the end.
+- **Timeline**: three rows: text on top, the video row (clips and photos play back to back) and music underneath. Drag to reorder, drag the edges to trim, **S** splits at the playhead, **Ctrl/⌘+D** duplicates, **Delete** removes. Everything can be undone.
+- **Shape**: 16:9, vertical 9:16, square 1:1 or 4:5. Each clip can **Fit** (bars) or **Fill** (crops the edges).
+- **Clip settings** (right panel): volume up to 200%, mute, fade in/out, brightness, contrast and saturation. Photos get a duration.
+- **Text** tab: Title, Caption, Lower third and Headline styles. Type the words on the right; drag the text on the preview to place it. Font, size, colors, box and fade are adjustable.
+- **Music**: add an audio file, then drag its card onto the music row (or click its **+**); set its volume and fades.
+- **Export video**: 1080p, 720p or 480p at 24, 30 or 60 fps, as an MP4 (H.264 + AAC).
+- Videos save automatically in the browser (*Video → Your videos…*). Files up to 300 MB, and all photos and clips sent from the Trimmer, are kept with the video. Bigger files are linked to your copy on disk: Chrome and Edge reconnect them, other browsers ask for them again.
 
 ## Large movie files
 
@@ -65,6 +78,13 @@ A plain static site with no build step: ES modules, served by GitHub Pages from 
 | `js/store.js` | IndexedDB autosave, project files, CSV clip lists. |
 | `js/youtube.js` | YouTube link parsing and the embedded player (planning mode). |
 | `js/ai.js` | Passcode handling, sound extraction (MP3) and calls to the AI function. |
+| `js/editor/index.js` | The Editor screen: panels, inspector, undo, saving, import, export dialog, shortcuts. Loaded only when the Editor opens. |
+| `js/editor/model.js` | The Editor's project: tracks, clips, titles, split/trim helpers, layout of the video row. |
+| `js/editor/timeline.js` | Editor timeline: text, video and music rows, drag to move, trim and reorder, drops from the Media panel. |
+| `js/editor/preview.js` | Live preview: drives `<video>`/`<audio>` elements and draws each frame through the shared compositor. |
+| `js/editor/compose.js` | Draws one frame (fit/fill, color, titles); shared by preview and export so they match. |
+| `js/editor/render.js` | Export: frame-by-frame render to H.264, audio mixed offline to AAC, written as MP4. |
+| `js/editor/library.js` | Media panel files: probing, posters, elements and readers for each file. |
 | `api/ai.js` | Vercel function: checks the passcode and asks Gemini for clip suggestions. |
 
 Libraries (vendored in `vendor/`, MPL-2.0 / MIT; licenses alongside):
@@ -84,11 +104,13 @@ The tool stays a clipper first. Next steps, roughly in order:
 1. **More AI:** transcripts you can search to jump to a line, auto titles and captions for each clip, "find every time someone says X".
 2. **Captions.** Generate subtitles for a clip and export them as an `.srt` file or burned in.
 3. **Reframing with a drag-to-position crop box** (instead of left/center/right) and per-clip framing.
-4. **Quick polish:** fade in/out, volume boost, a logo overlay, still frame export (thumbnails).
-5. **Join clips** into one highlight reel.
+4. **Editor:** logo/watermark overlay, transitions between clips, auto captions from a transcript, a few brand templates.
+5. **Still frame export** (thumbnails) from the Trimmer.
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+- **1.3.0** (2026-12-17): new **Editor** tab for putting clips, photos, text and music into a short video: split, trim, reorder, 16:9/9:16/1:1/4:5 with fit or fill, volume and fades, color tweaks, four text styles placed by dragging, background music, and MP4 export at 480p–1080p. *Send clips to the Editor* moves the Trimmer's clips over. Videos save in the browser.
 
 - **1.2.0** (2026-12-16): the sound wave now shows for files of any length (built in the background, with a Show/Hide button) and is scaled so speech stays visible next to loud moments; double-click a clip or press Z to zoom in on it for precise trimming; sturdier drag and drop with clear messages for folders, several files, and cloud or Photos files that aren't on the computer yet.
 

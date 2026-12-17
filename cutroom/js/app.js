@@ -20,7 +20,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -41,6 +41,7 @@ const D = {
   optAudio: $('opt-audio'), optAudioWrap: $('opt-audio-wrap'), exportNote: $('export-note'),
   btnExport: $('btn-export'), btnFolder: $('btn-folder'), run: $('export-run'), runBar: $('run-bar'), runLabel: $('run-label'),
   done: $('export-done'), btnZip: $('btn-zip'), meta: $('media-meta'), zoom: $('zoom'), btnWave: $('btn-wave'),
+  studio: $('studio'), modeBtns: document.querySelectorAll('[data-mode]'),
   ytHost: $('yt-host'), exportPanel: $('export'), plan: $('plan'), btnAi: $('btn-ai'),
   linkForm: $('link-form'), linkInput: $('link-input'),
   modal: $('modal'), modalTitle: $('modal-title'), modalBody: $('modal-body'), modalActions: $('modal-actions'), toasts: $('toasts'),
@@ -90,6 +91,7 @@ function init() {
   wireEditor();
   wireKeyboard();
   wireDragDrop();
+  wireModes();
   renderRecent();
   requestAnimationFrame(loop);
   window.addEventListener('beforeunload', e => { if (S.exporting) { e.preventDefault(); e.returnValue = ''; } });
@@ -974,7 +976,7 @@ function setSetting(patch) {
 }
 
 // ============================================================ exporting
-async function exportClips(list, { toFolder = false, autoDownload = false } = {}) {
+async function exportClips(list, { toFolder = false, autoDownload = false, quiet = false } = {}) {
   if (S.mode === 'youtube') { attachOriginal(); return; }
   if (!list.length || S.exporting) return;
   pauseAll();
@@ -1097,6 +1099,7 @@ async function exportClips(list, { toFolder = false, autoDownload = false } = {}
 
   if (canceled) { toast('Export canceled.', 'info'); return; }
   for (const w of warnings) toast(w, 'warn', { timeout: 9000 });
+  if (quiet) return ok;
   if (!ok) return;
   if (dir) {
     toast(`Saved ${ok} clip${ok === 1 ? '' : 's'} to the “${dir.name}” folder.`, 'ok', { timeout: 6000 });
@@ -1356,6 +1359,75 @@ async function importList() {
   S.selectedId = firstId || S.selectedId;
   changed();
   toast(`Added ${added} clip${added === 1 ? '' : 's'}.`, 'ok');
+}
+
+// ============================================================ Trimmer / Editor
+let editorCtl = null;
+const inEditor = () => app.classList.contains('is-studio');
+
+function wireModes() {
+  for (const b of D.modeBtns) b.addEventListener('click', () => setMode(b.dataset.mode));
+  $('btn-send').addEventListener('click', sendToEditor);
+  window.addEventListener('hashchange', () => setMode(location.hash === '#editor' ? 'edit' : 'trim', { push: false }));
+  // Wait until the whole app has loaded before opening the Editor from a link.
+  if (location.hash === '#editor') setTimeout(() => setMode('edit', { push: false }), 0);
+}
+
+async function setMode(mode, { push = true } = {}) {
+  const edit = mode === 'edit';
+  if (edit === inEditor() && (!edit || editorCtl)) return;
+  document.querySelectorAll('.mode-switch [data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  app.classList.toggle('is-studio', edit);
+  if (push) history.replaceState(null, '', edit ? '#editor' : location.pathname + location.search);
+  if (edit) {
+    pauseAll();
+    flushSave();
+    D.welcome.hidden = true;
+    D.editor.hidden = true;
+    D.studio.hidden = false;
+    document.title = 'Editor · CutRoom';
+    if (!editorCtl) {
+      D.studio.innerHTML = '<div class="viewer-loading"><span class="spinner"></span><span>Opening the Editor…</span></div>';
+      try {
+        const { mountEditor } = await import('./editor/index.js');
+        editorCtl = await mountEditor(D.studio, { ask, dialog, toast });
+      } catch (err) {
+        console.error(err);
+        D.studio.innerHTML = '';
+        toast(`The Editor couldn’t open: ${err.message}`, 'err');
+        return setMode('trim');
+      }
+    }
+    await editorCtl.show();
+  } else {
+    editorCtl?.hide();
+    D.studio.hidden = true;
+    if (S.project && S.info) {
+      D.editor.hidden = false;
+      document.title = `${S.project.name} · CutRoom`;
+    } else {
+      app.classList.add('is-welcome');
+      D.welcome.hidden = false;
+      document.title = 'CutRoom · clip long videos in your browser';
+      renderRecent();
+    }
+  }
+}
+
+/** Exports the selected clips (using the current export settings) and adds them to the Editor. */
+async function sendToEditor() {
+  if (S.mode === 'youtube') { attachOriginal(); return; }
+  const list = clips().filter(c => c.include !== false);
+  if (!list.length) { toast('Tick at least one clip to send.', 'warn'); return; }
+  const ready = await exportClips(list, { quiet: true });
+  const used = new Set();
+  const files = list.map(c => {
+    const r = resultValid(c);
+    return r?.blob ? new File([r.blob], clipFileName(c, clips().indexOf(c), r.ext, used), { type: r.blob.type, lastModified: Date.now() }) : null;
+  }).filter(Boolean);
+  if (!files.length) { if (ready !== undefined) toast('Those clips couldn’t be prepared for the Editor.', 'warn'); return; }
+  await setMode('edit');
+  await editorCtl?.importFiles(files, { place: true, store: true });
 }
 
 // ============================================================ links & YouTube
@@ -1806,6 +1878,10 @@ function wireKeyboard() {
       if (e.key === 'Escape') closeModal(null);
       return;
     }
+    if (inEditor()) {
+      if (e.key === '?' && !e.target.closest?.('input, textarea')) showShortcuts();
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
     const typing = e.target.closest?.('input, textarea, select, [contenteditable]') && e.target.type !== 'checkbox' && e.target.type !== 'range';
     if (mod && e.key.toLowerCase() === 's' && S.project) { e.preventDefault(); saveProjectFile(); return; }
@@ -1869,7 +1945,7 @@ function wireDragDrop() {
     D.dropzone.classList.remove('over');
   };
   window.addEventListener('dragenter', e => {
-    if (!hasFiles(e.dataTransfer)) return;
+    if (!hasFiles(e.dataTransfer) || inEditor()) return;
     e.preventDefault();
     depth++;
     document.body.classList.add('dragging');
@@ -1881,6 +1957,12 @@ function wireDragDrop() {
   });
   // Always claim the drop, so the browser never opens the file in its own tab instead.
   window.addEventListener('dragover', e => {
+    if (inEditor()) {
+      // The Editor handles its own drops (files and library cards). Elsewhere on
+      // the page, refuse files so the browser doesn't open them in the tab.
+      if (hasFiles(e.dataTransfer) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; }
+      return;
+    }
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = hasFiles(e.dataTransfer) ? 'copy' : 'none';
   });
@@ -1888,6 +1970,7 @@ function wireDragDrop() {
   window.addEventListener('drop', e => {
     e.preventDefault();
     reset();
+    if (inEditor()) return;
     const dt = e.dataTransfer;
     if (!dt) return;
     // Everything has to be read now: the browser empties the drop once this handler returns.
@@ -1966,7 +2049,7 @@ D.modal.addEventListener('mousedown', e => { if (e.target === D.modal) closeModa
 
 function showShortcuts() {
   const m = isMac ? '⌘' : 'Ctrl';
-  const rows = [
+  const rows = inEditor() && editorCtl ? editorCtl.shortcuts : [
     ['Space or K', 'Play / pause'],
     ['I', 'Mark start of a new clip'],
     ['O', 'Mark end and add the clip'],
