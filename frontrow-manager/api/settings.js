@@ -16,7 +16,7 @@ export default route(async (request) => {
   const session = await requireSession(request);
   if (session.realRole !== 'super_admin' || session.previewing) return json(403, { error: 'Only super admins can change team settings.' });
   if (request.method === 'GET' && new URL(request.url).searchParams.get('view') === 'work-preview') {
-    const [settings, plan] = await Promise.all([getSettings(), planWorkReminders()]);
+    const [settings, plan] = await Promise.all([getSettings(), planWorkReminders({ preview: true })]);
     return json(200, {
       on: Boolean(settings.work_reminders),
       today: plan.today,

@@ -10,7 +10,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
-import { fakeBackend, install } from '../../test/fake-postgrest.js';
+import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
 import { seed, PEOPLE, ORG_IDS } from './fixtures.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
@@ -27,7 +27,9 @@ export async function start({ port = 0 } = {}) {
     if (String(init.headers.Authorization) !== 'Bearer sample-resend-a') return new Response('{}', { status: 401 });
     return new Response(JSON.stringify({ data: ['mkcworkspace.com', 'befortune5.com', 'buildmystart-up.com'].map((name) => ({ name, status: 'verified' })) }), { status: 200 });
   };
-  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend });
+  // ClickUp (Bring a space in): two invented spaces; one is already in Work.
+  const clickup = fakeClickUp({ spaces: [{ id: '90000001', name: 'Studio Projects', folders: [] }, { id: '90000002', name: 'Events Team', folders: [] }] });
+  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup });
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',

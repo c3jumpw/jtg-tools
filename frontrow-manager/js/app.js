@@ -2644,6 +2644,7 @@ async function settingsKeys(body, seq) {
         h('td', {}, a.people.length ? a.people.map((p) => h('div', {}, [p.name, h('span', { class: 'muted' }, ` · ${p.email}`)])) : h('span', { class: 'muted' }, 'Nobody yet')),
         h('td', {}, h('div', { class: 'keys-actions' }, [
           h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => senderDialog(a) }, 'Edit'),
+          a.check === 'checked' && (a.notListed.length || a.notVerified.length) ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', title: 'Make this list the domains Resend says are verified in the account', onclick: () => post({ op: 'sender-match', letter: a.letter }, `Account ${a.letter} now lists what Resend has verified.`).catch(fail) }, 'Match Resend') : null,
           a.listed ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => modal({ title: `Take account ${a.letter} off the list?`, sub: `Its domains stop sending as people’s own addresses${a.keySet ? `; its key stays in Vercel (${a.variable}) until you remove it there` : ''}.`, body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: () => post({ op: 'sender-delete', letter: a.letter }, 'Taken off.') }) }, 'Remove') : null
         ]))
       ])))
@@ -2654,6 +2655,11 @@ async function settingsKeys(body, seq) {
         h('p', { class: 'sub' }, 'Each Resend account sends from the domains verified in it. When someone’s profile says Sends email as name@domain, Message emails go out through the account that has that domain, with its key RESEND_API_KEY_<letter> on MKC Core. No account for a domain: MKC Core’s own address, with their name, replies to them.'),
         h('div', { class: 'keys-head-actions' }, [h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => senderDialog(null) }, 'Add an Account')]),
         accountsTable,
+        d.senders.own ? h('p', { class: 'hint' }, [
+          'MKC Core’s own key, RESEND_API_KEY (no letter), stays as it is: it sends sign-in links, team emails and client emails',
+          d.senders.own.domains.length ? ` from ${d.senders.own.domains.map((x) => `${x.domain}${x.account ? ` (account ${x.account})` : ''}`).join(' and ')}` : '',
+          d.senders.own.keySet ? '.' : '. It isn’t set.', ' The lettered keys are only for emails sent as a person’s own address.'
+        ]) : null,
         d.senders.unmatched.length ? h('p', { class: 'wk-warn' }, ['Sending addresses no account covers yet: ', d.senders.unmatched.map((u) => `${u.name} (${u.email})`).join(', '), '.']) : null,
         h('div', { class: 'keys-test' }, [field('Test a sending address', tester), testBtn]), testOut,
         h('details', { class: 'keys-how' }, [h('summary', {}, 'Adding a domain or an account'), h('ol', {}, [
@@ -2677,7 +2683,7 @@ async function settingsKeys(body, seq) {
         ...groups.map((g) => h('div', { class: 'keys-group' }, [
           h('h3', {}, g),
           h('div', { class: 'table-wrap' }, h('table', { class: 'data keys-table keys-settings' }, h('tbody', {}, d.settings.filter((s) => s.group === g).map((s) => h('tr', {}, [
-            h('th', { scope: 'row' }, [h('code', {}, s.name), s.members && s.members.length ? h('div', { class: 'hint' }, s.members.join(', ')) : null]),
+            h('th', { scope: 'row' }, [h('code', {}, s.name), s.members && s.members.length ? h('div', { class: 'hint' }, s.members.join(', ')) : null, s.as ? h('div', { class: 'hint' }, `Set as ${s.as}`) : null]),
             h('td', {}, setBadge(s.set, s.need)),
             h('td', {}, [h('div', {}, s.what), h('div', { class: 'hint' }, s.where)])
           ])))))
@@ -2959,6 +2965,134 @@ function coreHomesCard(d) {
 const REFUSED_WORDS = { status: 'Status', priority: 'Priority', due: 'Due date', next_action: 'Next action date', note: 'Activity note', name: 'Name', description: 'Details', field: 'Field' };
 
 /** The Sales changes ClickUp refused: each with its record, to send again or drop (lib/outbox.js). */
+/* Bring a whole ClickUp space into Work (lib/space-import.js). The card loads itself, and while an
+ * import is running it asks the server for another pass until it's done or the card is gone. */
+function coreImportCard() {
+  const box = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  const card = h('section', { class: 'card', 'data-tour': 'core-import' }, [
+    h('h2', {}, 'Bring a ClickUp space into Work'),
+    h('p', { class: 'sub' }, 'Copies a whole ClickUp space into a private Work space: its folders, lists, tasks and sub-tasks with their statuses, dates, assignees, custom fields, checklists and comments. It only reads ClickUp, and runs on MKC Core’s server in the background, so you can close this page. Files and Docs stay in ClickUp; every item keeps its Open in ClickUp link.'),
+    box
+  ]);
+  const n = (v) => Number(v || 0).toLocaleString('en-US');
+  let d = null;
+  let pumping = false;
+  const act = async (body, msg) => {
+    try { const r = await api('/api/space-import', { method: 'POST', body }); if (msg) toast(msg); return r; }
+    catch (e) { fail(e); return null; }
+  };
+  const load = async () => {
+    try { d = await api('/api/space-import'); } catch (e) { fill(box, h('p', { class: 'wk-warn' }, (e && e.message) || 'Couldn’t load.')); return; }
+    draw();
+    pump();
+  };
+  // One pass after another while something is running and this card is still on the page.
+  const pump = async () => {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (card.isConnected) {
+        const job = (d.jobs || []).find((j) => ['queued', 'running'].includes(j.status));
+        if (!job) break;
+        let r;
+        try { r = await api('/api/space-import', { method: 'POST', body: { op: 'run', id: job.id } }); }
+        catch { await new Promise((res) => setTimeout(res, 15000)); continue; }
+        d.jobs = d.jobs.map((j) => (j.id === r.job.id ? r.job : j));
+        if (card.isConnected) draw();
+        if (r.job.status === 'done') toast(`${r.job.name} is in Work.`);
+      }
+    } finally { pumping = false; }
+  };
+  const words = { queued: 'Waiting to start', running: 'Bringing it in', done: 'In Work', failed: 'Stopped', cancelled: 'Cancelled' };
+  const jobRow = (j) => {
+    const c = j.counts || {};
+    const live = ['queued', 'running'].includes(j.status);
+    const parts = [
+      c.lists ? `${n(c.lists)} list${c.lists === 1 ? '' : 's'}` : null,
+      c.items || c.subitems ? `${n((c.items || 0) + (c.subitems || 0))} new item${(c.items || 0) + (c.subitems || 0) === 1 ? '' : 's'}${c.subitems ? ` (${n(c.subitems)} sub-item${c.subitems === 1 ? '' : 's'})` : ''}` : null,
+      c.updated ? `${n(c.updated)} updated` : null,
+      c.same ? `${n(c.same)} unchanged` : null,
+      c.kept ? `${n(c.kept)} kept as edited in MKC Core` : null,
+      c.comments ? `${n(c.comments)} comment${c.comments === 1 ? '' : 's'}` : null,
+      c.checklist ? `${n(c.checklist)} checklist line${c.checklist === 1 ? '' : 's'}` : null
+    ].filter(Boolean);
+    const where = j.status === 'queued' ? 'Starts within a few minutes.'
+      : j.phase === 'lists' && live ? `List ${n(Math.min(j.listsDone + 1, j.listsTotal))} of ${n(j.listsTotal)}.`
+      : j.phase === 'comments' && live ? `Lists done. Comments for ${j.commentsLeft >= 1000 ? '1,000+' : n(j.commentsLeft)} item${j.commentsLeft === 1 ? '' : 's'} to go.`
+      : j.status === 'done' && j.finishedAt ? `Finished ${fmtDate(j.finishedAt)}.` : '';
+    const notes = [
+      c.assignees_unmatched ? `${n(c.assignees_unmatched)} assignment${c.assignees_unmatched === 1 ? '' : 's'} left off: those ClickUp people aren’t in MKC Core (matched by email).` : null,
+      c.fields_skipped ? `${n(c.fields_skipped)} custom field${c.fields_skipped === 1 ? '' : 's'} stayed in ClickUp (people, relationship, formula and file fields).` : null,
+      c.lists_elsewhere ? `${n(c.lists_elsewhere)} list${c.lists_elsewhere === 1 ? ' is' : 's are'} already in another Work space, and stayed there.` : null,
+      j.error ? `${j.status === 'failed' ? 'It stopped' : 'Last try'}: ${j.error}` : null
+    ].filter(Boolean);
+    const fresh = h('input', { type: 'checkbox', checked: j.keepFresh });
+    fresh.onchange = async () => { const r = await act({ op: 'fresh', id: j.id, on: fresh.checked }, fresh.checked ? 'It will bring in ClickUp’s changes every night.' : 'Nightly changes are off.'); if (!r) fresh.checked = !fresh.checked; };
+    return h('div', { class: 'imp-row' }, [
+      h('div', { class: 'imp-head' }, [
+        h('strong', {}, j.name || 'ClickUp space'), ' ',
+        badge(j.membersOnly ? 'Members only' : 'Private', 'archived'), ' ',
+        badge(words[j.status] || j.status, j.status === 'done' ? 'published' : j.status === 'failed' ? 'off' : 'draft')
+      ]),
+      live && j.listsTotal ? h('progress', { max: j.listsTotal + 1, value: j.phase === 'comments' ? j.listsTotal + 0.5 : j.listsDone, 'aria-label': 'How far along it is' }) : null,
+      h('p', {}, [where, parts.length ? ` ${parts.join(' · ')}.` : '']),
+      ...notes.map((t) => h('p', { class: 'hint' }, t)),
+      h('div', { class: 'imp-actions' }, [
+        j.space && !j.space.archived ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/work/s/${j.space.id}` }, 'Open in Work') : null,
+        !live ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => { if (await act({ op: 'again', id: j.id }, 'Bringing in what changed in ClickUp…')) load(); } }, j.status === 'done' ? 'Bring In Changes' : 'Try Again') : null,
+        live ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: async () => { if (await act({ op: 'cancel', id: j.id }, 'Stopped. What came over stays in Work.')) load(); } }, 'Stop') : null,
+        h('label', { class: 'check-row imp-fresh' }, [fresh, ' Bring in ClickUp’s changes every night'])
+      ])
+    ]);
+  };
+  const startDialog = () => {
+    const pick = h('select', {}, d.spaces.map((s) => h('option', { value: s.id }, s.name)));
+    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Same as in ClickUp' });
+    const only = h('input', { type: 'checkbox', checked: true });
+    const fresh = h('input', { type: 'checkbox' });
+    const ROLE = { super_admin: 'Super admin', manager: 'Manager', account_manager: 'Account manager', supervisor: 'Supervisor', assistant: 'Assistant' };
+    const boxes = d.people.map((p) => {
+      const input = h('input', { type: 'checkbox', value: p.id, checked: p.id === d.me, disabled: p.id === d.me || null });
+      const row = h('label', { class: 'check-row' }, [input, ` ${p.name} `, h('span', { class: 'muted' }, p.id === d.me ? 'You' : ROLE[p.role] || '')]);
+      row.dataset.role = p.role;
+      return row;
+    });
+    const show = () => { for (const r of boxes.filter((b) => b.dataset.role === 'super_admin')) r.hidden = !only.checked; };
+    only.onchange = show;
+    show();
+    modal({
+      title: 'Bring a ClickUp space in',
+      sub: 'It becomes a private Work space with the same folders and lists. Nothing changes in ClickUp.',
+      body: [
+        h('div', { class: 'form-grid' }, [field('ClickUp space', pick), field('Name in Work', name, null, '(optional)')]),
+        h('label', { class: 'check-row' }, [only, ' Members only: just the people ticked below see it. Other super admins don’t, anywhere in MKC Core. Unticked, every super admin sees it.']),
+        h('fieldset', { class: 'field imp-who' }, [h('legend', {}, 'Who is on it'), h('div', { class: 'wk-people' }, boxes)]),
+        h('label', { class: 'check-row' }, [fresh, ' Keep bringing in ClickUp’s changes every night, until I switch it off. Anything edited in MKC Core is kept.'])
+      ],
+      submitLabel: 'Bring It In',
+      onSubmit: async () => {
+        const members = boxes.filter((b) => !b.hidden).map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+        await api('/api/space-import', { method: 'POST', body: { op: 'start', space: pick.value, name: name.value, membersOnly: only.checked, members, keepFresh: fresh.checked } });
+        toast('Started. It runs in the background; this card shows how far it is.');
+        load();
+      }
+    });
+  };
+  function draw() {
+    if (!d.ready) { fill(box, h('p', { class: 'wk-warn' }, 'This switches on once the database change (sql/028) is applied.')); return; }
+    fill(box,
+      d.connected ? null : h('div', { class: 'note warn' }, 'ClickUp isn’t connected (CLICKUP_API_TOKEN), so nothing can be brought in.'),
+      d.jobs.length ? h('div', { class: 'imp-list' }, d.jobs.map(jobRow)) : h('p', { class: 'muted' }, 'Nothing brought in yet.'),
+      d.spacesError ? h('p', { class: 'hint' }, d.spacesError) : null,
+      h('div', { class: 'btn-row start' }, [
+        h('button', { class: 'btn btn-primary', type: 'button', disabled: !d.connected || !d.spaces.length || null, onclick: startDialog }, 'Bring a Space In'),
+        d.connected && !d.spaces.length && !d.spacesError ? h('span', { class: 'muted' }, 'Every ClickUp space you can bring in is already here.') : null
+      ]));
+  }
+  load();
+  return card;
+}
+
 function coreRefusedList(rows) {
   const act = (op, id, btn, done) => async () => {
     btn.disabled = true;
@@ -3194,6 +3328,7 @@ async function settingsCore(body, seq) {
     ]),
     d.cutover ? coreCutoverCard(d.cutover) : null,
     coreHomesCard(d),
+    coreImportCard(),
     coreKeysCard(d),
     h('section', { class: 'card' }, [
       h('h2', {}, 'Live changes and the office door'),

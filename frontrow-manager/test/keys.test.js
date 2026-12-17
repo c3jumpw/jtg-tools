@@ -16,7 +16,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const future = () => new Date(Date.now() + 86400000).toISOString();
 const P = { boss: 'aaaaaaaa-0000-4000-8000-000000000001', mgr: 'aaaaaaaa-0000-4000-8000-000000000002', am: 'aaaaaaaa-0000-4000-8000-000000000003' };
 const as = (who) => `__Host-frontrow_mgr_sid=${who}-token`;
-const registered = (name) => SETTINGS.some((s) => (s.family ? s.family.test(name) : s.name === name));
+const registered = (name) => SETTINGS.some((s) => (s.family ? s.family.test(name) : s.name === name || (s.alt || []).includes(name)));
 
 function world({ domains = {}, env = {} } = {}) {
   const b = fakeBackend({
@@ -71,6 +71,11 @@ test('the settings list says set or not, and never carries a value', () => {
   assert.equal(r.find((s) => s.name === 'GEMINI_API_KEY').set, false, 'blank is not set');
   assert.deepEqual(r.find((s) => s.name === 'RESEND_API_KEY_<letter>').members, ['RESEND_API_KEY_A', 'RESEND_API_KEY_C']);
   assert.deepEqual(r.find((s) => s.name === 'SYSTEME_API_KEY_<SUB-ACCOUNT>').members, ['SYSTEME_API_KEY_UNYWEBS']);
+  // The Jump Tech Group key under either name: SYSTEME_API_KEY_JTG, or the CRM's SYSTEME_API_KEY.
+  assert.deepEqual([r.find((s) => s.name === 'SYSTEME_API_KEY_JTG').set, settingsReport({ SYSTEME_API_KEY_JTG: 'j' }).find((s) => s.name === 'SYSTEME_API_KEY_JTG').set], [false, true]);
+  assert.equal(settingsReport({ SYSTEME_API_KEY: 'j' }).find((s) => s.name === 'SYSTEME_API_KEY_JTG').as, 'SYSTEME_API_KEY');
+  assert.deepEqual(systemeReport({ SYSTEME_API_KEY: 'j' }).map((x) => [x.variable, x.set])[0], ['SYSTEME_API_KEY', true]);
+  assert.deepEqual(systemeReport({ SYSTEME_API_KEY_JTG: 'j' }).map((x) => [x.variable, x.set])[0], ['SYSTEME_API_KEY_JTG', true]);
   const sys = systemeReport({ SYSTEME_API_KEY_MAMBAYCO: 'k' });
   assert.deepEqual(sys.map((x) => [x.id, x.set]), [['JTG', false], ['UNYWEBS', false], ['MAMBAYCO', true]]);
   assert.ok(sys.every((x) => !/unybase/i.test(x.name)), 'no main-account key');
@@ -94,6 +99,13 @@ test('Resend accounts: only super admins; the CRM’s list until edited; Resend�
   assert.equal(r.body.senders.accounts.find((a) => a.letter === 'B').check, 'no-key');
   assert.deepEqual(r.body.senders.unmatched, [{ name: 'Avery Stone', email: 'avery@elsewhere.test' }]);
   assert.deepEqual(r.body.resendKeys, ['A', 'F']);
+  assert.deepEqual(r.body.senders.own, { keySet: true, domains: [{ domain: 'mkc.test', account: null }] }, 'MKC Core’s own key and where it sends from');
+  // Match Resend: account A's list becomes what Resend has verified there; a sending-only key can't.
+  const matched = await send('/api/keys', { method: 'POST', cookie: as('boss'), body: { op: 'sender-match', letter: 'A' } });
+  const A2 = matched.body.senders.accounts.find((a) => a.letter === 'A');
+  assert.deepEqual([A2.domains, A2.notVerified, A2.notListed], [['mkcworkspace.com', 'befortune5.com', 'extra.mkc.test'], [], []]);
+  assert.equal((await send('/api/keys', { method: 'POST', cookie: as('boss'), body: { op: 'sender-match', letter: 'F' } })).status, 409);
+  assert.equal((await send('/api/keys', { method: 'POST', cookie: as('boss'), body: { op: 'sender-match', letter: 'B' } })).status, 400);
 });
 
 test('Resend accounts: add and change domains on the page; one account per domain; sending follows the page', async () => {

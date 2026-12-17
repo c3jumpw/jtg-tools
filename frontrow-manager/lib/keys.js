@@ -1,7 +1,7 @@
 import { select, insert, patch, remove, json, clean } from './core.js';
 import { SYSTEME_ACCOUNTS, systemeKey } from './systeme.js';
 import { BRANDS, systemeAccountOf } from './forms-catalog.js';
-import { configuredKeys, sendersReport, saveSender, deleteSender, whoSends } from './senders.js';
+import { configuredKeys, sendersReport, saveSender, deleteSender, matchSender, whoSends } from './senders.js';
 
 /* MKC Core — Keys & Domains (MK, Dec 17, 2026: "a key for reference … near the
  * systems map, organized so we can easily add new domains/variables").
@@ -51,8 +51,8 @@ export const SETTINGS = [
   { name: 'OFFICE_CORE_KEY', group: 'Other services', need: 'required', secret: true, what: 'The MKC office’s door into MKC Core (shared with mkp-tools-office).', where: 'Random; the same value in both projects.' },
   { name: 'FORM_SECRET', group: 'Forms and bookings', need: 'cutover', secret: true, what: 'Lets the booking system and site forms call MKC Core as they called the CRM.', where: 'The CRM project’s FORM_SECRET, or use a forms key from Connections instead.' },
   { name: 'INTAKE_SECRET', group: 'Forms and bookings', need: 'optional', secret: true, what: 'The CRM’s second form secret. Not needed: sites switching to MKC Core can use a forms key.', where: 'Leave unset.' },
-  { name: 'SYSTEME_API_KEY', group: 'Forms and bookings', need: 'cutover', secret: true, what: 'Systeme.io, Jump Tech Group sub-account (SYSTEME_API_KEY_JTG works too).', where: 'Systeme.io → Jump Tech Group sub-account → Settings → Public API keys.' },
-  { name: 'SYSTEME_API_KEY_<SUB-ACCOUNT>', family: /^SYSTEME_API_KEY_[A-Z]+$/, group: 'Forms and bookings', need: 'optional', secret: true, what: 'Systeme.io, one per other sub-account: _UNYWEBS, _MAMBAYCO. Never the main account’s key.', where: 'Systeme.io → that sub-account → Settings → Public API keys.' },
+  { name: 'SYSTEME_API_KEY_JTG', alt: ['SYSTEME_API_KEY'], group: 'Forms and bookings', need: 'cutover', secret: true, what: 'Systeme.io, Jump Tech Group sub-account (the CRM’s name for it, SYSTEME_API_KEY, works too).', where: 'Systeme.io → Jump Tech Group sub-account → Settings → Public API keys.' },
+  { name: 'SYSTEME_API_KEY_<SUB-ACCOUNT>', family: /^SYSTEME_API_KEY_(?!JTG$)[A-Z]+$/, group: 'Forms and bookings', need: 'optional', secret: true, what: 'Systeme.io, one per other sub-account: _UNYWEBS, _MAMBAYCO. Never the main account’s key.', where: 'Systeme.io → that sub-account → Settings → Public API keys.' },
   { name: 'PUSH_CONTACT', group: 'Other services', need: 'optional', what: 'The address push services may write to about MKC Core’s notifications (default: FROM_EMAIL).', where: 'Usually unset.' }
 ];
 
@@ -66,14 +66,16 @@ export function settingsReport(env = process.env) {
       const present = names.filter((n) => s.family.test(n) && isSet(env, n)).sort();
       return { name: s.name, group: s.group, need: s.need, secret: Boolean(s.secret), what: s.what, where: s.where, set: present.length > 0, members: present };
     }
-    return { name: s.name, group: s.group, need: s.need, secret: Boolean(s.secret), what: s.what, where: s.where, set: isSet(env, s.name) };
+    // A setting with an older name counts as set under either; the page says which one is in use.
+    const as = [s.name, ...(s.alt || [])].find((n) => isSet(env, n)) || null;
+    return { name: s.name, group: s.group, need: s.need, secret: Boolean(s.secret), what: s.what, where: s.where, set: Boolean(as), ...(as && as !== s.name ? { as } : {}) };
   });
 }
 
 /** The Systeme.io sub-accounts: key set or not, and the brands each takes. */
 export function systemeReport(env = process.env) {
   return Object.entries(SYSTEME_ACCOUNTS).map(([id, a]) => ({
-    id, name: a.name, variable: a.vars[0], set: Boolean(systemeKey(id, env)),
+    id, name: a.name, variable: a.vars.find((v) => isSet(env, v)) || a.vars[0], set: Boolean(systemeKey(id, env)),
     brands: Object.values(BRANDS).filter((b) => systemeAccountOf(b) === id).map((b) => `${b.code} (${b.name})`)
   }));
 }
@@ -91,6 +93,7 @@ export async function keysAction(session, b, env = process.env, db = DB, fetchIm
   requireSuper(session);
   if (b.op === 'sender-save') { await saveSender(session, b, db); return keysPage(session, env, db, fetchImpl); }
   if (b.op === 'sender-delete') { await deleteSender(session, b, env, db); return keysPage(session, env, db, fetchImpl); }
+  if (b.op === 'sender-match') { await matchSender(session, b, env, db, fetchImpl); return keysPage(session, env, db, fetchImpl); }
   if (b.op === 'sender-test') return whoSends(clean(b.email, 200), env, db, fetchImpl);
   throw json(400, { error: 'Unknown action.' });
 }

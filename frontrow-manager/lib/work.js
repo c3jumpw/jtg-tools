@@ -1,5 +1,7 @@
 import { notify } from './push.js';
+import { bootstrapEmails } from './auth.js';
 import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } from './core.js';
+import { selectIn, selectAll } from './paging.js';
 
 /* MKC Core — the Work space (task management), first slice.
  *
@@ -20,6 +22,11 @@ import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } 
  * A private space is members-only (MK, Dec 17: "private spaces with only
  * specific members"): super admins plus the people a super admin adds,
  * whatever their role. The Super Admin space stays super admins only.
+ * A private space can also be closed to super admins who aren't on it
+ * (work_spaces.members_only, sql/028: "keep private to all team members
+ * except…"): then its members alone see it, and a super admin who is a
+ * member manages it. Assistants (core.agents) can be members of a private
+ * space, so its items can be theirs.
  *
  * Every function takes an optional db ({ select, insert, patch, remove }) so tests
  * can pass a fake; routes use the real one.
@@ -101,18 +108,20 @@ export function canOpenWork(session) {
 export const LOCKED_SPACE = 'super-admin';
 export function canSeeSpace(session, space) {
   if (!canOpenWork(session) || !space || space.archived) return false;
-  if (session.role === 'super_admin') return true;
   const member = Boolean(session.workSpaceIds && session.workSpaceIds.has(space.id));
+  // Members-only: its members alone, super admins included. Without loadWorkAccess nobody is a member.
+  if (space.members_only) return space.slug !== LOCKED_SPACE && member;
+  if (session.role === 'super_admin') return true;
   // Private: its members only, and never the Super Admin space (which can't have members).
   if (space.private) return space.slug !== LOCKED_SPACE && member;
   if (session.role === 'manager') return true;
   return member;
 }
-/** Reads which spaces an account manager or supervisor was added to, once per request, onto the session.
+/** Reads which spaces this person was added to, once per request, onto the session. Every role:
+ *  managers may be on a private space, and super admins on a members-only one.
  *  Before migration 013 is applied the table isn't there, and they are in no space. */
 export async function loadWorkAccess(session, db = REAL) {
-  // Managers too: they may be members of a private space.
-  if (!session || !(TEAM_ROLES.includes(session.role) || session.role === 'manager') || session.workSpaceIds) return session;
+  if (!session || !canOpenWork(session) || session.workSpaceIds) return session;
   let rows = [];
   if (session.personId && UUID_RE.test(session.personId)) {
     try { rows = await db.select('core', 'work_space_members', `select=space_id&person_id=eq.${session.personId}`) || []; } catch { rows = []; }
@@ -270,7 +279,8 @@ export async function spacesFor(session, db = REAL) {
   try { folders = await db.select('core', 'work_folders', `select=id,space_id,name,sort${color}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc,name.asc`) || []; } catch { folders = null; }
   const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived${folders ? ',folder_id' : ''}${color}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc`) || [];
   // How many open top-level items each project has, by status, for the Work sidebar and a space's page.
-  const open = projects.length ? await db.select('core', 'work_items', `select=project_id,status&closed=eq.false&archived=eq.false&parent_id=is.null&project_id=in.(${projects.map((p) => p.id).join(',')})&limit=20000`) || [] : [];
+  const open = [];
+  for (let i = 0; i < projects.length; i += 60) open.push(...await selectAll(db, 'core', 'work_items', `select=project_id,status&closed=eq.false&archived=eq.false&parent_id=is.null&project_id=in.(${projects.slice(i, i + 60).map((p) => p.id).join(',')})&order=id.asc`, { max: 20000 }));
   const counts = new Map();
   for (const i of open) {
     const c = counts.get(i.project_id) || counts.set(i.project_id, {}).get(i.project_id);
@@ -283,7 +293,7 @@ export async function spacesFor(session, db = REAL) {
   const archived = canUseWork(session) ? await db.select('core', 'work_projects', `select=space_id&archived=eq.true&space_id=in.(${spaces.map((s) => s.id).join(',')})`) || [] : [];
   const desk = await officeDeskProjects(db);
   return spaces.map((s) => ({
-    id: s.id, slug: s.slug, name: s.name, private: s.private, color: s.color || null,
+    id: s.id, slug: s.slug, name: s.name, private: s.private, members_only: Boolean(s.members_only), color: s.color || null,
     ...(session.role === 'super_admin' ? { members: members === null ? null : members.filter((m) => m.space_id === s.id).length } : {}),
     ...(canUseWork(session) ? { archived_projects: archived.filter((a) => a.space_id === s.id).length } : {}),
     folders: folders === null ? null : folders.filter((f) => f.space_id === s.id).map(({ id, name, sort, color: c }) => ({ id, name, sort, color: c || null })),
@@ -315,7 +325,7 @@ export async function loadItem(session, itemId, db = REAL) {
 
 async function assigneesOf(itemIds, db) {
   if (!itemIds.length) return new Map();
-  const rows = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${itemIds.join(',')})`) || [];
+  const rows = await selectIn(db, 'core', 'work_assignees', 'select=item_id,person_id', 'item_id', itemIds, { order: 'item_id.asc,person_id.asc' });
   const m = new Map();
   for (const r of rows) (m.get(r.item_id) || m.set(r.item_id, []).get(r.item_id)).push(r.person_id);
   return m;
@@ -324,9 +334,13 @@ async function assigneesOf(itemIds, db) {
 /** A project's open items (and the last 30 days' closed ones). */
 export async function projectItems(session, projectId, db = REAL) {
   const { project, space } = await loadProject(session, projectId, db);
-  const items = await db.select('core', 'work_items', `select=id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,created_at,updated_at,clickup_id&project_id=eq.${project.id}&archived=eq.false&order=sort.asc&limit=1000`) || [];
+  // Open items first and in full, then the last 30 days' closed ones: a list brought in from ClickUp
+  // can hold years of closed items, which must not crowd the open ones out.
+  const cols = 'id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,created_at,updated_at,clickup_id';
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
-  const shown = items.filter((i) => !i.closed || (i.completed_at && i.completed_at >= recent));
+  const open = await selectAll(db, 'core', 'work_items', `select=${cols}&project_id=eq.${project.id}&archived=eq.false&closed=eq.false&order=id.asc`, { max: 5000 });
+  const done = await db.select('core', 'work_items', `select=${cols}&project_id=eq.${project.id}&archived=eq.false&closed=eq.true&completed_at=gte.${recent}&order=completed_at.desc&limit=500`) || [];
+  const shown = [...open, ...done].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
   const who = await assigneesOf(shown.map((i) => i.id), db);
   const desk = canUseWork(session) ? (await officeDeskProjects(db)).get(project.id) : null;
   return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
@@ -396,10 +410,17 @@ export async function myWork(session, db = REAL, { someday = false } = {}) {
   requireWork(session);
   const me = session.personId;
   if (!me) return { items: [] };
-  const mine = await db.select('core', 'work_assignees', `select=item_id&person_id=eq.${me}`) || [];
-  const ids = mine.map((r) => r.item_id);
   // someday_at arrives with sql/014; the caller says whether it is there.
-  const native = ids.length ? await db.select('core', 'work_items', `select=id,project_id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,recurrence,updated_at${someday ? ',someday_at' : ''}&id=in.(${ids.join(',')})&closed=eq.false&archived=eq.false`) || [] : [];
+  const cols = `id,project_id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,recurrence,updated_at${someday ? ',someday_at' : ''}`;
+  let native;
+  try {
+    // One read however many items are theirs (sql/028): a space brought in from ClickUp can mean thousands.
+    native = await selectAll(db, 'core', 'work_assigned', `select=${cols}&person_id=eq.${me}&closed=eq.false&archived=eq.false&order=id.asc`);
+  } catch (e) {
+    if (!(e && (e.status === 404 || e.status === 400 || /PGRST20[0-9]|42P01|does not exist/.test(String(e.body || e.message || ''))))) throw e;
+    const ids = (await selectAll(db, 'core', 'work_assignees', `select=item_id&person_id=eq.${me}&order=item_id.asc`)).map((r) => r.item_id);
+    native = await selectIn(db, 'core', 'work_items', `select=${cols}&closed=eq.false&archived=eq.false`, 'id', ids);
+  }
   const projIds = [...new Set(native.map((i) => i.project_id))];
   const projects = projIds.length ? await db.select('core', 'work_projects', `select=id,name,space_id,kind,archived,statuses${await colorCol(db)}&id=in.(${projIds.join(',')})`) || [] : [];
   const spaceIds = [...new Set(projects.map((p) => p.space_id))];
@@ -470,36 +491,67 @@ async function checkPeople(ids, db) {
   return rows.length === want.length && rows.every((r) => r.active !== false) ? want : null;
 }
 
-/** A space's members, for a super admin: who could be added, and who is. A shared space takes
- *  account managers and supervisors (managers see it anyway); a private one takes managers too.
+/** Who could be a member of a space: [{ id, name, role }]. A shared space takes account managers and
+ *  supervisors (managers see it anyway); a private one takes managers and assistants too; a
+ *  members-only one also takes super admins, since they no longer see it by right. */
+export async function memberCandidates(space, db = REAL) {
+  const roles = space.members_only ? ['super_admin', 'manager', ...TEAM_ROLES] : space.private ? ['manager', ...TEAM_ROLES] : TEAM_ROLES;
+  const access = await db.select('core', 'tool_access', `select=person_id,role&tool=eq.frontrow&role=in.(${roles.join(',')})`) || [];
+  const role = new Map(access.filter((a) => UUID_RE.test(String(a.person_id))).map((a) => [a.person_id, a.role]));
+  // The built-in super admins (auth.js bootstrapEmails) are super admins whatever their row says.
+  const builtIn = bootstrapEmails();
+  if (builtIn.length) {
+    const rows = (await db.select('core', 'people', 'select=id,email&active=eq.true&limit=1000') || []).filter((p) => builtIn.includes(String(p.email || '').toLowerCase()));
+    for (const p of rows) { if (space.members_only) role.set(p.id, 'super_admin'); else role.delete(p.id); }
+  }
+  if (space.private) {
+    let agents = [];
+    try { agents = await db.select('core', 'agents', 'select=person_id,status&person_id=not.is.null') || []; } catch { agents = []; }
+    for (const a of agents) if (a.status !== 'retired' && UUID_RE.test(String(a.person_id)) && !role.has(a.person_id)) role.set(a.person_id, 'assistant');
+  }
+  const ids = [...role.keys()];
+  const people = ids.length ? await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${ids.join(',')})&active=eq.true&order=full_name.asc`) || [] : [];
+  return people.map((p) => ({ id: p.id, name: p.full_name || p.email, role: role.get(p.id) }));
+}
+
+/** A space's members, for a super admin: who could be added, and who is.
  *  ready is false until migration 013 is applied. */
 export async function spaceMembers(session, spaceId, db = REAL) {
   const space = await sharedSpace(session, spaceId, db);
-  const roles = space.private ? ['manager', ...TEAM_ROLES] : TEAM_ROLES;
-  const access = await db.select('core', 'tool_access', `select=person_id,role&tool=eq.frontrow&role=in.(${roles.join(',')})`) || [];
-  const ids = [...new Set(access.map((a) => a.person_id))].filter((id) => UUID_RE.test(id));
-  const people = ids.length ? await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${ids.join(',')})&active=eq.true&order=full_name.asc`) || [] : [];
+  const people = await memberCandidates(space, db);
   let chosen = []; let ready = true;
   try { chosen = (await db.select('core', 'work_space_members', `select=person_id&space_id=eq.${space.id}`) || []).map((r) => r.person_id); } catch { ready = false; }
+  // The super admins who could go on it if it became members-only.
+  const supers = space.private && !space.members_only ? (await memberCandidates({ ...space, members_only: true }, db)).filter((p) => p.role === 'super_admin') : [];
   return {
-    space: { id: space.id, name: space.name, private: Boolean(space.private) }, ready,
-    people: people.map((p) => ({ id: p.id, name: p.full_name || p.email, role: (access.find((a) => a.person_id === p.id) || {}).role, member: chosen.includes(p.id) }))
+    space: { id: space.id, name: space.name, private: Boolean(space.private), membersOnly: Boolean(space.members_only) }, ready, me: session.personId || null,
+    people: [...people, ...supers].map((p) => ({ ...p, member: chosen.includes(p.id) }))
   };
 }
 
-/** Sets who of the account managers and supervisors works in a shared space. Super admins only. */
+/** Sets who works in a space ({ space, people }), and for a private one whether it is members-only
+ *  ({ membersOnly }). Super admins only; a members-only space keeps a super admin on it. */
 export async function setSpaceMembers(session, body, db = REAL) {
   const space = await sharedSpace(session, body.space, db);
   if (!Array.isArray(body.people) || body.people.length > 200) throw bad('Give the list of people.');
-  const want = [...new Set(body.people.map(String))];
-  const { people: allowed } = await spaceMembers(session, space.id, db);
-  if (want.some((id) => !allowed.some((p) => p.id === id))) throw bad(space.private ? 'Add managers, account managers and supervisors who are on the team.' : 'Add account managers and supervisors who are on the team.');
+  const membersOnly = body.membersOnly === undefined ? Boolean(space.members_only) : body.membersOnly === true;
+  if (membersOnly && !space.private) throw bad('Only a private space can be members-only.');
+  const allowed = await memberCandidates({ ...space, members_only: membersOnly }, db);
+  // Super admins see a private space anyway: their ticks only count once it is members-only.
+  const supers = membersOnly ? [] : (await memberCandidates({ ...space, private: true, members_only: true }, db)).filter((p) => p.role === 'super_admin').map((p) => p.id);
+  const want = [...new Set(body.people.map(String))].filter((id) => !supers.includes(id));
+  if (want.some((id) => !allowed.some((p) => p.id === id))) throw bad(space.private ? 'Add people who are on the team, or assistants.' : 'Add account managers and supervisors who are on the team.');
+  if (membersOnly && !want.some((id) => (allowed.find((p) => p.id === id) || {}).role === 'super_admin')) throw bad('Keep at least one super admin on a members-only space, so someone can manage it.');
   let have;
   try { have = (await db.select('core', 'work_space_members', `select=person_id&space_id=eq.${space.id}`) || []).map((r) => r.person_id); }
   catch { throw json(409, { error: 'Space members aren’t switched on yet (migration 013).' }); }
   for (const pid of want) if (!have.includes(pid)) await db.insert('core', 'work_space_members', { space_id: space.id, person_id: pid, added_by: session.personId || null });
   for (const pid of have) if (!want.includes(pid)) await db.remove('core', 'work_space_members', `space_id=eq.${space.id}&person_id=eq.${pid}`);
-  await audit(db, session, 'space_members', space.id, { from: have.length, to: want.length });
+  if (membersOnly !== Boolean(space.members_only)) await db.patch('core', 'work_spaces', `id=eq.${space.id}`, { members_only: membersOnly });
+  await audit(db, session, 'space_members', space.id, { from: have.length, to: want.length, membersOnly });
+  // Their own tick may just have changed what they see.
+  if (session.workSpaceIds) { if (want.includes(session.personId)) session.workSpaceIds.add(space.id); else session.workSpaceIds.delete(space.id); }
+  if (membersOnly && !want.includes(session.personId)) return { space: { id: space.id, name: space.name, private: true, membersOnly: true }, left: true, people: [] };
   return spaceMembers(session, space.id, db);
 }
 
@@ -507,7 +559,8 @@ async function sharedSpace(session, spaceId, db) {
   if (!session || session.role !== 'super_admin') throw json(403, { error: 'Only super admins choose who works in a space.' });
   if (!UUID_RE.test(String(spaceId || ''))) throw bad('A valid space is required.');
   const [space] = await db.select('core', 'work_spaces', `select=*&id=eq.${spaceId}`) || [];
-  if (!space || space.archived) throw json(404, { error: 'Space not found.' });
+  // A members-only space is managed by the super admins who are on it.
+  if (!space || space.archived || (space.members_only && !canSeeSpace(session, space))) throw json(404, { error: 'Space not found.' });
   if (space.slug === LOCKED_SPACE) throw bad('The Super Admin space stays with super admins.');
   return space;
 }

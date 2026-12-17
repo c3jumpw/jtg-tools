@@ -177,7 +177,7 @@ function sidebar(x, spaces, a, b) {
     const loose = lists.filter((p) => !inFolder.has(p.id));
     const openFolder = (f) => f.projects.some((p) => here('p', p.id));
     return h('div', { class: 'wk-nav-space' }, [
-      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, s.name, s.private ? badge('Private', 'archived') : null]),
+      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, s.name, s.private ? badge(s.members_only ? 'Members only' : 'Private', 'archived') : null]),
       ...folders.map((f) => h('details', { class: 'wk-nav-folder', open: openFolder(f) || null }, [
         h('summary', {}, [h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
         f.projects.length ? h('ul', {}, f.projects.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.')
@@ -233,7 +233,7 @@ async function viewSpace(main, seq, x, spaces, id, openId) {
   if (!s) { fill(main, h('div', { class: 'empty' }, 'That space isn’t there, or you can’t see it.')); return; }
   document.title = `${s.name} · Work · MKC Core`;
   const open = s.projects.reduce((n, p) => n + (p.open || 0), 0);
-  const head = pageHead([s.name, s.private ? [' ', badge('Private', 'archived')] : null].flat(), `${s.projects.length} list${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
+  const head = pageHead([s.name, s.private ? [' ', badge(s.members_only ? 'Members only' : 'Private', 'archived')] : null].flat(), `${s.projects.length} list${s.projects.length === 1 ? '' : 's'} · ${open} open item${open === 1 ? '' : 's'}`, [
     isLead(x) ? moreMenu(x, 'Space settings', [
       { label: 'Colors', onClick: () => colorsDialog(x, s) },
       isSuperRole(x) && s.slug !== 'super-admin' ? { label: s.members === null || s.members === undefined ? 'Team Members' : `Team Members (${s.members})`, onClick: () => editMembers(x, s) } : null,
@@ -439,13 +439,18 @@ function newSpace(x) {
   const { h, field, modal } = x;
   const name = h('input', { type: 'text', maxlength: 80 });
   const priv = h('input', { type: 'checkbox' });
+  const only = h('input', { type: 'checkbox' });
+  only.onchange = () => { if (only.checked) priv.checked = true; };
+  priv.onchange = () => { if (!priv.checked) only.checked = false; };
   modal({
     title: 'New space',
     sub: 'A space holds the folders and lists of one brand or area of work. It starts empty.',
-    body: [field('Name', name), h('label', { class: 'check-row' }, [priv, ' Private: only super admins see it'])],
+    body: [field('Name', name),
+      h('label', { class: 'check-row' }, [priv, ' Private: only super admins and the people you add see it']),
+      h('label', { class: 'check-row' }, [only, ' Members only: other super admins don’t see it either. You’re on it; add the rest with Team Members.'])],
     submitLabel: 'Create',
     onSubmit: async () => {
-      const r = await x.api('/api/work', { method: 'POST', body: { op: 'space', name: name.value, private: priv.checked } });
+      const r = await x.api('/api/work', { method: 'POST', body: { op: 'space', name: name.value, private: priv.checked, membersOnly: only.checked } });
       location.hash = `#/work/s/${r.space.id}`;
       x.renderApp();
     }
@@ -949,23 +954,41 @@ async function editMembers(x, space) {
   const { h, modal } = x;
   let d;
   try { d = await x.api(`/api/work?view=members&id=${encodeURIComponent(space.id)}`); } catch (e) { x.fail(e); return; }
-  const ROLE = { manager: 'Manager', account_manager: 'Account manager', supervisor: 'Supervisor' };
-  const boxes = d.people.map((p) => h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', value: p.id, checked: p.member, disabled: !d.ready }), ` ${p.name} `, h('span', { class: 'muted' }, ROLE[p.role] || '')]));
+  const ROLE = { super_admin: 'Super admin', manager: 'Manager', account_manager: 'Account manager', supervisor: 'Supervisor', assistant: 'Assistant' };
+  // Members-only (a private space closed to super admins who aren't on it): super admins are then ticked like anyone else.
+  const only = h('input', { type: 'checkbox', checked: d.space.membersOnly, disabled: !d.ready });
+  const boxes = d.people.map((p) => {
+    const input = h('input', { type: 'checkbox', value: p.id, checked: p.member || (p.role === 'super_admin' && p.id === d.me && d.space.membersOnly), disabled: !d.ready });
+    const row = h('label', { class: 'check-row' }, [input, ` ${p.name} `, h('span', { class: 'muted' }, ROLE[p.role] || '')]);
+    row.dataset.role = p.role;
+    return row;
+  });
+  const showSupers = () => {
+    for (const row of boxes.filter((r) => r.dataset.role === 'super_admin')) {
+      row.hidden = !only.checked;
+      const input = row.querySelector('input');
+      if (only.checked && input.value === d.me) input.checked = true;
+    }
+  };
+  only.onchange = showSupers;
+  showSupers();
   modal({
     title: `Team members: ${space.name}`,
     body: [
       h('p', { class: 'muted' }, d.space.private
-        ? 'This space is private: only super admins and the people ticked here see it, its lists and items. Managers ticked here work in it as they do elsewhere; account managers and supervisors see its items, not Sales.'
+        ? 'This space is private: only the people ticked here see it, its lists and items, and every super admin too unless it is Members only. Managers ticked here work in it as they do elsewhere; account managers and supervisors see its items, not Sales. Assistants can be on it too, so its items can be theirs.'
         : 'Managers and super admins already see every shared space. Tick the account managers and supervisors who work in this one: they see its projects and items, and only Work items in My work and search. They can’t see Sales or the private Super Admin space, add projects or change custom fields.'),
       d.ready ? null : h('p', { class: 'wk-warn' }, 'Space members switch on once the database change (migration 013) is applied.'),
+      d.space.private ? h('label', { class: 'check-row wk-members-only' }, [only, ' Members only: super admins who aren’t ticked below don’t see this space, in Work, My work, search or anywhere else. Keep at least one super admin on it.']) : null,
       boxes.length ? h('div', { class: 'wk-people' }, boxes) : h('div', { class: 'empty' }, 'Nobody on the team is an account manager or supervisor yet. Give someone that role under People first.')
     ],
     submitLabel: d.ready && boxes.length ? 'Save' : 'Close',
     onSubmit: async () => {
       if (!d.ready || !boxes.length) return;
-      const people = boxes.map((l) => l.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
-      await x.api('/api/work', { method: 'POST', body: { op: 'members', space: space.id, people } });
-      x.toast('Team members saved.');
+      const people = boxes.filter((l) => !l.hidden).map((l) => l.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+      const r = await x.api('/api/work', { method: 'POST', body: { op: 'members', space: space.id, people, ...(d.space.private ? { membersOnly: only.checked } : {}) } });
+      x.toast(r.left ? 'Saved. You’re no longer on this space, so it’s gone from your Work.' : 'Team members saved.');
+      if (r.left) location.hash = '#/work';
       x.renderApp();
     }
   });

@@ -260,6 +260,7 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'core-import': { as: 'boss', hash: '#/admin/core', settle: 400, then: async (page) => { await page.waitForSelector('[data-tour="core-import"] .imp-row'); await page.evaluate(() => { const el = document.querySelector('[data-tour="core-import"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); } },
   'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
   'settings-keys': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-senders"] tbody tr'); } },
   guide: { as: 'boss', hash: '#/guide' }

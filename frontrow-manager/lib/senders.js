@@ -124,7 +124,11 @@ export async function sendersReport(env = process.env, db = DB, fetchImpl = fetc
     };
   }));
   const covered = new Set(Object.values(list).flatMap((a) => a.domains));
+  // MKC Core's own key (RESEND_API_KEY) sends sign-in links and team emails from FROM_EMAIL: which account is that?
+  const fromOf = (v) => { const m = /<([^>]+)>/.exec(String(v || '')); return domainOf(m ? m[1] : v); };
+  const ownDomains = [...new Set([fromOf(env.FROM_EMAIL), fromOf(env.CLIENT_FROM_EMAIL), fromOf(env.STAFF_FROM_EMAIL)].filter(Boolean))];
   return {
+    own: { keySet: Boolean(String(env.RESEND_API_KEY || '').trim()), domains: ownDomains.map((d) => ({ domain: d, account: accountFor(d, list) })) },
     accounts: accountsOut,
     // Sending addresses no account covers: their Message emails go from MKC Core's address.
     unmatched: profiles.filter((p) => !covered.has(domainOf(p.send_from_email))).map((p) => ({ name: nameOf.get(p.person_id) || 'Someone', email: p.send_from_email }))
@@ -161,6 +165,19 @@ export async function saveSender(session, b, db = DB) {
   }
   await audit(db, session, 'email_sender.save', { letter, domains: domains.length });
   return { done: true };
+}
+
+/** Makes an account's list the domains Resend says are verified in it (its key must be allowed to list them). */
+export async function matchSender(session, b, env = process.env, db = DB, fetchImpl = fetch) {
+  const letter = String(b.letter || '').trim().toUpperCase();
+  const k = configuredKeys(env).find((x) => x.account === letter);
+  if (!k) throw json(400, { error: `RESEND_API_KEY_${/^[A-Z]$/.test(letter) ? letter : '…'} isn’t set on MKC Core.` });
+  cache.delete(k.key);
+  const verified = await verifiedDomains(k.key, fetchImpl);
+  if (!verified) throw json(409, { error: 'That key can only send, so Resend won’t list its domains. Make a Full access key in that account, or type the domains with Edit.' });
+  const list = await accounts(db);
+  const a = list[letter] || { label: '', notes: '' };
+  return saveSender(session, { letter, label: a.label, notes: a.notes, domains: verified }, db);
 }
 
 /** Takes an account off the list. Its key, if set, stays in Vercel until removed there. */

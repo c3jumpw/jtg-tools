@@ -1,4 +1,5 @@
 import { select } from './core.js';
+import { selectIn, selectAll } from './paging.js';
 import { sendEmail, staffEmail, undeliverable } from './mail.js';
 import { managerUrl } from './notify.js';
 
@@ -40,23 +41,38 @@ export function itemLine(item, projectName, today) {
  *
  * unassigned counts items due now that nobody is assigned to, so nobody is
  * told about them; skipped lists people with no address that takes mail.
+ *
+ * Items in a members-only space (sql/028) go only to assignees who are on
+ * that space, and the preview (preview: true) leaves them out altogether,
+ * since any super admin can open it: it says how many as `hidden`.
  */
-export async function planWorkReminders({ db = DB, env = process.env, now = Date.now() } = {}) {
+export async function planWorkReminders({ db = DB, env = process.env, now = Date.now(), preview = false } = {}) {
   const today = nyDay(now);
   const plan = { today, emails: [], unassigned: 0, skipped: [] };
   // Anything due by the end of tomorrow UTC covers every item due today in New York.
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86400000).toISOString();
-  const items = (await db.select('core', 'work_items', `select=id,project_id,title,due_at,due_has_time&closed=eq.false&archived=eq.false&due_at=lt.${until}&order=due_at.asc&limit=5000`) || [])
+  const items = (await selectAll(db, 'core', 'work_items', `select=id,project_id,title,due_at,due_has_time&closed=eq.false&archived=eq.false&due_at=lt.${until}&order=due_at.asc,id.asc`, { max: 10000 }))
     .filter((i) => { const d = dueDay(i); return d && d <= today; });
   if (!items.length) return plan;
-  const projects = await db.select('core', 'work_projects', `select=id,name,kind,archived&id=in.(${[...new Set(items.map((i) => i.project_id))].join(',')})`) || [];
+  const projects = await selectIn(db, 'core', 'work_projects', 'select=id,space_id,name,kind,archived', 'id', [...new Set(items.map((i) => i.project_id))]);
   // Lightbulb lists (kind 'ideas') stay out, as in My Work: ideas aren't due.
   const project = new Map(projects.filter((p) => !p.archived && p.kind !== 'ideas').map((p) => [p.id, p]));
-  const live = items.filter((i) => project.has(i.project_id));
+  // Members-only spaces: who is on each. Before sql/028 there are none.
+  let closed = [];
+  try { closed = await db.select('core', 'work_spaces', 'select=id&members_only=eq.true') || []; } catch { closed = []; }
+  const onSpace = new Map(closed.map((s) => [s.id, new Set()]));
+  if (closed.length) for (const m of await db.select('core', 'work_space_members', `select=space_id,person_id&space_id=in.(${closed.map((s) => s.id).join(',')})`) || []) onSpace.get(m.space_id).add(m.person_id);
+  const closedSpaceOf = (i) => { const sid = project.get(i.project_id).space_id; return onSpace.has(sid) ? sid : null; };
+  const all = items.filter((i) => project.has(i.project_id));
+  const live = preview ? all.filter((i) => !closedSpaceOf(i)) : all;
+  if (preview && all.length !== live.length) plan.hidden = all.length - live.length;
   if (!live.length) return plan;
-  const assignees = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${live.map((i) => i.id).join(',')})`) || [];
+  const assignees = await selectIn(db, 'core', 'work_assignees', 'select=item_id,person_id', 'item_id', live.map((i) => i.id), { order: 'item_id.asc,person_id.asc' });
   const byPerson = new Map();
+  const liveById = new Map(live.map((i) => [i.id, i]));
   for (const a of assignees) {
+    const sid = closedSpaceOf(liveById.get(a.item_id));
+    if (sid && !onSpace.get(sid).has(a.person_id)) continue;
     if (!byPerson.has(a.person_id)) byPerson.set(a.person_id, []);
     byPerson.get(a.person_id).push(a.item_id);
   }

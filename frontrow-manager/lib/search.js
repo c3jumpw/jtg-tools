@@ -24,7 +24,7 @@ export async function searchAll(session, q, db = REAL) {
   const like = `ilike.*${encodeURIComponent(term)}*`;
 
   // Work: only projects in spaces this person may see.
-  const spaces = (await db.select('core', 'work_spaces', 'select=id,slug,name,private,team_id,archived&archived=eq.false') || []).filter((s) => canSeeSpace(session, s));
+  const spaces = (await db.select('core', 'work_spaces', 'select=*&archived=eq.false') || []).filter((s) => canSeeSpace(session, s));
   let work = [];
   if (spaces.length) {
     const projects = await db.select('core', 'work_projects', `select=id,space_id,name&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})`) || [];

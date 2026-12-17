@@ -1,4 +1,5 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
+import { selectIn, selectAll } from './paging.js';
 import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueDayOf } from './work.js';
 import { updateRecord } from './sales.js';
 import { waitingFromWork, places, itemUrl } from './office-desk.js';
@@ -289,11 +290,17 @@ export async function reschedule(session, body, db = REAL) {
 /** Work items assigned to you that were closed in the last 14 days, newest first. */
 export async function myDone(session, db = REAL, now = Date.now()) {
   if (!session.personId) return { items: [] };
-  const mine = await db.select('core', 'work_assignees', `select=item_id&person_id=eq.${session.personId}`) || [];
-  if (!mine.length) return { items: [] };
   const since = new Date(now - 14 * 864e5).toISOString();
-  const rows = (await db.select('core', 'work_items', `select=id,project_id,title,status,completed_at&id=in.(${mine.map((r) => r.item_id).join(',')})&closed=eq.true&archived=eq.false&order=completed_at.desc&limit=500`) || [])
-    .filter((i) => i.completed_at && i.completed_at >= since);
+  let rows;
+  try {
+    // One read (sql/028), however many items were ever theirs.
+    rows = await db.select('core', 'work_assigned', `select=id,project_id,title,status,completed_at&person_id=eq.${session.personId}&closed=eq.true&archived=eq.false&completed_at=gte.${since}&order=completed_at.desc&limit=500`) || [];
+  } catch (e) {
+    if (!(e && (e.status === 404 || e.status === 400 || /PGRST20[0-9]|42P01|does not exist/.test(String(e.body || e.message || ''))))) throw e;
+    const mine = await selectAll(db, 'core', 'work_assignees', `select=item_id&person_id=eq.${session.personId}&order=item_id.asc`);
+    rows = (await selectIn(db, 'core', 'work_items', 'select=id,project_id,title,status,completed_at&closed=eq.true&archived=eq.false', 'id', mine.map((r) => r.item_id)))
+      .filter((i) => i.completed_at && i.completed_at >= since).sort((a, b) => String(b.completed_at).localeCompare(String(a.completed_at))).slice(0, 500);
+  }
   return { items: await withPlaces(session, rows, db, (i) => ({ id: i.id, title: i.title, status: i.status, completed_at: i.completed_at })) };
 }
 

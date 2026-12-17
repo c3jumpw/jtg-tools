@@ -18,6 +18,9 @@
     },
     "api/core-office.js": {
       "maxDuration": 60
+    },
+    "api/space-import.js": {
+      "maxDuration": 300
     }
   },
   "headers": [
