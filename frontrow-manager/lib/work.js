@@ -422,13 +422,16 @@ export async function myWork(session, db = REAL, { someday = false } = {}) {
     native = await selectIn(db, 'core', 'work_items', `select=${cols}&closed=eq.false&archived=eq.false`, 'id', ids);
   }
   const projIds = [...new Set(native.map((i) => i.project_id))];
-  const projects = projIds.length ? await db.select('core', 'work_projects', `select=id,name,space_id,kind,archived,statuses${await colorCol(db)}&id=in.(${projIds.join(',')})`) || [] : [];
+  // In parts: a space brought in from ClickUp can put a person's items in a hundred lists or more.
+  const projects = await selectIn(db, 'core', 'work_projects', `select=id,name,space_id,kind,archived,statuses${await colorCol(db)}`, 'id', projIds);
   const spaceIds = [...new Set(projects.map((p) => p.space_id))];
-  const spaces = spaceIds.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${spaceIds.join(',')})`) || [] : [];
+  const spaces = await selectIn(db, 'core', 'work_spaces', 'select=*', 'id', spaceIds);
+  const projectOf = new Map(projects.map((p) => [p.id, p]));
+  const spaceOf = new Map(spaces.map((x) => [x.id, x]));
   const out = [];
   for (const i of native) {
-    const p = projects.find((x) => x.id === i.project_id);
-    const s = p && spaces.find((x) => x.id === p.space_id);
+    const p = projectOf.get(i.project_id);
+    const s = p && spaceOf.get(p.space_id);
     if (!canSeeSpace(session, s) || p.archived) continue;
     out.push({
       source: 'work', id: i.id, title: i.title, status: i.status, status_type: i.status_type, priority: i.priority, due_at: i.due_at, due_day: dueDayOf(i), where: `${s.name} › ${p.name}`, url: null,

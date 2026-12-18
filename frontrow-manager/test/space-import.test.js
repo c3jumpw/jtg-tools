@@ -143,6 +143,9 @@ test('a ClickUp space comes in as a private, members-only Work space, whole', as
   assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === item('t1').id).map((c) => [c.body, c.done]), [['Buy bulbs', true], ['Dig', false]]);
   assert.deepEqual(b.db['core.work_comments'].filter((c) => c.item_id === item('t1').id).map((c) => [c.body, c.author_name, c.author_person_id]), [['Bulbs are ordered.', 'Avery', P.am], ['↳ Thank you!', 'Bea', P.boss]]);
   assert.equal(b.db['core.work_items'].length, 134);
+  // Whoever started it is told, once, with counts only.
+  const told = b.db['core.notifications'].filter((n) => n.person_id === P.boss && n.kind === 'work');
+  assert.deepEqual(told.map((n) => [n.title, n.body, n.url]), [['Garden Club is in Work', '134 items, 2 lists, 2 comments. It stays private to its members.', `/#/work/s/${space.id}`]]);
   // The import's own row holds counts, never what the items say.
   const text = JSON.stringify(b.db['core.space_imports']) + JSON.stringify((await send(h, '/api/space-import', { cookie: as('boss') })).body.jobs);
   for (const secret of ['Plant the spring beds', 'Bulbs are ordered', 'Bulk item']) assert.ok(!text.includes(secret), secret);
@@ -219,6 +222,7 @@ test('bringing it in again: new and changed items follow ClickUp; anything edite
   assert.deepEqual(b.db['core.work_checklist'].filter((c) => c.item_id === item('t1').id).map((c) => [c.body, c.done]), [['Buy bulbs', true], ['Dig', true], ['Mulch', false]]);
   assert.deepEqual(b.db['core.work_comments'].filter((c) => c.item_id === item('t1').id).map((c) => c.clickup_id).sort(), ['501', '502', '503'], 'no comment twice');
   assert.equal(b.db['core.work_spaces'].filter((s) => s.clickup_space_id === SPACE).length, 1);
+  assert.equal(b.db['core.notifications'].filter((n) => n.title.endsWith('is in Work')).length, 1, 'bringing in changes is quiet');
   assert.equal(b.db['core.work_projects'].length, 2);
   assert.equal(b.db['core.work_folders'].length, 1);
 });
@@ -283,6 +287,7 @@ test('the timer works on what is waiting; a lease keeps passes apart; nightly, c
   } finally { globalThis.fetch = real; }
   assert.equal(row().status, 'failed');
   assert.match(row().error, /ClickUp 401/);
+  assert.ok(b.db['core.notifications'].some((n) => n.person_id === P.boss && n.title === 'Bringing Garden Club in stopped'));
   // The database's errors can quote the row that failed: only the code and message are kept.
   const dbErr = Object.assign(new Error('Supabase 400: {"code":"23514","details":"Failing row contains (A private title, …)","message":"new row violates check constraint \\"work_items_title_check\\""}'), { status: 400, body: '{"code":"23514","details":"Failing row contains (A private title, …)","message":"new row violates check constraint \\"work_items_title_check\\""}' });
   assert.equal(safeError(dbErr), 'The database refused a save (400 23514): new row violates check constraint "work_items_title_check"');
@@ -324,4 +329,36 @@ test('every read of Work spaces that decides who sees one asks for the members-o
       assert.ok(m[1] === '*' || m[1].split(',').includes('members_only'), `${f}: select=${m[1]} leaves out members_only, so canSeeSpace would treat a members-only space as open to super admins`);
     }
   }
+});
+
+test('hundreds of lists: My Work, search, the sidebar, your assigned-by-you list and the morning email all still answer', async () => {
+  const b = world();
+  const w = await work();
+  const SP = 'cccccccc-0000-4000-8000-0000000000f1';
+  b.db['core.work_spaces'].push({ id: SP, slug: 'big-space', name: 'Big Space', private: true, members_only: true, team_id: null, sort: 5, archived: false });
+  b.db['core.work_space_members'].push({ space_id: SP, person_id: P.boss }, { space_id: SP, person_id: P.am });
+  const statuses = statusesFromClickUp(STATUSES);
+  for (let n = 0; n < 250; n++) {
+    const pid = `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const iid = `eeeeeeee-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    b.db['core.work_projects'].push({ id: pid, space_id: SP, folder_id: null, name: `List ${n}`, kind: 'tasks', statuses, fields: [], sort: n, archived: false, created_by: P.boss });
+    b.db['core.work_items'].push({ id: iid, project_id: pid, parent_id: null, title: `Harvest row ${n}`, body: '', status: 'to do', status_type: 'open', closed: false, archived: false, priority: null, due_at: '2026-11-04T12:00:00.000Z', due_has_time: false, tags: [], fields: {}, sort: 0, created_by: P.boss, source: 'clickup', clickup_id: `big${n}`, created_at: '2026-11-01T00:00:00.000Z', updated_at: `2026-11-01T00:${String(n % 60).padStart(2, '0')}:00.000Z` });
+    b.db['core.work_assignees'].push({ item_id: iid, person_id: n % 2 ? P.am : P.boss });
+  }
+  const mine = await send(w, '/api/work?view=mine', { cookie: as('boss') });
+  assert.equal(mine.status, 200, JSON.stringify(mine.body).slice(0, 200));
+  assert.equal(mine.body.items.filter((i) => i.where.startsWith('Big Space › ')).length, 125);
+  const found = await send(w, '/api/work?view=search&q=harvest', { cookie: as('am') });
+  assert.equal(found.status, 200);
+  assert.ok(found.body.work.length > 0 && found.body.work.every((i) => i.where.startsWith('Big Space')));
+  const side = await send(w, '/api/work?view=spaces', { cookie: as('boss') });
+  assert.equal(side.status, 200);
+  assert.equal(side.body.spaces.find((s) => s.id === SP).projects.length, 250);
+  const del = await send(w, '/api/work?view=delegated', { cookie: as('boss') });
+  assert.equal(del.status, 200, JSON.stringify(del.body).slice(0, 200));
+  assert.equal(del.body.items.length, 125, 'made by Bea, assigned to Avery');
+  for (const view of ['today', 'done']) assert.equal((await send(w, `/api/work?view=${view}`, { cookie: as('boss') })).status, 200, view);
+  const plan = await planWorkReminders({ now: Date.UTC(2026, 10, 5, 13) });
+  assert.deepEqual(plan.emails.map((e) => e.person.id).sort(), [P.boss, P.am].sort());
+  assert.equal((await send(w, '/api/work?view=spaces', { cookie: as('boss2') })).body.spaces.some((s) => s.id === SP), false);
 });

@@ -1523,6 +1523,28 @@
       "announce": false,
       "title": "Keys and Domains: Match Resend, and the Jump Tech Group key's name",
       "summary": "When a Resend account's key can list its domains and they differ from the page, Match Resend makes the page's list the same in one click. The page now also says where MKC Core's own key (RESEND_API_KEY, no letter) sends from, and shows the Jump Tech Group Systeme.io key as set under SYSTEME_API_KEY_JTG."
+    },
+    {
+      "id": "space-import-notice",
+      "date": "2026-12-17",
+      "version": "3.64",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "A notification when a ClickUp space is in",
+      "summary": "Whoever brings a ClickUp space into Work now gets a push notification when it first finishes, with how many items, lists and comments came over, and one if it stops on an error. The nightly passes are quiet."
+    },
+    {
+      "id": "work-many-lists",
+      "date": "2026-12-17",
+      "version": "3.65",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Work keeps working with hundreds of lists",
+      "summary": "My Work, search and the list of items you've assigned to others now ask for a space's lists in parts, so a space brought in from ClickUp with hundreds of lists doesn't stop them loading."
     }
   ]
 }
