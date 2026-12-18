@@ -376,7 +376,7 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
-export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {}, maxRows = 1000 } = {}) {
+export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {}, maxRows = 1000, maxUrl = 8000 } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
@@ -569,6 +569,9 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
 
   async function fetchImpl(url, init = {}) {
     const href = String(url);
+    // Like the real API behind its proxy: an address past about 8 KB is refused, so a read of
+    // hundreds of ids at once fails here as it would live (read those in parts: lib/paging.js).
+    if (href.startsWith('https://fake.supabase.test/rest/v1/') && href.length > maxUrl) return new Response('{"message":"URI Too Long"}', { status: 414 });
     if (href.startsWith('https://fake.supabase.test/rest/v1/')) return rest(href, { ...init, headers: init.headers || {} });
     if (href.startsWith('https://api.resend.com/')) {
       // Listing an account's domains (lib/senders.js): the test's resend() answers, else none.

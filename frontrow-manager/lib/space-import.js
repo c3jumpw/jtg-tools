@@ -4,6 +4,7 @@ import { cu, clickupAvailable, dropdownName, labelNames } from './clickup.js';
 import { mirrorConfig, listAllTasks, allComments } from './mirror.js';
 import { itemFromClickUp, kindForClickUpList, WORKFLOWS, memberCandidates } from './work.js';
 import { slugFor } from './work-folders.js';
+import { notify } from './push.js';
 
 /* MKC Core — bring a whole ClickUp space into Work (sql/028_core_space_import.sql).
  *
@@ -38,6 +39,9 @@ import { slugFor } from './work-folders.js';
  *
  * Who sees an import: super admins, and for a members-only space only those
  * who are its members (or who started it, before the space exists).
+ *
+ * Whoever started it gets a push notification (kind 'work') the first time it
+ * finishes, with counts, and if it stops on an error. Nightly passes are quiet.
  *
  * Every function takes an optional db ({ select, insert, patch, remove }) so tests can pass a fake.
  */
@@ -373,6 +377,7 @@ export async function runSlice(id, { db = DB, env = process.env, deadline = Date
       cursor: job.cursor, counts: job.counts, error: job.error, runs: job.runs, lease_until: null, started_at: job.started_at,
       ...(fails >= MAX_FAILS ? { status: 'failed', finished_at: new Date().toISOString() } : {})
     });
+    if (fails >= MAX_FAILS) await tell(ctx, 'failed');
     return { ran: true, error: job.error };
   }
 }
@@ -393,12 +398,32 @@ export function safeError(e) {
 async function save(ctx, more) {
   const { db, job } = ctx;
   const rows = await db.patch('core', 'space_imports', `id=eq.${job.id}&status=eq.running`, {
-    space_id: job.space_id || null, phase: job.phase, cursor: job.cursor, counts: job.counts, error: job.error || null, runs: job.runs, started_at: job.started_at,
+    space_id: job.space_id || null, name: clean(job.name, 120), phase: job.phase, cursor: job.cursor, counts: job.counts, error: job.error || null, runs: job.runs, started_at: job.started_at,
     ...(more
       ? { lease_until: Date.now() > ctx.deadline ? null : new Date(Date.now() + LEASE_MS).toISOString() }
       : { status: 'done', finished_at: new Date().toISOString(), lease_until: null })
   }) || [];
+  if (rows.length && !more) await tell(ctx, 'done');
   return rows.length > 0;
+}
+
+/** Tells whoever started it, once it first finishes (not on nightly passes) or when it stops. Never throws. */
+async function tell(ctx, how) {
+  const { db, job } = ctx;
+  try {
+    if (!job.started_by) return;
+    if (how === 'done') {
+      const before = await db.select('core', 'audit_log', `select=id&action=eq.space_import.done&entity_id=eq.${job.id}&limit=1`) || [];
+      await db.insert('core', 'audit_log', { actor_person_id: null, tool: 'core', action: 'space_import.done', entity: 'space_import', entity_id: String(job.id), detail: { counts: job.counts } });
+      if (before.length) return;
+      const c = job.counts || {};
+      const items = (Number(c.items) || 0) + (Number(c.subitems) || 0);
+      const parts = [`${items.toLocaleString('en-US')} item${items === 1 ? '' : 's'}`, c.lists ? `${c.lists} list${c.lists === 1 ? '' : 's'}` : null, c.comments ? `${Number(c.comments).toLocaleString('en-US')} comments` : null].filter(Boolean);
+      await notify([job.started_by], { kind: 'work', title: `${job.name || 'The ClickUp space'} is in Work`, body: `${parts.join(', ')}. It stays private to its members.`, url: job.space_id ? `/#/work/s/${job.space_id}` : '/#/admin/core' }, { db });
+    } else {
+      await notify([job.started_by], { kind: 'work', title: `Bringing ${job.name || 'a ClickUp space'} in stopped`, body: 'ClickUp kept refusing. Admin Console → MKC Core shows why, with Try Again.', url: '/#/admin/core' }, { db });
+    }
+  } catch (e) { console.error('space import notice failed', e && e.message); }
 }
 
 const add = (job, key, n = 1) => { job.counts = { ...job.counts, [key]: (Number(job.counts[key]) || 0) + n }; };

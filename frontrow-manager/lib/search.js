@@ -1,4 +1,5 @@
 import { select, json } from './core.js';
+import { selectIn } from './paging.js';
 import { canUseWork, canOpenWork, canSeeSpace } from './work.js';
 import { SALES, KEY_OF } from './sales.js';
 
@@ -27,9 +28,14 @@ export async function searchAll(session, q, db = REAL) {
   const spaces = (await db.select('core', 'work_spaces', 'select=*&archived=eq.false') || []).filter((s) => canSeeSpace(session, s));
   let work = [];
   if (spaces.length) {
-    const projects = await db.select('core', 'work_projects', `select=id,space_id,name&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})`) || [];
+    const projects = await selectIn(db, 'core', 'work_projects', 'select=id,space_id,name&archived=eq.false', 'space_id', spaces.map((s) => s.id), { order: 'id.asc' });
     if (projects.length) {
-      const rows = await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,updated_at&archived=eq.false&project_id=in.(${projects.map((p) => p.id).join(',')})&title=${like}&order=updated_at.desc&limit=60`) || [];
+      // A part at a time (a space brought in from ClickUp can add hundreds of lists), the newest 60 of each, then the newest 60 of all.
+      const rows = [];
+      const ids = projects.map((p) => p.id);
+      for (let i = 0; i < ids.length; i += 100) rows.push(...(await db.select('core', 'work_items', `select=id,project_id,title,status,closed,due_at,updated_at&archived=eq.false&project_id=in.(${ids.slice(i, i + 100).join(',')})&title=${like}&order=updated_at.desc&limit=60`) || []));
+      rows.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+      rows.splice(60);
       const proj = new Map(projects.map((p) => [p.id, p]));
       const space = new Map(spaces.map((s) => [s.id, s]));
       work = openFirst(rows).slice(0, LIMIT).map((i) => {

@@ -309,8 +309,8 @@ export async function delegated(session, db = REAL) {
   if (!session.personId) return { items: [] };
   const rows = await db.select('core', 'work_items', `select=id,project_id,title,status,priority,due_at,due_has_time,updated_at&created_by=eq.${session.personId}&closed=eq.false&archived=eq.false&order=updated_at.desc&limit=500`) || [];
   if (!rows.length) return { items: [] };
-  const who = await db.select('core', 'work_assignees', `select=item_id,person_id&item_id=in.(${rows.map((r) => r.id).join(',')})`) || [];
-  const people = who.length ? await db.select('core', 'people', `select=id,full_name,email&id=in.(${[...new Set(who.map((w) => w.person_id))].join(',')})`) || [] : [];
+  const who = await selectIn(db, 'core', 'work_assignees', 'select=item_id,person_id', 'item_id', rows.map((r) => r.id), { order: 'item_id.asc,person_id.asc' });
+  const people = await selectIn(db, 'core', 'people', 'select=id,full_name,email', 'id', [...new Set(who.map((w) => w.person_id))]);
   const name = (id) => { const p = people.find((x) => x.id === id); return p ? p.full_name || p.email : 'Someone'; };
   const theirs = rows.filter((r) => {
     const ids = who.filter((w) => w.item_id === r.id).map((w) => w.person_id);
@@ -327,12 +327,14 @@ export async function delegated(session, db = REAL) {
 /** Keeps the items in spaces this person can see, with "Space › Project". */
 async function withPlaces(session, rows, db, shape) {
   if (!rows.length) return [];
-  const projects = await db.select('core', 'work_projects', `select=id,name,space_id,archived&id=in.(${[...new Set(rows.map((r) => r.project_id))].join(',')})`) || [];
-  const spaces = projects.length ? await db.select('core', 'work_spaces', `select=*&id=in.(${[...new Set(projects.map((p) => p.space_id))].join(',')})`) || [] : [];
+  const projects = await selectIn(db, 'core', 'work_projects', 'select=id,name,space_id,archived', 'id', [...new Set(rows.map((r) => r.project_id))]);
+  const spaces = await selectIn(db, 'core', 'work_spaces', 'select=*', 'id', [...new Set(projects.map((p) => p.space_id))]);
+  const projectOf = new Map(projects.map((p) => [p.id, p]));
+  const spaceOf = new Map(spaces.map((x) => [x.id, x]));
   const out = [];
   for (const r of rows) {
-    const p = projects.find((x) => x.id === r.project_id);
-    const s = p && spaces.find((x) => x.id === p.space_id);
+    const p = projectOf.get(r.project_id);
+    const s = p && spaceOf.get(p.space_id);
     if (!p || p.archived || !canSeeSpace(session, s)) continue;
     out.push({ ...shape(r), where: `${s.name} › ${p.name}`, project_id: p.id });
   }
