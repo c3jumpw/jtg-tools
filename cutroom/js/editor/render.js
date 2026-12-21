@@ -4,7 +4,7 @@
 // offline with volumes and fades, then encoded as AAC.
 import {
   Output, Mp4OutputFormat, BufferTarget, StreamTarget, CanvasSource, AudioBufferSource, CanvasSink, AudioBufferSink,
-  QUALITY_HIGH, QUALITY_MEDIUM, canEncodeVideo, getFirstEncodableVideoCodec,
+  QUALITY_HIGH, QUALITY_MEDIUM, canEncodeVideo,
 } from 'mediabunny';
 import { compose } from './compose.js';
 import { layout, mediaMap, duration, size, clipLen, fadeAt } from './model.js';
@@ -12,6 +12,63 @@ import { ensureAacEncoder } from '../codecs.js';
 
 const RATE = 48000;
 const even = n => Math.max(2, Math.round(n / 2) * 2);
+
+/** Thrown when the browser offers no way to encode video (WebCodecs missing or refusing). */
+export class NoEncoderError extends Error {
+  constructor(message) { super(message); this.code = 'no-encoder'; }
+}
+
+/**
+ * Finds a video encoder this browser will actually run at this size: H.264 first
+ * (plays everywhere), then VP9, AV1, HEVC and VP8, each with the browser's default
+ * choice, then software only, then hardware only.
+ */
+export async function pickVideoEncoder(width, height) {
+  if (typeof VideoEncoder === 'undefined') return null;
+  for (const codec of ['avc', 'vp9', 'av1', 'hevc', 'vp8']) {
+    for (const hardwareAcceleration of [undefined, 'prefer-software', 'prefer-hardware']) {
+      const opts = { width, height, ...(hardwareAcceleration ? { hardwareAcceleration } : {}) };
+      if (await canEncodeVideo(codec, opts).catch(() => false)) return { codec, hardwareAcceleration };
+    }
+  }
+  return null;
+}
+
+/** Why video can't be made here, in plain words. */
+export function noEncoderReason() {
+  if (!window.isSecureContext) return 'This page was opened without a secure (https) address, so the browser switches off making video. Open https://cutroom.mkcworkspace.com instead.';
+  if (typeof VideoEncoder === 'undefined') return 'This browser’s video-making feature (WebCodecs) is missing or blocked. That usually means an old browser version, or a privacy or security extension that blocks it.';
+  return 'This browser refused every video format CutRoom tried (H.264, VP9, AV1, HEVC, VP8). A privacy extension or a browser setting may be blocking it.';
+}
+
+/** A short technical report for support: what this browser can and can't do. */
+export async function browserReport() {
+  const yes = v => (v ? 'yes' : 'NO');
+  const lines = [
+    `Browser: ${navigator.userAgent}`,
+    `Page: ${location.origin}${location.pathname} · secure: ${yes(window.isSecureContext)}`,
+    `WebCodecs: VideoEncoder ${yes(typeof VideoEncoder !== 'undefined')}, VideoDecoder ${yes(typeof VideoDecoder !== 'undefined')}, AudioEncoder ${yes(typeof AudioEncoder !== 'undefined')}, AudioDecoder ${yes(typeof AudioDecoder !== 'undefined')}`,
+  ];
+  if (typeof VideoEncoder !== 'undefined') {
+    const tests = [['avc1.42001f', 'H.264'], ['avc1.640028', 'H.264 High'], ['vp09.00.31.08', 'VP9'], ['vp8', 'VP8'], ['av01.0.08M.08', 'AV1']];
+    const out = [];
+    for (const [codec, label] of tests) {
+      for (const hw of ['no-preference', 'prefer-software']) {
+        try {
+          const r = await VideoEncoder.isConfigSupported({ codec, width: 1280, height: 720, bitrate: 4_000_000, framerate: 30, hardwareAcceleration: hw });
+          out.push(`${label}/${hw === 'no-preference' ? 'any' : 'sw'}: ${r.supported ? 'ok' : 'no'}`);
+        } catch (err) { out.push(`${label}/${hw}: error ${err.name}`); }
+      }
+    }
+    lines.push(`Encoders (720p): ${out.join(', ')}`);
+  }
+  if (typeof MediaRecorder !== 'undefined') {
+    const types = ['video/mp4;codecs=avc1,mp4a', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'];
+    lines.push(`Recorder: ${types.map(t => `${t.split(';')[0].slice(6)}(${t.split('=')[1]}) ${MediaRecorder.isTypeSupported(t) ? 'ok' : 'no'}`).join(', ')}`);
+  } else lines.push('Recorder: NO');
+  lines.push(`CutRoom ${document.getElementById('app-version')?.textContent || ''} · ${new Date().toISOString()}`);
+  return lines.join('\n');
+}
 
 export function outputSize(project, height) {
   const s = size(project);
@@ -86,19 +143,21 @@ export async function renderProject({ project, lib, height = 1080, fps = 30, wri
   const lay = layout(project, mm);
   const frames = Math.max(1, Math.ceil(total * fps));
 
+  onProgress?.(0, 'Checking this browser…');
+  const enc = await pickVideoEncoder(W, H);
+  if (!enc) throw new NoEncoderError(noEncoderReason());
+
   onProgress?.(0, 'Mixing sound…');
   const mix = await mixAudio(project, lib, total, signal);
 
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext('2d');
-  let codec = 'avc';
-  if (!(await canEncodeVideo('avc', { width: W, height: H }).catch(() => false))) {
-    codec = await getFirstEncodableVideoCodec(['vp9', 'av1', 'hevc', 'vp8'], { width: W, height: H });
-    if (!codec) throw new Error('This browser can’t make video files. Try Chrome or Edge.');
-  }
   const target = writable ? new StreamTarget(writable, { chunked: true }) : new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat(writable ? {} : { fastStart: 'in-memory' }), target });
-  const video = new CanvasSource(canvas, { codec, bitrate: height >= 1000 ? QUALITY_HIGH : QUALITY_MEDIUM, keyFrameInterval: 2 });
+  const video = new CanvasSource(canvas, {
+    codec: enc.codec, bitrate: height >= 1000 ? QUALITY_HIGH : QUALITY_MEDIUM, keyFrameInterval: 2,
+    ...(enc.hardwareAcceleration ? { hardwareAcceleration: enc.hardwareAcceleration } : {}),
+  });
   output.addVideoTrack(video, { frameRate: fps });
   let audio = null;
   if (mix) {

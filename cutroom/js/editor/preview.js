@@ -19,6 +19,9 @@ export class Preview extends EventTarget {
     this.gains = new Map();
     this.dirtyUntil = 0;
     this.audio = null;
+    this.master = null;   // all preview sound → master → speakers
+    this.capture = null;  // set while recording: { width, height, dest }
+    this.box = null;
     const loop = () => { requestAnimationFrame(loop); this.tick(); };
     requestAnimationFrame(loop);
   }
@@ -29,14 +32,17 @@ export class Preview extends EventTarget {
   fit(boxW, boxH) {
     const p = this.getProject();
     if (!p) return;
+    this.box = [boxW, boxH];
     const { w, h } = size(p);
     const k = Math.min(boxW / w, boxH / h);
     const cssW = Math.max(40, Math.floor(w * k)), cssH = Math.max(40, Math.floor(h * k));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.style.width = `${cssW}px`;
     this.canvas.style.height = `${cssH}px`;
-    this.canvas.width = Math.min(w, Math.round(cssW * dpr));
-    this.canvas.height = Math.min(h, Math.round(cssH * dpr));
+    if (!this.capture) {
+      this.canvas.width = Math.min(w, Math.round(cssW * dpr));
+      this.canvas.height = Math.min(h, Math.round(cssH * dpr));
+    }
     this.invalidate();
   }
 
@@ -108,13 +114,52 @@ export class Preview extends EventTarget {
         try {
           const src = this.audio.createMediaElementSource(el);
           node = this.audio.createGain();
-          src.connect(node).connect(this.audio.destination);
+          src.connect(node).connect(this.output());
+          if (this.capture) node.connect(this.capture.dest);
           this.gains.set(el, node);
         } catch { node = null; }
       }
       if (node) { node.gain.value = g; el.volume = 1; return; }
     }
     el.volume = Math.min(1, g);
+  }
+
+  output() {
+    if (!this.master) {
+      this.master = this.audio.createGain();
+      this.master.connect(this.audio.destination);
+    }
+    return this.master;
+  }
+
+  /**
+   * Starts recording mode: the canvas draws at full export size and all sound is
+   * also sent to a stream (speakers are muted). Returns the MediaStream to record.
+   */
+  async startCapture(width, height, fps) {
+    if (!this.audio) this.audio = new AudioContext();
+    if (this.audio.state === 'suspended') await this.audio.resume().catch(() => {});
+    const dest = this.audio.createMediaStreamDestination();
+    this.capture = { width, height, dest, selectedId: this.selectedId };
+    for (const node of this.gains.values()) node.connect(dest);
+    this.output().gain.value = 0;
+    this.selectedId = null;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.draw();
+    const video = this.canvas.captureStream(fps);
+    return new MediaStream([...video.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  }
+
+  stopCapture() {
+    const cap = this.capture;
+    if (!cap) return;
+    for (const node of this.gains.values()) { try { node.disconnect(cap.dest); } catch { /* not connected */ } }
+    for (const t of cap.dest.stream.getTracks()) t.stop();
+    this.capture = null;
+    this.selectedId = cap.selectedId;
+    if (this.master) this.master.gain.value = 1;
+    if (this.box) this.fit(...this.box);
   }
 
   /** Puts every element where it should be for time t. */

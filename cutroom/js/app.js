@@ -22,7 +22,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;

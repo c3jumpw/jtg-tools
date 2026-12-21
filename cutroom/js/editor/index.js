@@ -7,12 +7,14 @@ import {
 import { Library, IMPORT_ACCEPT, kindOf } from './library.js';
 import { Preview } from './preview.js';
 import { EditorTimeline } from './timeline.js';
-import { renderProject, outputSize } from './render.js';
+import { renderProject, outputSize, browserReport } from './render.js';
+import { recordProject, recordType } from './record.js';
+import { makeBackup, readBackup, isBackup, BACKUP_EXT } from './backup.js';
 import { saveEdit, getEdit, listEdits, deleteEdit, putBlob, getBlob, deleteBlob } from '../store.js';
 import { icon, hydrateIcons, setIcon } from '../icons.js';
 import {
   el, clamp, debounce, formatTime, formatDuration, formatBytes, safeName, downloadBlob, relativeDate, isMac,
-  supportsFileSystemAccess,
+  supportsFileSystemAccess, uid,
 } from '../util.js';
 
 const LAST_KEY = 'cutroom.edit.last';
@@ -657,19 +659,139 @@ export async function mountEditor(root, api) {
       } catch (err) {
         if (ctrl.signal.aborted || err?.name === 'AbortError') { toast('Export canceled.', 'info'); return; }
         console.error(err);
-        d.setTitle('Export didn’t finish');
-        d.setBody(el('p', {}, err.message || String(err)));
-        d.setButtons([{ label: 'Close', onClick: () => d.close() }]);
+        if (err?.code === 'no-encoder' && recordType()) { offerRecording(err); return; }
+        showFailure(err);
         return;
       }
-      const name = `${safeName(E.project.name, 'CutRoom video')}.mp4`;
+      finished(out);
+    }
+
+    function finished(out) {
+      const name = `${safeName(E.project.name, 'CutRoom video')}.${out.ext || 'mp4'}`;
       d.setTitle('Your video is ready');
-      d.setBody(el('div', {}, el('p', {}, `${name} · ${formatBytes(out.blob.size)} · ${out.width}×${out.height}`)));
+      d.setBody(el('div', {},
+        el('p', {}, `${name} · ${formatBytes(out.blob.size)} · ${out.width}×${out.height}`),
+        out.ext === 'webm' ? el('p', { class: 'muted small' }, 'This browser records WebM files. They play in Chrome, Edge, Firefox and VLC and upload to YouTube; for Instagram or iPhone, export from another browser or convert it.') : null));
       d.setButtons([
         { label: 'Close', onClick: () => d.close() },
         { label: 'Download', kind: 'primary', onClick: () => { downloadBlob(out.blob, name); d.close(); toast(`Downloading ${name}`, 'ok'); } },
       ]);
     }
+
+    function offerRecording(err) {
+      const total = duration(E.project);
+      d.setTitle('Record your video instead?');
+      d.setBody(el('div', { class: 'ai-form' },
+        el('p', {}, err.message),
+        el('p', {}, `CutRoom can still make your video by playing it and recording it. It takes as long as the video (${formatDuration(total)}), and this tab needs to stay open and in front the whole time. The sound is muted while it records.`),
+        el('p', { class: 'muted small' }, 'Your project is saved and isn’t affected either way.')));
+      d.setButtons([
+        { label: 'Cancel', onClick: () => d.close() },
+        { label: 'Record video', kind: 'primary', onClick: () => record() },
+      ]);
+    }
+
+    async function record() {
+      const ctrl = new AbortController();
+      const bar = el('div', { class: 'bar' }, el('div', { class: 'bar-fill' }));
+      const label = el('p', { class: 'muted' }, 'Getting ready…');
+      d.setTitle('Recording your video…');
+      d.setBody(el('div', { class: 'ai-run' }, bar, label));
+      d.setButtons([{ label: 'Cancel', onClick: () => { ctrl.abort(); d.close(); } }]);
+      let out;
+      try {
+        out = await recordProject({
+          preview, project: E.project, height: Number(res.value), fps: Number(fps.value), signal: ctrl.signal,
+          onProgress: (f, text) => { bar.firstChild.style.width = `${Math.round(f * 100)}%`; label.textContent = text; },
+        });
+      } catch (err) {
+        if (ctrl.signal.aborted || err?.name === 'AbortError') { toast('Recording canceled.', 'info'); return; }
+        console.error(err);
+        showFailure(err);
+        return;
+      }
+      finished(out);
+    }
+
+    async function showFailure(err) {
+      const report = await browserReport().catch(() => '');
+      d.setTitle('Export didn’t finish');
+      d.setBody(el('div', {},
+        el('p', {}, err.message || String(err)),
+        el('p', { class: 'muted small' }, 'Your project is still saved in this browser. Nothing is lost.'),
+        report ? el('details', { class: 'ed-report' }, el('summary', {}, 'Details for support'), el('pre', {}, report)) : null));
+      d.setButtons([
+        ...(report ? [{ label: 'Copy details', onClick: () => navigator.clipboard.writeText(report).then(() => toast('Details copied.', 'ok'), () => toast('Couldn’t copy. Select the text instead.', 'warn')) }] : []),
+        { label: 'Close', kind: 'primary', onClick: () => d.close() },
+      ]);
+    }
+  }
+
+  // ---------------------------------------------------------------- backups
+  async function saveBackup() {
+    preview.pause();
+    await saveNow();
+    const p = E.project;
+    const used = p.media.filter(m => E.lib.file(m.id));
+    const missing = p.media.length - used.length;
+    const small = used.filter(m => m.stored || m.kind === 'image');
+    const big = used.filter(m => !small.includes(m));
+    const sum = list => list.reduce((n, m) => n + (E.lib.file(m.id)?.size || 0), 0);
+    const includeBig = el('input', { type: 'checkbox', checked: true });
+    const body = el('div', { class: 'ai-form' },
+      el('p', {}, 'Saves this video project and its files as one file. Open it with Video → Open a backup… in any browser or on another computer.'),
+      el('p', { class: 'muted small' }, `${small.length} file${small.length === 1 ? '' : 's'} kept in this browser (${formatBytes(sum(small))}).`),
+      big.length ? el('label', { class: 'check-row' }, includeBig, `Also include ${big.length} large file${big.length === 1 ? '' : 's'} linked from your computer (${formatBytes(sum(big))})`) : null,
+      missing ? el('p', { class: 'muted small' }, `${missing} file${missing === 1 ? ' isn’t' : 's aren’t'} connected right now and won’t be included; reconnect ${missing === 1 ? 'it' : 'them'} first to include ${missing === 1 ? 'it' : 'them'}.`) : null);
+    const go = await ask({ title: 'Save a backup', body, buttons: [{ label: 'Cancel', value: false }, { label: 'Save backup', value: true, kind: 'primary' }] });
+    if (!go) return;
+    const files = [...small, ...(big.length && includeBig.checked ? big : [])].map(m => ({ id: m.id, file: E.lib.file(m.id) }));
+    const record = { ...p, media: p.media.map(m => ({ ...m })) };
+    const blob = makeBackup(record, files);
+    const name = `${safeName(p.name, 'CutRoom video')}${BACKUP_EXT}`;
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: name, id: 'cutroom-backup', types: [{ description: 'CutRoom video backup', accept: { 'application/octet-stream': [BACKUP_EXT] } }] });
+        const w = await h.createWritable();
+        toast('Saving the backup…', 'info', { timeout: 2500 });
+        await blob.stream().pipeTo(w);
+        toast(`Backup saved: ${h.name} (${formatBytes(blob.size)})`, 'ok');
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        console.warn(err);
+      }
+    }
+    downloadBlob(blob, name);
+    toast(`Downloading ${name} (${formatBytes(blob.size)})`, 'ok');
+  }
+
+  function chooseBackup() {
+    const input = el('input', { type: 'file', accept: BACKUP_EXT, style: { display: 'none' } });
+    input.addEventListener('change', () => { const f = input.files[0]; input.remove(); if (f) openBackup(f); });
+    document.body.append(input);
+    input.click();
+  }
+
+  async function openBackup(file) {
+    let data;
+    try { data = await readBackup(file); } catch (err) { toast(err.message, 'warn', { timeout: 8000 }); return; }
+    // New ids, so a backup opened in the same browser never clashes with the original.
+    const ids = new Map();
+    const src = data.project;
+    const media = (src.media || []).map(m => { const id = uid('m_'); ids.set(m.id, id); return { ...m, id, stored: false }; });
+    const remap = list => (list || []).map(x => ({ ...x, mediaId: ids.get(x.mediaId) || x.mediaId }));
+    const project = { ...newProject(src.name), ...src, id: uid('e_'), media, video: remap(src.video), audio: remap(src.audio), createdAt: Date.now(), updatedAt: Date.now() };
+    let stored = 0;
+    for (const [oldId, f] of data.files) {
+      const id = ids.get(oldId);
+      if (!id) continue;
+      try { await putBlob(id, f); project.media.find(m => m.id === id).stored = true; stored++; } catch (err) { console.warn('backup store', err); }
+    }
+    await saveEdit(project);
+    await openProject(project);
+    const missing = project.media.length - stored;
+    toast(`Opened “${project.name}”${missing ? `. ${missing} file${missing === 1 ? ' wasn’t' : 's weren’t'} in the backup; use Reconnect to add ${missing === 1 ? 'it' : 'them'}.` : '.'}`, missing ? 'warn' : 'ok', { timeout: 7000 });
   }
 
   // ---------------------------------------------------------------- wiring
@@ -709,7 +831,7 @@ export async function mountEditor(root, api) {
     const b = e.target.closest('[data-action]');
     if (!b) return;
     D.menu.hidden = true;
-    ({ new: newVideo, open: openPicker, add: chooseFiles })[b.dataset.action]?.();
+    ({ new: newVideo, open: openPicker, add: chooseFiles, backup: saveBackup, restore: chooseBackup })[b.dataset.action]?.();
   });
 
   // Files dropped onto the Editor go into the media library.
@@ -722,6 +844,8 @@ export async function mountEditor(root, api) {
     const files = [...(e.dataTransfer?.files || [])];
     if (!files.length) return;
     e.preventDefault();
+    const backup = files.find(isBackup);
+    if (backup) { openBackup(backup); return; }
     const usable = files.filter(f => kindOf(f));
     if (!usable.length) { toast('Drop videos, photos or music files.', 'warn'); return; }
     importFiles(usable, { place: !E.project.video.length && !E.project.audio.length });
@@ -795,6 +919,8 @@ const TEMPLATE = `
           <button data-action="new" data-icon="plus">New video</button>
           <button data-action="open" data-icon="open">Your videos…</button>
           <button data-action="add" data-icon="film">Add media…</button>
+          <button data-action="backup" data-icon="save">Save a backup…</button>
+          <button data-action="restore" data-icon="open">Open a backup…</button>
         </div>
       </div>
       <button class="btn primary" id="ed-export" data-icon="download">Export video</button>

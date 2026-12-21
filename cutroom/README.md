@@ -35,7 +35,8 @@ A separate screen (switch with **Trimmer | Editor** at the top, or go to `#edito
 - **Clip settings** (right panel): volume up to 200%, mute, fade in/out, brightness, contrast and saturation. Photos get a duration.
 - **Text** tab: Title, Caption, Lower third and Headline styles. Type the words on the right; drag the text on the preview to place it. Font, size, colors, box and fade are adjustable.
 - **Music**: add an audio file, then drag its card onto the music row (or click its **+**); set its volume and fades.
-- **Export video**: 1080p, 720p or 480p at 24, 30 or 60 fps, as an MP4 (H.264 + AAC).
+- **Export video**: 1080p, 720p or 480p at 24, 30 or 60 fps, as an MP4 (H.264 + AAC). If the browser can't encode video itself (WebCodecs missing or blocked, e.g. by an old browser or a privacy extension), CutRoom offers to **record** the video as it plays instead (MP4 where the browser can, otherwise WebM; takes as long as the video; the tab must stay in front). A failed export shows *Details for support* with a *Copy details* button.
+- **Backups**: *Video → Save a backup…* writes one `.cutroomvideo` file with the project and its files; *Open a backup…* (or dropping the file on the Editor) opens it in any browser or on another computer.
 - Videos save automatically in the browser (*Video → Your videos…*). Files up to 300 MB, and all photos and clips sent from the Trimmer, are kept with the video. Bigger files are linked to your copy on disk: Chrome and Edge reconnect them, other browsers ask for them again.
 
 ## Large movie files
@@ -86,6 +87,8 @@ A plain static site with no build step: ES modules, served by GitHub Pages from 
 | `js/editor/preview.js` | Live preview: drives `<video>`/`<audio>` elements and draws each frame through the shared compositor. |
 | `js/editor/compose.js` | Draws one frame (fit/fill, color, titles); shared by preview and export so they match. |
 | `js/editor/render.js` | Export: frame-by-frame render to H.264, audio mixed offline to AAC, written as MP4. |
+| `js/editor/record.js` | Fallback export: records the preview with MediaRecorder when WebCodecs can't encode. |
+| `js/editor/backup.js` | `.cutroomvideo` backup files: project plus media in one file, read back as slices. |
 | `js/editor/library.js` | Media panel files: probing, posters, elements and readers for each file. |
 | `api/ai.js` | Vercel function: checks the passcode and asks Gemini for clip suggestions. |
 
@@ -111,6 +114,8 @@ The tool stays a clipper first. Next steps, roughly in order:
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+- **1.3.2** (2026-12-21): Editor export tries more encoder options (software and hardware) and, when the browser can't encode video at all, records the video as it plays instead. Failed exports show copyable support details. New *Save a backup… / Open a backup…* to move a video project between browsers and computers.
 
 - **1.3.1** (2026-12-17): YouTube videos whose owners block playing on other sites no longer dead-end: mark clip times off-site (watch in a YouTube window, paste time links or type times). Clearer wording that YouTube links are for marking only, with a direct YouTube Studio link for downloading your own channel's videos.
 
