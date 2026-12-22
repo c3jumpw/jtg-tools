@@ -74,6 +74,7 @@ A plain static site with no build step: ES modules, served by GitHub Pages from 
 | `index.html` | Page structure; the import map points `mediabunny` at `vendor/`. |
 | `js/app.js` | Controller: opening files, clip editing, undo, export flow, saving, shortcuts. |
 | `js/media.js` | Probing files, thumbnails, waveform, choosing output formats. |
+| `js/viewzoom.js` | Trimmer preview zoom and pan (fit, fill, steps, pinch, drag). |
 | `js/player.js` | One player API over `<video>` and the frame-preview fallback. |
 | `js/timeline.js` | Zoomable canvas timeline with draggable clip ranges and snapping. |
 | `js/exporter.js` | Trimming (copy or re-encode), reframing, zipping, streaming to disk. |
@@ -114,6 +115,8 @@ The tool stays a clipper first. Next steps, roughly in order:
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+- **1.3.3** (2026-12-21): the Trimmer preview always fits the whole picture (large or vertical videos were drawn too big and their edges cut off; exports were fine). New preview zoom: − / + / Fit / Fill buttons (bottom right of the preview), Ctrl/⌘ + scroll or pinch to zoom where you point, drag to look around, **F** to fit. Editor: Ctrl/⌘ + S saves a backup file.
 
 - **1.3.2** (2026-12-21): Editor export tries more encoder options (software and hardware) and, when the browser can't encode video at all, records the video as it plays instead. Failed exports show copyable support details. New *Save a backup… / Open a backup…* to move a video project between browsers and computers.
 

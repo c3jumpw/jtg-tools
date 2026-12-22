@@ -8,6 +8,7 @@ import {
   savedPasscode, savePasscode, forgetPasscode, checkPasscode, suggestFromMedia, suggestFromYouTube,
 } from './ai.js';
 import { Player } from './player.js';
+import { ViewZoom } from './viewzoom.js';
 import { Timeline } from './timeline.js';
 import {
   DEFAULT_SETTINGS, exportClip, estimateSize, plan, clipFileName, zipClips, isCanceled, chosenAudio, audioPlan,
@@ -22,7 +23,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -70,6 +71,13 @@ const S = {
 };
 
 const player = new Player(D.video, D.frames);
+const viewZoom = new ViewZoom($('viewer'), () => {
+  if (!S.info?.hasVideo || S.mode === 'youtube') return null;
+  if (player.mode === 'video' && !D.video.hidden) return D.video;
+  if (player.mode === 'frames' && !D.frames.hidden) return D.frames;
+  return null;
+});
+for (const ev of ['loadedmetadata', 'resize']) D.video.addEventListener(ev, () => viewZoom.apply());
 const timeline = new Timeline($('timeline'), {
   onSeek: (t, phase) => seek(t, phase),
   onSelect: id => select(id, { seek: false }),
@@ -211,6 +219,7 @@ function closeMedia() {
   S.media?.dispose();
   S.media = null;
   S.info = null;
+  viewZoom.reset();
   for (const u of S.clipThumbs.values()) if (u?.url) URL.revokeObjectURL(u.url);
   S.clipThumbs.clear();
   S.results.clear();
@@ -434,6 +443,7 @@ function enterEditor({ meta, hadProject, restored }) {
   S.previewEnd = null;
   requestPersistence();
   app.classList.toggle('is-youtube', S.mode === 'youtube');
+  viewZoom.reset();
   player.playbackRate = Number(D.speed.value);
   timeline.setMedia({ duration: info.duration, hasVideo: info.hasVideo, fps: info.fps });
   timeline.setClips(S.project.clips, S.selectedId);
@@ -2063,6 +2073,7 @@ function wireKeyboard() {
         case '0': timeline.fit(); return true;
         case 'z': if (sel) zoomToClip(sel.id); return true;
         case 'm': toggleMute(); return true;
+        case 'f': viewZoom.fit(); return true;
         case '?': showShortcuts(); return true;
         default: return false;
       }
@@ -2201,6 +2212,7 @@ function showShortcuts() {
     [`${m} + Z`, 'Undo'],
     [`${m} + Shift + Z`, 'Redo'],
     ['+  −  0', 'Zoom timeline in / out / fit'],
+    ['F', 'Fit the whole picture in the preview (Ctrl/⌘ + scroll or pinch zooms the picture)'],
     ['Z', 'Zoom in on the selected clip (again to zoom out). Double-clicking a clip does the same.'],
     [`${m} + scroll`, 'Zoom timeline at the mouse'],
     [`${m} + E`, 'Export clips'],

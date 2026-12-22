@@ -861,6 +861,7 @@ export async function mountEditor(root, api) {
     if (mod && k === 'y') { e.preventDefault(); redo(); return; }
     if (mod && k === 'd') { e.preventDefault(); duplicateSelected(); return; }
     if (mod && k === 'e') { e.preventDefault(); exportVideo(); return; }
+    if (mod && k === 's') { e.preventDefault(); saveBackup(); return; }
     if (mod || e.altKey) return;
     const fr = 1 / 30;
     const map = {
@@ -900,6 +901,7 @@ export async function mountEditor(root, api) {
       ['Space', 'Play / pause'], ['S', 'Split at the playhead'], ['T', 'Add a title'], ['Delete', 'Delete the selected item'],
       [`${isMac ? '⌘' : 'Ctrl'} + D`, 'Duplicate'], ['← →', 'Move one frame (Shift: one second)'], [`${isMac ? '⌘' : 'Ctrl'} + Z`, 'Undo'],
       ['+  −  0', 'Zoom the timeline'], [`${isMac ? '⌘' : 'Ctrl'} + E`, 'Export'],
+      [`${isMac ? '⌘' : 'Ctrl'} + S`, 'Save a backup file (your work also saves itself in this browser)'],
     ],
     _debug: { E, preview, timeline },
   };
@@ -919,7 +921,7 @@ const TEMPLATE = `
           <button data-action="new" data-icon="plus">New video</button>
           <button data-action="open" data-icon="open">Your videos…</button>
           <button data-action="add" data-icon="film">Add media…</button>
-          <button data-action="backup" data-icon="save">Save a backup…</button>
+          <button data-action="backup" data-icon="save">Save a backup…<span class="menu-key">${isMac ? '⌘' : 'Ctrl+'}S</span></button>
           <button data-action="restore" data-icon="open">Open a backup…</button>
         </div>
       </div>

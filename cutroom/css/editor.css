@@ -129,3 +129,4 @@
 .ed-report { margin-top: 10px; font-size: 12px; }
 .ed-report summary { cursor: pointer; color: var(--muted); }
 .ed-report pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.45; max-height: 190px; overflow: auto; background: var(--bg); border: 1px solid var(--line); padding: 8px 10px; border-radius: 6px; user-select: text; margin: 6px 0 0; }
+.menu-key { margin-left: auto; padding-left: 18px; color: var(--muted); font-size: 11px; font-weight: 500; }

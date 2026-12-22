@@ -158,7 +158,8 @@ kbd {
 .timeline-wrap { grid-area: tl; border-top: 1px solid var(--line); background: #11131a; }
 
 .viewer { position: relative; flex: 1; min-height: 140px; background: #000; border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; }
-.viewer video, .viewer canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* The picture is pinned to the preview box and fitted inside it, whatever its size or shape. */
+.viewer > video, .viewer > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; transform-origin: 50% 50%; }
 .audio-poster { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); background: radial-gradient(circle at 50% 40%, #1d2230, #0b0c10 70%); }
 .audio-poster .ic { width: 64px; height: 64px; color: var(--tl-wave); stroke-width: 1.5; }
 .viewer-note {
@@ -426,3 +427,18 @@ body.dragging .drop-overlay { display: grid; }
 @media (max-width: 700px) { .yt-off-row { flex-wrap: wrap; } .yt-off-row .text-input { flex-basis: 100%; } }
 .is-yt-offsite .t-right { visibility: hidden; } /* speed and volume do nothing without a player */
 .modal a { color: var(--accent); }
+
+/* Preview zoom (1.3.3) */
+.vz { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 9px; background: rgba(14, 16, 22, .82); border: 1px solid var(--line-2); backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity .15s; }
+.vz[hidden] { display: none; }
+.viewer:hover .vz, .viewer.vz-zoomed .vz, .vz:focus-within { opacity: 1; }
+.vz button { height: 26px; min-width: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: #d6dbe6; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.vz button:hover { background: rgba(255,255,255,.08); }
+.vz .ic { width: 15px; height: 15px; }
+.vz .vz-label { min-width: 46px; font-variant-numeric: tabular-nums; }
+.vz .vz-fill.on { background: var(--accent); color: #fff; }
+.viewer.vz-pannable > video, .viewer.vz-pannable > canvas { cursor: grab; }
+.viewer.vz-panning > video, .viewer.vz-panning > canvas { cursor: grabbing; }
+@media (hover: none) { .vz { opacity: 1; } }
