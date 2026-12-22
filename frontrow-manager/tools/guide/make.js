@@ -78,6 +78,14 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'work-description': {
+    as: 'manager', hash: '#/work/i/32000000-0000-4000-8000-000000000005',
+    then: async (page) => {
+      await page.waitForSelector('.rt-pics img');
+      await page.evaluate(() => { const el = document.querySelector('.rt-card'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); });
+      await page.waitForTimeout(400);
+    }
+  },
   'work-colors': {
     as: 'boss', hash: `#/work/s/${WK.jtg}`,
     then: async (page) => {

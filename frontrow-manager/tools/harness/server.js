@@ -30,6 +30,21 @@ export async function start({ port = 0 } = {}) {
   // ClickUp (Bring a space in): two invented spaces; one is already in Work.
   const clickup = fakeClickUp({ spaces: [{ id: '90000001', name: 'Studio Projects', folders: [] }, { id: '90000002', name: 'Events Team', folders: [] }] });
   const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup });
+  // Storage for pictures in descriptions: links come back as this server's own addresses (below).
+  const kept = new Map();
+  const rest = backend.fetch;
+  backend.fetch = async (href, init = {}) => {
+    const at = String(href);
+    const base = 'https://fake.supabase.test/storage/v1/object/';
+    if (!at.startsWith(base)) return rest(href, init);
+    const path = decodeURIComponent(at.slice(base.length).split('?')[0]);
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
+    if (path === 'sign/work-files') return Response.json(body.paths.map((p) => ({ path: p, signedURL: `/object/sign/work-files/${p}?token=t` })));
+    if (path.startsWith('upload/sign/work-files/')) return Response.json({ url: `/object/${path}?token=u` });
+    if (path === 'list/work-files') return Response.json([...kept].filter(([p]) => p === `${body.prefix}/${body.search}`).map(([p, f]) => ({ name: p.split('/').pop(), metadata: { size: f.bytes.length, mimetype: f.type } })));
+    return new Response('{}', { status: 404 });
+  };
+  const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/work-files\//g;
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
@@ -62,8 +77,23 @@ export async function start({ port = 0 } = {}) {
         const cookies = r.headers.getSetCookie().map((c) => c.replace(/^__Host-/, 'harness_').replace(/; Secure/i, ''));
         if (cookies.length) headers['set-cookie'] = cookies;
         res.writeHead(r.status, headers);
-        res.end(Buffer.from(await r.arrayBuffer()));
+        const out = Buffer.from(await r.arrayBuffer());
+        res.end(m[1] === 'work' ? out.toString('utf8').replace(LOCAL, '/harness-files/') : out);
         return;
+      }
+      if (url.pathname.startsWith('/harness-files/')) {
+        const path = decodeURIComponent(url.pathname.slice('/harness-files/'.length));
+        if (req.method === 'PUT') {
+          const chunks = [];
+          for await (const c of req) chunks.push(c);
+          kept.set(path, { bytes: Buffer.concat(chunks), type: req.headers['content-type'] });
+          res.writeHead(200); res.end('{}'); return;
+        }
+        // One uploaded here, or a sample whose name ends the path.
+        const sample = path.replace(/^.*\/[0-9a-f-]{36}-/, '');
+        const f = kept.get(path) || { type: 'image/jpeg', bytes: await readFile(join(ROOT, 'tools/harness/samples', normalize(sample).replace(/^(\.\.[/\\])+/, ''))).catch(() => null) };
+        if (!f.bytes) { res.writeHead(404); res.end('not found'); return; }
+        res.writeHead(200, { 'Content-Type': f.type }); res.end(f.bytes); return;
       }
       let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
       if (path.endsWith('/')) path += 'index.html';

@@ -11,6 +11,7 @@ import { SALES_KEY_OF } from './sales.js';
 import { viewsMenu } from './views.js';
 import { monthCalendar, movedDue } from './calendar.js';
 import { viewMyWork } from './mywork.js';
+import { descriptionCard, richText } from './description.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
@@ -1084,8 +1085,8 @@ async function viewItem(main, seq, x, id, panel = null) {
     return h('input', { type, value: v ?? '', step: f.type === 'money' ? '0.01' : null, onchange: (e) => save(e.target.value) });
   };
 
-  // Saves when you click away from it, as in ClickUp.
-  const desc = h('textarea', { rows: 6, value: i.body || '', placeholder: 'Add a description', onchange: (e) => upd('body', e.target.value, 'Description saved.') });
+  // Formatted to read, a tap to edit; saves when you click away, as in ClickUp (js/description.js).
+  const desc = descriptionCard(x, i, d.files || {}, async (text) => { const r = await send(x, { op: 'update', id: i.id, change: 'body', value: text }, 'Description saved.'); if (r) i.body = text; return Boolean(r); });
   const watching = (i.watcher_ids || []).includes(me.personId);
 
   const checklist = h('section', { class: 'card', 'aria-labelledby': 'wk-cl' }, [
@@ -1128,7 +1129,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const comments = h('section', { class: 'card', 'aria-labelledby': 'wk-com' }, [
     h('h2', { id: 'wk-com' }, `Activity (${shownComments.length})`),
     inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true),
-    h('div', { class: 'thread' }, shownComments.map((c) => feedEntry(x, i, c)))
+    h('div', { class: 'thread' }, shownComments.map((c) => feedEntry(x, i, c, d.files)))
   ]);
 
   // The title: click it (or Enter on it) to rename in place.
@@ -1176,7 +1177,7 @@ async function viewItem(main, seq, x, id, panel = null) {
     }),
     h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [
-        h('section', { class: 'card' }, [field('Description', desc, 'Saves when you click away.')]),
+        desc,
         checklist, subs, time, links, comments
       ]),
       h('aside', { class: 'card wk-item-side', 'aria-label': 'Details' }, [
@@ -1215,16 +1216,16 @@ const ASK_TAG = { question: 'Question', approval: 'Approval', fyi: 'FYI' };
 const ANSWERED = { answered: 'Answered', approved: 'Approved', denied: 'Denied', skipped: 'Skipped', resolved: 'Resolved' };
 const VIA = { office: 'the office', duet: 'Claude Duet', core: 'MKC Core' };
 /** One comment in an item's activity: who, when, its tag, a bold headline and up to 3 bullets; buttons when it waits on MK. */
-function feedEntry(x, i, c) {
+function feedEntry(x, i, c, files) {
   const { h, badge } = x;
   const fmtDate = (iso) => x.fmtDate(iso, true);
   const who = h('div', { class: 'tmsg-who' }, [h('b', {}, c.author_name || 'Someone'), h('span', {}, fmtDate(c.created_at)),
     ASK_TAG[c.kind] ? badge(ASK_TAG[c.kind], `ask-${c.kind}`) : null]);
-  if (!c.headline) return h('div', { class: 'tmsg' }, [who, h('p', {}, c.body)]);
+  if (!c.headline) return h('div', { class: 'tmsg' }, [who, richText(x, c.body, files)]);
   const lines = [h('p', { class: 'feed-head' }, h('b', {}, c.headline))];
   const bullets = Array.isArray(c.bullets) ? c.bullets.slice(0, 3) : [];
   if (bullets.length) lines.push(h('ul', { class: 'feed-bullets' }, bullets.map((b) => h('li', {}, b))));
-  else if (c.body && c.body.trim() !== c.headline) lines.push(h('details', { class: 'feed-more' }, [h('summary', {}, 'Full text'), h('p', {}, c.body)]));
+  else if (c.body && c.body.trim() !== c.headline) lines.push(h('details', { class: 'feed-more' }, [h('summary', {}, 'Full text'), richText(x, c.body, files)]));
   const meta = [c.about ? `About ${c.about}` : '', c.deadline ? `Due ${fmtDate(c.deadline)}` : ''].filter(Boolean).join(' · ');
   if (meta) lines.push(h('p', { class: 'muted feed-meta' }, meta));
   const asks = c.kind === 'question' || c.kind === 'approval';
