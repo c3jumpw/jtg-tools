@@ -1548,7 +1548,7 @@
     },
     {
       "id": "portfolio",
-      "date": "2026-12-21",
+      "date": "2026-12-22",
       "version": "3.66",
       "app": "both",
       "type": "new",
@@ -1558,8 +1558,8 @@
       "summary": "Each account now has a Portfolio: the work done for it, month by month, that the client sees in their portal and the account's team sees on the account's Portfolio tab. It covers all kinds of work, grouped by value: strategy and planning, creative, campaigns and content, systems and setup, reports and meetings, and the tasks done. Each piece says what it did for the client, and work without a picture gets a designed cover, so a strategy shows its value next to a flyer.",
       "details": [
         "Drafts come in on their own: finished Work in the account's lists, the assistants' strategies and reports for the client, and new files in the account's GitHub folder. Pictures an email uses come in as part of it.",
-        "The team looks them over in To Review, adds what each did, and publishes them together. Every Monday the team is reminded; managers can let an account publish on its own.",
-        "Clients who chose an email for every update get one when pieces are published; weekly-summary clients see them in their summary.",
+        "The team looks them over in To Review, adds what each did, and publishes them together. On an account that needs review, account managers send pieces for approval and managers or super admins approve, as with updates. Every Monday the team is reminded; managers can let an account publish on its own.",
+        "Clients who chose an email for every update get one when pieces are published; weekly-summary clients see them in their summary. Only an active account's contacts are emailed.",
         "Each month gets a recap: pieces by kind, tasks done and updates posted. It's final after the next month's first week."
       ],
       "slides": [
@@ -1569,7 +1569,7 @@
     },
     {
       "id": "every-account-page",
-      "date": "2026-12-21",
+      "date": "2026-12-22",
       "version": "3.67",
       "app": "manager",
       "type": "improved",

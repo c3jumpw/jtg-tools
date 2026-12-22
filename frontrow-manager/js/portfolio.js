@@ -30,14 +30,19 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
   const reload = (v = view) => tabPortfolio(body, seq, c, x, v);
   const post = async (payload, msg) => { const r = await api('/api/portfolio', { method: 'POST', body: { companyId: c.id, ...payload } }); if (msg) toast(typeof msg === 'function' ? msg(r) : msg); return r; };
 
-  const clientsLine = d.clients.total
-    ? `${d.clients.total} ${d.clients.total === 1 ? 'person' : 'people'} at ${c.name} can see it${d.clients.emailed ? `; ${d.clients.emailed} get an email when pieces are published` : ''}${d.clients.weekly ? `, ${d.clients.weekly} in their weekly summary` : ''}.`
-    : `Nobody at ${c.name} has portal access yet. The page is ready for when they do.`;
+  const clientsLine = !d.clients.total
+    ? `Nobody at ${c.name} is a contact yet. The page is ready for when they are.`
+    : !d.clients.emailing
+      ? `${d.clients.total} ${d.clients.total === 1 ? 'contact' : 'contacts'} at ${c.name}; nobody is emailed while the account isn’t active.`
+      : `${d.clients.total} ${d.clients.total === 1 ? 'person' : 'people'} at ${c.name} can see it${d.clients.emailed ? `; ${d.clients.emailed} get an email when pieces are published` : ''}${d.clients.weekly ? `, ${d.clients.weekly} in their weekly summary` : ''}.`;
+  const reviewLine = d.company.requiresReview
+    ? (d.canApprove ? ' This account needs review: account managers send pieces for your approval.' : ' This account needs review: send pieces for a manager’s approval.')
+    : '';
   const head = h('section', { class: 'card pf-head', 'data-tour': 'client-portfolio' }, [
     h('div', { class: 'pf-head-row' }, [
       h('div', {}, [
         h('h2', {}, 'Portfolio'),
-        h('p', { class: 'sub' }, `Everything done for ${c.name}, month by month: strategy, creative, campaigns, systems and reports, with what each did for them. ${clientsLine}`)
+        h('p', { class: 'sub' }, `Everything done for ${c.name}, month by month: strategy, creative, campaigns, systems and reports, with what each did for them. ${clientsLine}${reviewLine}`)
       ]),
       h('div', { class: 'btn-row' }, [
         d.canEdit ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => pieceDialog(null) }, 'Add a Piece') : null,
@@ -71,7 +76,9 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
     const drawBar = () => fill(bar,
       h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', checked: picked.size === d.drafts.length || null, onchange: (e) => { picked.clear(); if (e.target.checked) d.drafts.forEach((i) => picked.add(i.id)); review(); } }), ` ${picked.size ? `${picked.size} chosen` : 'Choose all'}`]),
       h('span', { class: 'spacer' }),
-      d.canPublish ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: !picked.size || null, onclick: () => publish([...picked]) }, picked.size ? `Publish ${picked.size}` : 'Publish') : null,
+      d.canPublish ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: !picked.size || null, onclick: () => publish([...picked]) }, picked.size ? `${d.company.requiresReview ? 'Approve and Publish' : 'Publish'} ${picked.size}` : d.company.requiresReview ? 'Approve and Publish' : 'Publish') : null,
+      d.canSubmit ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: !picked.size || null, onclick: () => move([...picked], 'in_review', 'Sent for approval. Managers and super admins are notified.') }, picked.size ? `Send ${picked.size} for Approval` : 'Send for Approval') : null,
+      d.canApprove && d.counts.waiting ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', disabled: !picked.size || null, onclick: () => move([...picked], 'draft', 'Sent back to drafts.') }, 'Send Back') : null,
       h('button', { class: 'btn btn-secondary btn-sm', type: 'button', disabled: !picked.size || null, onclick: () => move([...picked], 'hidden', 'Hidden. Find them under Published › Hidden.') }, 'Hide'));
     drawBar();
     const noImpact = d.drafts.filter((i) => !i.impact && i.kind !== 'duty').length;
@@ -81,7 +88,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
       h('div', { class: 'pf pf-grid pf-staff-grid' }, d.drafts.map((i) => card(i, {
         onOpen: (it) => pieceDialog(it),
         select: { checked: picked.has(i.id), onChange: (on) => { if (on) picked.add(i.id); else picked.delete(i.id); drawBar(); } },
-        badge: h('span', { class: 'pf-src' }, SOURCE_WORDS[i.source] || ''),
+        badge: i.status === 'in_review' ? h('span', { class: 'pf-waiting' }, 'Waiting for approval') : h('span', { class: 'pf-src' }, SOURCE_WORDS[i.source] || ''),
         foot: !i.impact && i.kind !== 'duty' ? h('p', { class: 'pf-need' }, 'Add what it did for them') : null
       }))));
   }
@@ -198,7 +205,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
     const readOnly = !d.canEdit;
     x.modal({
       title: fresh ? 'Add a piece' : item.title,
-      sub: fresh ? `Something done for ${c.name}. It starts as a draft.` : `${SOURCE_WORDS[item.source] || ''}${item.status === 'published' ? ' · published' : item.status === 'hidden' ? ' · hidden' : ' · draft'}`,
+      sub: fresh ? `Something done for ${c.name}. It starts as a draft.` : `${SOURCE_WORDS[item.source] || ''}${item.status === 'published' ? ' · published' : item.status === 'hidden' ? ' · hidden' : item.status === 'in_review' ? ' · waiting for approval' : ' · draft'}`,
       body: [
         item && (item.imageUrl || item.fileUrl) ? h('div', { class: 'pf pf-dialog-preview' }, h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => openViewer(item) }, 'See it as the client will')) : null,
         h('div', { class: 'form-grid' }, [x.field('Kind of work', kind), x.field('Done on', day)]),

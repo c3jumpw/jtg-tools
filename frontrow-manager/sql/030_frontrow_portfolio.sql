@@ -17,8 +17,12 @@
 --                      finishes: from Work lists or items linked to the
 --                      account, from a GitHub folder of the account's media,
 --                      or added by hand. The account's team publishes them
---                      (weekly, or automatically with portfolio_auto); the
---                      client sees published ones only.
+--                      (weekly, or automatically with portfolio_auto). On an
+--                      account that needs review (companies.requires_review),
+--                      account managers send pieces for approval (in_review)
+--                      and managers or super admins approve, as with updates.
+--                      The client sees published ones only, and is emailed
+--                      only while the account is active.
 --   portfolio_sources  where drafts come from besides Work: a GitHub folder
 --                      (repo, branch, path, folders to leave out).
 --   portfolio_recaps   each month's summary per account, kept up to date
@@ -52,7 +56,7 @@ create table if not exists frontrow.portfolio_items (
   impact          text check (impact is null or char_length(impact) <= 300),
   note            text check (note is null or char_length(note) <= 1000),
   done_on         date not null,
-  status          text not null default 'draft' check (status in ('draft', 'published', 'hidden')),
+  status          text not null default 'draft' check (status in ('draft', 'in_review', 'published', 'hidden')),
   image_path      text check (image_path is null or image_path ~ '^companies/[0-9a-f-]{36}/'),
   file_path       text check (file_path is null or file_path ~ '^companies/[0-9a-f-]{36}/'),
   file_type       text check (file_type is null or file_type in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'video/mp4', 'text/html')),
@@ -65,6 +69,8 @@ create table if not exists frontrow.portfolio_items (
   work_item_id    uuid references core.work_items (id) on delete set null,
   sort            integer not null default 0,
   created_by      uuid references core.people (id) on delete set null,
+  submitted_at    timestamptz,
+  submitted_by    uuid references core.people (id) on delete set null,
   published_at    timestamptz,
   published_by    uuid references core.people (id) on delete set null,
   created_at      timestamptz not null default now(),

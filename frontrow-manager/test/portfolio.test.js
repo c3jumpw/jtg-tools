@@ -217,6 +217,32 @@ test('the team adds, publishes, hides and removes pieces; clients are emailed as
   assert.ok(b.db['core.audit_log'].some((a) => a.action === 'portfolio.published'));
 });
 
+test('accounts that need review: account managers send for approval, managers and super admins approve; inactive accounts email nobody', async () => {
+  const { b } = world();
+  b.db['frontrow.companies'].find((c) => c.id === C.shop).requires_review = true;
+  const one = (await post('am', { op: 'save', companyId: C.shop, kind: 'strategy', title: 'Spring strategy', doneOn: '2026-12-03' })).body.piece;
+  let tab = (await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('am') })).body;
+  assert.deepEqual([tab.canPublish, tab.canSubmit, tab.canApprove], [false, true, false]);
+  assert.match((await post('am', { op: 'status', companyId: C.shop, ids: [one.id], status: 'published' })).body.error, /needs a manager’s approval/);
+  assert.equal((await post('am', { op: 'status', companyId: C.shop, ids: [one.id], status: 'in_review' })).status, 200);
+  const row = () => b.db['frontrow.portfolio_items'].find((x) => x.id === one.id);
+  assert.deepEqual([row().status, row().submitted_by], ['in_review', P.am]);
+  assert.ok(b.db['core.notifications'].some((n) => n.person_id === P.mgr && /to approve: Sample Shop/.test(n.title)), 'managers are told');
+  tab = (await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('boss') })).body;
+  assert.deepEqual([tab.canPublish, tab.canApprove, tab.counts.waiting, tab.drafts[0].status], [true, true, 1, 'in_review']);
+  // A super admin approves: published, and the client is told.
+  const r = (await post('boss', { op: 'status', companyId: C.shop, ids: [one.id], status: 'published' })).body;
+  assert.deepEqual([row().status, row().published_by, r.emailed], ['published', P.boss, 1]);
+  // An account that isn't active: published, but nobody is emailed.
+  b.db['frontrow.companies'].find((c) => c.id === C.shop).active = false;
+  const two = (await post('mgr', { op: 'save', companyId: C.shop, kind: 'report', title: 'December results', doneOn: '2026-12-20' })).body.piece;
+  const sentBefore = b.sent.emails.length;
+  assert.equal((await post('mgr', { op: 'status', companyId: C.shop, ids: [two.id], status: 'published' })).body.emailed, 0);
+  assert.equal(b.sent.emails.length, sentBefore);
+  tab = (await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('mgr') })).body;
+  assert.equal(tab.clients.emailing, false);
+});
+
 test('finished Work becomes drafts: the account’s lists and linked items, never a members-only space, never twice', async () => {
   const now = Date.parse('2026-12-21T17:00:00Z');
   const done = (id, list, title, at = '2026-12-18T20:00:00Z') => ({ id, project_id: list, parent_id: null, title, body: '', status: 'complete', status_type: 'closed', closed: true, archived: false, completed_at: at, tags: [], fields: {}, sort: 0, source: 'work', created_at: at, updated_at: at });

@@ -30,11 +30,18 @@ import { KINDS, KIND_IDS, GROUPS, BUCKET, STORAGE, signPaths, shapeItem, monthsO
  *   manual     added on the account's Portfolio tab, with a picture or file
  *              uploaded to the private bucket "portfolio", or a link
  *
- * Publishing is the account team's (anyone who can publish updates). Each
- * Monday the daily job publishes drafts for accounts set to publish
- * automatically, and reminds the team of the others. Clients who chose an
- * email for every update get one per publish (at most one a day); weekly-
- * summary clients get it in their summary. Each month's recap is counted
+ * Publishing works as it does for updates: anyone who can publish updates
+ * publishes; on an account that needs review (companies.requires_review)
+ * account managers send pieces for approval (in_review) and managers or super
+ * admins approve (MK, Dec 22: "super admins should also be able to push and
+ * approve"). Each Monday the daily job publishes drafts for accounts set to
+ * publish automatically, and reminds the team of the others.
+ *
+ * Clients are emailed only while the account is active (not a demo), and
+ * only the account's active contacts (MK, Dec 22: emails "contingent of
+ * client/account being active and associated with at least one contact").
+ * Who chose an email for every update gets one per publish (at most one a
+ * day); weekly-summary clients get it in their summary; "off" gets nothing. Each month's recap is counted
  * through the first week of the next month, then frozen.
  *
  * Every function takes optional deps ({ db, env, fetchImpl, storage, now }) so tests can pass fakes.
@@ -104,11 +111,14 @@ function requireEdit(session) {
 function requirePublish(session) {
   if (!session || !can(ROLE(session), 'publish')) throw bad('Only the account’s team can publish its portfolio.', 403);
 }
+// Approving: managers and super admins, as for updates.
+const canApprove = (session) => Boolean(session) && can(ROLE(session), 'manageClients');
+const WAITING = ['draft', 'in_review'];
 
 const shapeStaff = (i, signed) => ({
   ...shapeItem(i, signed, '/api/portfolio?view='),
   source: i.source, sourceRef: i.source_ref || null, partOf: i.part_of || null, workItemId: i.work_item_id || null,
-  publishedAt: i.published_at || null, createdAt: i.created_at,
+  publishedAt: i.published_at || null, submittedAt: i.submitted_at || null, createdAt: i.created_at,
   // What the team edits: stored paths stay on the server, external links show as they are.
   stored: Boolean(i.image_path || i.file_path), imageLink: i.image_url || '', fileLink: i.file_url || ''
 });
@@ -131,14 +141,20 @@ export async function staffPortfolio(session, companyId, { db = DB, storage = ST
   const [setting] = await db.select('frontrow', 'companies', `select=portfolio_auto&id=eq.${company.id}`) || [];
   return {
     company: { id: company.id, name: company.name, portfolioAuto: Boolean(setting && setting.portfolio_auto), requiresReview: Boolean(company.requires_review), active: company.active !== false },
-    drafts: top.filter((i) => i.status === 'draft').map(withParts),
+    // To review: drafts, and pieces sent for approval.
+    drafts: top.filter((i) => WAITING.includes(i.status)).sort((a, b) => (a.status === 'in_review' ? 0 : 1) - (b.status === 'in_review' ? 0 : 1)).map(withParts),
     hidden: top.filter((i) => i.status === 'hidden').map(withParts),
     months: published,
-    counts: { drafts: top.filter((i) => i.status === 'draft').length, published: top.filter((i) => i.status === 'published').length, hidden: top.filter((i) => i.status === 'hidden').length },
+    counts: { drafts: top.filter((i) => WAITING.includes(i.status)).length, waiting: top.filter((i) => i.status === 'in_review').length, published: top.filter((i) => i.status === 'published').length, hidden: top.filter((i) => i.status === 'hidden').length },
     sources, lists,
-    clients: { total: people.length, emailed: people.filter((p) => p.emailMode === 'each').length, weekly: people.filter((p) => p.emailMode === 'weekly').length },
+    clients: { total: people.length, emailed: people.filter((p) => p.emailMode === 'each').length, weekly: people.filter((p) => p.emailMode === 'weekly').length, emailing: company.active !== false && !company.demo },
     kinds: KINDS, groups: GROUPS,
-    canEdit: can(ROLE(session), 'edit'), canPublish: can(ROLE(session), 'publish'), canSettings: can(ROLE(session), 'manageClients')
+    canEdit: can(ROLE(session), 'edit'),
+    // Can publish straight away: on a review account, only those who approve.
+    canPublish: can(ROLE(session), 'publish') && (!company.requires_review || canApprove(session)),
+    canSubmit: can(ROLE(session), 'edit') && Boolean(company.requires_review) && !canApprove(session),
+    canApprove: canApprove(session),
+    canSettings: can(ROLE(session), 'manageClients')
   };
 }
 
@@ -214,17 +230,31 @@ export async function savePiece(session, b, { db = DB, storage = STORAGE } = {})
   return { piece: row };
 }
 
-/** Publishes, hides or returns pieces to drafts ({ companyId, ids, status }). Parts follow their piece. */
+/** Publishes, sends for approval, hides or returns pieces to drafts ({ companyId, ids, status }). Parts follow their piece. */
 export async function setStatus(session, b, { db = DB, env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
   const status = String(b.status || '');
-  if (!['published', 'hidden', 'draft'].includes(status)) throw bad('Publish, hide or return to drafts.');
+  if (!['published', 'in_review', 'hidden', 'draft'].includes(status)) throw bad('Publish, send for approval, hide or return to drafts.');
   if (status === 'published') requirePublish(session); else requireEdit(session);
   const company = await loadVisibleCompany(session, b.companyId, db);
+  if (status === 'published' && company.requires_review && !canApprove(session)) {
+    throw bad(`${company.name}’s portfolio needs a manager’s approval, as its updates do. Use Send for Approval.`, 409);
+  }
   const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))].filter((id) => UUID_RE.test(id));
   if (!ids.length || ids.length > 2000) throw bad('Choose the pieces.');
   const out = await changeStatus(company, ids, status, { db, env, fetchImpl, now, by: session.personId || null });
+  if (status === 'in_review' && out.changed) await askApproval(company, out.changed, session, { db, env, fetchImpl });
   await audit(db, session, `portfolio.${status}`, company.id, { count: out.changed });
   return out;
+}
+
+/** Tells managers and super admins that pieces wait for approval. Never throws. */
+async function askApproval(company, n, session, { db, env, fetchImpl }) {
+  try {
+    const access = await db.select('core', 'tool_access', 'select=person_id&tool=eq.frontrow&role=in.(manager,super_admin)') || [];
+    const ids = [...new Set(access.map((a) => a.person_id))].filter((id) => id !== session.personId);
+    if (!ids.length) return;
+    await notify(ids, { kind: 'work', title: `Portfolio pieces to approve: ${company.name}`, body: `${session.fullName || 'The account’s team'} sent ${n} piece${n === 1 ? '' : 's'} for approval.`, url: `/#/clients/${company.id}/portfolio` }, { db, env, fetchImpl });
+  } catch (e) { console.error('portfolio approval notice failed', e && e.message); }
 }
 
 async function changeStatus(company, ids, status, { db, env, fetchImpl, now, by }) {
@@ -232,9 +262,11 @@ async function changeStatus(company, ids, status, { db, env, fetchImpl, now, by 
   const parts = await selectIn(db, 'frontrow', 'portfolio_items', 'select=id,status,part_of&company_id=eq.' + company.id, 'part_of', mine.map((i) => i.id), { order: 'id.asc' });
   const all = [...mine, ...parts].filter((i) => i.status !== status);
   const at = new Date(now).toISOString();
+  const change = status === 'published' ? { status, published_at: at, published_by: by }
+    : status === 'in_review' ? { status, submitted_at: at, submitted_by: by }
+    : { status, ...(status === 'draft' ? { published_at: null, published_by: null, submitted_at: null, submitted_by: null } : {}) };
   for (let i = 0; i < all.length; i += 100) {
-    await db.patch('frontrow', 'portfolio_items', `id=in.(${all.slice(i, i + 100).map((x) => x.id).join(',')})`,
-      status === 'published' ? { status, published_at: at, published_by: by } : { status, ...(status === 'draft' ? { published_at: null, published_by: null } : {}) });
+    await db.patch('frontrow', 'portfolio_items', `id=in.(${all.slice(i, i + 100).map((x) => x.id).join(',')})`, change);
   }
   const fresh = mine.filter((i) => i.status !== status && !i.part_of);
   let emailed = { sent: 0 };
@@ -568,7 +600,8 @@ export async function runGithubSource(source, { db = DB, env = process.env, fetc
 /** One email per client who chose "every update", at most one a day per account. */
 async function tellClients(company, items, { db, env, fetchImpl, now }) {
   const out = { sent: 0, skipped: 0 };
-  if (company.demo) return out;
+  // Only while the account is active, and never for the demo.
+  if (company.demo || company.active === false) return out;
   const [org] = await orgsByIds([company.organization_id], db);
   if (!org) return out;
   const portalUrl = `${portalBase(org, env)}#/portfolio`;
@@ -588,10 +621,10 @@ async function tellClients(company, items, { db, env, fetchImpl, now }) {
 export async function weeklyPass({ db = DB, env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
   const out = { published: 0, accounts: 0, reminded: 0 };
   const today = nyDay(now);
-  const drafts = await selectAll(db, 'frontrow', 'portfolio_items', 'select=id,company_id,done_on,part_of&status=eq.draft&order=id.asc', { max: 50000 });
+  const drafts = await selectAll(db, 'frontrow', 'portfolio_items', 'select=id,company_id,done_on,part_of,status&status=in.(draft,in_review)&order=id.asc', { max: 50000 });
   const top = drafts.filter((d) => !d.part_of);
   if (!top.length) return out;
-  const companies = await selectIn(db, 'frontrow', 'companies', 'select=id,name,organization_id,portfolio_auto,primary_owner_person_id,demo,active&active=eq.true&demo=eq.false', 'id', [...new Set(top.map((d) => d.company_id))]);
+  const companies = await selectIn(db, 'frontrow', 'companies', 'select=id,name,organization_id,portfolio_auto,requires_review,primary_owner_person_id,demo,active&active=eq.true&demo=eq.false', 'id', [...new Set(top.map((d) => d.company_id))]);
   const byPerson = new Map();
   for (const c of companies) {
     const mine = top.filter((d) => d.company_id === c.id);
