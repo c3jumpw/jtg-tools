@@ -69,6 +69,7 @@ export function appShell({ org = null, siteUrl = '' } = {}) {
   <link rel="apple-touch-icon" href="${icon}/apple-touch-icon.png">
   ${fontPreloads(fonts)}
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/portfolio.css">
   <style>:root{--ink:${ink};--accent:${accent};--hi:${hi};--display:${fonts.display};--body:${fonts.body}}</style>
   <script type="application/json" id="fr-boot">${dataBlock(boot)}</script>
   <script type="module" src="/js/app.js"></script>

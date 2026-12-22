@@ -8,6 +8,8 @@ import { companyActivity, activityToNotes } from './activity.js';
 import { sendWorkReminders } from './work-reminders.js';
 import { clickupAvailable } from './clickup.js';
 import { commentPass } from './mirror.js';
+import { portfolioDaily } from './portfolio.js';
+import { ensureCompanies } from './sync.js';
 
 /* The daily job (api/daily.js, Vercel cron). Three things, each skipped
  * when switched off in Settings → Notifications:
@@ -22,6 +24,11 @@ import { commentPass } from './mirror.js';
  *              ClickUp, and their team is told it's ready
  *   work       each person gets one email of their Work items overdue or
  *              due today (lib/work-reminders.js); off until switched on
+ *   accounts   every CRM account has a Frontrow account, so every account
+ *              has a page and a portfolio (lib/sync.js ensureCompanies)
+ *   portfolio  drafts from finished Work, the assistants' files and GitHub
+ *              folders; on Mondays, publishing or a reminder to publish; the
+ *              monthly recap (lib/portfolio.js). Always on.
  *
  * Every step is best effort and counted; one failure never stops the rest. */
 
@@ -73,13 +80,16 @@ export async function sendDigests({ db = DB, env = process.env, now = Date.now()
     const companies = await activeCompaniesFor(contact.id, {}, db);
     if (!companies.length) continue;
     const since = new Date(Math.max(now - 7 * DAY, pref.last_digest_at ? new Date(pref.last_digest_at).getTime() : 0)).toISOString();
+    let pieces = [];
+    try { pieces = await db.select('frontrow', 'portfolio_items', `select=company_id&status=eq.published&part_of=is.null&published_at=gte.${since}&company_id=in.(${companies.map((c) => c.id).join(',')})&limit=5000`) || []; } catch { pieces = []; }
+    const portfolio = companies.map((c) => ({ companyName: companies.length > 1 ? c.name : '', count: pieces.filter((x) => x.company_id === c.id).length })).filter((x) => x.count);
     const items = await db.select('frontrow', 'updates', `select=id,company_id,type,title,summary,published_at&status=eq.published&published_at=gte.${since}&company_id=in.(${companies.map((c) => c.id).join(',')})&order=published_at.desc&limit=30`) || [];
     out.people++;
-    if (!items.length) continue;
+    if (!items.length && !portfolio.length) continue;
     const orgId = companies[0].organizationId;
     const [org] = await orgsByIds([orgId], db);
     if (!org) continue;
-    const mail = digestEmail({ org, items: items.map((u) => ({ ...u, companyName: companies.length > 1 ? (companies.find((c) => c.id === u.company_id) || {}).name : '' })), portalUrl: portalBase(org, env) }, env);
+    const mail = digestEmail({ org, items: items.map((u) => ({ ...u, companyName: companies.length > 1 ? (companies.find((c) => c.id === u.company_id) || {}).name : '' })), portalUrl: portalBase(org, env), portfolio }, env);
     const err = await sendEmail({ to: contact.email, ...mail, key: `digest-${contact.id}-${new Date(now).toISOString().slice(0, 10)}` }, env);
     if (err) { console.error('digest failed', contact.id, err); continue; }
     out.emails++;
@@ -123,12 +133,15 @@ export async function startReportDrafts({ db = DB, env = process.env, now = Date
 export async function runDaily({ db = DB, env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
   const s = await getSettings(db);
   const today = nyParts(now);
-  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null, work: null };
+  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null, work: null, accounts: null, portfolio: null };
   const step = async (name, fn) => { try { result[name] = await fn(); } catch (e) { console.error(`daily ${name} failed`, e); result[name] = { error: e.message }; } };
   if (s.reminders) await step('reminders', () => sendReminders({ db, env, now }));
   if (today.weekday === s.digest_weekday) await step('digests', () => sendDigests({ db, env, now }));
   if (today.day === s.report_day) await step('reports', () => startReportDrafts({ db, env, now, fetchImpl }));
   if (s.work_reminders) await step('work', () => sendWorkReminders({ db, env, now }));
+  await step('accounts', () => ensureCompanies({ db, env }));
+  // Before the digests would be ideal, but they run first for their own day: this week's pieces reach next week's summary.
+  await step('portfolio', () => portfolioDaily({ db, env, now, fetchImpl, deadline: Date.now() + 90_000 }));
   // A second comment pass each morning, after the emails, so ClickUp comments the
   // nightly pass had no time for don't pile up (lib/mirror.js). Lists kept in MKC Core are left out.
   if (clickupAvailable(env)) {

@@ -57,6 +57,8 @@ const SHOTS = {
       await page.evaluate(() => { const r = document.querySelector('.seg-opt[data-v="rich"]'); if (r) r.click(); document.getElementById('c-assist').scrollIntoView({ block: 'start' }); });
     }
   },
+  'client-portfolio': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400 },
+  'client-portfolio-view': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400, then: async (page) => { await page.click('.pf-views a:has-text("Client View")'); await page.waitForSelector('.pf-client .pf-month'); await page.evaluate(() => { const el = document.querySelector('.pf-client .pf-stats'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); }); await page.waitForTimeout(400); } },
   'client-people': { as: 'am', hash: `#/clients/${CO.bakery}/people` },
   'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
   'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },

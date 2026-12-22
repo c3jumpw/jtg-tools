@@ -166,6 +166,36 @@ export function seed() {
       { person_id: P.am.id, company_id: CO.bakery, is_primary: true }, { person_id: P.am.id, company_id: CO.dental, is_primary: true },
       { person_id: P.advisor.id, company_id: CO.bakery, is_primary: false }, { person_id: P.manager.id, company_id: CO.logistics, is_primary: true }
     ],
+    // Brightside Bakery's portfolio (invented; pictures drawn for the tour in tools/harness/samples/).
+    'frontrow.portfolio_items': (() => {
+      const S = '/tools/harness/samples/';
+      const pid = (n) => `38000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+      const piece = (n, kind, title, ago, over = {}) => ({
+        id: pid(n), company_id: CO.bakery, kind, title, impact: null, note: null, done_on: day(ago).slice(0, 10), status: 'published',
+        image_path: null, file_path: null, file_type: null, image_url: null, file_url: null, link_url: null, source: 'manual', source_ref: null,
+        part_of: null, work_item_id: null, sort: 0, created_by: P.am.id, published_at: day(ago - 1), published_by: P.am.id, created_at: day(ago), updated_at: day(ago), ...over
+      });
+      return [
+        piece(1, 'strategy', 'Holiday season marketing strategy', 20, { impact: 'One plan for December across the shop, email and social' }),
+        piece(2, 'plan', '2027 content calendar', 3, { impact: 'Twelve months of posts and emails, mapped to the bakery’s seasons' }),
+        piece(3, 'print', 'Holiday Pie Week flyer', 4, { image_url: `${S}bakery-flyer.jpg`, impact: 'Pre-orders opened a week earlier than last year' }),
+        piece(4, 'email', 'Winter menu email', 2, { image_url: `${S}bakery-email.jpg`, file_type: 'text/html', file_url: 'https://cdn.jsdelivr.net/gh/sample-bakery/media@1/winter-menu.html', impact: 'Sent to 2,400 customers', source: 'github', source_ref: 'sample-bakery/media:2026/12/winter-menu.html' }),
+        piece(5, 'design', 'Pie product shot', 2, { image_url: `${S}bakery-pie.jpg`, part_of: pid(4), source: 'github', source_ref: 'sample-bakery/media:2026/12/pie.jpg' }),
+        piece(6, 'social', 'Sourdough Fridays post', 1, { image_url: `${S}bakery-social.jpg`, impact: 'The week’s most shared post' }),
+        piece(7, 'setup', 'Online pre-orders with confirmation emails', 10, { impact: 'Orders land in one inbox and every customer gets a receipt', source: 'work' }),
+        piece(8, 'report', 'November results', 6, { impact: 'Foot traffic up on both promo days' }),
+        piece(9, 'duty', 'Updated holiday hours on Google', 5, { source: 'work' }),
+        piece(10, 'duty', 'Replaced the menu photos on the website', 8, { source: 'work' }),
+        piece(11, 'duty', 'Answered this month’s reviews', 25, { source: 'work' }),
+        // Waiting for the team.
+        piece(12, 'setup', 'Gift card sales on the website', 1, { status: 'draft', published_at: null, published_by: null, source: 'work', source_ref: 'sample-work-1' }),
+        piece(13, 'social', 'Holiday pie week story', 0, { status: 'draft', published_at: null, published_by: null, image_url: `${S}bakery-pie.jpg`, source: 'github', source_ref: 'sample-bakery/media:2026/12/story.jpg' }),
+        piece(14, 'plan', 'January promotions plan', 0, { status: 'draft', published_at: null, published_by: null, source: 'assistant', source_ref: '9001', impact: 'Three slow weeks turned into a loyalty push' }),
+        piece(15, 'design', 'Old logo', 30, { status: 'hidden', published_at: null, published_by: null, source: 'github', source_ref: 'sample-bakery/media:logo-old.png' })
+      ];
+    })(),
+    'frontrow.portfolio_sources': [{ id: '39000000-0000-4000-8000-000000000001', company_id: CO.bakery, kind: 'github', repo: 'sample-bakery/media', branch: 'main', path: '2026', skip: ['2026/12/drafts'], last_run_at: day(0), last_sha: 'a'.repeat(40), last_counts: { files: 14, added: 3, parts: 1 }, last_error: null, created_by: P.am.id, created_at: day(20), updated_at: day(0) }],
+    'frontrow.portfolio_recaps': [],
     'frontrow.updates': [
       { company_id: CO.bakery, type: 'report', title: 'November results', summary: 'Orders up 18% after the new menu page.', status: 'published', published_at: day(2), body_html: page('November results', 'Online orders rose 18% after the new menu page went live.') },
       { company_id: CO.bakery, type: 'task', title: 'Approve the holiday hours post', summary: 'One click to approve before Friday.', status: 'published', published_at: day(5), body_html: page('Approve the holiday hours post', 'We drafted the post for your holiday hours.') },
