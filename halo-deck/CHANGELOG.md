@@ -74,3 +74,16 @@ _Nov 20, 2026 · build 24cf83c_
 - **New** · Choose your role: Pick “I make decks” or “I run HaloDeck” in the tour or in Help. People who run HaloDeck also see admin changes.
 - **Changed** · HaloDeck is moving to jtg-tools.mkcworkspace.com: Your autosaved deck stays at the old address. Use Save project before the move, then open that file at the new address with Open ▾ → HaloDeck project…
 - **New** · _Admins_ · Moving-address notice: People who open HaloDeck at jtg-tools.jtgworkspace.com see a banner asking them to save their deck. Switch the domain only after people have had time to save.
+
+## 1.9 · Rich text, links, select all, layouts and templates
+
+_Dec 21, 2026 · build c2eb37e_
+
+- **New** · Bold, italic or underline part of a text box: Select some words while typing and use the bar above the box, or Ctrl/⌘+B, I, U. The rest of the box keeps its style.
+- **New** · Links on words and on anything you select: Link the selected words (Ctrl/⌘+K), or give a whole picture, shape, arrow or text box a link from the floating toolbar or Properties. Links are clickable in HTML and PDF exports.
+- **New** · Select all, or several at once: Ctrl/⌘+A selects everything on the slide; Shift-click or drag a box to pick several. Move, align, copy, duplicate, lock or delete them together.
+- **New** · Select several slides: Ctrl/⌘-click or Shift-click slides in the Slides list (Ctrl/⌘+A there selects them all) to duplicate, delete or export them together.
+- **New** · Layouts and your own templates: Start a slide from a layout: half picture and half text, full picture, picture with footer and more. Apply one to a slide you've started and what's there moves into place. Save any slide as a template to reuse.
+- **New** · Paste into placeholder frames: Empty frames show where things go. Paste or drop a picture and it fills the selected frame, or the first empty one, at its size; pasted text fills an empty text box. Right-click a picture to replace it with what you copied.
+- **Changed** · _Admins_ · HaloDeck now lives at jtg-tools.mkcworkspace.com: The site moved from jtg-tools.jtgworkspace.com on Nov 20, 2026. At the new address, the welcome tells returning people how to reopen a deck they saved before the move.
+- **New** · _Admins_ · Templates are stored per browser: Saved templates sit alongside the autosaved deck in each person's browser, for this address only. They aren't shared between people or devices; Save project doesn't include them.

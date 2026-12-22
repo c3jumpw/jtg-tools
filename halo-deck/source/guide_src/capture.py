@@ -110,7 +110,8 @@ def sample_deck(browser):
         {"id": "s1", "bg": "#ffffff", "bgAsset": None, "notes": "Orders fell from 2,140 in week 40 to 1,330 in week 41 — the week the new supplier prices went live. The mug (SKU-2041) also sold out, which accounts for part of the drop.",
          "elements": [image("e_img1", "a_dash"),
            shape("e_ring", "ellipse", ecx - 62, ecy - 58, 124, 112),
-           txt("e_note", 830, 520, 380, "Orders fell 38% the week the new prices went live", size=22, bold=True),
+           dict(txt("e_note", 830, 520, 380, "Orders fell 38% the week the new prices went live", size=22),
+                runs=[{"t": "Orders fell "}, {"t": "38%", "b": True}, {"t": " the week the "}, {"t": "new prices", "u": True}, {"t": " went live"}]),
            arrow("e_arrow", 822, 556, ecx + 66, ecy + 10),
            shape("e_box", "rect", row["x"] - 6, row["y"] - 3, row["width"] + 12, row["height"] + 6, sw=4)]},
         {"id": "s2", "bg": "#ffffff", "bgAsset": None, "notes": "This switch pushed the new prices live without review. Turn it off before the next supplier file arrives.",
@@ -225,6 +226,53 @@ def phase_app(browser):
         (1, *pt(page, ".thumb >> nth=0", 0.9, 0.12)), (2, *pt(page, '.thumb >> nth=1 >> [data-act="dup"]', 0.5, 0.5, 0, -18)),
         (3, *pt(page, "#btnAddSlide", 0.5, 0.5)), (4, *pt(page, "#btnSlidesFromImages", 0.5, 0.5))])
     page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(300)
+
+    # 1.9: part of a text formatted, a link, several selected, slides picked, layouts, placeholder frames
+    n = bb(page, '#canvas [data-id="e_note"]')
+    page.mouse.click(n["x"] + 30, n["y"] + 14); page.wait_for_timeout(200)
+    page.evaluate("""() => { const n = document.querySelector('#canvas [data-id="e_note"]'); const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+        let t; while((t = w.nextNode())){ const i = t.data.indexOf('new prices'); if(i >= 0){ const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, t.data.length);
+          getSelection().removeAllRanges(); getSelection().addRange(r); break; } } document.dispatchEvent(new Event('selectionchange')); }""")
+    page.wait_for_timeout(250)
+    save(page, "rich_text", clip=around(page, ["#fmtBar", '#canvas [data-id="e_note"]'], pad=26), marks=[
+        (1, *pt(page, '#fmtBar [data-fmt="b"]', 0.5, 0.0, 0, -12)), (2, *pt(page, '#fmtBar [data-fmt="link"]', 0.5, 0.0, 0, -12)), (3, *pt(page, '#fmtBar [data-fmt="clear"]', 1.0, 0.5, 16))])
+    page.keyboard.press("Escape"); page.mouse.click(*lp(1240, 30)); page.wait_for_timeout(150)
+    sel_layer("e_box"); page.wait_for_timeout(200)
+    page.keyboard.press("Control+k"); page.wait_for_timeout(150)
+    page.fill("#linkInput", "larkspur.example/sku/2041"); page.click("#linkApply"); page.wait_for_timeout(200)
+    page.keyboard.press("Control+k"); page.wait_for_timeout(250)
+    save(page, "link_pop", clip=around(page, ["#linkPop", '#canvas [data-id="e_box"]'], pad=24), marks=[
+        (1, *pt(page, "#linkInput", 0.0, 0.5, -16)), (2, *pt(page, "#linkOpen", 0.0, 0.5, -16))])
+    page.keyboard.press("Escape"); page.wait_for_timeout(100)
+    page.keyboard.press("Control+z"); page.wait_for_timeout(200)        # keep the deck as it was for the next pictures
+    page.evaluate("HaloDeck.select.group(['e_ring', 'e_arrow', 'e_note', 'e_box']); document.getElementById('toast').classList.remove('show')"); page.wait_for_timeout(400)
+    page.evaluate("document.getElementById('rightPanel').scrollTop = 0"); page.wait_for_timeout(100)
+    save(page, "multi_select", marks=[
+        (1, *pt(page, ".groupcount", 1.0, 0.5, 18)), (2, *pt(page, "#props .segs", 0.0, 0.5, -10)), (3, *pt(page, '#props [data-act="dup"]', 0.0, 0.5, -12))])
+    page.keyboard.press("Escape"); page.wait_for_timeout(100)
+    page.set_viewport_size({"width": 1440, "height": 560}); page.wait_for_timeout(300)
+    page.evaluate("HaloDeck.select.setSlides(['s1', 's2'])"); page.wait_for_timeout(200)
+    sp = bb(page, "#slidesPanel")
+    save(page, "slides_multi", clip={"x": sp["x"], "y": sp["y"], "width": sp["width"], "height": sp["height"]}, marks=[
+        (1, *pt(page, "#slideSelBar", 0.62, 0.0, 0, -14)), (2, *pt(page, ".thumb.picked >> nth=1", 0.92, 0.18))])
+    page.evaluate("HaloDeck.select.setSlides([])")
+    page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(300)
+    page.click(".thumb >> nth=2"); page.wait_for_timeout(200)
+    page.evaluate("HaloDeck.layouts.saveTemplate('Section title (dark)')"); page.wait_for_timeout(300)
+    page.click(".thumb >> nth=0"); page.wait_for_timeout(200)
+    page.click("#btnLayouts"); page.wait_for_timeout(500)
+    page.click('.lay-card[data-id="pic-left"]'); page.wait_for_timeout(150)
+    page.evaluate("document.activeElement.blur()")
+    save(page, "layouts", clip=around(page, [".lay-modal"], pad=0), marks=[
+        (1, *pt(page, '.lay-card[data-id="two-pics"]', 1.0, 0.4, 24)), (2, *pt(page, "#layMine .lay-card", 1.0, 0.4, 24)), (3, *pt(page, "#layAdd", 0.5, 0.0, 0, -22)),
+        (4, *pt(page, "#layStartSave", 1.0, 0.5, 22))])
+    page.click("#layAdd"); page.wait_for_timeout(400)
+    page.mouse.click(*lp(1240, 30)); page.wait_for_timeout(150)
+    cw = bb(page, "#canvasWrap")
+    save(page, "placeholders", clip={"x": cw["x"] - 20, "y": cw["y"] - 20, "width": cw["width"] + 40, "height": cw["height"] + 40}, marks=[
+        (1, *pt(page, '#canvas .ph-empty', 0.5, 0.5, 0, 46)), (2, *pt(page, '#canvas .ph-text >> nth=0', 0.0, 0.5, -16))])
+    page.keyboard.press("Control+z"); page.wait_for_timeout(300)        # back to the three-slide deck
+    page.click(".thumb >> nth=0"); page.wait_for_timeout(200)
 
     # Open menu, PDF dialog, photos dialog
     page.click("#btnOpen"); page.wait_for_timeout(200)

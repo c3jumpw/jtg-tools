@@ -274,5 +274,63 @@
    "<b>Save project</b> downloads the deck that's open.",
    "Opens the new address."
   ]
+ },
+ "rich_text": {
+  "layout": "dialog",
+  "alt": "A text box being typed in, with some words selected and the formatting bar above it",
+  "caption": "Some words selected while typing.",
+  "legend": [
+   "<b>B</b>, <i>I</i>, <u>U</u>: bold, italic or underline the selected words.",
+   "Link the selected words.",
+   "<b>Clear</b> takes their formatting and links off."
+  ]
+ },
+ "link_pop": {
+  "layout": "dialog",
+  "alt": "The link box under a selected rectangle, with an address and Open and Remove link buttons",
+  "caption": "A link on a selected rectangle (<kbd>Ctrl</kbd>+<kbd>K</kbd>).",
+  "legend": [
+   "The address: a web page, an email address or a phone number. <b>Apply</b> or <kbd>Enter</kbd> saves it.",
+   "<b>Open</b> checks it in a new tab; <b>Remove link</b> takes it off."
+  ]
+ },
+ "multi_select": {
+  "layout": "full",
+  "alt": "Four annotations selected together on a slide, with the Properties panel showing Align buttons",
+  "caption": "Four things selected at once.",
+  "legend": [
+   "How many are selected. A dashed box surrounds them all.",
+   "<b>Align</b> them to each other.",
+   "Duplicate, delete, arrange or lock them all."
+  ]
+ },
+ "slides_multi": {
+  "layout": "narrow",
+  "alt": "The Slides list with two slides picked and a bar of actions above it",
+  "caption": "Two slides picked.",
+  "legend": [
+   "Duplicate, export or delete the picked slides, or clear the pick.",
+   "Picked slides get a tick."
+  ]
+ },
+ "layouts": {
+  "layout": "dialog",
+  "alt": "The Layouts and templates dialog with eight layouts and one saved template",
+  "caption": "Layouts &amp; templates.",
+  "legend": [
+   "Ready-made layouts. The dashed frames are placeholders.",
+   "Your templates, saved from your own slides.",
+   "<b>Add as new slide</b>, or <b>Apply to this slide</b> next to it.",
+   "Save the slide you're on as a template."
+  ]
+ },
+ "placeholders": {
+  "layout": "narrow",
+  "alt": "A new slide with an empty picture frame on the left and empty title and text boxes on the right",
+  "caption": "A new slide from “Picture left, text right”.",
+  "legend": [
+   "An empty picture frame: paste, drop, or double-click it.",
+   "Empty text frames show what goes there."
+  ]
  }
 }

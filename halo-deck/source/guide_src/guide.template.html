@@ -281,6 +281,10 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding-block:26px 40px;
         <li><a href="#photos">Photos as slides</a></li>
         <li><a href="#markup">Marking up</a></li>
         <li><a href="#select">Selecting and editing</a></li>
+        <li><a href="#rich-text">Bold, italic and underline in part of a text</a></li>
+        <li><a href="#links">Links</a></li>
+        <li><a href="#several">Selecting several things</a></li>
+        <li><a href="#layouts">Layouts, templates and placeholders</a></li>
         <li><a href="#rightclick">The right-click menu</a></li>
         <li><a href="#style">Styling</a></li>
         <li><a href="#layers">Layers</a></li>
@@ -461,6 +465,65 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding-block:26px 40px;
         </div>
       </section>
 
+      <section class="sec" id="rich-text">
+        <h3>Bold, italic and underline in part of a text</h3>
+        <div class="prose"><p>One text box can mix styles. While you're typing, select some words: a small bar appears above the box.</p></div>
+        {{fig:rich_text}}
+        <div class="prose"><ul>
+          <li><b>Shortcuts while typing:</b> <kbd>Ctrl</kbd>+<kbd>B</kbd> bold, <kbd>Ctrl</kbd>+<kbd>I</kbd> italic, <kbd>Ctrl</kbd>+<kbd>U</kbd> underline, <kbd>Ctrl</kbd>+<kbd>K</kbd> link.</li>
+          <li><b>The whole box:</b> Bold, Italic and Underline in the Properties panel set every word in the box, and replace any word-by-word formatting of that kind.</li>
+          <li><b>Everywhere it goes:</b> the mixed styles show in thumbnails and in HTML, PNG and PDF exports. In a PDF the words stay selectable and searchable.</li>
+          <li>Pasting text into a box brings in the words only, not another app's formatting.</li>
+        </ul></div>
+      </section>
+
+      <section class="sec" id="links">
+        <h3>Links</h3>
+        <div class="prose"><p>Two kinds of links: on <b>words</b> inside a text box, and on a <b>whole item</b> (picture, shape, arrow or text box). Both take a web address, an email address or a phone number; HaloDeck adds the <code>https://</code>, <code>mailto:</code> or <code>tel:</code> for you.</p></div>
+        {{fig:link_pop}}
+        <div class="prose"><ul>
+          <li><b>Words:</b> select them while typing, then the link button on the bar or <kbd>Ctrl</kbd>+<kbd>K</kbd>. Linked words are underlined.</li>
+          <li><b>A whole item:</b> select it, then <kbd>Ctrl</kbd>+<kbd>K</kbd>, the link button on the floating toolbar, <b>Add link…</b> in the right-click menu, or the <b>Link</b> field in Properties. A small blue badge marks linked items while you work.</li>
+          <li><b>Where links work:</b> in the exported HTML deck (they open in a new tab) and in PDFs. PNG pictures can't hold links. If a whole text box has its own link, that link wins over links inside it.</li>
+          <li>To check a link while editing, right-click it and choose <b>Open link</b>.</li>
+        </ul></div>
+      </section>
+
+      <section class="sec" id="several">
+        <h3>Selecting several things</h3>
+        <div class="prose"><p><kbd>Ctrl</kbd>+<kbd>A</kbd> selects everything on the slide. To pick a few, <kbd>Shift</kbd>-click them, or drag a box starting on an empty spot (with a mouse). The Properties panel then shows what's selected and how to line it up.</p></div>
+        {{fig:multi_select}}
+        <div class="prose"><ul>
+          <li><b>Together:</b> drag any of them to move them all; arrow keys nudge them all. Copy, cut, paste, duplicate, lock, bring to front, send to back and delete work on all of them, and pasting keeps them together, even on another slide.</li>
+          <li><b>Align</b> lines up their left edges, centres or right edges, or their tops, middles or bottoms, with each other. Locked items stay where they are.</li>
+          <li>Click one of them on its own to go back to just that one. <kbd>Shift</kbd>-click takes one out. <kbd>Esc</kbd> clears the selection.</li>
+          <li>On a phone or tablet: ⋯ → <b>Select all on this slide</b>.</li>
+        </ul></div>
+        <h4 class="sub">Several slides</h4>
+        <div class="side">
+          {{fig:slides_multi}}
+          <div class="prose"><p>In the Slides list, <kbd>Ctrl</kbd>-click slides to pick them one by one, <kbd>Shift</kbd>-click to pick a run, or click any slide and press <kbd>Ctrl</kbd>+<kbd>A</kbd> to pick them all. The bar above the list duplicates, exports or deletes the picked slides together; <kbd>Delete</kbd> works too.</p><p>On a phone or tablet: ⋯ → <b>Select all slides</b>, then tap slides to take them out.</p></div>
+        </div>
+      </section>
+
+      <section class="sec" id="layouts">
+        <h3>Layouts, templates and placeholders</h3>
+        <div class="prose"><p>A layout is a ready-made slide with empty frames: half picture and half text, a full-bleed picture, a picture with a footer, two pictures side by side, and more. Open it with the layout button next to <b>Add slide</b>, <b>Slide › Layout</b>, the right-click menu on an empty spot, or ⋯ on a phone.</p></div>
+        {{fig:layouts}}
+        <div class="prose"><ul>
+          <li><b>Add as new slide</b> puts a fresh slide with the layout after the one you're on.</li>
+          <li><b>Apply to this slide</b> moves what's already there into the layout: the biggest picture goes into the first picture frame, text boxes go into the text frames from the top down. Circles, boxes and arrows drawn on a picture move and scale with it.</li>
+          <li><b>Your templates:</b> <b>Save this slide as a template</b> keeps it, pictures, logos, footers and placeholders included, to reuse on any deck. Templates are kept in this browser; hover one and press the bin to delete it.</li>
+        </ul></div>
+        <h4 class="sub">Placeholders: paste into the frames</h4>
+        <div class="side">
+          {{fig:placeholders}}
+          <div class="prose"><p><b>Paste or drop a picture and it lands in its frame</b>, at the frame's size and position. With a frame selected, Paste fills that frame; with nothing selected, it fills the first empty frame. Dropping a picture onto a frame fills that frame. Double-click an empty frame to pick a file.</p>
+          <p>Pasted text fills an empty text frame the same way. Empty frames never show in exports.</p>
+          <p><b>Picture fit</b> in Properties shows the <b>Whole</b> picture inside the frame, <b>Fills</b> it (trimming the edges) or <b>Stretches</b> it. To make any picture or text box a frame, tick <b>Placeholder</b> in Properties. Right-click any picture and choose <b>Replace with what's copied</b> to swap in what's on the clipboard without moving it.</p></div>
+        </div>
+      </section>
+
       <section class="sec" id="rightclick">
         <h3>The right-click menu</h3>
         <div class="prose"><p>Right-click on the slide, or touch and hold on a phone or tablet. On a layer you get everything you can do to it; on empty space you get <b>Paste here</b>, which drops what you copied exactly where you clicked.</p></div>
@@ -543,6 +606,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding-block:26px 40px;
         <h3>The exported HTML deck</h3>
         <div class="prose"><p>The HTML file works on its own. Anyone can open it in a browser, with no HaloDeck and no internet needed (fonts fall back to the system's if offline). Pictures are stored inside the file.</p></div>
         {{fig:viewer}}
+        <div class="prose"><p>Links you added are clickable in the HTML deck and open in a new tab; clicking a link never turns the slide.</p></div>
         <div class="note"><span class="ring">i</span><p><b>Editing it later.</b> An HTML deck exported from HaloDeck carries an editable copy of itself. Open it with <b>Open ▾ → HaloDeck project…</b> to keep working on it.</p></div>
       </section>
 
@@ -587,6 +651,10 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding-block:26px 40px;
             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo · redo</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>X</kbd> · <kbd>V</kbd></td><td>Copy, cut, paste (layers work across slides)</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Duplicate the selection</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select everything on the slide (in the Slides list: every slide)</td></tr>
+            <tr><td><kbd>Shift</kbd>+click · drag from an empty spot</td><td>Add to or take out of the selection · pick everything the box touches</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> · <kbd>I</kbd> · <kbd>U</kbd></td><td>While typing: bold, italic, underline the selected words</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Link: the selected words while typing, otherwise the selected item</td></tr>
             <tr><td><kbd>Delete</kbd> or <kbd>Backspace</kbd></td><td>Delete the selection</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>]</kbd> · <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td>Bring forward · send backward one layer</td></tr>
             <tr><td><kbd>Enter</kbd></td><td>Edit the selected text</td></tr>

@@ -14,6 +14,12 @@ body{min-height:100vh;min-height:100dvh;background:#121110;color:#ede7dd;font-fa
 .el-image{overflow:hidden}
 .el-image img{display:block;width:100%;height:100%}
 .el-arrow{left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+a.el{display:block;color:inherit;text-decoration:none;cursor:pointer}
+.el-text a{color:inherit;text-decoration:underline;text-underline-offset:.12em}
+a.el-text{text-decoration:none}
+.el-arrow a{pointer-events:visiblePainted;cursor:pointer}
+a.el:hover,.el-text a:hover{filter:brightness(1.08)}
+a.el:focus-visible,.el-text a:focus-visible{outline:2px solid #3E8EF7;outline-offset:3px}
 .notes{margin:14px 0 0;padding:14px 18px;background:#1d1b19;border:1px solid #34302a;border-radius:10px}
 .notes h2{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8f877b;font-weight:600}
 .notes p{margin:0;font-size:14.5px;line-height:1.6;color:#d8d1c5;white-space:pre-wrap}

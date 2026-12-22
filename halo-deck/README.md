@@ -61,9 +61,10 @@ log is published next to the app as `changelog.json` and `CHANGELOG.md`, and dri
 Browsers keep autosaved decks per web address, so a new domain starts everyone with an empty deck.
 `SITE_MOVE` in `source/src/updates.js` lists the old address(es) and the new one. People who open
 HaloDeck at an old address see a notice with a **Save project** button; at the new address, the
-welcome tells them to open the file they saved. Version 1.8 is set up for the move from
-`jtg-tools.jtgworkspace.com` to `jtg-tools.mkcworkspace.com`: publish it, give people time to
-save, then switch the domain.
+welcome tells them to open the file they saved. The site moved from `jtg-tools.jtgworkspace.com`
+to `jtg-tools.mkcworkspace.com` on Nov 20, 2026. Anyone whose autosaved deck is still under the old
+address can get it back by serving any copy of HaloDeck at the old address for a while and using
+Save project there. Saved templates are stored per address in the same way.
 
 ## Deploy on GitHub Pages
 
@@ -138,6 +139,30 @@ The `source/` folder holds the source files, the build and the tests:
   If a text box is covered by a picture or a filled box, **double-click** it to edit — it floats
   to the top while you type. You can also edit text from the **Text** box in the Style panel,
   the ✎ button in Layers, or right-click → Edit text. Locked text can still be edited, just not moved.
+- **Formatting part of a text**: while typing, select some words and use the bar above the box
+  (**B**, *I*, U, link, Clear) or Ctrl/⌘+B, I, U and Ctrl/⌘+K. Bold, Italic and Underline in the
+  Style panel set the whole box. Mixed styles carry into thumbnails and every export.
+- **Links**: on selected words (Ctrl/⌘+K while typing), or on a whole picture, shape, arrow or text
+  box (select it, then Ctrl/⌘+K, the link button on the floating toolbar, right-click → Add link…,
+  or the Link field in Style). Web addresses, emails and phone numbers work; `https://`, `mailto:`
+  and `tel:` are added for you. Links are clickable in the HTML deck and in PDFs (not in PNGs).
+  A small blue badge marks linked items while you work.
+- **Selecting several**: Ctrl/⌘+A selects everything on the slide; Shift-click adds or removes;
+  drag a box from an empty spot (mouse) to pick what it touches. Move, nudge, copy/paste, duplicate,
+  align, lock, reorder or delete them together. In the Slides list, Ctrl/⌘-click, Shift-click or
+  Ctrl/⌘+A picks several slides to duplicate, export or delete together. On a phone: ⋯ → Select all.
+- **Layouts & templates**: the layout button next to **Add slide** (also Slide › Layout, the right-click
+  menu on an empty spot, or ⋯). Eight layouts: Title, Title and text, Picture left / right with text,
+  Full picture, Picture with footer, Title and picture, Two pictures. **Add as new slide**, or
+  **Apply to this slide** to move what's already there into place (annotations drawn on a picture move
+  and scale with it). **Save this slide as a template** to reuse any slide, logos and footers
+  included; templates are kept in this browser.
+- **Placeholders**: the dashed frames in a layout. Paste or drop a picture and it fills the selected
+  frame, the frame it's dropped on, or (with nothing selected) the first empty frame, at the frame's
+  size; pasted text fills an empty text frame. Double-click an empty frame to pick a file. Empty frames
+  never appear in exports. **Picture fit** in Style shows the whole picture, fills the frame or
+  stretches it; tick **Placeholder** to make any picture or text box a frame. Right-click any picture →
+  **Replace with what's copied** swaps it in place.
 - **Paste**: the **Paste** button in the toolbar (also in the ⋯ menu on small screens and the
   right-click menu) pastes whatever is on the clipboard — a screenshot, an image copied from a
   website, text, or a layer you copied in HaloDeck. If the browser won't share the clipboard

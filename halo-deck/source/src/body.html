@@ -57,6 +57,10 @@
     <button role="menuitem" data-act="open"><i data-icon="folder"></i>Open project…</button>
     <button role="menuitem" data-act="save"><i data-icon="save"></i>Save project</button>
     <div class="menu-sep" role="separator"></div>
+    <button role="menuitem" data-act="layouts"><i data-icon="layout"></i>Layouts &amp; templates…</button>
+    <button role="menuitem" data-act="selectAll"><i data-icon="selectAll"></i>Select all on this slide</button>
+    <button role="menuitem" data-act="selectSlides"><i data-icon="slides"></i>Select all slides</button>
+    <div class="menu-sep" role="separator"></div>
     <button role="menuitem" data-act="tour"><i data-icon="slides"></i>Getting started tour</button>
     <button role="menuitem" data-act="help"><i data-icon="help"></i>Help &amp; guide</button>
     <button role="menuitem" data-act="log"><i data-icon="history"></i>Change log</button>
@@ -65,9 +69,17 @@
   <div id="workspace">
     <aside id="slidesPanel" class="panel" aria-label="Slides">
       <div class="panel-head"><span>Slides</span><span class="count" id="slideCount"></span><button class="tbtn sm compact-only" data-close data-icon="close" aria-label="Close"></button></div>
-      <div class="slide-list" id="slideList"></div>
+      <div class="slide-selbar" id="slideSelBar" hidden>
+        <span id="slideSelCount"></span>
+        <button class="tbtn sm" data-sact="dup" data-icon="dup" title="Duplicate the selected slides" aria-label="Duplicate the selected slides"></button>
+        <button class="tbtn sm" data-sact="export" data-icon="download" title="Export the selected slides" aria-label="Export the selected slides"></button>
+        <button class="tbtn sm danger" data-sact="del" data-icon="trash" title="Delete the selected slides" aria-label="Delete the selected slides"></button>
+        <button class="tbtn sm" data-sact="clear" data-icon="close" title="Clear the selection (Esc)" aria-label="Clear the selection"></button>
+      </div>
+      <div class="slide-list" id="slideList" aria-multiselectable="true"></div>
       <div class="slide-add">
         <button class="add-btn" id="btnAddSlide"><i data-icon="plus"></i>Add slide</button>
+        <button class="add-btn icon" id="btnLayouts" title="New slide from a layout or template" aria-label="Layouts and templates"><i data-icon="layout"></i></button>
         <button class="add-btn icon" id="btnSlidesFromImages" title="Photos as slides — pick several, one slide each" aria-label="Photos as slides"><i data-icon="stack"></i></button>
       </div>
       <div class="panel-drop">Drop images here to create one new slide per image</div>
@@ -86,12 +98,23 @@
       <div class="ctxbar" id="ctxBar" hidden>
         <button class="tbtn" data-act="edit" data-icon="text" title="Edit text" aria-label="Edit text"></button>
         <button class="tbtn compact-only" data-act="style" data-icon="sliders" title="Style" aria-label="Style"></button>
+        <button class="tbtn" data-act="picture" data-icon="image" title="Replace picture…" aria-label="Replace picture"></button>
+        <button class="tbtn" data-act="link" data-icon="link" title="Add a link (Ctrl/Cmd+K)" aria-label="Link"></button>
         <button class="tbtn" data-act="dup" data-icon="dup" title="Duplicate (Ctrl/Cmd+D)" aria-label="Duplicate"></button>
         <button class="tbtn" data-act="front" data-icon="front" title="Bring to front" aria-label="Bring to front"></button>
         <button class="tbtn" data-act="back" data-icon="back" title="Send to back" aria-label="Send to back"></button>
         <button class="tbtn" data-act="lock" data-icon="unlock" title="Lock" aria-label="Lock"></button>
         <span class="tsep"></span>
         <button class="tbtn danger" data-act="del" data-icon="trash" title="Delete (Del)" aria-label="Delete"></button>
+      </div>
+
+      <div class="fmtbar" id="fmtBar" role="toolbar" aria-label="Text formatting" hidden>
+        <button class="tbtn" type="button" data-fmt="b" title="Bold (Ctrl/Cmd+B)" aria-label="Bold" aria-pressed="false"><b>B</b></button>
+        <button class="tbtn" type="button" data-fmt="i" title="Italic (Ctrl/Cmd+I)" aria-label="Italic" aria-pressed="false"><i>I</i></button>
+        <button class="tbtn" type="button" data-fmt="u" title="Underline (Ctrl/Cmd+U)" aria-label="Underline" aria-pressed="false"><u>U</u></button>
+        <span class="tsep"></span>
+        <button class="tbtn" type="button" data-fmt="link" data-icon="link" title="Link the selected words (Ctrl/Cmd+K)" aria-label="Link"></button>
+        <button class="tbtn fmt-clear" type="button" data-fmt="clear" title="Clear formatting from the selected words" aria-label="Clear formatting">Clear</button>
       </div>
 
       <div class="zoombar" id="zoomBar">
@@ -137,6 +160,10 @@
         <div class="field">
           <div class="flabel"><span>Page size</span><span class="hint">all slides</span></div>
           <select id="pageSize" aria-label="Page size"></select>
+        </div>
+        <div class="field">
+          <div class="flabel"><span>Layout</span><span class="hint">frames you paste into</span></div>
+          <button class="sqbtn wide" id="btnSlideLayout"><i data-icon="layout"></i>Layouts &amp; templates…</button>
         </div>
         <div class="field">
           <div class="flabel"><span>Background</span></div>
@@ -211,6 +238,50 @@
   </div>
 </div>
 
+<div class="link-pop" id="linkPop" role="dialog" aria-label="Link" hidden>
+  <div class="lp-head"><i data-icon="link"></i><span id="linkWhat">Link</span></div>
+  <div class="lp-row">
+    <input type="text" id="linkInput" inputmode="url" placeholder="https://…  ·  name@company.com  ·  +1 555 0100" autocomplete="off" spellcheck="false" aria-label="Link address">
+    <button class="pill primary sm" id="linkApply" type="button">Apply</button>
+  </div>
+  <p class="lp-err" id="linkErr" hidden></p>
+  <div class="lp-foot">
+    <button class="linkbtn" id="linkOpen" type="button"><i data-icon="external"></i>Open</button>
+    <button class="linkbtn danger" id="linkRemove" type="button"><i data-icon="unlink"></i>Remove link</button>
+    <span class="spacer"></span>
+    <button class="linkbtn muted" id="linkCancel" type="button">Cancel</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="layoutModal" hidden>
+  <div class="modal lay-modal" role="dialog" aria-modal="true" aria-labelledby="layTitle">
+    <div class="modal-head">
+      <h2 id="layTitle">Layouts &amp; templates</h2>
+      <button class="tbtn sm" id="layClose" data-icon="close" aria-label="Close"></button>
+    </div>
+    <div class="modal-body lay-body">
+      <p class="lay-intro">Pick a layout, then add it as a new slide or apply it to this one. The dashed frames show what goes where: <b>paste or drop a picture and it lands in its frame</b>, at the right size. Applying a layout moves the pictures and text already on the slide into place.</p>
+      <h3 class="lay-h">Layouts</h3>
+      <div class="lay-grid" id="layGrid" role="group" aria-label="Layouts"></div>
+      <h3 class="lay-h">Your templates <span class="hint">kept in this browser</span></h3>
+      <div class="lay-grid" id="layMine" role="group" aria-label="Your templates"></div>
+    </div>
+    <div class="lay-save" id="laySave" hidden>
+      <label for="layName">Name</label>
+      <input id="layName" type="text" maxlength="60" autocomplete="off">
+      <button class="pill primary sm" id="layConfirmSave" type="button">Save template</button>
+      <button class="pill sm" id="layCancelSave" type="button">Cancel</button>
+    </div>
+    <div class="modal-foot lay-foot">
+      <button class="pill" id="layStartSave" type="button"><i data-icon="save"></i><span class="lbl">Save this slide as a template</span></button>
+      <div class="spacer"></div>
+      <span class="dim lay-chosen" id="layChosen"></span>
+      <button class="pill" id="layApply" type="button">Apply to this slide</button>
+      <button class="pill primary" id="layAdd" type="button">Add as new slide</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="helpModal" hidden>
   <div class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <div class="modal-head">
@@ -262,7 +333,8 @@
           <dt>Export ▾</dt><dd>HTML, PNG or PDF, with a slide picker (All, Current or a list like 1-3, 5).</dd>
           <dt>Right-click</dt><dd>On the slide (touch and hold on a phone): cut, copy, paste here, duplicate, arrange, lock, delete.</dd>
           <dt>Right panel</dt><dd><b>Style</b> for the selected item, <b>Layers</b> to reorder, hide or lock, <b>Slide</b> for page size, background and notes.</dd>
-          <dt>Slides panel</dt><dd>Add, duplicate, delete and drag slides into order.</dd>
+          <dt>Slides panel</dt><dd>Add, duplicate, delete and drag slides into order. <kbd class="mod">click</kbd> or Shift-click picks several to duplicate, delete or export together.</dd>
+          <dt>Layouts</dt><dd>The layout button by <b>Add slide</b> (or Slide › Layout): ready-made frames for pictures and text, and your own templates.</dd>
         </dl>
       </section>
 
@@ -272,6 +344,10 @@
           <tr><td><kbd class="mod">Z</kbd> / <kbd class="mod">⇧Z</kbd></td><td>Undo / redo</td></tr>
           <tr><td><kbd class="mod">C</kbd> <kbd class="mod">X</kbd> <kbd class="mod">V</kbd></td><td>Copy, cut, paste</td></tr>
           <tr><td><kbd class="mod">D</kbd></td><td>Duplicate</td></tr>
+          <tr><td><kbd class="mod">A</kbd></td><td>Select everything on the slide · in the slides list, every slide</td></tr>
+          <tr><td><kbd>Shift</kbd>+click</td><td>Add to or take out of the selection · drag a box on an empty spot to pick several</td></tr>
+          <tr><td><kbd class="mod">B</kbd> <kbd class="mod">I</kbd> <kbd class="mod">U</kbd></td><td>Bold, italic, underline the selected words while typing</td></tr>
+          <tr><td><kbd class="mod">K</kbd></td><td>Add a link: to the selected words while typing, or to the selected item</td></tr>
           <tr><td><kbd>Del</kbd></td><td>Delete the selection</td></tr>
           <tr><td><kbd>Enter</kbd></td><td>Edit the selected text</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Stop typing · back to Select</td></tr>

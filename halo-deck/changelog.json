@@ -274,6 +274,7 @@
    "version": "1.8",
    "date": "2026-11-20",
    "live": "2026-11-20",
+   "build": "24cf83c",
    "title": "Change log, updates by role, and the move to mkcworkspace.com",
    "changes": [
     {
@@ -319,8 +320,77 @@
      "title": "Moving-address notice",
      "text": "People who open HaloDeck at jtg-tools.jtgworkspace.com see a banner asking them to save their deck. Switch the domain only after people have had time to save."
     }
+   ]
+  },
+  {
+   "version": "1.9",
+   "date": "2026-12-21",
+   "live": "2026-12-21",
+   "title": "Rich text, links, select all, layouts and templates",
+   "changes": [
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Bold, italic or underline part of a text box",
+     "text": "Select some words while typing and use the bar above the box, or Ctrl/⌘+B, I, U. The rest of the box keeps its style.",
+     "shot": "rich_text",
+     "show": [
+      "[data-tool=\"text\"]"
+     ]
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Links on words and on anything you select",
+     "text": "Link the selected words (Ctrl/⌘+K), or give a whole picture, shape, arrow or text box a link from the floating toolbar or Properties. Links are clickable in HTML and PDF exports.",
+     "shot": "link_pop"
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Select all, or several at once",
+     "text": "Ctrl/⌘+A selects everything on the slide; Shift-click or drag a box to pick several. Move, align, copy, duplicate, lock or delete them together.",
+     "shot": "multi_select"
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Select several slides",
+     "text": "Ctrl/⌘-click or Shift-click slides in the Slides list (Ctrl/⌘+A there selects them all) to duplicate, delete or export them together.",
+     "shot": "slides_multi"
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Layouts and your own templates",
+     "text": "Start a slide from a layout: half picture and half text, full picture, picture with footer and more. Apply one to a slide you've started and what's there moves into place. Save any slide as a template to reuse.",
+     "shot": "layouts",
+     "show": [
+      "#btnLayouts",
+      "#btnMore"
+     ]
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Paste into placeholder frames",
+     "text": "Empty frames show where things go. Paste or drop a picture and it fills the selected frame, or the first empty one, at its size; pasted text fills an empty text box. Right-click a picture to replace it with what you copied.",
+     "shot": "placeholders"
+    },
+    {
+     "type": "changed",
+     "for": "admins",
+     "title": "HaloDeck now lives at jtg-tools.mkcworkspace.com",
+     "text": "The site moved from jtg-tools.jtgworkspace.com on Nov 20, 2026. At the new address, the welcome tells returning people how to reopen a deck they saved before the move."
+    },
+    {
+     "type": "new",
+     "for": "admins",
+     "title": "Templates are stored per browser",
+     "text": "Saved templates sit alongside the autosaved deck in each person's browser, for this address only. They aren't shared between people or devices; Save project doesn't include them."
+    }
    ],
-   "build": "24cf83c"
+   "build": "c2eb37e"
   }
  ]
 }

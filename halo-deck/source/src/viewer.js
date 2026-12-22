@@ -42,7 +42,7 @@
     else if(k==='Home'){ e.preventDefault(); show(0); }
     else if(k==='End'){ e.preventDefault(); show(n-1); }
   });
-  deck.addEventListener('click',function(e){ if(root.classList.contains('fs')) (e.clientX<window.innerWidth*0.3?prev:next)(); });
+  deck.addEventListener('click',function(e){ if(e.target.closest&&e.target.closest('a[href]')) return; if(root.classList.contains('fs')) (e.clientX<window.innerWidth*0.3?prev:next)(); });
   var sx=null, sy=null;
   deck.addEventListener('touchstart',function(e){ var t=e.touches[0]; sx=t.clientX; sy=t.clientY; },{passive:true});
   deck.addEventListener('touchend',function(e){

@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SRC, DIST, GUIDE = ROOT / "src", ROOT / "dist", ROOT / "guide_src"
 SHOTS = GUIDE / "shots"
+FEATURE_FILES = ["richtext.js", "multiselect.js", "layouts.js"]   # spliced into app.js at /*@FEATURES_JS@*/
 RELEASE_FILES = ["index.html", "guide.html", "changelog.json", "CHANGELOG.md"]   # what goes online, side by side
 
 FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E"
@@ -98,10 +99,10 @@ def tour_shots(names, required=True):
                 fail(f'the tour uses screenshot "{n}", but capture.py didn\'t take it.')
             continue
         im = Image.open(f).convert("RGB")
-        limit = 620 if im.width / im.height < 0.8 else 980
+        limit = 600 if im.width / im.height < 0.8 else 900
         if im.width > limit:
             im = im.resize((limit, round(im.height * limit / im.width)), Image.LANCZOS)
-        b = io.BytesIO(); im.save(b, "WEBP", quality=74, method=6)
+        b = io.BytesIO(); im.save(b, "WEBP", quality=70, method=6)
         out[n] = {"src": "data:image/webp;base64," + base64.b64encode(b.getvalue()).decode(), "w": im.width, "h": im.height, "marks": meta[n]["marks"]}
     return out
 
@@ -135,6 +136,7 @@ def write_app(build, shots, log):
     css = (SRC / "style.css").read_text()
     body = (SRC / "body.html").read_text()
     app = (SRC / "app.js").read_text()
+    app = app.replace("/*@FEATURES_JS@*/", "\n".join((SRC / f).read_text() for f in FEATURE_FILES))
     app = app.replace("/*@TOUR_JS@*/", (SRC / "tour.js").read_text() + "\n" + (SRC / "updates.js").read_text())
     app = app.replace('/*@CHANGELOG@*/{"versions":[{"version":"0", "date":"", "title":"", "changes":[]}]}',
                       json.dumps(stamped(log, build), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
