@@ -190,11 +190,11 @@ export function seed() {
         // Waiting for the team.
         piece(12, 'setup', 'Gift card sales on the website', 1, { status: 'draft', published_at: null, published_by: null, source: 'work', source_ref: 'sample-work-1' }),
         piece(13, 'social', 'Holiday pie week story', 0, { status: 'draft', published_at: null, published_by: null, image_url: `${S}bakery-pie.jpg`, source: 'github', source_ref: 'sample-bakery/media:2026/12/story.jpg' }),
-        piece(14, 'plan', 'January promotions plan', 0, { status: 'draft', published_at: null, published_by: null, source: 'assistant', source_ref: '9001', impact: 'Three slow weeks turned into a loyalty push' }),
+        piece(14, 'plan', 'January promotions plan', 0, { status: 'draft', published_at: null, published_by: null, source: 'assistant', source_ref: '9001', impact: 'Three slow weeks turned into a loyalty push', needs_visual: true }),
         piece(15, 'design', 'Old logo', 30, { status: 'hidden', published_at: null, published_by: null, source: 'github', source_ref: 'sample-bakery/media:logo-old.png' })
       ];
     })(),
-    'frontrow.portfolio_sources': [{ id: '39000000-0000-4000-8000-000000000001', company_id: CO.bakery, kind: 'github', repo: 'sample-bakery/media', branch: 'main', path: '2026', skip: ['2026/12/drafts'], last_run_at: day(0), last_sha: 'a'.repeat(40), last_counts: { files: 14, added: 3, parts: 1 }, last_error: null, created_by: P.am.id, created_at: day(20), updated_at: day(0) }],
+    'frontrow.portfolio_sources': [{ id: '39000000-0000-4000-8000-000000000001', company_id: CO.bakery, kind: 'github', repo: 'sample-owner/client-brightside-bakery', branch: 'main', path: '', skip: [], private: true, managed: true, last_run_at: day(0), last_sha: 'a'.repeat(40), last_counts: { files: 14, added: 3, parts: 1, copied: 3 }, last_error: null, created_by: P.am.id, created_at: day(20), updated_at: day(0) }],
     'frontrow.portfolio_recaps': [],
     'frontrow.updates': [
       { company_id: CO.bakery, type: 'report', title: 'November results', summary: 'Orders up 18% after the new menu page.', status: 'published', published_at: day(2), body_html: page('November results', 'Online orders rose 18% after the new menu page went live.') },

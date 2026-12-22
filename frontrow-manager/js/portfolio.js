@@ -5,7 +5,10 @@
  *              them together, or hide what isn't a deliverable
  *   Published  what the client sees, month by month
  *   Client view the client's page as they see it (js/portfolio-gallery.js)
- *   Sources    the account's Work lists, GitHub folders, and auto-publishing
+ *   Sources    the account's Work lists, GitHub folders (its own private
+ *              repository, or one it brings), and auto-publishing
+ * A piece with no picture can ask the creative assistant for a visual (a Work
+ * task); saving a picture on it marks the task done.
  *
  * x is MKC Core's helper kit (js/app.js WORK_KIT) plus can(power). */
 
@@ -29,6 +32,20 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
   if (!views.some((v) => v.id === view)) view = 'review';
   const reload = (v = view) => tabPortfolio(body, seq, c, x, v);
   const post = async (payload, msg) => { const r = await api('/api/portfolio', { method: 'POST', body: { companyId: c.id, ...payload } }); if (msg) toast(typeof msg === 'function' ? msg(r) : msg); return r; };
+  // A piece with no picture: ask the creative assistant for one, or take the ask back.
+  const visualCtl = (i) => {
+    if (!d.canEdit || i.kind === 'duty' || i.imageUrl || i.partOf) return null;
+    if (i.needsVisual) return h('span', { class: 'pf-visual' }, ['Visual asked · ', h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => visual(i, false) }, 'Take Back')]);
+    return h('button', { class: 'btn btn-link btn-sm', type: 'button', title: 'Ask the creative assistant for a picture of it (a Work task)', onclick: () => visual(i, true) }, 'Needs a Visual');
+  };
+  async function visual(i, on) {
+    try {
+      const r = await post({ op: 'visual', id: i.id, on });
+      toast(!on ? 'Ask taken back.' : r.already ? 'A visual is already asked for.' : `Asked ${r.to || 'the team'} for a visual: a Work task in ${r.list}. Saving a picture on the piece marks it done.`);
+      reload();
+    } catch (e) { fail(e); }
+  }
+  const foot = (...bits) => { const b = bits.filter(Boolean); return b.length ? h('div', { class: 'pf-card-actions' }, b) : null; };
 
   const clientsLine = !d.clients.total
     ? `Nobody at ${c.name} is a contact yet. The page is ready for when they are.`
@@ -89,7 +106,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
         onOpen: (it) => pieceDialog(it),
         select: { checked: picked.has(i.id), onChange: (on) => { if (on) picked.add(i.id); else picked.delete(i.id); drawBar(); } },
         badge: i.status === 'in_review' ? h('span', { class: 'pf-waiting' }, 'Waiting for approval') : h('span', { class: 'pf-src' }, SOURCE_WORDS[i.source] || ''),
-        foot: !i.impact && i.kind !== 'duty' ? h('p', { class: 'pf-need' }, 'Add what it did for them') : null
+        foot: foot(!i.impact && i.kind !== 'duty' ? h('p', { class: 'pf-need' }, 'Add what it did for them') : null, visualCtl(i))
       }))));
   }
 
@@ -114,10 +131,11 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
         h('div', { class: 'pf-month-head' }, [h('h2', {}, m.label), h('p', {}, [m.summary, m.updates ? ` · ${m.updates} update${m.updates === 1 ? '' : 's'} posted` : '', m.frozen ? ' · recap final' : ''].join(''))]),
         h('div', { class: 'pf pf-grid' }, [...m.gallery, ...m.duties].map((i) => card(i, {
           onOpen: (it) => pieceDialog(it),
-          foot: d.canEdit ? h('div', { class: 'pf-card-actions' }, [
+          foot: d.canEdit ? foot(
             h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => move([i.id], 'draft', 'Back in To Review. The client no longer sees it.') }, 'Unpublish'),
-            h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => move([i.id], 'hidden', 'Hidden.') }, 'Hide')
-          ]) : null
+            h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => move([i.id], 'hidden', 'Hidden.') }, 'Hide'),
+            visualCtl(i)
+          ) : null
         })))
       ]));
     }
@@ -149,8 +167,12 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
   function sources() {
     const lists = d.lists.linked;
     const ghRows = d.sources.map((s) => h('li', {}, [
-      h('div', {}, [h('strong', {}, `${s.repo}${s.path ? ` › ${s.path}` : ''}`), h('span', { class: 'muted' }, ` (${s.branch})`)]),
-      h('div', { class: 'muted' }, s.last_error ? `Last check: ${s.last_error}` : s.last_run_at ? `Checked ${x.fmtDate(s.last_run_at)}: ${s.last_counts.files || 0} files, ${s.last_counts.added || 0} new${s.last_counts.parts ? `, ${s.last_counts.parts} inside emails` : ''}.` : 'Not checked yet: Check for New Work, or it runs overnight.'),
+      h('div', {}, [
+        h('strong', {}, `${s.repo}${s.path ? ` › ${s.path}` : ''}`), h('span', { class: 'muted' }, ` (${s.branch})`),
+        s.private ? h('span', { class: 'badge pf-private' }, s.managed ? 'Its own, private' : 'Private') : null,
+        ' ', h('a', { href: `https://github.com/${s.repo}${s.path ? `/tree/${encodeURIComponent(s.branch)}/${s.path}` : ''}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open on GitHub')
+      ]),
+      h('div', { class: 'muted' }, s.last_error ? `Last check: ${s.last_error}` : s.last_run_at ? `Checked ${x.fmtDate(s.last_run_at)}: ${s.last_counts.files || 0} files, ${s.last_counts.added || 0} new${s.last_counts.parts ? `, ${s.last_counts.parts} inside other pieces` : ''}${s.last_counts.later ? `; ${s.last_counts.later} more come next time` : ''}.` : s.managed ? 'Empty so far. Files the team puts in it come in each morning.' : 'Not checked yet: Check for New Work, or it runs overnight.'),
       s.skip && s.skip.length ? h('div', { class: 'muted' }, `Leaves out: ${s.skip.join(', ')}`) : null,
       d.canEdit ? h('div', { class: 'btn-row start' }, [
         h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => sourceDialog(s) }, 'Edit'),
@@ -169,9 +191,16 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
       ]),
       h('section', { class: 'card' }, [
         h('h2', {}, 'GitHub folders'),
-        h('p', { class: 'sub' }, 'A public GitHub folder of this account’s media: each new picture, PDF, video and email comes in as a draft. Pictures an email uses come in as part of it, not on their own.'),
-        ghRows.length ? h('ul', { class: 'pf-src-list' }, ghRows) : h('p', { class: 'muted' }, 'No folders yet.'),
-        d.canEdit ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => sourceDialog(null) }, 'Add a Folder') : null
+        h('p', { class: 'sub' }, `Where ${c.name}’s work and media are filed: each new picture, PDF, video and email comes in as a draft. Pictures an email shows come in inside it, a folder inside a month folder is one project, and the same file twice counts once. An account normally has its own private repository; it can bring its own instead.`),
+        ghRows.length ? h('ul', { class: 'pf-src-list' }, ghRows) : h('p', { class: 'muted' }, d.repos.tokenSet ? 'No folders yet. Active accounts get their own private repository each morning.' : 'No folders yet. Each account gets its own private repository once GITHUB_REPOS_TOKEN is set (Admin Console › Keys & Domains).'),
+        h('div', { class: 'btn-row start' }, [
+          d.repos.canCreate ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async (e) => {
+            e.currentTarget.disabled = true;
+            try { const r = await post({ op: 'repo' }); toast(`${r.created ? 'Created' : 'Connected'} ${r.source.repo}. Files the team puts in it come in each morning.`); reload('sources'); }
+            catch (err) { fail(err); e.currentTarget.disabled = false; }
+          } }, 'Create Its Private Repository') : null,
+          d.canEdit ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => sourceDialog(null) }, ghRows.length ? 'Add a Folder' : 'Bring Its Own Repository') : null
+        ])
       ]),
       h('section', { class: 'card' }, [
         h('h2', {}, 'Assistants'),
@@ -208,6 +237,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
       sub: fresh ? `Something done for ${c.name}. It starts as a draft.` : `${SOURCE_WORDS[item.source] || ''}${item.status === 'published' ? ' · published' : item.status === 'hidden' ? ' · hidden' : item.status === 'in_review' ? ' · waiting for approval' : ' · draft'}`,
       body: [
         item && (item.imageUrl || item.fileUrl) ? h('div', { class: 'pf pf-dialog-preview' }, h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => openViewer(item) }, 'See it as the client will')) : null,
+        item && item.needsVisual ? h('p', { class: 'note' }, 'A visual is asked for. Choosing a picture here marks its Work task done.') : null,
         h('div', { class: 'form-grid' }, [x.field('Kind of work', kind), x.field('Done on', day)]),
         x.field('Title', title),
         x.field('What it did for them', impact, 'One line, in the client’s terms: the result, or why it matters. Shown with the piece.'),
@@ -269,7 +299,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
     const skip = h('textarea', { rows: 3, placeholder: 'One per line, e.g. 2026/12/airpark-brand' }, s ? (s.skip || []).join('\n') : '');
     x.modal({
       title: s ? 'GitHub folder' : 'Add a GitHub folder',
-      sub: 'It must be public. Files already brought in are never brought in twice, whatever you did with them.',
+      sub: 'A public repository, or a private one MKC Core’s GitHub key can read. Files already brought in are never brought in twice, whatever you did with them.',
       body: [x.field('Repository', repo), h('div', { class: 'form-grid' }, [x.field('Branch', branch), x.field('Folder', path, null, '(optional)')]), x.field('Folders to leave out', skip, 'Another client’s folder in the same repository, say.', '(optional)')],
       submitLabel: s ? 'Save' : 'Add and Check',
       onSubmit: async () => {

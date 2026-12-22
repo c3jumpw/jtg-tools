@@ -1385,7 +1385,10 @@ a[href^="tel:"] { white-space: nowrap; }
 .pf-staff-grid { margin-bottom: 18px; }
 .pf-src { color: var(--steel, #64748B); text-transform: none; letter-spacing: 0; }
 .pf-need { margin: 2px 0 0; font-size: 12px; color: #B45309; font-weight: 600; }
-.pf-card-actions { display: flex; gap: 6px; margin-top: 4px; }
+.pf-card-actions { display: flex; gap: 6px 10px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
+.pf-card-actions .pf-need { margin: 0; flex-basis: 100%; }
+.pf-visual { font-size: 12px; color: var(--gem, #7C3AED); font-weight: 600; }
+.pf-private { margin-left: 6px; background: var(--fill-2, #EEF2FF); color: var(--blue-ink, #1E3A8A); }
 .pf-card-actions .btn { padding: 2px 0; }
 .pf-month-card .pf-month-head { margin-bottom: 12px; }
 .pf-hidden summary { cursor: pointer; font-weight: 700; }
