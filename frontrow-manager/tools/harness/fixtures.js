@@ -412,6 +412,38 @@ function workSeed() {
     item(20, WK.studioList, 'Draft the announcement', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu2' }),
     item(21, WK.studioList, 'Book the photographer', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu3', due_at: rel(9) })
   ];
+  // A task written the way the assistants are asked to: formatted, with pictures (invented; tools/harness/samples/).
+  const WF = (n) => `39000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  items[4].body = `**Needs from you:** pick a cover and tick what’s settled.
+
+![Cover A: the flyer](file:${WF(1)})
+![Cover B: the photo](file:${WF(2)})
+
+## What it’s for
+A one-page proposal Pinecrest’s board can read on a phone before the **January 14** vote.
+
+- Three prices, plainest first
+- What the first 90 days look like
+  - Week 1: new site live
+  - Week 4: first report
+
+## Still to do
+- [x] Draft the three prices
+- [ ] Confirm the start date with the board
+- [ ] Swap in the new photos
+
+---
+
+| Part | Who | Link |
+|---|---|---|
+| Design | Avery | https://www.canva.com/design/sample |
+| Budget | Bea | https://docs.google.com/spreadsheets/d/sample |
+
+> “Keep it to one page.” Their board chair, on the last call.`;
+  const workFiles = [[1, 'Cover A', 'bakery-flyer'], [2, 'Cover B', 'bakery-pie']].map(([n, name, file]) => ({
+    id: WF(n), item_id: items[4].id, name, type: 'image/jpeg', size_bytes: 90000, path: `items/${items[4].id}/${WF(n)}-${file}.jpg`,
+    created_by: P.am.id, recorded_by: null, code_hash: null, code_expires: null, uploaded_at: day(1), created_at: day(1)
+  }));
   const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss'],
     [1, 'boss'], [9, 'boss'], [10, 'boss'], [11, 'boss'], [12, 'boss'], [13, 'boss'], [14, 'boss'], [15, 'boss'], [16, 'boss'], [17, 'boss'], [18, 'boss']];
   return {
@@ -434,7 +466,7 @@ function workSeed() {
       { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) },
       { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' }
     ],
-    'core.work_items': items,
+    'core.work_items': items, 'core.work_files': workFiles,
     // Folders (sql/014): JTG keeps its client lists in one.
     'core.work_folders': [{ id: WK.jtgFolder, space_id: WK.jtg, name: 'Client work', sort: 0, archived: false, created_by: P.boss.id, created_at: day(20), updated_at: day(20) },
       { id: WK.studioFolder, space_id: WK.studio, name: 'Launches', sort: 0, archived: false, created_by: P.boss.id, created_at: day(2), updated_at: day(2), clickup_folder_id: '70000001' }],

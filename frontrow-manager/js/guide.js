@@ -113,7 +113,12 @@ export const GUIDE_STEPS = [
   {
     id: 'work-item-tools', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-item-more', 'work-item-expand', 'work-item-status'],
     title: 'An item, with fewer buttons',
-    body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it. The description saves when you click away.'
+    body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it.'
+  },
+  {
+    id: 'work-description', deck: 'admin', min: 3, route: '#/work', since: '2026-12-22', covers: ['work-description'],
+    title: 'Descriptions you can read at a glance',
+    body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'
   },
   {
     id: 'work-colors', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-colors'],

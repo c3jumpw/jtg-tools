@@ -5,6 +5,7 @@ import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
 import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
 import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
+import { filesFor, startFile, finishFile } from '../lib/work-files.js';
 import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, answerComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
@@ -13,7 +14,8 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *
  *   GET ?view=spaces            spaces with their projects and workflows
  *   GET ?view=project&id=       a project's items
- *   GET ?view=item&id=          one item: comments, links (CRM records named), sub-items
+ *   GET ?view=item&id=          one item: comments, links (CRM records named), sub-items, and the
+ *                               pictures its text shows (files: id → an hour-long link)
  *   GET ?view=people            the team, for assignee pickers
  *   GET ?view=mine              my open work: native items + copied CRM and
  *                               office tasks assigned to me, soonest due first
@@ -44,6 +46,9 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   POST { op: 'time', id, action: add | remove, minutes?, note?, day?, entry? }
  *   POST { op: 'watch', id, on }
  *   POST { op: 'fields', project, fields: [{ key?, name, type, options? }] }
+ *   POST { op: 'file_start', id, name, type, size }       a picture or PDF for the description: a one-time
+ *                                                         address to PUT it to (lib/work-files.js, sql/034)
+ *   POST { op: 'file_finish', id, file }                  it arrived: { file: { id, url, type, name } }
  *   POST { op: 'comment', id, text }
  *   POST { op: 'answer', id, question, action: answer|approve|deny|skip|resolve, text? }  MK's answer to
  *        an assistant's question on the item (sql/025's core.office_answer, source 'core')
@@ -60,7 +65,10 @@ export default route(async (request) => {
     const id = url.searchParams.get('id');
     if (view === 'spaces') return json(200, { spaces: await spacesFor(session) });
     if (view === 'project') return json(200, await projectItems(session, id));
-    if (view === 'item') return json(200, await itemDetail(session, id));
+    if (view === 'item') {
+      const d = await itemDetail(session, id);
+      return json(200, { ...d, files: await filesFor(session, d.item, [d.item.body, ...d.comments.map((c) => c.body)]) });
+    }
     if (view === 'mine') return json(200, await myWork(session));
     if (view === 'people') return json(200, { people: await teamPeople(session) });
     if (view === 'members') return json(200, await spaceMembers(session, id));
@@ -88,6 +96,8 @@ export default route(async (request) => {
   if (op === 'create') return json(200, { item: await createItem(session, body) });
   if (op === 'update') return json(200, { item: await updateItem(session, body) });
   if (op === 'duplicate') return json(200, { item: await duplicateItem(session, body) });
+  if (op === 'file_start') return json(200, await startFile(session, body));
+  if (op === 'file_finish') return json(200, await finishFile(session, body));
   if (op === 'comment') return json(200, { comment: await addComment(session, body) });
   if (op === 'answer') return json(200, { answer: await answerComment(session, body) });
   if (op === 'link') return json(200, { link: await addLink(session, body) });
