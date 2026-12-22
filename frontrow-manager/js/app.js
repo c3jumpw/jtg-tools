@@ -16,6 +16,7 @@ import { viewPerson, applyTheme, applyTimeZone, avatar } from './people.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
 import { viewAssistants } from './assistants.js';
+import { tabPortfolio } from './portfolio.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -948,6 +949,8 @@ async function viewClient(main, seq, companyId, tab) {
   const tabs = [
     crmTab ? { id: 'crm', label: 'Account' } : null,
     { id: 'updates', label: 'Updates' },
+    // Every account has one, with or without clients in the portal yet (lib/portfolio.js).
+    { id: 'portfolio', label: 'Portfolio' },
     { id: 'people', label: 'People' },
     { id: 'staff', label: 'Staff' },
     can('manageClients') ? { id: 'settings', label: 'Settings' } : null
@@ -973,6 +976,7 @@ async function viewClient(main, seq, companyId, tab) {
 
   if (tab === 'crm') return viewAccountRecord(body, seq, WORK_KIT, c.clickupAccountId);
   if (tab === 'updates') return tabUpdates(body, seq, c);
+  if (tab === 'portfolio') return tabPortfolio(body, seq, c, WORK_KIT);
   if (tab === 'people') return tabPeople(body, seq, c);
   if (tab === 'staff') return tabStaff(body, c, detail.staff);
   if (tab === 'settings') return tabSettings(body, c);

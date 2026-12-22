@@ -147,6 +147,9 @@ const UNIQUE = {
   'core.work_comments': [['clickup_id']],
   'core.work_checklist': [['clickup_id']],
   'core.space_imports': [['clickup_space_id']],
+  'frontrow.portfolio_recaps': [['company_id', 'month']],
+  'frontrow.portfolio_sources': [['company_id', 'repo', 'path']],
+  'frontrow.portfolio_items': [['company_id', 'source', 'source_ref']],
   'core.space_import_items': [['item_id']]
 };
 

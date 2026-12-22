@@ -1374,3 +1374,23 @@ a[href^="tel:"] { white-space: nowrap; }
 @media (max-width: 720px) { .imp-actions .imp-fresh { margin-left: 0; width: 100%; } }
 .imp-who { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .imp-who legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
+
+/* ---------- An account's Portfolio tab (js/portfolio.js; the gallery itself is css/portfolio.css) ---------- */
+.pf-head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.pf-head-row h2 { margin: 0 0 4px; }
+.pf-views { margin: 12px 0 -6px; }
+.pf-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; position: sticky; top: 0; z-index: 3; background: var(--card, #fff); padding: 8px 0; }
+.pf-bar .check-row { margin: 0; }
+.pf-hint { margin: 0 0 10px; }
+.pf-staff-grid { margin-bottom: 18px; }
+.pf-src { color: var(--steel, #64748B); text-transform: none; letter-spacing: 0; }
+.pf-need { margin: 2px 0 0; font-size: 12px; color: #B45309; font-weight: 600; }
+.pf-card-actions { display: flex; gap: 6px; margin-top: 4px; }
+.pf-card-actions .btn { padding: 2px 0; }
+.pf-month-card .pf-month-head { margin-bottom: 12px; }
+.pf-hidden summary { cursor: pointer; font-weight: 700; }
+.pf-src-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; }
+.pf-src-list li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.pf-fs { border: 0; padding: 0; margin: 0 0 12px; }
+.pf-fs legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
+.pf-client .note { margin-bottom: 16px; }

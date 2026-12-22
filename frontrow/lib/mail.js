@@ -145,15 +145,38 @@ To get a weekly summary instead, or no emails, open your portal and choose under
   return { subject, html: layout(org, inner, env), text };
 }
 
-/** The weekly summary, for people who chose it. items: [{title, summary, type, companyName}] */
-export function digestEmail({ org, items, portalUrl }, env) {
-  const subject = `Your week with ${org.name}: ${items.length} new ${items.length === 1 ? 'item' : 'items'}`;
+/** New pieces in an account's portfolio, for people who chose an email for every update.
+ *  items: [{ title, kind }]; kinds: lib/portfolio-view.js KINDS, for the words. */
+export function portfolioEmail({ org, companyName, items, portalUrl, kinds = [] }, env) {
+  const word = (k) => ((kinds.find((x) => x.id === k) || {}).label || 'Work');
+  const n = items.length;
+  const subject = `New in your portfolio: ${n} ${n === 1 ? 'piece' : 'pieces'} of work${companyName ? ` for ${companyName}` : ''}`;
+  const shown = items.slice(0, 12);
+  const rows = shown.map((i) => `<tr><td style="padding:10px 0;border-top:1px solid #E5E7EB"><p style="margin:0 0 2px;font-size:12px;color:#6B7280;text-transform:uppercase;letter-spacing:.04em">${esc(word(i.kind))}</p><p style="margin:0;font-size:15px;color:#15161D;font-weight:600">${esc(i.title)}</p></td></tr>`).join('');
+  const more = n > shown.length ? p(`And ${n - shown.length} more.`) : '';
+  const inner = h1('New in your portfolio') +
+    p(`Your ${esc(org.name)} team added ${n} ${n === 1 ? 'piece' : 'pieces'} of work to ${companyName ? `${esc(companyName)}’s` : 'your'} portfolio.`) +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">${rows}</table>` + more +
+    button(org, portalUrl, 'See your portfolio') +
+    small('You get this email because you have a client portal. To get a weekly summary instead, or no emails, open your portal and choose under Email me.');
+  const text = `New in your portfolio\n\nYour ${org.name} team added ${n} ${n === 1 ? 'piece' : 'pieces'} of work${companyName ? ` for ${companyName}` : ''}:\n\n${shown.map((i) => `- ${word(i.kind)}: ${i.title}`).join('\n')}${n > shown.length ? `\n- and ${n - shown.length} more` : ''}\n\nSee your portfolio: ${portalUrl}`;
+  return { subject, html: layout(org, inner, env), text };
+}
+
+/** The weekly summary, for people who chose it. items: [{title, summary, type, companyName}];
+ *  portfolio: [{ companyName, count }] pieces added to portfolios that week. */
+export function digestEmail({ org, items, portalUrl, portfolio = [] }, env) {
+  const added = portfolio.reduce((s, x) => s + x.count, 0);
+  const total = items.length + added;
+  const subject = `Your week with ${org.name}: ${total} new ${total === 1 ? 'item' : 'items'}`;
   const rows = items.map((u) => `<tr><td style="padding:12px 0;border-top:1px solid #E5E7EB"><p style="margin:0 0 4px;font-size:12px;color:#6B7280;text-transform:uppercase;letter-spacing:.04em">${esc(TYPE_WORDS[u.type] || 'update')}${u.companyName ? ` · ${esc(u.companyName)}` : ''}</p><p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#111827">${esc(u.title)}</p>${u.summary ? `<p style="margin:0;font-size:14px;line-height:1.5;color:#374151">${esc(u.summary)}</p>` : ''}</td></tr>`).join('');
+  const work = portfolio.filter((x) => x.count > 0).map((x) => `${x.count} ${x.count === 1 ? 'piece' : 'pieces'} of work${x.companyName ? ` for ${x.companyName}` : ''}`);
   const inner = h1('This week from your team') +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${rows}</table>` +
+    (rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${rows}</table>` : '') +
+    (work.length ? p(`New in your portfolio: ${esc(work.join(', '))}.`) : '') +
     button(org, portalUrl, 'Open your portal') +
     small('You chose a weekly summary. To get an email for every update, or none, open your portal and choose under Email me.');
-  const text = `This week from your team:\n\n${items.map((u) => `- ${u.title}${u.summary ? `: ${u.summary}` : ''}`).join('\n')}\n\nOpen your portal: ${portalUrl}`;
+  const text = `This week from your team:\n\n${items.map((u) => `- ${u.title}${u.summary ? `: ${u.summary}` : ''}`).join('\n')}${work.length ? `\n- New in your portfolio: ${work.join(', ')}` : ''}\n\nOpen your portal: ${portalUrl}`;
   return { subject, html: layout(org, inner, env), text };
 }
 

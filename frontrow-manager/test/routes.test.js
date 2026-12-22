@@ -353,7 +353,9 @@ test('sync: needs ClickUp; managers only; maps organizations, branches, status a
   assert.equal(res.status, 200);
   const { counts } = await res.json();
   assert.equal(counts.accounts, 4);
-  assert.equal(counts.accountsWithoutOrganization, 1, 'Branch "Elsewhere" matches no organization');
+  // Every account gets a page (Dec 21): Branch "Elsewhere" matches no organization, so it goes under MKC.
+  assert.equal(counts.accountsWithoutOrganization, 0);
+  assert.equal(b.db['frontrow.companies'].find((c) => c.clickup_account_id === 'acc4').organization_id, ORG_IDS.mkc);
   assert.equal(counts.contactsWithoutEmail, 1);
   const companies = b.db['frontrow.companies'];
   const acme = companies.find((c) => c.clickup_account_id === 'acc1');

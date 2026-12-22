@@ -53,6 +53,7 @@ export const SETTINGS = [
   { name: 'INTAKE_SECRET', group: 'Forms and bookings', need: 'optional', secret: true, what: 'The CRM’s second form secret. Not needed: sites switching to MKC Core can use a forms key.', where: 'Leave unset.' },
   { name: 'SYSTEME_API_KEY_JTG', alt: ['SYSTEME_API_KEY'], group: 'Forms and bookings', need: 'cutover', secret: true, what: 'Systeme.io, Jump Tech Group sub-account (the CRM’s name for it, SYSTEME_API_KEY, works too).', where: 'Systeme.io → Jump Tech Group sub-account → Settings → Public API keys.' },
   { name: 'SYSTEME_API_KEY_<SUB-ACCOUNT>', family: /^SYSTEME_API_KEY_(?!JTG$)[A-Z]+$/, group: 'Forms and bookings', need: 'optional', secret: true, what: 'Systeme.io, one per other sub-account: _UNYWEBS, _MAMBAYCO. Never the main account’s key.', where: 'Systeme.io → that sub-account → Settings → Public API keys.' },
+  { name: 'GITHUB_TOKEN', group: 'Other services', need: 'optional', secret: true, what: 'Lets portfolios read GitHub folders without GitHub’s 60-an-hour limit for visitors. Without it, jsDelivr is asked when GitHub is busy.', where: 'GitHub → Settings → Developer settings → Fine-grained token, public repositories, read-only. Usually unset.' },
   { name: 'PUSH_CONTACT', group: 'Other services', need: 'optional', what: 'The address push services may write to about MKC Core’s notifications (default: FROM_EMAIL).', where: 'Usually unset.' }
 ];
 

@@ -13,6 +13,12 @@ import { clickupConfig, listTasks, getTask, readAccount, readContact } from './c
  *                    people assigned to an account in ClickUp work on that
  *                    client here (matched by email to the Frontrow team)
  *
+ * Every account gets a company (MK, Dec 21: "ensure every account has a front
+ * row page even if it's not yet assigned to a client account"): one whose
+ * Branch matches no organization goes under MKC (slug 'mkc') until it has
+ * one. ensureCompanies does the same from MKC Core's own copy of the Accounts
+ * list (core.tasks), so it keeps working once that list lives in MKC Core.
+ *
  * Links and assignments made by hand in Frontrow Manager (source 'manual')
  * are never removed by a sync. Companies that disappear from ClickUp are switched off,
  * not deleted, so their published updates are kept.
@@ -31,12 +37,14 @@ async function loadMaps(db) {
   const branches = await db.select('frontrow', 'branches', 'select=id,organization_id,clickup_value') || [];
   const orgByLabel = new Map(orgs.filter((o) => o.clickup_label).map((o) => [o.clickup_label.toLowerCase(), o]));
   const branchByKey = new Map(branches.filter((b) => b.clickup_value).map((b) => [`${b.organization_id}|${b.clickup_value.toLowerCase()}`, b]));
-  return { orgs, orgByLabel, branchByKey };
+  // Where an account with no (known) Branch goes, so it still has a page.
+  const fallbackOrg = orgs.find((o) => o.slug === 'mkc') || orgs[0] || null;
+  return { orgs, orgByLabel, branchByKey, fallbackOrg };
 }
 
-/** Company row for an account, or null when its Branch matches no organization. */
+/** Company row for an account: its Branch's organization, else MKC's. null only when there are no organizations. */
 function companyRow(acc, maps, now) {
-  const org = acc.orgLabels.map((l) => maps.orgByLabel.get(l.toLowerCase())).find(Boolean);
+  const org = acc.orgLabels.map((l) => maps.orgByLabel.get(l.toLowerCase())).find(Boolean) || maps.fallbackOrg;
   if (!org) return null;
   const branch = acc.subBranch ? maps.branchByKey.get(`${org.id}|${acc.subBranch.toLowerCase()}`) : null;
   return {
@@ -247,6 +255,38 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
     await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, { status: 'failed', finished_at: new Date().toISOString(), error: String(e.message).slice(0, 500) });
     throw e;
   }
+}
+
+const fieldValue = (task, name) => ((task.custom_fields || []).find((f) => f && f.name === name) || {}).value;
+
+/** Makes sure every account in MKC Core's copy of the Accounts list has a company, so every account
+ *  has a page. Only adds: names, organizations and status stay with the sync. */
+export async function ensureCompanies({ db = DB, env = process.env } = {}) {
+  const out = { accounts: 0, added: 0 };
+  const lists = await db.select('core', 'lists', 'select=id&kind=eq.crm_accounts&active=eq.true') || [];
+  if (!lists.length) return out;
+  const tasks = [];
+  for (const l of lists) {
+    for (let off = 0; off < 20000; off += 1000) {
+      const rows = await db.select('core', 'tasks', `select=clickup_id,name,custom_fields&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&order=id.asc&limit=1000&offset=${off}`) || [];
+      tasks.push(...rows);
+      if (rows.length < 1000) break;
+    }
+  }
+  out.accounts = tasks.length;
+  const have = new Set((await db.select('frontrow', 'companies', 'select=clickup_account_id&clickup_account_id=not.is.null&limit=20000') || []).map((c) => c.clickup_account_id));
+  const missing = tasks.filter((t) => t.clickup_id && !have.has(String(t.clickup_id)));
+  if (!missing.length) return out;
+  const maps = await loadMaps(db);
+  const cfg = clickupConfig(env);
+  const now = new Date().toISOString();
+  const rows = missing.map((t) => {
+    const labels = [].concat(fieldValue(t, 'Branch') || []).map((v) => String((v && (v.label || v.name)) || v));
+    const status = String(fieldValue(t, 'Account Status') || '').toLowerCase();
+    return companyRow({ clickupId: String(t.clickup_id), name: String(t.name || '').trim().slice(0, 200) || 'Unnamed account', status, active: cfg.activeStatuses.includes(status), orgLabels: labels, subBranch: '' }, maps, now);
+  }).filter(Boolean);
+  if (rows.length) out.added = (await upsertCompanies(rows, db)).length;
+  return out;
 }
 
 /** Imports one ClickUp task — a contact or an account — with what it links

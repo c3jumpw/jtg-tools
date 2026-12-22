@@ -36,6 +36,16 @@ export const GUIDE_STEPS = [
     body: 'Accounts come from ClickUp, grouped by organization and branch. Each one is the CRM account and its client portal in one place. Managers and super admins see every account; account managers and advisors see the accounts assigned to them. Search, then open an account.'
   },
   {
+    id: 'client-portfolio', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-21', covers: ['tab:portfolio', 'client-portfolio'],
+    title: 'A client’s portfolio',
+    body: 'Every account has a Portfolio: the work done for it, month by month, for the client and the account’s team. Drafts come in on their own: finished Work in the account’s lists (Where Work Comes From), the assistants’ strategies and reports for it, and new files in its GitHub folder (pictures an email uses come in as part of it). In To Review, open each piece and say what it did for the client, then publish them together, or hide what isn’t worth showing. Each Monday the team is reminded; clients who chose an email for every update get one when pieces are published.'
+  },
+  {
+    id: 'client-portfolio-view', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-21', covers: [],
+    title: 'What the client sees',
+    body: 'Client View is the account’s Portfolio page in their portal: the year in numbers, then each month grouped by value: Strategy & planning, Creative, Campaigns & content, Systems & setup, Reports & meetings, and the tasks done. Work without a picture (a strategy, a setup, a report) gets a designed cover with what it did, so it shows its value next to the flyers. A piece opens in a viewer with its pictures, email or file.'
+  },
+  {
     id: 'client-updates', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:updates'],
     title: 'A client’s updates',
     body: 'Everything published to the client, plus drafts and updates in review. “With the client” shows how many people opened each one, whether a task is done, and new messages.'

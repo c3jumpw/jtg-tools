@@ -11,7 +11,12 @@
  *
  * Update pages are only ever shown through /api/view in a sandboxed iframe,
  * never inserted into this page.
+ *
+ * Each company also has a Portfolio (#/portfolio): the work done for it,
+ * month by month, drawn by js/portfolio-gallery.js (shared with MKC Core).
  */
+
+import { renderPortfolio } from './portfolio-gallery.js';
 
 const app = document.getElementById('app');
 const BOOT = JSON.parse(document.getElementById('fr-boot').textContent || '{}');
@@ -484,22 +489,54 @@ function myCompanies() {
   return (state.me.companies || []).filter((c) => !ORG || c.org === ORG.slug);
 }
 
-async function listView() {
+/* The company being looked at, its switcher (for people with more than one), and the Updates | Portfolio tabs. */
+function companyHead(view) {
   const companies = myCompanies();
   const company = companies.find((c) => c.id === state.companyId) || companies[0];
   state.companyId = company.id;
-  document.title = `${company.name} · ${ORG ? ORG.name : 'Client portal'}`;
-  const list = h('div', {}, h('p', { class: 'boot', role: 'status' }, 'Loading your updates…'));
   const switcher = companies.length > 1 ? (() => {
-    const s = h('select', { onchange: (e) => { state.companyId = e.target.value; state.updates = null; listView(); } }, companies.map((c) => h('option', { value: c.id }, c.name)));
+    const s = h('select', { onchange: (e) => { state.companyId = e.target.value; state.updates = null; route(); } }, companies.map((c) => h('option', { value: c.id }, c.name)));
     s.value = company.id;
     return h('div', { class: 'bar' }, field('Company', s));
   })() : null;
+  const tabs = h('nav', { class: 'views', 'aria-label': 'Sections' }, [
+    h('a', { href: '#/', 'aria-current': view === 'updates' ? 'page' : null }, 'Updates'),
+    h('a', { href: '#/portfolio', 'aria-current': view === 'portfolio' ? 'page' : null }, 'Portfolio')
+  ]);
+  return { company, switcher, tabs };
+}
+
+async function portfolioView() {
+  const { company, switcher, tabs } = companyHead('portfolio');
+  document.title = `Portfolio · ${company.name} · ${ORG ? ORG.name : 'Client portal'}`;
+  const box = h('div', {}, h('p', { class: 'boot', role: 'status' }, 'Loading your portfolio…'));
+  shell([
+    h('h1', { class: 'page-title' }, company.name),
+    h('p', { class: 'page-sub' }, `The work your ${ORG ? ORG.name : ''} team has done for you, month by month: strategy, creative, campaigns, systems and reports.`.replace('  ', ' ')),
+    switcher,
+    tabs,
+    box
+  ]);
+  try {
+    const d = await api(`/api/portfolio?companyId=${encodeURIComponent(company.id)}`);
+    if (state.companyId !== company.id) return;
+    put(box, renderPortfolio(d, { companyName: company.name }));
+  } catch (err) {
+    if (err.status === 401) return signInView('Your session has ended. Sign in again to continue.');
+    put(box, h('p', { class: 'error', role: 'alert' }, err.message));
+  }
+}
+
+async function listView() {
+  const { company, switcher, tabs } = companyHead('updates');
+  document.title = `${company.name} · ${ORG ? ORG.name : 'Client portal'}`;
+  const list = h('div', {}, h('p', { class: 'boot', role: 'status' }, 'Loading your updates…'));
   shell([
     installCard(),
     h('h1', { class: 'page-title' }, company.name),
     h('p', { class: 'page-sub' }, `Updates, tasks and guides from your ${ORG ? ORG.name : ''} team.`.replace('  ', ' ')),
     switcher,
+    tabs,
     list,
     emailPrefs()
   ]);
@@ -593,7 +630,7 @@ function emailPrefs() {
 function route() {
   if (!state.me) return;
   const m = location.hash.match(/^#\/u\/([0-9a-f-]{36})$/i);
-  if (m) viewerView(m[1]); else listView();
+  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else listView();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => { if (state.me && !/^#(setup|reset|request)=/.test(location.hash)) route(); });
