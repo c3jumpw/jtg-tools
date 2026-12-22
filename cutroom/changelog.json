@@ -1,0 +1,252 @@
+{
+  "tool": "CutRoom",
+  "about": "Every change to CutRoom (cutroom/), oldest first. People see it in CutRoom under Help → Change log; announced entries also appear once in the What's new pop-up for the people they apply to. Add an entry for every change; see CLAUDE.md.",
+  "fields": {
+    "id": "a short unique name: lower-case letters, digits and dashes",
+    "date": "the day the change went live (YYYY-MM-DD)",
+    "version": "the CutRoom version it shipped in (VERSION in js/app.js)",
+    "type": "new | improved | fixed | security | baseline",
+    "audience": "who it applies to: everyone | ai (only people who have unlocked the AI features with the team passcode in that browser)",
+    "announce": "true to show it once in the What's new pop-up",
+    "title": "plain words for the people using CutRoom",
+    "summary": "one or two sentences, plain words",
+    "details": "optional list of extra points",
+    "slides": "optional tour slide ids (js/guide.js) that show the change",
+    "refs": "optional files the change touched"
+  },
+  "entries": [
+    {
+      "id": "cutroom-launch",
+      "date": "2026-12-16",
+      "version": "1.0.0",
+      "type": "baseline",
+      "audience": "everyone",
+      "announce": false,
+      "title": "CutRoom: pull the best moments out of long videos",
+      "summary": "Open a long video (movies and webinars of several gigabytes included), mark as many clips as you need and download them one by one, all at once as a zip, or straight into a folder. No account; everything stays on your computer.",
+      "details": [
+        "Mark clips with Mark start / Mark end (I and O) on a timeline with thumbnails.",
+        "Fast export copies the original video with frame-exact cuts; Re-encode can resize or reframe to 9:16, 1:1 or 4:5.",
+        "Dolby sound is converted so clips play everywhere, and you can choose which audio track to keep.",
+        "Projects save themselves in the browser; project files and clip lists (CSV) can be saved and opened."
+      ],
+      "slides": ["t-mark", "t-export"],
+      "refs": ["cutroom/index.html", "cutroom/js/app.js", "cutroom/js/exporter.js"]
+    },
+    {
+      "id": "open-from-link",
+      "date": "2026-12-16",
+      "version": "1.1.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Open a video from a link",
+      "summary": "Paste a direct link to a video file (for example from cloud storage) and CutRoom reads only the parts it needs, without downloading the whole file first.",
+      "slides": ["open"],
+      "refs": ["cutroom/js/media.js"]
+    },
+    {
+      "id": "youtube-planning",
+      "date": "2026-12-16",
+      "version": "1.1.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Plan clips on YouTube videos",
+      "summary": "Paste a YouTube link to mark clip times in YouTube's own player, copy timestamped links for reviews, then open the original file to export the clips. Nothing is downloaded from YouTube.",
+      "slides": ["t-youtube"],
+      "refs": ["cutroom/js/youtube.js"]
+    },
+    {
+      "id": "ai-clip-suggestions",
+      "date": "2026-12-16",
+      "version": "1.1.0",
+      "type": "new",
+      "audience": "ai",
+      "announce": false,
+      "title": "Suggest clips with AI",
+      "summary": "Suggest clips listens to the video (or watches a public YouTube video) with Google Gemini and proposes the best moments, with titles and reasons. It needs the team passcode.",
+      "slides": ["t-ai"],
+      "refs": ["cutroom/js/ai.js", "cutroom/api/ai.js"]
+    },
+    {
+      "id": "sound-wave-any-length",
+      "date": "2026-12-16",
+      "version": "1.2.0",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Sound wave for files of any length",
+      "summary": "The timeline shows the sound wave for every file, built in the background, with a Show/Hide button. Quiet speech stays visible next to loud moments.",
+      "slides": ["t-timeline"],
+      "refs": ["cutroom/js/timeline.js", "cutroom/js/media.js"]
+    },
+    {
+      "id": "zoom-to-clip",
+      "date": "2026-12-16",
+      "version": "1.2.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Zoom in on a clip",
+      "summary": "Double-click a clip on the timeline, or press Z, to zoom in on it for precise trimming. Do it again to zoom back out.",
+      "slides": ["t-timeline"],
+      "refs": ["cutroom/js/timeline.js"]
+    },
+    {
+      "id": "drag-and-drop-fix",
+      "date": "2026-12-16",
+      "version": "1.2.0",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Dragging files onto CutRoom works everywhere",
+      "summary": "Dropping a video anywhere on the page opens it, including folders and several files at once, with a clear message when a file can't be used.",
+      "refs": ["cutroom/js/app.js"]
+    },
+    {
+      "id": "editor-launch",
+      "date": "2026-12-17",
+      "version": "1.3.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "The Editor: make short videos",
+      "summary": "A second tool, next to the Trimmer, for putting clips, photos, text and music together into one short video, then exporting it as an MP4.",
+      "details": [
+        "Split, trim, reorder and duplicate on a timeline with text, video and music rows.",
+        "Shapes 16:9, 9:16, 1:1 and 4:5, each clip fitted or filled.",
+        "Volume up to 200%, fades, brightness, contrast and saturation.",
+        "Title, Caption, Lower third and Headline text, dragged into place on the preview."
+      ],
+      "slides": ["e-overview", "e-text", "e-export"],
+      "refs": ["cutroom/js/editor/"]
+    },
+    {
+      "id": "send-to-editor",
+      "date": "2026-12-17",
+      "version": "1.3.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Send clips from the Trimmer to the Editor",
+      "summary": "Send clips to the Editor, under the Trimmer's export panel, moves your marked clips into the Editor, lined up and ready to edit.",
+      "slides": ["t-send"],
+      "refs": ["cutroom/js/app.js"]
+    },
+    {
+      "id": "youtube-offsite",
+      "date": "2026-12-17",
+      "version": "1.3.1",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "YouTube videos that only play on YouTube can still be planned",
+      "summary": "When a video's owner blocks playing on other sites, CutRoom no longer stops: watch it in a YouTube window and paste time links or type times to mark clips. The side panel explains how to get the file legitimately.",
+      "slides": ["t-youtube"],
+      "refs": ["cutroom/js/youtube.js", "cutroom/js/app.js"]
+    },
+    {
+      "id": "export-record-fallback",
+      "date": "2026-12-21",
+      "version": "1.3.2",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Editor export works even when the browser won't make video files",
+      "summary": "If the browser refuses to encode video (an old version, a privacy extension or a setting), the Editor offers to record your video as it plays instead. Failed exports show details you can copy for support.",
+      "slides": ["e-export"],
+      "refs": ["cutroom/js/editor/render.js", "cutroom/js/editor/record.js"]
+    },
+    {
+      "id": "editor-backups",
+      "date": "2026-12-21",
+      "version": "1.3.2",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Back up Editor videos to a file",
+      "summary": "Video → Save a backup… (or Ctrl/⌘+S) saves a video project and its files as one file you can open in any browser or on another computer.",
+      "slides": ["e-projects"],
+      "refs": ["cutroom/js/editor/backup.js"]
+    },
+    {
+      "id": "trimmer-preview-fit",
+      "date": "2026-12-21",
+      "version": "1.3.3",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": true,
+      "title": "The Trimmer shows the whole picture",
+      "summary": "Vertical phone videos and large videos were drawn too big in the Trimmer's preview, so their edges were cut off (exports were always right). The whole frame now fits.",
+      "slides": ["t-preview-zoom"],
+      "refs": ["cutroom/css/app.css"]
+    },
+    {
+      "id": "trimmer-preview-zoom",
+      "date": "2026-12-21",
+      "version": "1.3.3",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Zoom the Trimmer's preview",
+      "summary": "Hover over the preview for − / + / Fit / Fill. Ctrl/⌘ + scroll or a trackpad pinch zooms where you point, drag to look around, and F fits the picture again.",
+      "slides": ["t-preview-zoom"],
+      "refs": ["cutroom/js/viewzoom.js"]
+    },
+    {
+      "id": "editor-multi-select",
+      "date": "2026-12-22",
+      "version": "1.4.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Select several items in the Editor and act on them at once",
+      "summary": "Ctrl/⌘ + click or Shift + click to select several clips, texts or music tracks (or several files in the Media panel), or drag a box on an empty part of the timeline. Then delete, cut, copy, paste, duplicate, split or move them together.",
+      "details": [
+        "Ctrl/⌘ + A selects everything; Esc clears the selection.",
+        "Cut, copy and paste (Ctrl/⌘ + X, C, V) paste at the playhead, keeping the spacing between texts and music.",
+        "Changes in the settings panel apply to every selected item: volume, mute, fades, fit or fill, text style and colors.",
+        "Right-click the timeline or a file for a menu, or use More… under the preview. Clear timeline empties the timeline but keeps your files.",
+        "Several files from the Media panel can be added or dragged onto the timeline together, or removed in one go."
+      ],
+      "slides": ["e-multi", "e-add"],
+      "refs": ["cutroom/js/editor/index.js", "cutroom/js/editor/timeline.js"]
+    },
+    {
+      "id": "editor-add-files-fix",
+      "date": "2026-12-22",
+      "version": "1.4.0",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Files added right after opening the Editor stay in your video",
+      "summary": "Adding files in the first moment after opening the Editor could put them in a project that was then replaced. Opening and adding now wait for each other.",
+      "refs": ["cutroom/js/editor/index.js"]
+    },
+    {
+      "id": "getting-started-tour",
+      "date": "2026-12-22",
+      "version": "1.4.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Getting started tour",
+      "summary": "A step-by-step tour with pictures of every feature of the Trimmer and the Editor. It opens on your first visit and any time from Help → Getting started.",
+      "slides": ["help"],
+      "refs": ["cutroom/js/guide.js", "cutroom/js/help.js", "cutroom/media/guide/"]
+    },
+    {
+      "id": "whats-new-and-change-log",
+      "date": "2026-12-22",
+      "version": "1.4.0",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "What's new and the change log",
+      "summary": "After an update, a What's new pop-up shows the changes that apply to you, once. Help → Change log lists every change since CutRoom began, with search, filters and downloads.",
+      "slides": ["help"],
+      "refs": ["cutroom/changelog.json", "cutroom/js/help.js"]
+    }
+  ]
+}

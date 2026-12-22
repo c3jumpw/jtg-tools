@@ -15,7 +15,8 @@ export class EditorTimeline {
     this.h = h; // { getProject, posterOf, onSeek, onSelect, onBeginEdit, onChange, onDropMedia }
     this.zoom = 1;
     this.t = 0;
-    this.selectedId = null;
+    this.selectedId = null;      // the item the inspector shows (last clicked)
+    this.selected = new Set();   // every selected item
     root.classList.add('et');
     root.innerHTML = `
       <div class="et-heads">
@@ -31,6 +32,7 @@ export class EditorTimeline {
           <div class="et-track" data-track="video"><span class="et-empty">Drag videos and photos here</span></div>
           <div class="et-track" data-track="audio"><span class="et-empty">Drag music here</span></div>
           <div class="et-marker"></div>
+          <div class="et-band"></div>
           <div class="et-playhead"><i></i></div>
           <div class="et-tip"></div>
         </div>
@@ -42,6 +44,7 @@ export class EditorTimeline {
     this.marker = root.querySelector('.et-marker');
     this.playhead = root.querySelector('.et-playhead');
     this.tip = root.querySelector('.et-tip');
+    this.band = root.querySelector('.et-band');
 
     this.scroll.addEventListener('scroll', () => this.drawRuler(), { passive: true });
     this.scroll.addEventListener('wheel', e => this.onWheel(e), { passive: false });
@@ -118,7 +121,8 @@ export class EditorTimeline {
 
   itemEl(kind, item, start, len, media) {
     const n = document.createElement('div');
-    n.className = `et-item et-${kind}${item.id === this.selectedId ? ' selected' : ''}`;
+    const sel = this.selected.has(item.id) || item.id === this.selectedId;
+    n.className = `et-item et-${kind}${sel ? ' selected' : ''}${sel && this.selected.size > 1 && item.id === this.selectedId ? ' primary' : ''}`;
     n.dataset.id = item.id;
     n.dataset.kind = kind;
     n.style.left = `${this.t2x(start)}px`;
@@ -167,12 +171,13 @@ export class EditorTimeline {
   }
 
   // ---- interaction ----
-  snapPoints(exceptId) {
+  snapPoints(except) {
     const p = this.h.getProject();
+    const skip = id => (except instanceof Set ? except.has(id) : id === except);
     const pts = [0, this.t];
-    for (const e of layout(p)) { if (e.clip.id !== exceptId) pts.push(e.start, e.end); }
-    for (const x of p.text) if (x.id !== exceptId) pts.push(x.start, x.start + x.dur);
-    for (const a of p.audio) if (a.id !== exceptId) pts.push(a.start, a.start + a.out - a.in);
+    for (const e of layout(p)) { if (!skip(e.clip.id)) pts.push(e.start, e.end); }
+    for (const x of p.text) if (!skip(x.id)) pts.push(x.start, x.start + x.dur);
+    for (const a of p.audio) if (!skip(a.id)) pts.push(a.start, a.start + a.out - a.in);
     return pts;
   }
 
@@ -200,62 +205,95 @@ export class EditorTimeline {
   }
 
   /** Where a clip dropped at x would land on the main track. */
-  insertIndexAt(x, exceptId) {
+  insertIndexAt(x, except = new Set()) {
+    const ex = except instanceof Set ? except : new Set([except]);
     const p = this.h.getProject();
     const t = this.x2t(x);
     let i = 0;
     for (const e of layout(p)) {
-      if (e.clip.id === exceptId) continue;
+      if (ex.has(e.clip.id)) continue;
       if (t > (e.start + e.end) / 2) i++;
     }
     return i;
   }
 
-  markerXForIndex(index, exceptId) {
-    const p = this.h.getProject();
-    const lay = layout(p).filter(e => e.clip.id !== exceptId);
-    if (!lay.length) return this.t2x(0);
-    if (index >= lay.length) {
-      const last = lay[lay.length - 1];
-      const self = layout(p).find(e => e.clip.id === exceptId);
-      return this.t2x(last.end - (self && self.start < last.start ? self.end - self.start : 0));
+  /** Where the gap would be if the clips in `except` were lifted out and dropped at `index`. */
+  markerXForIndex(index, except = new Set()) {
+    const ex = except instanceof Set ? except : new Set([except]);
+    const lay = layout(this.h.getProject());
+    let t = 0, n = 0;
+    for (const e of lay) {
+      if (ex.has(e.clip.id)) continue;
+      if (n === index) break;
+      t += e.end - e.start;
+      n++;
     }
-    const e = lay[index];
-    const self = layout(p).find(x => x.clip.id === exceptId);
-    return this.t2x(e.start - (self && self.start < e.start ? self.end - self.start : 0));
+    return this.t2x(t);
   }
 
   onPointerDown(e) {
     if (e.button !== 0) return;
     const itemEl = e.target.closest('.et-item');
     const p = this.h.getProject();
-    this.content.setPointerCapture(e.pointerId);
+    const add = e.ctrlKey || e.metaKey;
+    const range = e.shiftKey;
     const t0 = this.evT(e);
+    const y = e.clientY - this.content.getBoundingClientRect().top;
     let drag;
     if (itemEl) {
       const id = itemEl.dataset.id, kind = itemEl.dataset.kind;
-      this.h.onSelect(id);
+      if (add || range) {
+        // Ctrl/⌘-click adds or removes one item; Shift-click adds a run of items on that row.
+        this.h.onSelect(id, { toggle: add, range });
+        return;
+      }
       const item = kind === 'clip' ? p.video.find(x => x.id === id) : kind === 'text' ? p.text.find(x => x.id === id) : p.audio.find(x => x.id === id);
       if (!item) return;
-      drag = { mode: e.target.dataset.edge || 'move', kind, id, item, orig: structuredClone(item), t0, x0: e.clientX, moved: false };
-    } else {
+      const inGroup = this.selected.has(id) && this.selected.size > 1;
+      if (!inGroup) this.h.onSelect(id);
+      else this.h.onSelect(id, { keep: true });
+      const mode = e.target.dataset.edge || 'move';
+      const group = mode === 'move' && inGroup ? [...this.selected] : [id];
+      drag = {
+        mode, kind, id, item, t0, x0: e.clientX, moved: false, inGroup,
+        group: new Set(group),
+        orig: new Map(group.map(gid => { const f = findAny(p, gid); return [gid, f && structuredClone(f)]; })),
+      };
+      drag.orig1 = drag.orig.get(id);
+    } else if (y < RULER_H) {
       drag = { mode: 'scrub' };
       this.h.onSeek(t0);
+    } else {
+      // Empty space: a click moves the playhead; a drag draws a box that selects.
+      drag = { mode: 'band', x0: e.clientX, y0: e.clientY, cx0: e.clientX - this.content.getBoundingClientRect().left, cy0: y, add: add || range, before: new Set(this.selected), moved: false, t0 };
     }
+    this.content.setPointerCapture(e.pointerId);
     const move = ev => this.onDrag(ev, drag);
     const up = ev => {
       this.content.removeEventListener('pointermove', move);
       this.content.removeEventListener('pointerup', up);
       this.content.removeEventListener('pointercancel', up);
       this.tip.classList.remove('show');
+      this.band.classList.remove('show');
       this.hideMarker();
       if (drag.mode === 'scrub') return;
-      if (!drag.moved) { this.h.onSeekOnClick?.(this.evT(ev), drag.id); return; }
-      if (drag.kind === 'clip' && drag.mode === 'move') {
-        const from = p.video.findIndex(x => x.id === drag.id);
-        let to = drag.index ?? from;
-        const [c] = p.video.splice(from, 1);
-        p.video.splice(clamp(to, 0, p.video.length), 0, c);
+      if (drag.mode === 'band') {
+        if (!drag.moved) { if (!drag.add) this.h.onSelect(null); this.h.onSeek(drag.t0); }
+        return;
+      }
+      if (!drag.moved) {
+        if (drag.inGroup) this.h.onSelect(drag.id);   // a plain click inside a group picks just that item
+        this.h.onSeekOnClick?.(this.evT(ev), drag.id);
+        return;
+      }
+      if (drag.mode === 'move' && drag.index != null) {
+        // Lift the dragged clips (in their current order) and drop them as a block.
+        const moving = p.video.filter(c => drag.group.has(c.id));
+        if (moving.length) {
+          const rest = p.video.filter(c => !drag.group.has(c.id));
+          rest.splice(clamp(drag.index, 0, rest.length), 0, ...moving);
+          p.video.splice(0, p.video.length, ...rest);
+        }
       }
       this.h.onChange('commit');
     };
@@ -264,19 +302,41 @@ export class EditorTimeline {
     this.content.addEventListener('pointercancel', up);
   }
 
+  /** Selects the items a drag box touches. */
+  bandSelect(d, e) {
+    const r = this.content.getBoundingClientRect();
+    const x1 = Math.min(d.cx0, e.clientX - r.left), x2 = Math.max(d.cx0, e.clientX - r.left);
+    const y1 = Math.min(d.cy0, e.clientY - r.top), y2 = Math.max(d.cy0, e.clientY - r.top);
+    Object.assign(this.band.style, { left: `${x1}px`, top: `${y1}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
+    this.band.classList.add('show');
+    const ids = new Set(d.add ? d.before : []);
+    for (const n of this.content.querySelectorAll('.et-item')) {
+      const top = n.offsetTop + n.parentElement.offsetTop, left = n.offsetLeft;
+      if (left < x2 && left + n.offsetWidth > x1 && top < y2 && top + n.offsetHeight > y1) ids.add(n.dataset.id);
+    }
+    this.h.onSelectMany([...ids]);
+  }
+
   onDrag(e, d) {
     const t = this.evT(e);
     this.autoScroll(e);
     if (d.mode === 'scrub') { this.h.onSeek(t); return; }
+    if (d.mode === 'band') {
+      if (!d.moved && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 5) return;
+      d.moved = true;
+      this.bandSelect(d, e);
+      return;
+    }
     if (!d.moved) {
       if (Math.abs(e.clientX - d.x0) < 3) return;
       d.moved = true;
       this.h.onBeginEdit();
     }
+    if (d.mode === 'move' && d.group.size > 1) { this.dragGroup(e, d, t); return; }
     const p = this.h.getProject();
     const mm = mediaMap(p);
     const dt = t - d.t0;
-    const o = d.orig, it = d.item;
+    const o = d.orig1, it = d.item;
     const x = e.clientX - this.content.getBoundingClientRect().left;
     if (d.kind === 'clip') {
       const media = mm.get(it.mediaId);
@@ -322,6 +382,32 @@ export class EditorTimeline {
     this.h.onChange('preview');
   }
 
+  /** Moves several selected items together: text and music shift in time, clips move as a block. */
+  dragGroup(e, d, t) {
+    const p = this.h.getProject();
+    const x = e.clientX - this.content.getBoundingClientRect().left;
+    let dt = t - d.t0;
+    const free = [...d.group].map(id => [id, d.orig.get(id)]).filter(([, o]) => o && o.start != null && (o.dur != null || o.out != null) && !p.video.some(c => c.id === o.id));
+    if (free.length) {
+      // Snap using the dragged item if it moves freely, else the earliest one.
+      const lead = d.orig.get(d.id)?.start != null && free.some(([id]) => id === d.id) ? d.orig.get(d.id) : free.map(([, o]) => o).sort((a, b) => a.start - b.start)[0];
+      dt = this.snap(lead.start + dt, d.group) - lead.start;
+      const minStart = Math.min(...free.map(([, o]) => o.start));
+      dt = Math.max(dt, -minStart);
+      for (const [id, o] of free) {
+        const live = findAny(p, id);
+        if (live) live.start = o.start + dt;
+      }
+    }
+    const hasClips = p.video.some(c => d.group.has(c.id));
+    if (hasClips) {
+      d.index = this.insertIndexAt(x, d.group);
+      this.showMarker('video', this.markerXForIndex(d.index, d.group));
+    }
+    this.showTip(`${d.group.size} items${free.length ? ` · ${dt >= 0 ? '+' : '−'}${formatDuration(Math.abs(dt))}` : ''}`, x);
+    this.h.onChange('preview');
+  }
+
   autoScroll(e) {
     const r = this.scroll.getBoundingClientRect();
     if (e.clientX < r.left + 30) this.scroll.scrollLeft -= 14;
@@ -348,13 +434,18 @@ export class EditorTimeline {
   }
 
   onDrop(e) {
-    const id = e.dataTransfer?.getData('application/x-cutroom-media');
+    const raw = e.dataTransfer?.getData('application/x-cutroom-media');
     this.hideMarker();
-    if (!id) return;
+    if (!raw) return;
     e.preventDefault();
     e.stopPropagation();
+    const ids = raw.split(',').filter(Boolean);
     const track = this.trackAt(e);
     const x = e.clientX - this.content.getBoundingClientRect().left;
-    this.h.onDropMedia(id, track === 'text' ? 'audio' : track, { index: this.insertIndexAt(x), time: this.snap(this.x2t(x)) });
+    this.h.onDropMedia(ids, track === 'text' ? 'audio' : track, { index: this.insertIndexAt(x), time: this.snap(this.x2t(x)) });
   }
+}
+
+function findAny(p, id) {
+  return p.video.find(x => x.id === id) || p.text.find(x => x.id === id) || p.audio.find(x => x.id === id) || null;
 }

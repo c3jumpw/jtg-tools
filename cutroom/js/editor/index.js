@@ -37,12 +37,13 @@ export async function mountEditor(root, api) {
     tabs: root.querySelectorAll('.ed-tab'), panes: root.querySelectorAll('.ed-pane'), textPresets: $('#ed-text-presets'),
     stage: $('#ed-stage'), canvas: $('#ed-canvas'), empty: $('#ed-empty'), play: $('#ed-play'), time: $('#ed-time'), total: $('#ed-total'),
     ratio: $('#ed-ratio'), inspector: $('#ed-inspector'), timeline: $('#ed-timeline'), split: $('#ed-split'), dup: $('#ed-dup'),
-    del: $('#ed-del'), zoomIn: $('#ed-zoom-in'), zoomOut: $('#ed-zoom-out'), fit: $('#ed-fit'), lib: $('.ed-lib'),
+    del: $('#ed-del'), more: $('#ed-more'), selInfo: $('#ed-selinfo'), libBar: $('#ed-libbar'), zoomIn: $('#ed-zoom-in'), zoomOut: $('#ed-zoom-out'), fit: $('#ed-fit'), lib: $('.ed-lib'),
   };
   D.fileInput.accept = IMPORT_ACCEPT;
 
   const E = {
-    project: null, lib: new Library(), selectedId: null, undo: [], redo: [], missing: new Set(), posters: new Map(),
+    project: null, lib: new Library(), selectedId: null, sel: new Set(), undo: [], redo: [], missing: new Set(), posters: new Map(),
+    libSel: new Set(), libAnchor: null, focus: 'timeline', clipboard: null,
     handles: new Map(), visible: false, pendingSnap: null,
   };
   const P = () => E.project;
@@ -56,17 +57,15 @@ export async function mountEditor(root, api) {
     isMissing: m => E.missing.has(m.id),
     onSeek: t => preview.seek(t),
     onSeekOnClick: (t) => preview.seek(t),
-    onSelect: id => select(id),
+    onSelect: (id, opts) => select(id, opts),
+    onSelectMany: ids => selectMany(ids),
     onBeginEdit: () => begin(),
     onChange: phase => {
       preview.invalidate();
       if (phase === 'commit') commit();
       else timeline.render();
     },
-    onDropMedia: (id, track, where) => {
-      const m = mm().get(id);
-      if (m) addToTimeline(m, { track, ...where });
-    },
+    onDropMedia: (ids, track, where) => addManyToTimeline(ids, track, where),
   });
   preview.addEventListener('time', () => { timeline.setTime(preview.t, preview.playing); renderTime(); });
   preview.addEventListener('play', () => setIcon(D.play, 'pause'));
@@ -92,9 +91,10 @@ export async function mountEditor(root, api) {
       }
       E.pendingSnap = null;
     }
-    if (!findItem(E.project, E.selectedId)) E.selectedId = null;
+    normalizeSelection();
     preview.selectedId = E.selectedId;
     timeline.selectedId = E.selectedId;
+    timeline.selected = E.sel;
     timeline.render();
     if (inspector) renderInspector();
     renderBar();
@@ -146,7 +146,7 @@ export async function mountEditor(root, api) {
     E.handles.clear();
     const { media = [], ...rest } = record;
     E.project = { ...newProject(), ...rest, media: media.map(({ handle, ...m }) => { if (handle) E.handles.set(m.id, handle); return m; }) };
-    E.selectedId = null; E.undo = []; E.redo = []; E.pendingSnap = null;
+    E.selectedId = null; E.sel = new Set(); E.libSel = new Set(); E.undo = []; E.redo = []; E.pendingSnap = null;
     try { localStorage.setItem(LAST_KEY, E.project.id); } catch { /* ignore */ }
     D.name.value = E.project.name;
     D.ratio.value = E.project.ratio;
@@ -175,7 +175,15 @@ export async function mountEditor(root, api) {
     toast('New video started.', 'ok');
   }
 
-  async function ensureProject() {
+  // Opening the Editor and adding files can both ask for a project at once; share one load.
+  let ensuring = null;
+  function ensureProject() {
+    if (E.project) return Promise.resolve();
+    ensuring ??= loadLastProject().finally(() => { ensuring = null; });
+    return ensuring;
+  }
+
+  async function loadLastProject() {
     if (E.project) return;
     let last = null;
     try { last = localStorage.getItem(LAST_KEY); } catch { /* ignore */ }
@@ -309,6 +317,80 @@ export async function mountEditor(root, api) {
     renderMedia();
   }
 
+  /** Removes several files from the project (and the timeline) with one question. */
+  async function removeMediaMany(ids) {
+    const list = E.project.media.filter(m => ids.includes(m.id));
+    if (!list.length) return;
+    if (list.length === 1) return removeMedia(list[0]);
+    const usedCount = list.filter(m => E.project.video.some(c => c.mediaId === m.id) || E.project.audio.some(a => a.mediaId === m.id)).length;
+    const ok = await ask({
+      title: `Remove ${list.length} files?`,
+      body: `They’ll be removed from this project.${usedCount ? ` ${usedCount} of them ${usedCount === 1 ? 'is' : 'are'} used in your video and will come off the timeline too.` : ''} Files on your computer aren’t touched.`,
+      buttons: [{ label: 'Cancel', value: false }, { label: `Remove ${list.length} files`, value: true, kind: 'primary' }],
+    });
+    if (!ok) return;
+    const gone = new Set(list.map(m => m.id));
+    E.project.video = E.project.video.filter(c => !gone.has(c.mediaId));
+    E.project.audio = E.project.audio.filter(a => !gone.has(a.mediaId));
+    E.project.media = E.project.media.filter(x => !gone.has(x.id));
+    for (const m of list) {
+      E.lib.release(m.id); E.missing.delete(m.id); E.handles.delete(m.id);
+      if (m.stored) deleteBlob(m.id).catch(() => {});
+    }
+    E.libSel = new Set();
+    E.undo = []; E.redo = [];
+    commit();
+    renderMedia();
+    toast(`Removed ${list.length} files.`, 'ok');
+  }
+
+  /** Adds several library files at once: pictures to the video row, sound to the music row. */
+  function addManyToTimeline(ids, track, where = {}) {
+    const list = (Array.isArray(ids) ? ids : [ids]).map(id => mm().get(id)).filter(Boolean);
+    if (!list.length) return;
+    if (list.length === 1 && !Array.isArray(ids)) { addToTimeline(list[0], { track, ...where }); return; }
+    const added = [];
+    change(() => {
+      let index = track === 'video' && where.index != null ? where.index : E.project.video.length;
+      let time = track === 'audio' && where.time != null ? where.time : null;
+      for (const m of list) {
+        if (E.missing.has(m.id)) continue;
+        if (m.kind === 'audio') {
+          if (!m.hasAudio) continue;
+          const start = time ?? (E.project.audio.length ? Math.max(...E.project.audio.map(a => a.start + a.out - a.in)) : 0);
+          const tr = newTrack(m, Math.max(0, start));
+          E.project.audio.push(tr);
+          time = tr.start + tr.out - tr.in;
+          added.push(tr.id);
+        } else {
+          const clip = newClip(m);
+          E.project.video.splice(clamp(index, 0, E.project.video.length), 0, clip);
+          index++;
+          added.push(clip.id);
+        }
+      }
+      if (added.length) { E.sel = new Set(added); E.selectedId = added[added.length - 1]; }
+    });
+    const skipped = list.length - added.length;
+    toast(`Added ${added.length} item${added.length === 1 ? '' : 's'} to your video${skipped ? ` (${skipped} skipped: missing or no sound)` : ''}.`, added.length ? 'ok' : 'warn');
+  }
+
+  function selectMedia(id, { toggle = false, range = false } = {}) {
+    E.focus = 'library';
+    const order = E.project.media.map(m => m.id);
+    if (toggle) {
+      if (E.libSel.has(id)) E.libSel.delete(id); else E.libSel.add(id);
+      E.libAnchor = id;
+    } else if (range && E.libAnchor && order.includes(E.libAnchor)) {
+      const [a, b] = [order.indexOf(E.libAnchor), order.indexOf(id)].sort((x, y) => x - y);
+      for (const x of order.slice(a, b + 1)) E.libSel.add(x);
+    } else {
+      E.libSel = new Set([id]);
+      E.libAnchor = id;
+    }
+    renderMedia();
+  }
+
   async function reconnect() {
     let fixed = 0;
     for (const id of [...E.missing]) {
@@ -349,31 +431,211 @@ export async function mountEditor(root, api) {
   }
 
   // ---------------------------------------------------------------- selection & editing
-  function select(id) {
-    E.selectedId = id;
-    preview.selectedId = id;
-    timeline.selectedId = id;
+  /** Every timeline item, in a stable order. */
+  const allItems = () => [...E.project.video, ...E.project.text, ...E.project.audio];
+
+  function normalizeSelection() {
+    const exists = new Set(allItems().map(x => x.id));
+    for (const id of [...E.sel]) if (!exists.has(id)) E.sel.delete(id);
+    if (E.selectedId && !exists.has(E.selectedId)) E.selectedId = null;
+    // Code that picks one new item (add, split, duplicate…) sets selectedId; that becomes the selection.
+    if (E.selectedId && !E.sel.has(E.selectedId)) E.sel = new Set([E.selectedId]);
+    if (!E.selectedId && E.sel.size) E.selectedId = [...E.sel].pop();
+  }
+
+  function syncSelection() {
+    normalizeSelection();
+    preview.selectedId = E.selectedId;
+    timeline.selectedId = E.selectedId;
+    timeline.selected = E.sel;
     timeline.render();
     renderInspector();
+    renderBar();
     preview.invalidate();
   }
 
-  function selected() { return findItem(E.project, E.selectedId); }
+  /** Items on the same row as `id`, in timeline order. */
+  function rowOf(id) {
+    const f = findItem(E.project, id);
+    if (!f) return [];
+    if (f.kind === 'clip') return E.project.video.map(x => x.id);
+    const list = f.kind === 'text' ? E.project.text : E.project.audio;
+    return [...list].sort((a, b) => a.start - b.start).map(x => x.id);
+  }
 
+  function select(id, { toggle = false, range = false, keep = false } = {}) {
+    E.focus = 'timeline';
+    if (id == null) { E.sel = new Set(); E.selectedId = null; }
+    else if (toggle) {
+      if (E.sel.has(id)) { E.sel.delete(id); if (E.selectedId === id) E.selectedId = [...E.sel].pop() || null; }
+      else { E.sel.add(id); E.selectedId = id; }
+    } else if (range && E.selectedId) {
+      const row = rowOf(id);
+      const a = row.indexOf(E.selectedId), b = row.indexOf(id);
+      if (a >= 0 && b >= 0) for (const x of row.slice(Math.min(a, b), Math.max(a, b) + 1)) E.sel.add(x);
+      else E.sel.add(id);
+      E.selectedId = id;
+    } else if (keep) { E.selectedId = id; }
+    else { E.sel = new Set([id]); E.selectedId = id; }
+    if (E.selectedId && !E.sel.has(E.selectedId)) E.sel.add(E.selectedId);
+    syncSelection();
+  }
+
+  function selectMany(ids) {
+    E.focus = 'timeline';
+    E.sel = new Set(ids);
+    E.selectedId = ids.includes(E.selectedId) ? E.selectedId : ids[ids.length - 1] || null;
+    syncSelection();
+  }
+
+  function selectAll() {
+    if (E.focus === 'library') { E.libSel = new Set(E.project.media.map(m => m.id)); renderMedia(); return; }
+    selectMany(allItems().map(x => x.id));
+  }
+
+  function clearSelection() {
+    let did = false;
+    if (E.libSel.size) { E.libSel = new Set(); renderMedia(); did = true; }
+    if (E.sel.size) { select(null); did = true; }
+    return did;
+  }
+
+  function selected() { return findItem(E.project, E.selectedId); }
+  const selIds = () => allItems().filter(x => E.sel.has(x.id)).map(x => x.id);
+
+  /** Splits every selected item that crosses the playhead (or the clip under it when nothing is selected). */
   function splitSelected() {
     preview.pause();
-    let newId = null;
-    change(() => { newId = splitAt(E.project, preview.t, E.selectedId); if (newId) E.selectedId = newId; });
-    if (!newId) toast('Move the playhead inside a clip to split it there.', 'info');
+    const t = preview.t;
+    const made = [];
+    change(() => {
+      const ids = selIds();
+      if (!ids.length) { const id = splitAt(E.project, t, null); if (id) made.push(id); }
+      const lay = layout(E.project);
+      for (const id of ids) {
+        const f = findItem(E.project, id);
+        if (!f) continue;
+        if (f.kind === 'clip') { const e = lay.find(x => x.clip.id === id); if (!e || t <= e.start || t >= e.end) continue; }
+        const nid = splitAt(E.project, t, id);
+        if (nid) made.push(nid);
+      }
+      if (made.length) { E.sel = new Set(made); E.selectedId = made[made.length - 1]; }
+    });
+    if (!made.length) toast(E.sel.size ? 'Move the playhead inside the selected items to split them there.' : 'Move the playhead inside a clip to split it there.', 'info');
   }
+
   function deleteSelected() {
-    if (!E.selectedId) return;
-    change(() => { removeItem(E.project, E.selectedId); E.selectedId = null; });
+    const ids = selIds();
+    if (!ids.length) return;
+    change(() => { for (const id of ids) removeItem(E.project, id); E.sel = new Set(); E.selectedId = null; });
+    if (ids.length > 1) toast(`Deleted ${ids.length} items. Undo with ${isMac ? '⌘' : 'Ctrl'}+Z.`, 'ok');
   }
+
   function duplicateSelected() {
-    if (!E.selectedId) return;
-    change(() => { const id = duplicateItem(E.project, E.selectedId); if (id) E.selectedId = id; });
+    const ids = selIds();
+    if (!ids.length) return;
+    const made = [];
+    change(() => {
+      for (const id of ids) { const nid = duplicateItem(E.project, id); if (nid) made.push(nid); }
+      E.sel = new Set(made); E.selectedId = made[made.length - 1] || null;
+    });
   }
+
+  function copySelected({ quiet = false } = {}) {
+    const ids = new Set(selIds());
+    if (!ids.size) return false;
+    const p = E.project;
+    const text = p.text.filter(x => ids.has(x.id)).map(x => structuredClone(x));
+    const audio = p.audio.filter(x => ids.has(x.id)).map(x => structuredClone(x));
+    const base = Math.min(...[...text, ...audio].map(x => x.start), Infinity);
+    E.clipboard = { video: p.video.filter(x => ids.has(x.id)).map(x => structuredClone(x)), text, audio, base: Number.isFinite(base) ? base : 0 };
+    if (!quiet) toast(`Copied ${ids.size} item${ids.size === 1 ? '' : 's'}. Paste with ${isMac ? '⌘' : 'Ctrl'}+V at the playhead.`, 'ok');
+    return true;
+  }
+
+  function cutSelected() {
+    const n = E.sel.size;
+    if (!copySelected({ quiet: true })) return;
+    deleteSelected();
+    toast(`Cut ${n} item${n === 1 ? '' : 's'}. Paste with ${isMac ? '⌘' : 'Ctrl'}+V at the playhead.`, 'ok');
+  }
+
+  /** Pastes at the playhead: clips go in after the clip under it; text and music keep their spacing. */
+  function paste() {
+    const c = E.clipboard;
+    if (!c) { toast('Nothing to paste yet. Select items and copy (Ctrl/⌘+C) or cut (Ctrl/⌘+X) them first.', 'info'); return; }
+    const t = preview.t;
+    const made = [];
+    change(() => {
+      const p = E.project;
+      if (c.video.length) {
+        const lay = layout(p);
+        const under = entryAt(lay, t);
+        let i = under ? under.index + (t > (under.start + under.end) / 2 ? 1 : 0) : (t <= 0 ? 0 : p.video.length);
+        for (const v of c.video) { const id = uid('v_'); p.video.splice(i++, 0, { ...structuredClone(v), id }); made.push(id); }
+        // Only check missing media for pasted clips; their media must still be in the project.
+      }
+      for (const x of c.text) { const id = uid('t_'); p.text.push({ ...structuredClone(x), id, start: Math.max(0, t + x.start - c.base) }); made.push(id); }
+      for (const x of c.audio) { const id = uid('a_'); p.audio.push({ ...structuredClone(x), id, start: Math.max(0, t + x.start - c.base) }); made.push(id); }
+      const known = new Set(p.media.map(m => m.id));
+      p.video = p.video.filter(v => known.has(v.mediaId));
+      p.audio = p.audio.filter(a => known.has(a.mediaId));
+      E.sel = new Set(made.filter(id => findItem(p, id)));
+      E.selectedId = [...E.sel].pop() || null;
+    });
+    if (!E.sel.size) toast('Those items’ files were removed from the project, so there was nothing to paste.', 'warn');
+  }
+
+  async function clearTimeline() {
+    const n = allItems().length;
+    if (!n) { toast('The timeline is already empty.', 'info'); return; }
+    const ok = await ask({ title: 'Clear the timeline?', body: `All ${n} item${n === 1 ? '' : 's'} come off the timeline. Your files stay in the Media panel, and you can undo this with ${isMac ? '⌘' : 'Ctrl'}+Z.`, buttons: [{ label: 'Cancel', value: false }, { label: 'Clear timeline', value: true, kind: 'primary' }] });
+    if (!ok) return;
+    change(() => { E.project.video = []; E.project.text = []; E.project.audio = []; E.sel = new Set(); E.selectedId = null; });
+  }
+
+  // ---- right-click menu (also behind the More button) ----
+  let ctxMenu = null;
+  function closeMenu() { ctxMenu?.remove(); ctxMenu = null; }
+  function openMenu(x, y, items) {
+    closeMenu();
+    const mod = isMac ? '⌘' : 'Ctrl+';
+    ctxMenu = el('div', { class: 'menu ed-ctx', role: 'menu' }, ...items.map(it => it === '-' ? el('div', { class: 'menu-sep' })
+      : el('button', { type: 'button', role: 'menuitem', disabled: it.disabled || undefined, html: `${icon(it.icon || 'check')}${it.label}${it.key ? `<span class="menu-key">${it.key.replace('Mod+', mod)}</span>` : ''}` })));
+    items.filter(it => it !== '-').forEach((it, i) => ctxMenu.querySelectorAll('button')[i].addEventListener('click', () => { closeMenu(); it.run(); }));
+    document.body.append(ctxMenu);
+    const r = ctxMenu.getBoundingClientRect();
+    ctxMenu.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
+    ctxMenu.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  }
+  function timelineMenuItems() {
+    const n = E.sel.size;
+    const has = n > 0;
+    return [
+      { label: n > 1 ? `Cut ${n} items` : 'Cut', icon: 'scissors', key: 'Mod+X', disabled: !has, run: cutSelected },
+      { label: n > 1 ? `Copy ${n} items` : 'Copy', icon: 'copy', key: 'Mod+C', disabled: !has, run: () => copySelected() },
+      { label: 'Paste at the playhead', icon: 'list', key: 'Mod+V', disabled: !E.clipboard, run: paste },
+      { label: n > 1 ? `Duplicate ${n} items` : 'Duplicate', icon: 'copy', key: 'Mod+D', disabled: !has, run: duplicateSelected },
+      { label: 'Split at the playhead', icon: 'split', key: 'S', disabled: !duration(E.project), run: splitSelected },
+      { label: n > 1 ? `Delete ${n} items` : 'Delete', icon: 'trash', key: 'Del', disabled: !has, run: deleteSelected },
+      '-',
+      { label: 'Select all', icon: 'check', key: 'Mod+A', disabled: !allItems().length, run: () => { E.focus = 'timeline'; selectAll(); } },
+      { label: 'Clear selection', icon: 'x', key: 'Esc', disabled: !has, run: () => select(null) },
+      { label: 'Clear timeline…', icon: 'trash', disabled: !allItems().length, run: clearTimeline },
+    ];
+  }
+  function libraryMenuItems(m) {
+    const ids = E.libSel.has(m.id) ? [...E.libSel] : [m.id];
+    const n = ids.length;
+    return [
+      { label: n > 1 ? `Add ${n} files to the video` : 'Add to the video', icon: 'plus', run: () => addManyToTimeline(ids) },
+      { label: n > 1 ? `Remove ${n} files` : 'Remove from project', icon: 'trash', key: 'Del', run: () => removeMediaMany(ids) },
+      '-',
+      { label: 'Select all media', icon: 'check', key: 'Mod+A', run: () => { E.focus = 'library'; selectAll(); } },
+      { label: 'Clear selection', icon: 'x', key: 'Esc', disabled: !E.libSel.size, run: () => { E.libSel = new Set(); renderMedia(); } },
+    ];
+  }
+
   function addText(style) {
     const t0 = preview.t;
     const total = duration(E.project);
@@ -385,7 +647,9 @@ export async function mountEditor(root, api) {
   // ---------------------------------------------------------------- rendering
   function renderAll() {
     renderMedia();
+    normalizeSelection();
     timeline.selectedId = E.selectedId;
+    timeline.selected = E.sel;
     timeline.render();
     renderInspector();
     renderBar();
@@ -399,10 +663,12 @@ export async function mountEditor(root, api) {
     const has = duration(E.project) > 0;
     D.exportBtn.disabled = !has;
     D.empty.hidden = has;
-    const sel = selected();
+    const n = E.sel.size;
     D.split.disabled = !has;
-    D.dup.disabled = !sel;
-    D.del.disabled = !sel;
+    D.dup.disabled = !n;
+    D.del.disabled = !n;
+    D.selInfo.hidden = n < 2;
+    if (n >= 2) D.selInfo.querySelector('b').textContent = `${n} selected`;
   }
 
   function renderTime() {
@@ -418,6 +684,9 @@ export async function mountEditor(root, api) {
     if (missing.length) {
       D.missing.querySelector('span').textContent = `${missing.length} file${missing.length === 1 ? ' needs' : 's need'} reconnecting`;
     }
+    for (const id of [...E.libSel]) if (!p.media.some(m => m.id === id)) E.libSel.delete(id);
+    D.libBar.hidden = E.libSel.size < 2;
+    if (E.libSel.size >= 2) D.libBar.querySelector('b').textContent = `${E.libSel.size} selected`;
     if (!p.media.length) {
       D.mediaGrid.replaceChildren(el('div', { class: 'ed-media-empty' },
         el('b', {}, 'No media yet'),
@@ -434,10 +703,17 @@ export async function mountEditor(root, api) {
         el('div', { class: 'ed-card-actions' },
           el('button', { class: 'btn sm icon-only', 'data-add': '', title: m.kind === 'audio' ? 'Add to the music track' : 'Add to the end of the video', html: icon('plus') }),
           el('button', { class: 'btn ghost sm icon-only danger', 'data-remove': '', title: 'Remove from this project', html: icon('trash') })));
-      card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-cutroom-media', m.id); e.dataTransfer.effectAllowed = 'copy'; });
+      if (E.libSel.has(m.id)) card.classList.add('selected');
+      card.addEventListener('dragstart', e => {
+        // Dragging one of several selected cards drags them all, in library order.
+        const ids = E.libSel.has(m.id) && E.libSel.size > 1 ? p.media.filter(x => E.libSel.has(x.id)).map(x => x.id) : [m.id];
+        e.dataTransfer.setData('application/x-cutroom-media', ids.join(','));
+        e.dataTransfer.effectAllowed = 'copy';
+      });
       card.addEventListener('click', e => {
-        if (e.target.closest('[data-remove]')) return removeMedia(m);
-        if (e.target.closest('[data-add]')) return addToTimeline(m);
+        if (e.target.closest('[data-remove]')) return E.libSel.has(m.id) && E.libSel.size > 1 ? removeMediaMany([...E.libSel]) : removeMedia(m);
+        if (e.target.closest('[data-add]')) return E.libSel.has(m.id) && E.libSel.size > 1 ? addManyToTimeline([...E.libSel]) : addToTimeline(m);
+        selectMedia(m.id, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
       });
       card.addEventListener('dblclick', () => addToTimeline(m));
       return card;
@@ -486,6 +762,7 @@ export async function mountEditor(root, api) {
   function renderInspector() {
     const box = D.inspector;
     const p = E.project;
+    if (E.sel.size > 1) { renderMultiInspector(box); return; }
     const found = selected();
     if (!found) {
       box.replaceChildren(
@@ -572,6 +849,53 @@ export async function mountEditor(root, api) {
       field('Fade out', slider({ value: item.fadeOut, min: 0, max: 5, step: 0.1, fmt: secs, onInput: v => { item.fadeOut = v; } })),
       el('button', { class: 'btn sm', type: 'button', html: `${icon('target')}Start here (at the playhead)`, onclick: () => change(() => { item.start = preview.t; }) }),
       actions);
+  }
+
+  /** Inspector for several selected items: shared settings, applied to all of them. */
+  function renderMultiInspector(box) {
+    const p = E.project;
+    const ids = new Set(E.sel);
+    const clips = p.video.filter(x => ids.has(x.id));
+    const texts = p.text.filter(x => ids.has(x.id));
+    const tracks = p.audio.filter(x => ids.has(x.id));
+    const map = mm();
+    const vids = clips.filter(c => map.get(c.mediaId)?.kind !== 'image');
+    const sounding = [...vids.filter(c => map.get(c.mediaId)?.hasAudio), ...tracks];
+    const parts = [];
+    const bits = [[clips.length, 'clip'], [texts.length, 'text'], [tracks.length, 'music track']].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? '' : w === 'text' ? 's' : 's'}`);
+    parts.push(el('div', { class: 'ed-insp-head' }, el('h3', {}, `${E.sel.size} items selected`), el('span', { class: 'muted small' }, bits.join(' · '))));
+    parts.push(el('p', { class: 'muted small' }, 'Changes here apply to every selected item that has the setting.'));
+    const same = (list, key) => list.length && list.every(x => x[key] === list[0][key]);
+    const mixed = (list, key) => (same(list, key) ? '' : ' (mixed)');
+    if (clips.length) {
+      parts.push(field(`Frame${mixed(clips, 'fit')}`, seg([['fit', 'Fit'], ['fill', 'Fill']], same(clips, 'fit') ? clips[0].fit : null, v => { for (const c of clips) c.fit = v; })));
+    }
+    if (sounding.length) {
+      parts.push(field(`Volume${mixed(sounding, 'volume')}`, slider({ value: sounding[0].volume ?? 1, min: 0, max: 2, step: 0.05, fmt: pct, onInput: v => { for (const x of sounding) x.volume = v; } })));
+    }
+    if (vids.length) parts.push(check(`Mute ${vids.length === 1 ? 'the clip' : `the ${vids.length} clips`}`, vids.every(c => c.muted), v => { for (const c of vids) c.muted = v; }));
+    const fading = [...clips, ...tracks];
+    if (fading.length) {
+      parts.push(field(`Fade in${mixed(fading, 'fadeIn')}`, slider({ value: fading[0].fadeIn || 0, min: 0, max: 3, step: 0.1, fmt: secs, onInput: v => { for (const x of fading) x.fadeIn = v; } })));
+      parts.push(field(`Fade out${mixed(fading, 'fadeOut')}`, slider({ value: fading[0].fadeOut || 0, min: 0, max: 3, step: 0.1, fmt: secs, onInput: v => { for (const x of fading) x.fadeOut = v; } })));
+    }
+    if (texts.length) {
+      parts.push(el('h4', {}, texts.length === 1 ? 'Text' : `${texts.length} texts`));
+      parts.push(field('Style', seg(Object.entries(TEXT_STYLES).map(([k, st]) => [k, st.label]), same(texts, 'style') ? texts[0].style : null, v => {
+        const st = TEXT_STYLES[v];
+        for (const t of texts) Object.assign(t, { style: v, font: st.font, size: st.size, color: st.color, box: st.box, boxColor: st.boxColor, align: st.align, x: st.x, y: st.y, bold: st.bold });
+      })));
+      parts.push(el('div', { class: 'ed-row' },
+        field('Text color', colorInput(texts[0].color, v => { for (const t of texts) t.color = v; })),
+        field('Box color', colorInput(texts[0].boxColor, v => { for (const t of texts) t.boxColor = v; }))));
+      parts.push(check('Fade in and out', texts.every(t => t.fade), v => { for (const t of texts) t.fade = v; }));
+    }
+    parts.push(el('div', { class: 'ed-insp-actions' },
+      el('button', { class: 'btn sm', type: 'button', onclick: duplicateSelected, html: `${icon('copy')}Duplicate` }),
+      el('button', { class: 'btn sm', type: 'button', onclick: cutSelected, html: `${icon('scissors')}Cut` }),
+      el('button', { class: 'btn sm danger', type: 'button', onclick: deleteSelected, html: `${icon('trash')}Delete ${E.sel.size}` })));
+    parts.push(el('p', { class: 'muted small' }, `Tip: ${isMac ? '⌘' : 'Ctrl'}+click adds or removes one item, drag on an empty part of the timeline to box-select, Esc clears.`));
+    box.replaceChildren(...parts);
   }
 
   function switchTab(name) {
@@ -814,6 +1138,40 @@ export async function mountEditor(root, api) {
   D.split.addEventListener('click', splitSelected);
   D.dup.addEventListener('click', duplicateSelected);
   D.del.addEventListener('click', deleteSelected);
+  D.more.addEventListener('click', e => { e.stopPropagation(); const r = D.more.getBoundingClientRect(); openMenu(r.left, r.top - 8 - 330, timelineMenuItems()); const m = ctxMenu.getBoundingClientRect(); ctxMenu.style.top = `${Math.max(8, r.top - m.height - 6)}px`; });
+  D.selInfo.querySelector('[data-sel=clear]').addEventListener('click', () => select(null));
+  D.libBar.addEventListener('click', e => {
+    const b = e.target.closest('[data-lib]');
+    if (!b) return;
+    const ids = E.project.media.filter(m => E.libSel.has(m.id)).map(m => m.id);
+    if (b.dataset.lib === 'add') addManyToTimeline(ids);
+    else if (b.dataset.lib === 'remove') removeMediaMany(ids);
+    else { E.libSel = new Set(); renderMedia(); }
+  });
+  D.timeline.addEventListener('pointerdown', () => { E.focus = 'timeline'; }, true);
+  D.mediaGrid.addEventListener('pointerdown', e => {
+    E.focus = 'library';
+    if (!e.target.closest('.ed-card') && E.libSel.size) { E.libSel = new Set(); renderMedia(); }
+  });
+  D.timeline.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const item = e.target.closest('.et-item');
+    if (item && !E.sel.has(item.dataset.id)) select(item.dataset.id);
+    E.focus = 'timeline';
+    openMenu(e.clientX, e.clientY, timelineMenuItems());
+  });
+  D.mediaGrid.addEventListener('contextmenu', e => {
+    const card = e.target.closest('.ed-card');
+    if (!card) return;
+    e.preventDefault();
+    const m = mm().get(card.dataset.id);
+    if (!m) return;
+    if (!E.libSel.has(m.id)) { E.libSel = new Set([m.id]); E.libAnchor = m.id; renderMedia(); }
+    E.focus = 'library';
+    openMenu(e.clientX, e.clientY, libraryMenuItems(m));
+  });
+  document.addEventListener('pointerdown', e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeMenu(); });
+  window.addEventListener('blur', closeMenu);
   D.zoomIn.addEventListener('click', () => timeline.zoomIn());
   D.zoomOut.addEventListener('click', () => timeline.zoomOut());
   D.fit.addEventListener('click', () => timeline.fit());
@@ -858,6 +1216,10 @@ export async function mountEditor(root, api) {
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && k === 'a') { e.preventDefault(); selectAll(); return; }
+    if (mod && k === 'c') { if (E.focus === 'timeline' && copySelected()) e.preventDefault(); return; }
+    if (mod && k === 'x') { if (E.focus === 'timeline' && E.sel.size) { e.preventDefault(); cutSelected(); } return; }
+    if (mod && k === 'v') { if (E.focus === 'timeline' || E.clipboard) { e.preventDefault(); paste(); } return; }
     if (mod && k === 'y') { e.preventDefault(); redo(); return; }
     if (mod && k === 'd') { e.preventDefault(); duplicateSelected(); return; }
     if (mod && k === 'e') { e.preventDefault(); exportVideo(); return; }
@@ -868,9 +1230,9 @@ export async function mountEditor(root, api) {
       ' ': () => { if (e.target.tagName === 'BUTTON') e.target.blur(); preview.toggle(); },
       k: () => preview.toggle(),
       s: splitSelected,
-      Delete: deleteSelected,
-      Backspace: deleteSelected,
-      Escape: () => select(null),
+      Delete: () => (E.focus === 'library' && E.libSel.size ? removeMediaMany([...E.libSel]) : deleteSelected()),
+      Backspace: () => (E.focus === 'library' && E.libSel.size ? removeMediaMany([...E.libSel]) : deleteSelected()),
+      Escape: () => { if (ctxMenu) closeMenu(); else clearSelection(); },
       ArrowLeft: () => preview.seek(preview.t - (e.shiftKey ? 1 : fr)),
       ArrowRight: () => preview.seek(preview.t + (e.shiftKey ? 1 : fr)),
       Home: () => preview.seek(0),
@@ -898,12 +1260,17 @@ export async function mountEditor(root, api) {
     importFiles,
     get visible() { return E.visible; },
     shortcuts: [
-      ['Space', 'Play / pause'], ['S', 'Split at the playhead'], ['T', 'Add a title'], ['Delete', 'Delete the selected item'],
+      ['Space', 'Play / pause'], ['S', 'Split at the playhead (every selected item it crosses)'], ['T', 'Add a title'], ['Delete', 'Delete the selected items (or the selected files in the Media panel)'],
+      [`${isMac ? '⌘' : 'Ctrl'} + click`, 'Select several items or files; Shift + click selects a run'],
+      ['Drag on empty timeline', 'Draw a box to select everything it touches'],
+      [`${isMac ? '⌘' : 'Ctrl'} + A`, 'Select all'], ['Esc', 'Clear the selection'],
+      [`${isMac ? '⌘' : 'Ctrl'} + X / C / V`, 'Cut, copy, paste at the playhead'],
       [`${isMac ? '⌘' : 'Ctrl'} + D`, 'Duplicate'], ['← →', 'Move one frame (Shift: one second)'], [`${isMac ? '⌘' : 'Ctrl'} + Z`, 'Undo'],
       ['+  −  0', 'Zoom the timeline'], [`${isMac ? '⌘' : 'Ctrl'} + E`, 'Export'],
       [`${isMac ? '⌘' : 'Ctrl'} + S`, 'Save a backup file (your work also saves itself in this browser)'],
     ],
-    _debug: { E, preview, timeline },
+    // Hooks for the browser tests and the tour's picture maker (tools/).
+    _debug: { E, preview, timeline, select, selectMany, selectMedia, addText, addManyToTimeline, switchTab, splitSelected, renderAll },
   };
 }
 
@@ -938,6 +1305,12 @@ const TEMPLATE = `
         <button class="btn primary block" id="ed-import" data-icon="plus">Add media</button>
         <input type="file" id="ed-file" multiple hidden>
         <div class="ed-missing" id="ed-missing" hidden><span></span><button class="btn sm">Reconnect</button></div>
+        <div class="ed-libbar" id="ed-libbar" hidden>
+          <b></b>
+          <button class="btn sm" type="button" data-lib="add" data-icon="plus">Add to video</button>
+          <button class="btn ghost sm danger icon-only" type="button" data-lib="remove" data-icon="trash" title="Remove from project" aria-label="Remove from project"></button>
+          <button class="btn ghost sm icon-only" type="button" data-lib="clear" data-icon="x" title="Clear selection (Esc)" aria-label="Clear selection"></button>
+        </div>
         <div class="ed-media-grid" id="ed-media"></div>
       </div>
       <div class="ed-pane" data-pane="text" hidden>
@@ -972,6 +1345,8 @@ const TEMPLATE = `
       <button class="btn sm" id="ed-split" data-icon="split" title="Split at the playhead (S)">Split</button>
       <button class="btn ghost sm" id="ed-dup" data-icon="copy" title="Duplicate (Ctrl+D)">Duplicate</button>
       <button class="btn ghost sm danger" id="ed-del" data-icon="trash" title="Delete (Del)">Delete</button>
+      <button class="btn ghost sm" id="ed-more" title="Cut, copy, paste, select all, clear (or right-click the timeline)">More…</button>
+      <span class="ed-selinfo" id="ed-selinfo" hidden><b></b><button class="link small" type="button" data-sel="clear">Clear</button></span>
       <span class="grow"></span>
       <button class="btn ghost sm icon-only" id="ed-zoom-out" data-icon="zoomout" title="Zoom out (−)" aria-label="Zoom out"></button>
       <button class="btn ghost sm icon-only" id="ed-zoom-in" data-icon="zoomin" title="Zoom in (+)" aria-label="Zoom in"></button>

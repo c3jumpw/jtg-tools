@@ -43,3 +43,11 @@ Browser-based video clipper (no build step). Details, architecture and roadmap a
 - Libraries are vendored in `cutroom/vendor/`; keep `mediabunny`, `@mediabunny/ac3` and `@mediabunny/aac-encoder` on the same version.
 - Bump `VERSION` in `cutroom/js/app.js` and add a line under **Versions** in `cutroom/README.md` for user-visible changes.
 - Test in Chrome with real files before merging: open, mark with I/O, export Fast and Re-encode, zip, reopen from Recent projects.
+
+Every change to CutRoom, however small, also needs these before it merges:
+
+1. **Change-log entry** in `cutroom/changelog.json`: append it at the end (the file stays oldest first) with `id`, `date` (the day it goes live), `version` (the new `VERSION`), `type` (`new`, `improved`, `fixed` or `security`), `audience` (`everyone`, or `ai` for changes that only matter to people with the AI passcode), `announce` (`true` to show it once in What's new), a plain-words `title` and `summary`, and optional `details`, `slides`, `refs`. A change nobody would notice can skip the entry: put `[no changelog]` in the commit message.
+2. **Tour coverage.** A new button, menu item, tab, panel or pop-up needs a slide in `GUIDE_STEPS` (`cutroom/js/guide.js`) or its name in a slide's `covers`, with `since` set to the date, and its picture set-up in `cutroom/tools/guide/make.js`.
+3. **Checks.** Run `cd cutroom/tools && npm test`. On every push, the GitHub action **CutRoom tour and tests** retakes the tour pictures, commits them and runs the same checks; its change-log check fails if CutRoom changed after the newest entry.
+
+Details are in `cutroom/tools/README.md`. Sample media for tests and pictures is invented (`cutroom/tools/fixtures/`); never put real recordings in it.

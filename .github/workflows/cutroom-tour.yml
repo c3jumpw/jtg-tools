@@ -1,0 +1,69 @@
+# Keeps CutRoom's Getting started tour and change log current: on every change
+# to CutRoom it remakes the tour's screenshots from invented sample media,
+# commits them, and runs CutRoom's browser tests, the tour check (fails when a
+# new button, menu item or tab has no slide, or pictures are out of date) and
+# the change-log check (fails when CutRoom changed after the newest entry).
+# See cutroom/tools/README.md.
+name: CutRoom tour and tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cutroom/index.html'
+      - 'cutroom/js/**'
+      - 'cutroom/css/**'
+      - 'cutroom/api/**'
+      - 'cutroom/changelog.json'
+      - 'cutroom/tools/**'
+      - '.github/workflows/cutroom-tour.yml'
+  pull_request:
+    paths:
+      - 'cutroom/index.html'
+      - 'cutroom/js/**'
+      - 'cutroom/css/**'
+      - 'cutroom/api/**'
+      - 'cutroom/changelog.json'
+      - 'cutroom/tools/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cutroom-tour-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    env:
+      TZ: America/New_York
+    defaults:
+      run:
+        working-directory: cutroom/tools
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the change-log check reads when CutRoom last changed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      # Google Chrome (not Playwright's Chromium) plays the H.264 sample videos.
+      - run: npx playwright install --with-deps chrome || google-chrome --version
+      - name: Remake the tour pictures
+        run: node guide/make.js
+      - name: Commit new pictures (main only)
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: |
+          git add cutroom/media/guide
+          if git diff --cached --quiet; then echo "Pictures already current."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "CutRoom tour: refresh screenshots [no changelog]"
+          git pull --rebase origin main
+          git push
+      - name: Tests, tour check and change-log check
+        run: npm test

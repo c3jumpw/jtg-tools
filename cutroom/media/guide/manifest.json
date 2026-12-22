@@ -1,0 +1,30 @@
+{
+ "app": "cutroom (index.html, js/, css/)",
+ "appHash": "82fdedd32c03f348c8064f3ba6b23c4628fc8c207c0c7cbfa0c58c6b73479ff5",
+ "slides": {
+  "e-add": true,
+  "e-clip": true,
+  "e-export": true,
+  "e-multi": true,
+  "e-music": true,
+  "e-overview": true,
+  "e-projects": true,
+  "e-shape": true,
+  "e-text": true,
+  "e-timeline": true,
+  "help": true,
+  "open": true,
+  "recent": true,
+  "t-ai": true,
+  "t-batch": true,
+  "t-clips": true,
+  "t-export": true,
+  "t-mark": true,
+  "t-preview-zoom": true,
+  "t-project": true,
+  "t-send": true,
+  "t-timeline": true,
+  "t-youtube": true,
+  "welcome": true
+ }
+}

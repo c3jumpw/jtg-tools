@@ -36,7 +36,14 @@ A separate screen (switch with **Trimmer | Editor** at the top, or go to `#edito
 - **Text** tab: Title, Caption, Lower third and Headline styles. Type the words on the right; drag the text on the preview to place it. Font, size, colors, box and fade are adjustable.
 - **Music**: add an audio file, then drag its card onto the music row (or click its **+**); set its volume and fades.
 - **Export video**: 1080p, 720p or 480p at 24, 30 or 60 fps, as an MP4 (H.264 + AAC). If the browser can't encode video itself (WebCodecs missing or blocked, e.g. by an old browser or a privacy extension), CutRoom offers to **record** the video as it plays instead (MP4 where the browser can, otherwise WebM; takes as long as the video; the tab must stay in front). A failed export shows *Details for support* with a *Copy details* button.
-- **Backups**: *Video → Save a backup…* writes one `.cutroomvideo` file with the project and its files; *Open a backup…* (or dropping the file on the Editor) opens it in any browser or on another computer.
+- **Backups**: *Video → Save a backup…* (Ctrl/⌘+S) writes one `.cutroomvideo` file with the project and its files; *Open a backup…* (or dropping the file on the Editor) opens it in any browser or on another computer.
+- **Several at once**: Ctrl/⌘ + click or Shift + click selects several timeline items or several files in the Media panel; dragging on an empty part of the timeline draws a selection box; Ctrl/⌘ + A selects all, Esc clears. Selected items move together, share settings in the right panel, and can be deleted, cut, copied, pasted at the playhead (Ctrl/⌘ + X / C / V), duplicated or split together. Right-click (or *More…*) for the menu, including *Clear timeline*.
+
+## Help, tour and change log
+
+- **Help → Getting started** opens a step-by-step tour with a picture of every feature (it opens by itself on a first visit). Slides are `GUIDE_STEPS` in `js/guide.js`; pictures are made from invented sample media by `tools/guide/make.js` and kept current by the **CutRoom tour and tests** GitHub action.
+- **What's new** pops up once after an update with the changes that apply to that person (AI-only changes only for browsers with the passcode). **Help → Change log** lists every change since 1.0 (`changelog.json`), with search, filters, order and CSV/JSON download.
+- No accounts, so "seen" is remembered per browser. Rules for keeping both current are in `CLAUDE.md` and `tools/README.md`.
 - Videos save automatically in the browser (*Video → Your videos…*). Files up to 300 MB, and all photos and clips sent from the Trimmer, are kept with the video. Bigger files are linked to your copy on disk: Chrome and Edge reconnect them, other browsers ask for them again.
 
 ## Large movie files
@@ -74,6 +81,11 @@ A plain static site with no build step: ES modules, served by GitHub Pages from 
 | `index.html` | Page structure; the import map points `mediabunny` at `vendor/`. |
 | `js/app.js` | Controller: opening files, clip editing, undo, export flow, saving, shortcuts. |
 | `js/media.js` | Probing files, thumbnails, waveform, choosing output formats. |
+| `js/help.js` | Help menu, the Getting started tour viewer, the What's new pop-up and the Change log. |
+| `js/guide.js` | `GUIDE_STEPS`: the tour's slides (one per feature) and chapters. |
+| `changelog.json` | Every change, oldest first, with who it applies to and whether to announce it. |
+| `media/guide/` | Tour pictures (made by `tools/guide/make.js`; don't edit by hand). |
+| `tools/` | Browser tests, tour pictures and checks (see `tools/README.md`); not deployed. |
 | `js/viewzoom.js` | Trimmer preview zoom and pan (fit, fill, steps, pinch, drag). |
 | `js/player.js` | One player API over `<video>` and the frame-preview fallback. |
 | `js/timeline.js` | Zoomable canvas timeline with draggable clip ranges and snapping. |
@@ -115,6 +127,10 @@ The tool stays a clipper first. Next steps, roughly in order:
 6. **Handoff:** send finished clips to Google Drive, Canva or the CRM.
 
 ## Versions
+
+The full record, with every change, is `changelog.json` (Help → Change log in the app).
+
+- **1.4.0** (2026-12-22): Editor multi-select (files and timeline items; box select; move, edit, delete, cut, copy, paste, duplicate and split together; right-click menus; clear timeline). Getting started tour with pictures of every feature, What's new pop-up and Change log under a new Help menu. Fix: files added right after opening the Editor could land in a replaced project.
 
 - **1.3.3** (2026-12-21): the Trimmer preview always fits the whole picture (large or vertical videos were drawn too big and their edges cut off; exports were fine). New preview zoom: − / + / Fit / Fill buttons (bottom right of the preview), Ctrl/⌘ + scroll or pinch to zoom where you point, drag to look around, **F** to fit. Editor: Ctrl/⌘ + S saves a backup file.
 

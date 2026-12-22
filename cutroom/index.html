@@ -7,6 +7,7 @@
 <meta name="description" content="CutRoom: open a long video or movie file, mark as many clips as you need, and download them one by one or all at once. Nothing is uploaded.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/help.css">
 <script type="importmap">
 { "imports": { "mediabunny": "./vendor/mediabunny.min.js" } }
 </script>
@@ -45,7 +46,16 @@
           <button role="menuitem" data-action="copy-list" data-icon="copy">Copy clip list</button>
         </div>
       </div>
-      <button class="btn ghost" id="btn-help" data-icon="keyboard" title="Keyboard shortcuts (?)">Shortcuts</button>
+      <div class="menu-wrap">
+        <button class="btn ghost" id="btn-help" aria-haspopup="true" data-icon="sparkle" title="Getting started, What’s new, change log and shortcuts">Help</button>
+        <div class="menu" id="help-menu" role="menu" hidden>
+          <button role="menuitem" data-action="guide" data-icon="clapper">Getting started tour</button>
+          <button role="menuitem" data-action="whats-new" data-icon="sparkle">What’s new <span class="help-count" hidden></span></button>
+          <button role="menuitem" data-action="changelog" data-icon="list">Change log</button>
+          <hr>
+          <button role="menuitem" data-action="shortcuts" data-icon="keyboard">Keyboard shortcuts <kbd>?</kbd></button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -83,7 +93,7 @@
     <section class="editor-teaser">
       <span class="teaser-ic" data-icon="clapper"></span>
       <div><b>Putting a video together?</b><p>The Editor combines clips, photos and music, adds titles, and exports one finished MP4.</p></div>
-      <button class="btn" type="button" data-mode="edit">Open the Editor</button>
+      <button class="btn" type="button" data-mode="edit" id="btn-open-editor">Open the Editor</button>
     </section>
 
     <section class="recent" id="recent" hidden>

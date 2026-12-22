@@ -9,13 +9,14 @@ import {
 } from './ai.js';
 import { Player } from './player.js';
 import { ViewZoom } from './viewzoom.js';
+import { initHelp } from './help.js';
 import { Timeline } from './timeline.js';
 import {
   DEFAULT_SETTINGS, exportClip, estimateSize, plan, clipFileName, zipClips, isCanceled, chosenAudio, audioPlan,
 } from './exporter.js';
 import { WEB_FRIENDLY_AUDIO, audioLabel } from './codecs.js';
 import {
-  saveProject, listProjects, deleteProject, getProject, toProjectFile, fromProjectFile, clipsToCsv, requestPersistence,
+  saveProject, listProjects, deleteProject, getProject, toProjectFile, fromProjectFile, clipsToCsv, requestPersistence, listEdits,
 } from './store.js';
 import { hydrateIcons, icon, setIcon } from './icons.js';
 import {
@@ -23,7 +24,7 @@ import {
   downloadBlob, relativeDate, isMac, supportsFileSystemAccess, supportsFolderSave,
 } from './util.js';
 
-const VERSION = '1.3.3';
+const VERSION = '1.4.0';
 const MIN_CLIP = 0.1;
 const LARGE_ONE = 900 * 1024 ** 2;   // a single in-memory clip bigger than this risks running out of memory
 const LARGE_TOTAL = 1.8 * 1024 ** 3;
@@ -71,6 +72,7 @@ const S = {
 };
 
 const player = new Player(D.video, D.frames);
+let help = null;   // Help menu, tour, What's new and change log (help.js)
 const viewZoom = new ViewZoom($('viewer'), () => {
   if (!S.info?.hasVideo || S.mode === 'youtube') return null;
   if (player.mode === 'video' && !D.video.hidden) return D.video;
@@ -102,6 +104,21 @@ function init() {
   wireKeyboard();
   wireDragDrop();
   wireModes();
+  help = initHelp({
+    version: VERSION,
+    setMode: mode => setMode(mode),
+    showShortcuts,
+    aiUnlocked: () => !!savedPasscode(),
+    hasHistory: async () => {
+      try {
+        if (Object.keys(localStorage).some(k => k.startsWith('cutroom.') && k !== 'cutroom.seen')) return true;
+      } catch { /* ignore */ }
+      const [a, b] = await Promise.all([listProjects().catch(() => []), listEdits().catch(() => [])]);
+      return a.length + b.length > 0;
+    },
+  });
+  // After a moment, so the page is drawn first: the tour on a first visit, What's new after an update.
+  if (!/[?&]nohelp\b/.test(location.search)) setTimeout(() => { if (D.modal.hidden) help.showOnStart(); }, 700);
   renderRecent();
   requestAnimationFrame(loop);
   window.addEventListener('beforeunload', e => { if (S.exporting) { e.preventDefault(); e.returnValue = ''; } });
@@ -1896,7 +1913,7 @@ function wireEditor() {
   $('btn-copy-links').addEventListener('click', copyClipLinks);
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
-  $('btn-help').addEventListener('click', showShortcuts);
+
   D.name.addEventListener('input', () => {
     if (!S.project) return;
     S.project.name = D.name.value.trim() || 'Untitled project';
@@ -2032,6 +2049,7 @@ function wireKeyboard() {
     const typing = e.target.closest?.('input, textarea, select, [contenteditable]') && e.target.type !== 'checkbox' && e.target.type !== 'range';
     if (mod && e.key.toLowerCase() === 's' && S.project) { e.preventDefault(); saveProjectFile(); return; }
     if (typing) return;
+    if (e.key === '?' && !mod) { e.preventDefault(); showShortcuts(); return; }
     if (!S.info) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -2240,4 +2258,5 @@ function escapeHtml(s) {
 }
 
 // Exposed for automated tests only.
-window.__cutroom = { S, parseClipList, timeline, player };
+// Hooks for the browser tests and the tour's picture maker (tools/).
+window.__cutroom = { S, parseClipList, timeline, player, seek, markIn, markOut, select, changed, setMode, viewZoom, get editor() { return editorCtl; }, get help() { return help; } };
