@@ -9,6 +9,7 @@ import { sendWorkReminders } from './work-reminders.js';
 import { clickupAvailable } from './clickup.js';
 import { commentPass } from './mirror.js';
 import { portfolioDaily } from './portfolio.js';
+import { ensureRepos } from './portfolio-github.js';
 import { ensureCompanies } from './sync.js';
 
 /* The daily job (api/daily.js, Vercel cron). Three things, each skipped
@@ -26,6 +27,9 @@ import { ensureCompanies } from './sync.js';
  *              due today (lib/work-reminders.js); off until switched on
  *   accounts   every CRM account has a Frontrow account, so every account
  *              has a page and a portfolio (lib/sync.js ensureCompanies)
+ *   repos      with GITHUB_REPOS_TOKEN set, each active account with no
+ *              GitHub folder gets its own private repository, a few a day
+ *              (lib/portfolio-github.js ensureRepos)
  *   portfolio  drafts from finished Work, the assistants' files and GitHub
  *              folders; on Mondays, publishing or a reminder to publish; the
  *              monthly recap (lib/portfolio.js). Always on.
@@ -133,13 +137,14 @@ export async function startReportDrafts({ db = DB, env = process.env, now = Date
 export async function runDaily({ db = DB, env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
   const s = await getSettings(db);
   const today = nyParts(now);
-  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null, work: null, accounts: null, portfolio: null };
+  const result = { date: `${today.month} ${today.day}, ${today.year}`, reminders: null, digests: null, reports: null, work: null, accounts: null, repos: null, portfolio: null };
   const step = async (name, fn) => { try { result[name] = await fn(); } catch (e) { console.error(`daily ${name} failed`, e); result[name] = { error: e.message }; } };
   if (s.reminders) await step('reminders', () => sendReminders({ db, env, now }));
   if (today.weekday === s.digest_weekday) await step('digests', () => sendDigests({ db, env, now }));
   if (today.day === s.report_day) await step('reports', () => startReportDrafts({ db, env, now, fetchImpl }));
   if (s.work_reminders) await step('work', () => sendWorkReminders({ db, env, now }));
   await step('accounts', () => ensureCompanies({ db, env }));
+  await step('repos', () => ensureRepos({ db, env, fetchImpl, now }));
   // Before the digests would be ideal, but they run first for their own day: this week's pieces reach next week's summary.
   await step('portfolio', () => portfolioDaily({ db, env, now, fetchImpl, deadline: Date.now() + 90_000 }));
   // A second comment pass each morning, after the emails, so ClickUp comments the

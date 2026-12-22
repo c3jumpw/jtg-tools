@@ -4,7 +4,8 @@ import { sendEmail, portfolioEmail, staffEmail, undeliverable } from './mail.js'
 import { orgsByIds, portalBase } from './directory.js';
 import { companyPeople, companyStaff, managerUrl } from './notify.js';
 import { notify } from './push.js';
-import { canSeeSpace } from './work.js';
+import { canSeeSpace, statusesOf, statusFields, parseDue } from './work.js';
+import { guessKind, titleFromFile, dayForPath, githubFiles, runGithubSource, createRepo, canCreateRepos } from './portfolio-github.js';
 import { selectIn, selectAll } from './paging.js';
 import { KINDS, KIND_IDS, GROUPS, BUCKET, STORAGE, signPaths, shapeItem, monthsOf, nyDay, monthOf, monthLabel, countWords, clientPortfolio } from './portfolio-view.js';
 
@@ -24,9 +25,9 @@ import { KINDS, KIND_IDS, GROUPS, BUCKET, STORAGE, signPaths, shapeItem, monthsO
  *              members-only spaces never count
  *   assistant  a strategy, playbook, report or deliverable the digital team
  *              saved for the client (core.agent_files, matched by name)
- *   github     a public GitHub folder of the account's media
- *              (frontrow.portfolio_sources): each picture, PDF, video and
- *              email; pictures an email uses become parts of it
+ *   github     a GitHub folder of the account's media
+ *              (frontrow.portfolio_sources): its own private repository in
+ *              c3jumpw, or one it brings (lib/portfolio-github.js)
  *   manual     added on the account's Portfolio tab, with a picture or file
  *              uploaded to the private bucket "portfolio", or a link
  *
@@ -53,54 +54,12 @@ const MAX_BYTES = 50 * 1024 * 1024;
 const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf', 'video/mp4': 'mp4', 'text/html': 'html' };
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const PATH_RE = /^companies\/([0-9a-f-]{36})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([a-z0-9][a-z0-9.-]{0,79})\.(png|jpg|gif|webp|pdf|mp4|html)$/;
-const ITEM_COLS = 'id,company_id,kind,title,impact,note,done_on,status,image_path,file_path,file_type,image_url,file_url,link_url,source,source_ref,part_of,work_item_id,sort,created_by,published_at,published_by,created_at,updated_at';
+const ITEM_COLS = 'id,company_id,kind,title,impact,note,done_on,status,image_path,file_path,file_type,image_url,file_url,link_url,source,source_ref,part_of,work_item_id,sort,created_by,published_at,published_by,created_at,updated_at,needs_visual,visual_item_id';
 const DAY = 86400000;
 const httpsOk = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && String(v).length <= 1000; } catch { return false; } };
 
-/* ---------- guessing what a piece is ---------- */
-
-/** A kind from a title (and the list it came from): what reads as a deliverable, else a task done. */
-export function guessKind(text, { fallback = 'duty', ext = '' } = {}) {
-  const t = ` ${String(text || '').toLowerCase().replace(/[-_]+/g, ' ')} `;
-  if (ext === 'html' || ext === 'htm') return 'email';
-  if (ext === 'mp4' || ext === 'mov') return 'video';
-  const has = (re) => re.test(t);
-  if (has(/\b(strategy|strategies|positioning|go to market|gtm)\b/)) return 'strategy';
-  if (has(/\b(plan|roadmap|calendar|playbook|blueprint|proposal)\b/)) return 'plan';
-  if (has(/\b(research|audit|analysis|competitor|survey|benchmark)\b/)) return 'research';
-  if (has(/\b(email|newsletter|e ?blast)\b/)) return 'email';
-  if (has(/\b(post|story|social|instagram|facebook|tiktok|linkedin|caption)\b/)) return 'social';
-  if (has(/\b(campaign|launch|promo|promotion|specials?|deals?)\b/) && !ext) return 'campaign';
-  if (has(/\b(copy|copywriting|blog|article|script|press release)\b/)) return 'copy';
-  if (has(/\b(flyer|card|hanger|poster|brochure|banner|signage|menu|print)\b/)) return 'print';
-  if (has(/\b(website|site|landing|web ?page|homepage)\b/)) return 'web';
-  if (has(/\b(video|reel|animation|intro)\b/)) return 'video';
-  if (has(/\b(setup|set up|automation|automate|integration|integrate|crm|workflow|configure|onboarding flow|zap)\b/)) return 'setup';
-  if (has(/\b(training|train|walkthrough|tutorial|sop)\b/)) return 'training';
-  if (has(/\b(report|recap|results|metrics)\b/)) return 'report';
-  if (has(/\b(meeting|call|workshop|session|consult)\b/)) return 'meeting';
-  if (has(/\b(design|logo|brand|mockup|graphic|ad|creative)\b/) || ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return 'design';
-  if (ext === 'pdf') return 'document';
-  return fallback;
-}
-
-/** "airpark-flyer-commercial-front.jpg" → "Airpark flyer commercial front"; names with capitals keep them. */
-export function titleFromFile(path) {
-  const name = String(path || '').split('/').pop().replace(/\.[a-z0-9]{2,5}$/i, '');
-  // A name with spaces already reads as words ("In-Store Specials"): only underscores go.
-  let t = (/\s/.test(name) ? name.replace(/_+/g, ' ') : name.replace(/[-_]+/g, ' ')).replace(/\s+/g, ' ').trim();
-  if (t && t === t.toLowerCase()) t = t[0].toUpperCase() + t.slice(1);
-  return clean(t, 160) || 'Untitled';
-}
-
-/** The day a file found today counts for: its folder's month (…/2026/12/…) if that month is over, else today.
- *  Never a day still to come: next month's campaign, made this month, is this month's work. */
-export function dayForPath(path, today) {
-  const m = /(?:^|\/)(20\d\d)\/(0[1-9]|1[0-2])(?:\/|$)/.exec(String(path || ''));
-  if (!m) return today;
-  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).toISOString().slice(0, 10);
-  return today > last ? last : today;
-}
+/* Guessing a piece's kind, title and day, and GitHub folders: lib/portfolio-github.js. */
+export { guessKind, titleFromFile, dayForPath, githubFiles, runGithubSource };
 
 /* ---------- reading ---------- */
 
@@ -118,13 +77,14 @@ const WAITING = ['draft', 'in_review'];
 const shapeStaff = (i, signed) => ({
   ...shapeItem(i, signed, '/api/portfolio?view='),
   source: i.source, sourceRef: i.source_ref || null, partOf: i.part_of || null, workItemId: i.work_item_id || null,
+  needsVisual: Boolean(i.needs_visual), visualItemId: i.visual_item_id || null,
   publishedAt: i.published_at || null, submittedAt: i.submitted_at || null, createdAt: i.created_at,
   // What the team edits: stored paths stay on the server, external links show as they are.
   stored: Boolean(i.image_path || i.file_path), imageLink: i.image_url || '', fileLink: i.file_url || ''
 });
 
 /** The account's Portfolio tab: drafts to review, what is published (by month), hidden pieces, sources and linked Work lists. */
-export async function staffPortfolio(session, companyId, { db = DB, storage = STORAGE } = {}) {
+export async function staffPortfolio(session, companyId, { db = DB, storage = STORAGE, env = process.env } = {}) {
   const company = await loadVisibleCompany(session, companyId, db);
   const items = await selectAll(db, 'frontrow', 'portfolio_items', `select=${ITEM_COLS}&company_id=eq.${company.id}&order=done_on.desc,id.asc`, { max: 20000 });
   const signed = await signPaths(items.flatMap((i) => [i.image_path, i.file_type === 'text/html' ? null : i.file_path]), storage);
@@ -135,7 +95,7 @@ export async function staffPortfolio(session, companyId, { db = DB, storage = ST
   const updates = await selectAll(db, 'frontrow', 'updates', `select=id,published_at&company_id=eq.${company.id}&status=eq.published&published_at=not.is.null&order=id.asc`);
   const recaps = await db.select('frontrow', 'portfolio_recaps', `select=month,counts,items,duties,updates,note,frozen_at&company_id=eq.${company.id}&order=month.desc&limit=36`) || [];
   const published = monthsOf(items.filter((i) => i.status === 'published'), updates, recaps, { signed, viewBase: '/api/portfolio?view=' });
-  const sources = await db.select('frontrow', 'portfolio_sources', `select=id,repo,branch,path,skip,last_run_at,last_counts,last_error,created_at&company_id=eq.${company.id}&order=created_at.asc`) || [];
+  const sources = await db.select('frontrow', 'portfolio_sources', `select=id,repo,branch,path,skip,private,managed,last_run_at,last_counts,last_error,created_at&company_id=eq.${company.id}&order=created_at.asc`) || [];
   const lists = await workListsFor(session, company.id, db);
   const people = await companyPeople(company.id, db);
   const [setting] = await db.select('frontrow', 'companies', `select=portfolio_auto&id=eq.${company.id}`) || [];
@@ -147,6 +107,8 @@ export async function staffPortfolio(session, companyId, { db = DB, storage = ST
     months: published,
     counts: { drafts: top.filter((i) => WAITING.includes(i.status)).length, waiting: top.filter((i) => i.status === 'in_review').length, published: top.filter((i) => i.status === 'published').length, hidden: top.filter((i) => i.status === 'hidden').length },
     sources, lists,
+    // Its own private repository: managers create one here (the daily job does it for active accounts).
+    repos: { canCreate: canCreateRepos(env) && !sources.length && can(ROLE(session), 'manageClients') && !company.demo, tokenSet: canCreateRepos(env) },
     clients: { total: people.length, emailed: people.filter((p) => p.emailMode === 'each').length, weekly: people.filter((p) => p.emailMode === 'weekly').length, emailing: company.active !== false && !company.demo },
     kinds: KINDS, groups: GROUPS,
     canEdit: can(ROLE(session), 'edit'),
@@ -219,9 +181,13 @@ export async function savePiece(session, b, { db = DB, storage = STORAGE } = {})
   if (fields.file_url && !fields.file_path && !('file_type' in fields)) fields.file_type = null;
   if (b.id) {
     if (!UUID_RE.test(String(b.id))) throw bad('Choose a piece.');
-    const [have] = await db.select('frontrow', 'portfolio_items', `select=id,company_id&id=eq.${b.id}`) || [];
+    const [have] = await db.select('frontrow', 'portfolio_items', `select=id,company_id,needs_visual,visual_item_id&id=eq.${b.id}`) || [];
     if (!have || have.company_id !== company.id) throw bad('Piece not found.', 404);
+    // The visual someone asked for has arrived: the ask is answered and its Work task done.
+    const gotPicture = Boolean(fields.image_path || fields.image_url);
+    if (gotPicture && have.needs_visual) Object.assign(fields, { needs_visual: false });
     const [row] = await db.patch('frontrow', 'portfolio_items', `id=eq.${b.id}`, fields) || [];
+    if (gotPicture && have.needs_visual && have.visual_item_id) await finishVisualTask(have.visual_item_id, db);
     await audit(db, session, 'portfolio.edit', company.id, { id: b.id });
     return { piece: row };
   }
@@ -398,6 +364,94 @@ export async function deleteSource(session, b, { db = DB } = {}) {
   return { done: true };
 }
 
+/** Creates the account's own private repository (managers and super admins) and connects it as its GitHub folder. */
+export async function makeRepo(session, b, { db = DB, env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
+  if (!can(ROLE(session), 'manageClients')) throw bad('Only managers and super admins create an account’s repository.', 403);
+  const company = await loadVisibleCompany(session, b.companyId, db);
+  if (company.demo) throw bad('The demo account doesn’t get a repository.');
+  const have = await db.select('frontrow', 'portfolio_sources', `select=id,repo&company_id=eq.${company.id}`) || [];
+  if (have.length) throw bad(`${company.name} already brings work in from ${have[0].repo}.`, 409);
+  const { source, created } = await createRepo(company, { db, env, fetchImpl, now, by: session.personId || null });
+  await audit(db, session, 'portfolio.repo', company.id, { repo: source && source.repo, created });
+  return { source, created };
+}
+
+/* ---------- "needs a visual": a Work task for the creative assistant ---------- */
+
+/** Where a visual is asked for: the creative assistant's (core.agents code "creative") desk list in the office,
+ *  else the office's Requests list; assigned to the creative assistant if there is one. Null if the office has neither. */
+async function visualDesk(db) {
+  let maker = null;
+  try { [maker] = await db.select('core', 'agents', 'select=person_id,name,status&code=eq.creative&person_id=not.is.null') || []; } catch { maker = null; }
+  if (maker && maker.status === 'retired') maker = null;
+  let places = [];
+  try { places = await db.select('core', 'office_places', 'select=key,project_id&key=in.(home:creative,requests)') || []; } catch { places = []; }
+  for (const key of maker ? ['home:creative', 'requests'] : ['requests']) {
+    const place = places.find((p) => p.key === key);
+    if (!place) continue;
+    const [project] = await db.select('core', 'work_projects', `select=*&id=eq.${place.project_id}&archived=eq.false`) || [];
+    if (project) return { project, maker };
+  }
+  return null;
+}
+
+/** Marks the Work task for a visual done (or archives it when the ask is taken back). Never throws. */
+async function finishVisualTask(itemId, db, { archive = false } = {}) {
+  try {
+    const [item] = await db.select('core', 'work_items', `select=id,project_id,closed,archived&id=eq.${itemId}`) || [];
+    if (!item || item.archived || item.closed) return;
+    if (archive) { await db.patch('core', 'work_items', `id=eq.${item.id}`, { archived: true }); return; }
+    const [project] = await db.select('core', 'work_projects', `select=*&id=eq.${item.project_id}`) || [];
+    const done = statusesOf(project).find((st) => st.type === 'closed');
+    if (done) await db.patch('core', 'work_items', `id=eq.${item.id}`, statusFields(done));
+  } catch (e) { console.error('portfolio visual task failed', itemId, e && e.message); }
+}
+
+/** Asks for a visual of a piece with no picture ({ companyId, id, on }): a Work task for the creative assistant.
+ *  Saving a picture on the piece answers it; on: false takes the ask back. */
+export async function askVisual(session, b, { db = DB, env = process.env, now = Date.now() } = {}) {
+  requireEdit(session);
+  const company = await loadVisibleCompany(session, b.companyId, db);
+  if (!UUID_RE.test(String(b.id || ''))) throw bad('Choose a piece.');
+  const [piece] = await db.select('frontrow', 'portfolio_items', `select=id,company_id,kind,title,impact,note,part_of,needs_visual,visual_item_id&id=eq.${b.id}`) || [];
+  if (!piece || piece.company_id !== company.id) throw bad('Piece not found.', 404);
+  if (b.on === false) {
+    if (piece.visual_item_id) await finishVisualTask(piece.visual_item_id, db, { archive: true });
+    await db.patch('frontrow', 'portfolio_items', `id=eq.${piece.id}`, { needs_visual: false, visual_item_id: null });
+    await audit(db, session, 'portfolio.visual_off', company.id, { id: piece.id });
+    return { done: true, on: false };
+  }
+  if (piece.part_of) throw bad('Ask for a visual on the piece itself, not a picture inside it.');
+  if (piece.needs_visual && piece.visual_item_id) return { done: true, on: true, item: piece.visual_item_id, already: true };
+  const desk = await visualDesk(db);
+  if (!desk) throw bad('The office has no list for visuals yet (the creative assistant’s desk, or Requests). Set one up in the Office first.', 409);
+  const kind = (KINDS.find((k) => k.id === piece.kind) || {}).label || 'Piece';
+  const link = `${managerUrl(env)}/#/clients/${company.id}/portfolio`;
+  const ask = clean(b.note, 500);
+  const body = [
+    `${company.name}’s portfolio needs a picture for this piece, so it shows its value next to the flyers and emails.`,
+    '',
+    `Piece: ${piece.title} (${kind})`,
+    piece.impact ? `What it did for them: ${piece.impact}` : null,
+    piece.note ? `Note: ${piece.note}` : null,
+    ask ? `From ${session.fullName || 'the account’s team'}: ${ask}` : null,
+    '',
+    'Make one clear visual of it: a one-page summary in Canva in the account’s brand (the main points, a chart, a before and after). A PNG or JPG, landscape (4:3) shows best.',
+    `Then open ${link}, open the piece and choose it under Picture. Saving the picture marks this task done.`
+  ].filter((l) => l !== null).join('\n');
+  const first = statusesOf(desk.project)[0];
+  const row = {
+    project_id: desk.project.id, parent_id: null, title: clean(`Visual for ${company.name}: ${piece.title}`, 300), body,
+    ...statusFields(first), priority: 'normal', ...parseDue(nyDay(now + 3 * DAY)), start_at: null, tags: ['portfolio', 'visual'], fields: {},
+    time_estimate_min: null, recurrence: null, sort: Date.now(), source: 'native', clickup_id: null, archived: false, created_by: session.personId || null
+  };
+  const [item] = await db.insert('core', 'work_items', row) || [];
+  if (desk.maker) await db.insert('core', 'work_assignees', { item_id: item.id, person_id: desk.maker.person_id });
+  await db.patch('frontrow', 'portfolio_items', `id=eq.${piece.id}`, { needs_visual: true, visual_item_id: item.id });
+  await audit(db, session, 'portfolio.visual', company.id, { id: piece.id, item: item.id });
+  return { done: true, on: true, item: item.id, to: desk.maker ? desk.maker.name : null, list: desk.project.name };
+}
+
 /** "Check now" on the tab: finished Work, the assistants' files and the account's GitHub folders. */
 export async function checkNow(session, b, deps = {}) {
   requireEdit(session);
@@ -498,161 +552,6 @@ export async function captureAssistantFiles({ db = DB, companyId = null } = {}) 
   for (let i = 0; i < fresh.length; i += 200) await db.insert('frontrow', 'portfolio_items', fresh.slice(i, i + 200));
   out.added = fresh.length;
   return out;
-}
-
-/* ---------- a GitHub folder ---------- */
-
-const MEDIA = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', mp4: 'video/mp4', html: 'text/html', htm: 'text/html' };
-const cdn = (repo, sha, path) => `https://cdn.jsdelivr.net/gh/${repo}@${sha}/${String(path).split('/').map(encodeURIComponent).join('/')}`;
-
-/** The repository's newest commit and its files, from GitHub (or jsDelivr when GitHub is busy). */
-export async function githubFiles(repo, branch, { env = process.env, fetchImpl = fetch } = {}) {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'mkc-core-portfolio', ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) };
-  const c = await fetchImpl(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(branch)}`, { headers });
-  if (c.ok) {
-    const sha = String((await c.json()).sha || '');
-    if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('GitHub gave no commit.');
-    const t = await fetchImpl(`https://api.github.com/repos/${repo}/git/trees/${sha}?recursive=1`, { headers });
-    if (!t.ok) throw new Error(`GitHub ${t.status} listing the folder.`);
-    const tree = await t.json();
-    return { sha, files: (tree.tree || []).filter((x) => x.type === 'blob').map((x) => ({ path: x.path, size: Number(x.size) || 0, hash: x.sha || null })) };
-  }
-  if (c.status === 404) throw new Error('GitHub can’t find that repository or branch. It must be public.');
-  // Rate limited (GitHub allows 60 calls an hour without a key): ask jsDelivr, which mirrors public repositories.
-  const r = await fetchImpl(`https://data.jsdelivr.com/v1/packages/gh/${repo}@${encodeURIComponent(branch)}?structure=flat`);
-  if (!r.ok) throw new Error(`GitHub ${c.status} and jsDelivr ${r.status}: try again later.`);
-  const d = await r.json();
-  return { sha: branch, files: (d.files || []).map((f) => ({ path: String(f.name || '').replace(/^\//, ''), size: Number(f.size) || 0, hash: f.hash || null })) };
-}
-
-/** The repository's pictures an email uses, by path. */
-function pathsInEmail(html, repo) {
-  const [owner, name] = repo.split('/');
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(?:cdn\\.jsdelivr\\.net/gh/${esc(owner)}/${esc(name)}@[^/"'\\s]+/|raw\\.githubusercontent\\.com/${esc(owner)}/${esc(name)}/[^/"'\\s]+/|github\\.com/${esc(owner)}/${esc(name)}/(?:raw|blob)/[^/"'\\s]+/|${esc(owner)}\\.github\\.io/${esc(name)}/)([^"'\\s)?#]+)`, 'gi');
-  const out = [];
-  for (const m of String(html).matchAll(re)) { try { out.push(decodeURIComponent(m[1])); } catch { out.push(m[1]); } }
-  return [...new Set(out)];
-}
-
-/** A month folder's key (2027/01 → "2027-01"), for choosing between copies. */
-const monthKey = (path) => { const m = /(?:^|\/)(20\d\d)\/(0[1-9]|1[0-2])(?:\/|$)/.exec(path); return m ? `${m[1]}-${m[2]}` : ''; };
-/** Of several copies of one file, the one to keep: the newest month folder, then the shortest path. */
-const keeperOf = (copies) => [...copies].sort((a, b) => monthKey(b.path).localeCompare(monthKey(a.path)) || a.path.length - b.path.length || a.path.localeCompare(b.path))[0];
-const COVER_WORDS = /hero|banner|header|preview|cover|feature/i;
-const extOf = (path) => (path.split('.').pop() || '').toLowerCase();
-const nameOf = (path) => path.split('/').pop();
-
-/** Capitals from the folder's own names ("AmChar GA …") for titles made from lower-case file names ("amchar-ga-…"). */
-function casingFrom(paths) {
-  const known = new Map();
-  const joined = new Map(); // "in store" → "In-Store"
-  for (const p of paths) {
-    const name = nameOf(p).replace(/\.[a-z0-9]{2,5}$/i, '');
-    if (!/[A-Z]/.test(name)) continue;
-    for (const w of name.split(/[^A-Za-z0-9-]+/)) {
-      if (/^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$/.test(w) && /[A-Z]/.test(w)) joined.set(w.toLowerCase().replace(/-/g, ' '), w);
-      for (const part of w.split('-')) if (/[A-Z]/.test(part) && /[a-z]/i.test(part) && !known.has(part.toLowerCase())) known.set(part.toLowerCase(), part);
-    }
-  }
-  return (title, path) => {
-    const name = nameOf(path).replace(/\.[a-z0-9]{2,5}$/i, '');
-    if (/[A-Z\s]/.test(name)) return title; // the file was named with care: leave it
-    let t = ` ${title} `;
-    for (const [words, as] of joined) t = t.replace(new RegExp(` ${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `, 'gi'), ` ${as} `);
-    t = t.trim().split(' ').map((w) => (w.includes('-') ? w : known.get(w.toLowerCase()) || w)).join(' ');
-    return t[0].toUpperCase() + t.slice(1);
-  };
-}
-
-/** Brings new files of a GitHub folder in as drafts. Files seen before are left alone, whatever was done with them.
- *  A file kept in two places (the same bytes) is one piece. Pictures an email shows go inside it; a flyer (PDF)
- *  or video it links to stays a piece of its own, with the email's preview picture as its cover. */
-export async function runGithubSource(source, { db = DB, env = process.env, fetchImpl = fetch, now = Date.now(), max = 300 } = {}) {
-  const counts = { files: 0, added: 0, parts: 0, copies: 0 };
-  try {
-    const { sha, files } = await githubFiles(source.repo, source.branch, { env, fetchImpl });
-    const prefix = source.path ? `${source.path}/` : '';
-    const skip = (source.skip || []).map((s) => `${s.replace(/\/+$/, '')}/`);
-    const media = files.filter((f) => {
-      const ext = extOf(f.path);
-      const name = nameOf(f.path).toLowerCase();
-      return MEDIA[ext] && (!prefix || f.path.startsWith(prefix)) && !skip.some((s) => f.path.startsWith(s) || f.path === s.slice(0, -1))
-        && name !== 'index.html' && !(ext !== 'mp4' && f.size > 25 * 1024 * 1024) && !(ext === 'mp4' && f.size > 20 * 1024 * 1024);
-    });
-    counts.files = media.length;
-    const ref = (path) => `${source.repo}:${path}`;
-    const have = new Map((await selectAll(db, 'frontrow', 'portfolio_items', `select=id,source_ref,status&company_id=eq.${source.company_id}&source=eq.github&order=id.asc`, { max: 50000 })).map((r) => [r.source_ref, r]));
-    const size = new Map(media.map((f) => [f.path, f.size]));
-    // Copies: one piece per file's bytes. A copy already brought in settles the rest.
-    const groups = new Map();
-    for (const f of media) { const k = f.hash ? `hash|${f.hash}` : `path|${f.path}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
-    const fresh = [...groups.values()].filter((g) => !g.some((f) => have.has(ref(f.path))));
-    const kind = (f) => MEDIA[extOf(f.path)];
-    const today = nyDay(now);
-    // Emails first, so their pictures can go inside them.
-    const emailGroups = fresh.filter((g) => kind(g[0]) === 'text/html').slice(0, max);
-    const emails = emailGroups.map(keeperOf);
-    counts.copies += emailGroups.reduce((n, g) => n + g.length - 1, 0);
-    const shows = new Map(); // email path → paths it uses, in order
-    const partOf = new Map(); // picture path → email path
-    for (const e of emails.slice(0, 40)) {
-      try {
-        const res = await fetchImpl(cdn(source.repo, sha, e.path));
-        if (!res.ok) continue;
-        const used = pathsInEmail((await res.text()).slice(0, 2_000_000), source.repo).filter((p) => size.has(p));
-        shows.set(e.path, used);
-        for (const p of used) if (IMAGE_TYPES.includes(MEDIA[extOf(p)]) && !partOf.has(p)) partOf.set(p, e.path);
-      } catch (err) { console.error('portfolio email read failed', e.path, err && err.message); }
-    }
-    const pictures = (emailPath) => (shows.get(emailPath) || []).filter((p) => IMAGE_TYPES.includes(MEDIA[extOf(p)]));
-    // An email's cover: its hero or preview picture, else its biggest one that isn't a logo.
-    const coverOf = (emailPath) => {
-      const pics = pictures(emailPath);
-      return pics.find((p) => COVER_WORDS.test(nameOf(p))) || [...pics].filter((p) => !/logo|icon/i.test(nameOf(p))).sort((a, b) => size.get(b) - size.get(a))[0] || pics[0] || null;
-    };
-    // A flyer or video an email links to: the email's preview picture is its cover (else the email's own cover).
-    const linkedCover = new Map();
-    for (const e of emails) for (const p of shows.get(e.path) || []) if (!IMAGE_TYPES.includes(MEDIA[extOf(p)]) && !linkedCover.has(p)) {
-      const preview = pictures(e.path).find((x) => /preview|cover|thumb/i.test(nameOf(x))) || coverOf(e.path);
-      if (preview) linkedCover.set(p, preview);
-    }
-    const titled = casingFrom(media.map((f) => f.path));
-    const row = (f, extra = {}) => {
-      const type = MEDIA[extOf(f.path)];
-      const image = IMAGE_TYPES.includes(type);
-      const cover = type === 'text/html' ? coverOf(f.path) : linkedCover.get(f.path) || null;
-      return {
-        company_id: source.company_id, status: 'draft', source: 'github', source_ref: ref(f.path),
-        kind: guessKind(nameOf(f.path), { ext: extOf(f.path), fallback: 'design' }), title: clean(titled(titleFromFile(f.path), f.path), 160) || 'Untitled', done_on: dayForPath(f.path, today),
-        image_url: image ? cdn(source.repo, sha, f.path) : cover ? cdn(source.repo, sha, cover) : null,
-        file_url: image ? null : cdn(source.repo, sha, f.path), file_type: image ? null : type, ...extra
-      };
-    };
-    const savedEmails = [];
-    for (let i = 0; i < emails.length; i += 100) savedEmails.push(...(await db.insert('frontrow', 'portfolio_items', emails.slice(i, i + 100).map((f) => row(f))) || []));
-    const emailId = new Map([...savedEmails.map((s) => [s.source_ref, s.id]), ...[...have].map(([k, v]) => [k, v.id])]);
-    const others = [];
-    for (const g of fresh.filter((x) => kind(x[0]) !== 'text/html').slice(0, Math.max(0, max - emails.length))) {
-      // Keep the copy an email shows, if one does: that is the one the client saw.
-      const shown = g.find((f) => partOf.has(f.path));
-      const keep = shown || keeperOf(g);
-      counts.copies += g.length - 1;
-      const owner = shown && partOf.get(shown.path);
-      const id = owner && emailId.get(ref(owner));
-      if (id) counts.parts++;
-      others.push(row(keep, id ? { part_of: id, status: (have.get(ref(owner)) || {}).status || 'draft' } : {}));
-    }
-    for (let i = 0; i < others.length; i += 100) await db.insert('frontrow', 'portfolio_items', others.slice(i, i + 100));
-    counts.added = emails.length + others.length;
-    await db.patch('frontrow', 'portfolio_sources', `id=eq.${source.id}`, { last_run_at: new Date(now).toISOString(), last_sha: String(sha).slice(0, 100), last_counts: counts, last_error: null });
-    return { id: source.id, ...counts };
-  } catch (e) {
-    const error = clean(String((e && e.message) || e), 300);
-    console.error('portfolio github failed', source.repo, error);
-    try { await db.patch('frontrow', 'portfolio_sources', `id=eq.${source.id}`, { last_run_at: new Date(now).toISOString(), last_error: error }); } catch { /* the row may be gone */ }
-    return { id: source.id, ...counts, error };
-  }
 }
 
 /* ---------- telling clients ---------- */

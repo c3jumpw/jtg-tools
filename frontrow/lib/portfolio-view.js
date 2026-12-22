@@ -12,10 +12,11 @@ import { sanitizeHtml, asDocument, VIEW_HEADERS } from './sanitize.js';
  * A month whose recap is frozen (frontrow.portfolio_recaps) keeps the recap's
  * numbers; the others are counted from what is published now.
  *
- * Pictures and files uploaded by the team are in the private Storage bucket
- * "portfolio" and go out as signed links good for an hour; ones from a public
- * GitHub folder are linked as they are. Emails open in the same sandboxed
- * viewer as update pages (emailPage). */
+ * Pictures and files uploaded by the team, or copied from an account's
+ * private repository, are in the private Storage bucket "portfolio" and go
+ * out as signed links good for an hour; ones from a public GitHub folder are
+ * linked as they are. Emails open in the same sandboxed viewer as update
+ * pages (emailPage), their pictures pointed at those copies. */
 
 export const BUCKET = 'portfolio';
 const SIGN_SECONDS = 3600;
@@ -212,5 +213,44 @@ export async function emailPage(id, allowed, { db = { select }, storage = storag
     return page(502, 'Not available right now', 'This email couldn’t be loaded just now. Try again in a minute.');
   }
   if (html.length > MAX_HTML) html = html.slice(0, MAX_HTML);
+  try { html = await pointPictures(html, item, { db, storage }); } catch (e) { console.error('portfolio email pictures failed', id, e && e.message); }
   return new Response(asDocument(sanitizeHtml(html) || `<p>${esc(item.title)}</p>`, item.title), { status: 200, headers: VIEW_HEADERS });
+}
+
+/** An email from a GitHub folder: its pictures, linked into the repository or by a path next to the email, are
+ *  pointed at the copies brought in with it (signed links for a private repository's), and other relative links
+ *  at the public folder. Everything else is left as it is. */
+async function pointPictures(html, item, { db, storage }) {
+  if (item.source !== 'github' || !item.source_ref || !String(item.source_ref).includes(':')) return html;
+  const at = String(item.source_ref).indexOf(':');
+  const repo = item.source_ref.slice(0, at);
+  const emailPath = item.source_ref.slice(at + 1);
+  const [owner, name] = repo.split('/');
+  if (!owner || !name) return html;
+  const parts = await db.select('frontrow', 'portfolio_items', `select=source_ref,image_path,image_url&part_of=eq.${item.id}&limit=500`) || [];
+  const signed = await signPaths(parts.map((p) => p.image_path), storage);
+  const to = new Map();
+  for (const p of parts) {
+    const path = String(p.source_ref || '').startsWith(`${repo}:`) ? p.source_ref.slice(repo.length + 1) : '';
+    const link = p.image_path ? signed.get(p.image_path) : p.image_url;
+    if (path && link) to.set(path, link);
+  }
+  const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const inRepo = new RegExp(`^https?://(?:cdn\\.jsdelivr\\.net/gh/${rx(owner)}/${rx(name)}@[^/]+/|raw\\.githubusercontent\\.com/${rx(owner)}/${rx(name)}/[^/]+/|github\\.com/${rx(owner)}/${rx(name)}/(?:raw|blob)/[^/]+/|${rx(owner)}\\.github\\.io/${rx(name)}/)([^?#]+)`, 'i');
+  const dir = emailPath.includes('/') ? emailPath.slice(0, emailPath.lastIndexOf('/') + 1) : '';
+  const base = /^https:\/\/cdn\.jsdelivr\.net\//.test(String(item.file_url || '')) ? item.file_url : null;
+  const pathOf = (v) => {
+    const m = inRepo.exec(v);
+    if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
+    if (/^[a-z][a-z0-9+.-]*:|^\/|^#/i.test(v)) return null;
+    try { return decodeURIComponent(new URL(v, `https://repo/${dir.split('/').map(encodeURIComponent).join('/')}`).pathname.slice(1)); } catch { return null; }
+  };
+  const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return html.replace(/(\b(?:src|href|background|poster)\s*=\s*)(["'])([^"']*)\2/gi, (all, pre, q, raw) => {
+    const v = raw.trim().replace(/&amp;/g, '&');
+    const path = v ? pathOf(v) : null;
+    if (path && to.has(path)) return `${pre}"${attr(to.get(path))}"`;
+    if (path && base && !/^[a-z][a-z0-9+.-]*:/i.test(v)) { try { return `${pre}"${attr(new URL(v, base).href)}"`; } catch { return all; } }
+    return all;
+  });
 }

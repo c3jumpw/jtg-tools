@@ -7,6 +7,7 @@ import { fakeBackend, install, call, seedOrganizations, ORG_IDS } from './fake-p
 
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
 const { guessKind, titleFromFile, dayForPath, captureWork, captureAssistantFiles, runGithubSource, weeklyPass, recapPass } = await import('../lib/portfolio.js');
+const { ensureRepos, repoNameFor } = await import('../lib/portfolio-github.js');
 const { monthsOf, countWords, clientPortfolio } = await import('../lib/portfolio-view.js');
 const { ensureCompanies } = await import('../lib/sync.js');
 const { sendDigests } = await import('../lib/daily.js');
@@ -30,7 +31,14 @@ function fakeStorage() {
   const handle = async (href, init = {}) => {
     if (!href.startsWith('https://fake.supabase.test/storage/v1/')) return undefined;
     const path = decodeURIComponent(href.slice('https://fake.supabase.test/storage/v1'.length).split('?')[0]);
-    const body = init.body ? JSON.parse(init.body) : {};
+    let body = {};
+    if (typeof init.body === 'string') { try { body = JSON.parse(init.body); } catch { body = {}; } }
+    // A file the server copies in (a private repository's).
+    if (path.startsWith('/object/portfolio/') && init.method === 'POST') {
+      const bytes = typeof init.body === 'string' ? Buffer.from(init.body) : Buffer.from(init.body);
+      stored.set(path.slice('/object/portfolio/'.length), { size: bytes.length, type: (init.headers || {})['Content-Type'], text: bytes.toString('utf8') });
+      return Response.json({ Key: path });
+    }
     if (path === '/object/sign/portfolio') return Response.json(body.paths.map((p) => ({ path: p, signedURL: `/object/sign/portfolio/${p}?token=t` })));
     if (path.startsWith('/object/upload/sign/portfolio/')) return Response.json({ url: `${path}?token=u` });
     if (path === '/object/list/portfolio') {
@@ -49,6 +57,7 @@ function fakeGithub({ files, busy = false } = {}) {
   const calls = [];
   const handle = async (href) => {
     calls.push(href);
+    if (href === `https://api.github.com/repos/${REPO}`) return busy ? new Response('{}', { status: 403 }) : Response.json({ full_name: REPO, private: false, default_branch: 'main' });
     if (href === `https://api.github.com/repos/${REPO}/commits/main`) return busy ? new Response('{}', { status: 403 }) : Response.json({ sha: SHA });
     if (href === `https://api.github.com/repos/${REPO}/git/trees/${SHA}?recursive=1`) return Response.json({ tree: files.map((f) => ({ type: 'blob', path: f.path, size: f.size || 1000, ...(f.hash ? { sha: f.hash } : {}) })) });
     if (href.startsWith(`https://data.jsdelivr.com/v1/packages/gh/${REPO}@main`)) return Response.json({ files: files.map((f) => ({ name: `/${f.path}`, size: f.size || 1000, ...(f.hash ? { hash: f.hash } : {}) })) });
@@ -365,6 +374,175 @@ test('a GitHub folder with copies: one piece each, flyers stay pieces with the e
   // A new copy of something already in, and nothing new: still nothing to add.
   files.push({ path: '2027/02/jan27-hat.jpg', hash: 'h1', size: 3000 });
   assert.deepEqual([(await runGithubSource(src, {})).added, rows.length], [0, 6]);
+});
+
+/* GitHub with several repositories, private ones too, and repository creation, for sample-owner. */
+function fakeGithubHost(repos = {}) {
+  const made = [];
+  const readmes = new Map();
+  const authed = (init) => Boolean(init && init.headers && init.headers.Authorization);
+  const handle = async (href, init = {}) => {
+    if (!href.startsWith('https://api.github.com/')) return undefined;
+    const u = new URL(href);
+    const method = (init.method || 'GET').toUpperCase();
+    if (u.pathname === '/user') return authed(init) ? Response.json({ login: 'sample-owner' }) : new Response('{}', { status: 401 });
+    if (u.pathname === '/user/repos' && method === 'POST') {
+      const b = JSON.parse(init.body);
+      const full = `sample-owner/${b.name}`;
+      if (repos[full]) return new Response('{}', { status: 422 });
+      repos[full] = { private: b.private, description: b.description, files: [] };
+      made.push(b);
+      return Response.json({ full_name: full, default_branch: 'main', private: b.private }, { status: 201 });
+    }
+    const m = /^\/repos\/([^/]+\/[^/]+)(\/.*)?$/.exec(u.pathname);
+    const r = m && repos[m[1]];
+    if (!r || (r.private && !authed(init))) return new Response('{}', { status: 404 });
+    const rest = m[2] || '';
+    if (!rest) return Response.json({ full_name: m[1], private: Boolean(r.private), description: r.description || '', default_branch: 'main' });
+    if (rest === '/contents/README.md' && method === 'PUT') { readmes.set(m[1], Buffer.from(JSON.parse(init.body).content, 'base64').toString('utf8')); return Response.json({}, { status: 201 }); }
+    if (rest === '/commits/main') return r.files.length ? Response.json({ sha: SHA }) : new Response('{}', { status: 409 });
+    if (rest === `/git/trees/${SHA}`) return Response.json({ tree: r.files.map((f) => ({ type: 'blob', path: f.path, size: f.size || 1000, sha: f.hash || null })) });
+    if (rest.startsWith('/contents/')) {
+      const path = decodeURIComponent(rest.slice('/contents/'.length));
+      const f = r.files.find((x) => x.path === path);
+      return f ? new Response(f.text || `bytes of ${path}`, { status: 200 }) : new Response('{}', { status: 404 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  return { repos, made, readmes, handle: async (href, init) => (href.startsWith('https://cdn.jsdelivr.net/gh/') ? cdnFor(repos, href) : handle(href, init)) };
+}
+function cdnFor(repos, href) {
+  const [repo, rest] = href.slice('https://cdn.jsdelivr.net/gh/'.length).split('@');
+  const r = repos[repo];
+  if (!r || r.private) return new Response('nope', { status: 404 });
+  const path = decodeURIComponent(rest.split('/').slice(1).join('/'));
+  const f = r.files.find((x) => x.path === path);
+  return f ? new Response(f.text || 'binary', { status: 200 }) : new Response('nope', { status: 404 });
+}
+
+test('a folder inside a month is one project with its pictures; a video’s poster is its cover', async () => {
+  const files = [
+    { path: '2026/12/brand-kit/brand-card-front.jpg', size: 2000 }, { path: '2026/12/brand-kit/brand-mockup-set.jpg', size: 5000 },
+    { path: '2026/12/brand-kit/brand-logo.png', size: 300 }, { path: '2026/12/brand-kit/logo-intro.mp4', size: 3_000_000 },
+    { path: '2026/12/brand-kit/logo-intro-poster.jpg', size: 900 }, { path: '2026/12/loose-photo.jpg' }, { path: '2026/12/one-pic/only.jpg' }
+  ];
+  const host = fakeGithubHost({ [REPO]: { private: false, files } });
+  const { b } = world({ github: host });
+  const src = (await post('am', { op: 'source', companyId: C.shop, repo: REPO })).body.source;
+  const r = await runGithubSource(src, { now: Date.parse('2026-12-21T17:00:00Z') });
+  assert.deepEqual([r.files, r.added, r.parts], [7, 8, 4]);
+  const rows = b.db['frontrow.portfolio_items'];
+  const at = (x) => x.source_ref.split(':')[1];
+  const project = rows.find((x) => at(x) === '2026/12/brand-kit/');
+  assert.deepEqual([project.title, project.kind, project.image_url.endsWith('/brand-mockup-set.jpg'), project.file_url], ['Brand kit', 'design', true, null], 'the mockup is the cover');
+  assert.deepEqual(rows.filter((x) => x.part_of === project.id).map(at).sort(), ['2026/12/brand-kit/brand-card-front.jpg', '2026/12/brand-kit/brand-logo.png', '2026/12/brand-kit/brand-mockup-set.jpg']);
+  const video = rows.find((x) => x.file_type === 'video/mp4');
+  assert.ok(video.image_url.endsWith('/logo-intro-poster.jpg'), 'the poster is the video’s cover');
+  assert.deepEqual(rows.filter((x) => x.part_of === video.id).map(at), ['2026/12/brand-kit/logo-intro-poster.jpg']);
+  assert.deepEqual(rows.filter((x) => !x.part_of && x.id !== project.id && x.id !== video.id).map(at).sort(), ['2026/12/loose-photo.jpg', '2026/12/one-pic/only.jpg'], 'one picture in a folder is just a piece');
+  // A picture added to the folder later goes inside the project, as published as it is.
+  await post('am', { op: 'status', companyId: C.shop, ids: [project.id], status: 'published' });
+  files.push({ path: '2026/12/brand-kit/brand-card-back.jpg' });
+  const again = await runGithubSource(src, {});
+  assert.deepEqual([again.added, again.parts], [1, 1]);
+  const back = rows.find((x) => at(x) === '2026/12/brand-kit/brand-card-back.jpg');
+  assert.deepEqual([back.part_of, back.status], [project.id, 'published']);
+});
+
+test('each account’s own private repository: made once, its files copied into Storage, its email’s pictures shown from the copies', async () => {
+  const host = fakeGithubHost({ 'sample-owner/client-other-co': { private: true, description: 'Someone else’s', files: [] } });
+  const { b, storage } = world({ github: host });
+  delete process.env.GITHUB_REPOS_TOKEN;
+  assert.equal((await post('am', { op: 'repo', companyId: C.shop })).status, 403, 'managers and super admins only');
+  const none = await post('mgr', { op: 'repo', companyId: C.shop });
+  assert.equal(none.status, 409);
+  assert.match(none.body.error, /GITHUB_REPOS_TOKEN/);
+  assert.deepEqual(await ensureRepos({}), { skipped: 'GITHUB_REPOS_TOKEN is not set.' });
+  assert.equal(repoNameFor('Chef Rhi’s Neighborhood Food Kitchen'), 'client-chef-rhis-neighborhood-food-kitchen');
+  process.env.GITHUB_REPOS_TOKEN = 'ghp-sample';
+  try {
+    assert.equal((await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('mgr') })).body.repos.canCreate, true);
+    assert.equal((await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('am') })).body.repos.canCreate, false, 'account managers don’t create repositories');
+    // The daily job: one for each active account with no folder; a name someone else has is skipped.
+    const made = await ensureRepos({ now: Date.parse('2026-12-21T17:00:00Z') });
+    assert.deepEqual([made.created, made.errors], [3, 0]);
+    assert.deepEqual(host.made.map((m) => [m.name, m.private]).sort(), [['client-auto-co', true], ['client-other-co-2', true], ['client-sample-shop', true]]);
+    assert.match(host.readmes.get('sample-owner/client-sample-shop'), /# Sample Shop: work and media[\s\S]*2026\/12\//);
+    const sources = b.db['frontrow.portfolio_sources'];
+    assert.ok(sources.every((x) => x.private && x.managed && x.branch === 'main'));
+    assert.deepEqual((await ensureRepos({})).created, 0, 'never twice');
+    assert.equal((await post('mgr', { op: 'repo', companyId: C.shop })).status, 409, 'it has one');
+    // Files land in it; the first run copies what fits, the next the rest.
+    const repo = host.repos['sample-owner/client-sample-shop'];
+    repo.files.push(
+      { path: '2026/12/Shop December email.html', text: '<html><body><img src="images/hero.jpg"><img src="images/item.jpg"><p>December</p></body></html>' },
+      { path: '2026/12/images/hero.jpg', size: 4000 }, { path: '2026/12/images/item.jpg', size: 3000 },
+      { path: '2026/12/menu.pdf' }, { path: '2026/12/photo.jpg' }
+    );
+    const src = sources.find((x) => x.repo === 'sample-owner/client-sample-shop');
+    const first = await runGithubSource(src, { now: Date.parse('2026-12-21T17:00:00Z'), budget: { files: 3, bytes: 10_000_000 } });
+    assert.deepEqual([first.added, first.parts, first.copied, first.later], [3, 2, 3, 2]);
+    const rows = b.db['frontrow.portfolio_items'];
+    const email = rows.find((x) => x.file_type === 'text/html');
+    assert.match(email.file_path, new RegExp(`^companies/${C.shop}/[0-9a-f-]{36}-shop-december-email\\.html$`));
+    assert.match(email.image_path, /-hero\.jpg$/, 'the hero is the cover');
+    assert.ok(rows.every((x) => !x.image_url && !x.file_url), 'nothing links to the private repository');
+    assert.equal(storage.stored.size, 3);
+    const second = await runGithubSource(src, { now: Date.parse('2026-12-21T17:00:00Z'), budget: { files: 3, bytes: 10_000_000 } });
+    assert.deepEqual([second.added, second.later], [2, 0]);
+    assert.ok(rows.find((x) => x.file_type === 'application/pdf').file_path.endsWith('-menu.pdf'));
+    // The email opens with its pictures from the copies.
+    const page = await send(`/api/portfolio?view=${email.id}`, { cookie: as('am') });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/sign\/portfolio\/companies\/[^"]+-hero\.jpg\?token=t/);
+    assert.ok(!/src="images\//.test(page.body));
+  } finally { delete process.env.GITHUB_REPOS_TOKEN; }
+});
+
+test('needs a visual: a Work task on the creative assistant’s desk, done when the picture comes', async () => {
+  const IRIS = 'aaaaaaaa-0000-4000-8000-0000000000a1';
+  const DESK = 'ffffffff-0000-4000-8000-0000000000d1';
+  const { b, storage } = world({ extra: {
+    'core.work_projects': [
+      { id: L.work, space_id: S.open, name: 'Sample Shop work', kind: 'tasks', statuses: [], fields: [], sort: 0, archived: false, client_company_id: C.shop },
+      { id: DESK, space_id: S.open, name: 'Staff · Iris (creative)', kind: 'tasks', statuses: [], fields: [], sort: 2, archived: false, client_company_id: null }
+    ],
+    'core.agents': [{ id: 'dddddddd-0000-4000-8000-000000000001', code: 'creative', name: 'Iris', team: 'digital', status: 'active', person_id: IRIS }],
+    'core.office_places': [{ key: 'home:creative', project_id: DESK }]
+  } });
+  b.db['core.people'].push({ id: IRIS, email: 'iris@mkc.test', full_name: 'Iris', active: true });
+  const add = async (title) => (await post('am', { op: 'save', companyId: C.shop, kind: 'strategy', title, impact: 'One plan for the year', doneOn: '2026-12-15' })).body.piece;
+  const plan = await add('2027 growth strategy');
+  const r = await post('am', { op: 'visual', companyId: C.shop, id: plan.id, on: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.to, r.body.list], ['Iris', 'Staff · Iris (creative)']);
+  const task = b.db['core.work_items'].find((x) => x.id === r.body.item);
+  assert.deepEqual([task.project_id, task.title, task.status, task.closed, task.tags], [DESK, 'Visual for Sample Shop: 2027 growth strategy', 'to do', false, ['portfolio', 'visual']]);
+  assert.match(task.body, /One plan for the year[\s\S]*#\/clients\/cccccccc-0000-4000-8000-000000000001\/portfolio/);
+  assert.deepEqual(b.db['core.work_assignees'].filter((a) => a.item_id === task.id).map((a) => a.person_id), [IRIS]);
+  assert.equal((await post('am', { op: 'visual', companyId: C.shop, id: plan.id, on: true })).body.already, true, 'asked once');
+  assert.equal(b.db['core.work_items'].length, 1);
+  const tab = (await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('am') })).body;
+  assert.equal(tab.drafts.find((x) => x.id === plan.id).needsVisual, true);
+  // The picture arrives: the ask is answered and the task done.
+  const up = (await post('am', { op: 'upload', companyId: C.shop, name: 'plan.png', type: 'image/png', size: 2048 })).body;
+  storage.stored.set(up.path, { size: 2048, type: 'image/png' });
+  assert.equal((await post('am', { op: 'save', companyId: C.shop, id: plan.id, image: { path: up.path, type: 'image/png' } })).status, 200);
+  const row = b.db['frontrow.portfolio_items'].find((x) => x.id === plan.id);
+  assert.deepEqual([row.needs_visual, Boolean(row.image_path)], [false, true]);
+  assert.deepEqual([task.status, task.closed, Boolean(task.completed_at)], ['done', true, true]);
+  // Taken back: the task is archived.
+  const audit = await add('Q1 audit');
+  const r2 = await post('am', { op: 'visual', companyId: C.shop, id: audit.id, on: true });
+  await post('am', { op: 'visual', companyId: C.shop, id: audit.id, on: false });
+  assert.equal(b.db['core.work_items'].find((x) => x.id === r2.body.item).archived, true);
+  assert.deepEqual([b.db['frontrow.portfolio_items'].find((x) => x.id === audit.id).needs_visual, b.db['frontrow.portfolio_items'].find((x) => x.id === audit.id).visual_item_id], [false, null]);
+  assert.equal((await post('sup', { op: 'visual', companyId: C.shop, id: audit.id, on: true })).status, 403, 'advisors look, they don’t ask');
+  // No desk in the office: it says so.
+  b.db['core.office_places'].length = 0;
+  const none = await post('am', { op: 'visual', companyId: C.shop, id: audit.id, on: true });
+  assert.equal(none.status, 409);
+  assert.match(none.body.error, /Office/);
 });
 
 test('Mondays: auto-publishing accounts publish and email; the others’ teams are reminded', async () => {
