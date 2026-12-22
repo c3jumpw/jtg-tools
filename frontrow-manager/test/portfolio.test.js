@@ -50,8 +50,8 @@ function fakeGithub({ files, busy = false } = {}) {
   const handle = async (href) => {
     calls.push(href);
     if (href === `https://api.github.com/repos/${REPO}/commits/main`) return busy ? new Response('{}', { status: 403 }) : Response.json({ sha: SHA });
-    if (href === `https://api.github.com/repos/${REPO}/git/trees/${SHA}?recursive=1`) return Response.json({ tree: files.map((f) => ({ type: 'blob', path: f.path, size: f.size || 1000 })) });
-    if (href.startsWith(`https://data.jsdelivr.com/v1/packages/gh/${REPO}@main`)) return Response.json({ files: files.map((f) => ({ name: `/${f.path}`, size: f.size || 1000 })) });
+    if (href === `https://api.github.com/repos/${REPO}/git/trees/${SHA}?recursive=1`) return Response.json({ tree: files.map((f) => ({ type: 'blob', path: f.path, size: f.size || 1000, ...(f.hash ? { sha: f.hash } : {}) })) });
+    if (href.startsWith(`https://data.jsdelivr.com/v1/packages/gh/${REPO}@main`)) return Response.json({ files: files.map((f) => ({ name: `/${f.path}`, size: f.size || 1000, ...(f.hash ? { hash: f.hash } : {}) })) });
     if (href.startsWith(`https://cdn.jsdelivr.net/gh/${REPO}@`)) {
       const path = decodeURIComponent(href.split('@')[1].split('/').slice(1).join('/'));
       const f = files.find((x) => x.path === path);
@@ -136,7 +136,7 @@ test('guessing what a piece is, its title and its month', () => {
   assert.equal(titleFromFile('2026/12/shop-flyer-front.jpg'), 'Shop flyer front');
   assert.equal(titleFromFile('2026/12/Shop In-Store Specials email.html'), 'Shop In-Store Specials email');
   assert.equal(dayForPath('2026/12/a.jpg', '2026-12-21'), '2026-12-21');
-  assert.equal(dayForPath('2027/01/a.jpg', '2026-12-21'), '2027-01-01', 'next month’s campaign counts in its month');
+  assert.equal(dayForPath('2027/01/a.jpg', '2026-12-21'), '2026-12-21', 'next month’s campaign, made now, is this month’s work: never a day to come');
   assert.equal(dayForPath('2026/11/a.jpg', '2026-12-21'), '2026-11-30');
   assert.equal(dayForPath('loose.jpg', '2026-12-21'), '2026-12-21');
   assert.equal(countWords({ strategy: 1, design: 3, duty: 2 }), '1 strategy, 3 designs and 2 tasks done');
@@ -333,6 +333,38 @@ test('a GitHub folder: emails with their pictures inside, files linked by commit
   assert.match((await runGithubSource(s3, {})).error, /can’t find that repository/);
   assert.match(busy.b.db['frontrow.portfolio_sources'].find((x) => x.id === s3.id).last_error, /can’t find/);
   void github;
+});
+
+test('a GitHub folder with copies: one piece each, flyers stay pieces with the email’s preview as cover, names keep their capitals', async () => {
+  const cdnOf = (p) => `https://cdn.jsdelivr.net/gh/${REPO}@main/${p.split('/').map(encodeURIComponent).join('/')}`;
+  const mail = `<html><body><img src="${cdnOf('2027/01/shop-github-images/jan27-shop-logo.png')}"><img src="${cdnOf('2027/01/shop-github-images/jan27-hat.jpg')}">`
+    + `<a href="${cdnOf('2027/01/shop-ga-january-2027-in-store-specials-flyer.pdf')}"><img src="${cdnOf('2027/01/shop-github-images/jan27-flyer-preview.jpg')}"></a></body></html>`;
+  const files = [
+    { path: '2026/12/Shop GA January 2027 In-Store Specials email.html', hash: 'e1', text: mail },
+    { path: '2027/01/Shop GA January 2027 In-Store Specials email.html', hash: 'e1', text: mail },
+    { path: '2027/01/shop-github-images/jan27-shop-logo.png', hash: 'l1', size: 500 }, { path: '2027/01/shop-logo.png', hash: 'l1', size: 500 },
+    { path: '2027/01/shop-github-images/jan27-hat.jpg', hash: 'h1', size: 3000 }, { path: '2027/01/jan27-hat.jpg', hash: 'h1', size: 3000 },
+    { path: '2027/01/shop-github-images/jan27-flyer-preview.jpg', hash: 'p1', size: 2000 },
+    { path: '2027/01/shop-ga-january-2027-in-store-specials-flyer.pdf', hash: 'f1' },
+    { path: '2026/12/shop-logo.png', hash: 'w1' }, { path: '2026/12/shop-logo.webp', hash: 'w1' }
+  ];
+  const { b } = world({ github: fakeGithub({ files }) });
+  const src = (await post('am', { op: 'source', companyId: C.shop, repo: REPO })).body.source;
+  const r = await runGithubSource(src, { now: Date.parse('2026-12-21T17:00:00Z') });
+  assert.deepEqual([r.files, r.added, r.parts, r.copies], [10, 6, 3, 4]);
+  const rows = b.db['frontrow.portfolio_items'];
+  const at = (x) => x.source_ref.split(':')[1];
+  const email = rows.find((x) => x.kind === 'email');
+  assert.equal(at(email), '2027/01/Shop GA January 2027 In-Store Specials email.html', 'the copy in the newest month folder');
+  assert.equal(email.image_url, `https://cdn.jsdelivr.net/gh/${REPO}@${SHA}/2027/01/shop-github-images/jan27-flyer-preview.jpg`, 'the preview, not the logo, is its cover');
+  assert.deepEqual(rows.filter((x) => x.part_of === email.id).map(at).sort(), ['2027/01/shop-github-images/jan27-flyer-preview.jpg', '2027/01/shop-github-images/jan27-hat.jpg', '2027/01/shop-github-images/jan27-shop-logo.png'], 'the copies the email shows');
+  const flyer = rows.find((x) => x.file_type === 'application/pdf');
+  assert.deepEqual([flyer.part_of || null, flyer.kind, flyer.title, flyer.image_url.endsWith('/jan27-flyer-preview.jpg'), flyer.done_on], [null, 'print', 'Shop GA January 2027 In-Store Specials flyer', true, '2026-12-21']);
+  assert.deepEqual(rows.filter((x) => !x.part_of && x.kind === 'design').map((x) => [at(x), x.title]), [['2026/12/shop-logo.png', 'Shop logo']]);
+  assert.ok(rows.every((x) => x.done_on === '2026-12-21'), 'nothing dated in January yet');
+  // A new copy of something already in, and nothing new: still nothing to add.
+  files.push({ path: '2027/02/jan27-hat.jpg', hash: 'h1', size: 3000 });
+  assert.deepEqual([(await runGithubSource(src, {})).added, rows.length], [0, 6]);
 });
 
 test('Mondays: auto-publishing accounts publish and email; the others’ teams are reminded', async () => {

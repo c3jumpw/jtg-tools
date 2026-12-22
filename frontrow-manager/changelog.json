@@ -1577,6 +1577,17 @@
       "announce": true,
       "title": "Every CRM account has a Frontrow page",
       "summary": "An account with no Branch set in ClickUp used to be skipped by the sync, so it had no page. It now goes under MKC until a Branch is set, and the daily job makes sure every CRM account has a Frontrow account, so every account has a Portfolio even before anyone at the client is invited."
+    },
+    {
+      "id": "github-copies",
+      "date": "2026-12-22",
+      "version": "3.68",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "GitHub folders bring each piece in once",
+      "summary": "Check for New Work now treats a file kept in two places as one piece, keeps a flyer an email links to as its own piece (with the email’s preview picture as its cover), gives an email its hero or preview picture as its cover instead of the logo, and keeps the capitals from the folder’s own names in titles. Work filed under next month’s folder now counts in the month it was made."
     }
   ]
 }
