@@ -1611,6 +1611,18 @@
       "announce": false,
       "title": "Every account gets its own repository, and visuals saved there find their piece",
       "summary": "An account that brings its own GitHub repository (like AmChar) now also gets its own private one, for what the team makes. When a piece asks for a visual, the Work task gives a file name: a picture saved in the account’s repository under that name goes onto the piece by itself at the next check, and the task is marked done."
+    },
+    {
+      "id": "one-way-to-record",
+      "date": "2026-12-22",
+      "version": "3.71",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": false,
+      "title": "One way for every assistant to record, change and read activities",
+      "summary": "Tasks, reminders, hand-offs, events, trips and notes an assistant hears about are now recorded in MKC Core first, through one call, and the briefs read from the same place. Tasks and reminders show in My Work straight away. Each entry keeps who recorded it and where it came from, so the same thing is never recorded twice.",
+      "details": ["An assistant sees and changes only what the person it acts for can.", "Events and trips are kept in Core now; they show on a screen when the Google Calendar sync arrives."]
     }
   ]
 }

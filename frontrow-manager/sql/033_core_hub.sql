@@ -15,7 +15,8 @@
 --   event, trip, note         core.events (new): things that happen rather than get done
 --
 -- Who sees an entry is always its space's rule (lib/work.js canSeeSpace). "Only
--- the owner" is a members-only space of their own, made the first time.
+-- the owner" is a members-only space of their own, made the first time (for
+-- MK, his assistants Pia and Sloane are on it too: MK, Dec 22).
 -- Any assistant may record into any space, like a mail slot; it reads and
 -- changes only what it may see: its own desk, what it recorded, what it is
 -- assigned, the open spaces and spaces it is a member of. An assistant with
@@ -67,6 +68,8 @@ create table if not exists core.events (
   place              text check (char_length(place) <= 300),
   link               text check (link is null or link ~ '^https://'),
   guests             jsonb not null default '[]'::jsonb,
+  -- What it is, e.g. birthday, accounting, public-event: can decide its Google calendar (sql/034).
+  tags               text[] not null default '{}',
   owner_person_id    uuid references core.people (id) on delete set null,
   client_company_id  uuid references frontrow.companies (id) on delete set null,
   parent_id          uuid references core.events (id) on delete set null,
@@ -301,7 +304,7 @@ language sql stable set search_path = '' as $$
     'until', case when e.kind = 'note' then null when e.all_day then nullif(core.hub_say(e.ends_at - interval '1 day', false), core.hub_say(e.starts_at, false)) else core.hub_say(e.ends_at, true) end,
     'day', (e.starts_at at time zone 'America/New_York')::date, 'remind', core.hub_say(e.remind_at, true),
     'cancelled', nullif(e.status = 'cancelled', false), 'place', e.place, 'link', e.link,
-    'guests', nullif(e.guests, '[]'::jsonb), 'part_of', e.parent_id,
+    'guests', nullif(e.guests, '[]'::jsonb), 'labels', nullif(to_jsonb(e.tags), '[]'::jsonb), 'part_of', e.parent_id,
     'space', coalesce(h.key, s.slug), 'personal', nullif(s.members_only, false),
     'client', (select c.name from frontrow.companies c where c.id = e.client_company_id),
     'owner', (select q.full_name from core.people q where q.id = e.owner_person_id),
@@ -330,6 +333,11 @@ begin
   select split_part(full_name, ' ', 1) into nm from core.people where id = p_person;
   insert into core.work_spaces (slug, name, private, members_only, sort) values (sl, 'Private · ' || coalesce(nm, 'mine'), true, true, 90) returning id into sid;
   insert into core.work_space_members (space_id, person_id) values (sid, p_person);
+  -- MK's assistants always know what is on his plate (they see it; only the ones acting for him change it).
+  if p_person = core.hub_mk() then
+    insert into core.work_space_members (space_id, person_id)
+    select sid, a.person_id from core.agents a where a.code in ('pa', 'ea') and a.status <> 'retired' and a.person_id is not null on conflict do nothing;
+  end if;
   insert into core.work_projects (space_id, name, kind, statuses, description, sort) values (sid, 'To Dos', 'tasks', '[]'::jsonb, '', 0) returning id into pid;
   update core.work_projects set statuses = core.office_statuses(pid) where id = pid;
   return sid;
@@ -397,7 +405,7 @@ create or replace function core.hub_record(
   p_client   text default null,       -- a client account it is about
   p_source   text default null,       -- where it came from: duet, fathom, gmail, scan… (default: p_by)
   p_ref      text default null,       -- its id there; the same one is never recorded twice
-  p_visible  text default 'space',    -- space | owner
+  p_visible  text default 'space',    -- space | owner (them and their own assistants)
   p_place    text default null,
   p_link     text default null,
   p_guests   text[] default null,     -- emails, for an event
@@ -461,10 +469,10 @@ begin
     sid := core.hub_space(p_space, company, o.person_id, p_visible);
     select e.id into nid from core.events e where ref is null and e.space_id = sid and e.title = t and e.starts_at = w.at and e.status = 'on' and ty <> 'note' limit 1;
     if nid is not null then return core.hub_json(nid) || jsonb_build_object('already', true); end if;
-    insert into core.events (space_id, kind, title, notes, starts_at, ends_at, all_day, remind_at, place, link, guests, owner_person_id,
+    insert into core.events (space_id, kind, title, notes, starts_at, ends_at, all_day, remind_at, place, link, guests, tags, owner_person_id,
                              client_company_id, parent_id, recorded_by, came_from, came_ref, created_by)
     values (sid, ty, t, left(coalesce(p_notes, ''), 20000), w.at, ends, allday, r.at, nullif(left(trim(coalesce(p_place, '')), 300), ''), nullif(trim(coalesce(p_link, '')), ''),
-            coalesce((select jsonb_agg(jsonb_build_object('email', lower(trim(g)))) from unnest(p_guests) g where trim(g) <> ''), '[]'::jsonb),
+            coalesce((select jsonb_agg(jsonb_build_object('email', lower(trim(g)))) from unnest(p_guests) g where trim(g) <> ''), '[]'::jsonb), core.office_labels(p_tags),
             o.person_id, company, p_parent, a.code, src, ref, case when a.is_agent then null else a.person_id end)
     returning id into nid;
     perform core.hub_audit(p_by, 'hub.record', 'event', nid, jsonb_build_object('type', ty, 'from', src));

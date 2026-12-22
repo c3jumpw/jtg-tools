@@ -133,6 +133,9 @@ export const DATA = {
       ['core.work_checklist, core.work_comments, core.work_links, core.work_time_entries', 'Checklists, comments, links (to records, clients, other items) and time tracked.'],
       ['core.work_lineup', 'Each person’s line-up for the day (My Work).'],
       ['core.calendar_feeds', 'Private calendar links (only their fingerprints).'],
+      ['core.events', 'Events, trips and dated notes, seen by whoever sees their space. Tasks and reminders are core.work_items (remind_at, and who recorded it and where it came from).'],
+      ['core.calendar_links', 'Which Google Calendar entry is which event or Work item, so neither is made twice.'],
+      ['core.hub_places', 'The space names tools use when they record something (personal, mkc, mco, jtg, uny) and the list its tasks go to. The assistants record, change and read through core.hub_record, hub_update, hub_find and hub_brief (server key only).'],
       ['core.office_places', 'Where the office desk’s places are in the Work space.'],
       ['core.space_imports, core.space_import_items', 'ClickUp spaces brought into Work: where each import is up to and its counts, and for each item how it was when it came in, so edits made in MKC Core are kept. core.work_assigned is a view of each person’s assigned items.']
     ] },
@@ -146,7 +149,7 @@ export const DATA = {
       ['core.email_senders', 'MKC’s Resend accounts (A, B, C…) and the sending domains in each; their keys are Vercel settings, never here.']
     ] },
     { title: 'Digital team', tables: [
-      ['core.agents, core.agent_activity', 'The assistants and what they did.'],
+      ['core.agents, core.agent_activity', 'The assistants, who each one acts for, and what they did.'],
       ['core.agent_files, core.agent_file_versions', 'Their files and every version (the files themselves are in the agent-files bucket).']
     ] }
   ]
