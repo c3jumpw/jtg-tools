@@ -93,13 +93,13 @@ export function titleFromFile(path) {
   return clean(t, 160) || 'Untitled';
 }
 
-/** The day a file found today counts for: its folder's month (…/2026/12/…) if it has one, else today. */
+/** The day a file found today counts for: its folder's month (…/2026/12/…) if that month is over, else today.
+ *  Never a day still to come: next month's campaign, made this month, is this month's work. */
 export function dayForPath(path, today) {
   const m = /(?:^|\/)(20\d\d)\/(0[1-9]|1[0-2])(?:\/|$)/.exec(String(path || ''));
   if (!m) return today;
-  const start = `${m[1]}-${m[2]}-01`;
   const last = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).toISOString().slice(0, 10);
-  return today < start ? start : today > last ? last : today;
+  return today > last ? last : today;
 }
 
 /* ---------- reading ---------- */
@@ -515,14 +515,14 @@ export async function githubFiles(repo, branch, { env = process.env, fetchImpl =
     const t = await fetchImpl(`https://api.github.com/repos/${repo}/git/trees/${sha}?recursive=1`, { headers });
     if (!t.ok) throw new Error(`GitHub ${t.status} listing the folder.`);
     const tree = await t.json();
-    return { sha, files: (tree.tree || []).filter((x) => x.type === 'blob').map((x) => ({ path: x.path, size: Number(x.size) || 0 })) };
+    return { sha, files: (tree.tree || []).filter((x) => x.type === 'blob').map((x) => ({ path: x.path, size: Number(x.size) || 0, hash: x.sha || null })) };
   }
   if (c.status === 404) throw new Error('GitHub can’t find that repository or branch. It must be public.');
   // Rate limited (GitHub allows 60 calls an hour without a key): ask jsDelivr, which mirrors public repositories.
   const r = await fetchImpl(`https://data.jsdelivr.com/v1/packages/gh/${repo}@${encodeURIComponent(branch)}?structure=flat`);
   if (!r.ok) throw new Error(`GitHub ${c.status} and jsDelivr ${r.status}: try again later.`);
   const d = await r.json();
-  return { sha: branch, files: (d.files || []).map((f) => ({ path: String(f.name || '').replace(/^\//, ''), size: Number(f.size) || 0 })) };
+  return { sha: branch, files: (d.files || []).map((f) => ({ path: String(f.name || '').replace(/^\//, ''), size: Number(f.size) || 0, hash: f.hash || null })) };
 }
 
 /** The repository's pictures an email uses, by path. */
@@ -535,56 +535,116 @@ function pathsInEmail(html, repo) {
   return [...new Set(out)];
 }
 
-/** Brings new files of a GitHub folder in as drafts. Files seen before are left alone, whatever was done with them. */
+/** A month folder's key (2027/01 → "2027-01"), for choosing between copies. */
+const monthKey = (path) => { const m = /(?:^|\/)(20\d\d)\/(0[1-9]|1[0-2])(?:\/|$)/.exec(path); return m ? `${m[1]}-${m[2]}` : ''; };
+/** Of several copies of one file, the one to keep: the newest month folder, then the shortest path. */
+const keeperOf = (copies) => [...copies].sort((a, b) => monthKey(b.path).localeCompare(monthKey(a.path)) || a.path.length - b.path.length || a.path.localeCompare(b.path))[0];
+const COVER_WORDS = /hero|banner|header|preview|cover|feature/i;
+const extOf = (path) => (path.split('.').pop() || '').toLowerCase();
+const nameOf = (path) => path.split('/').pop();
+
+/** Capitals from the folder's own names ("AmChar GA …") for titles made from lower-case file names ("amchar-ga-…"). */
+function casingFrom(paths) {
+  const known = new Map();
+  const joined = new Map(); // "in store" → "In-Store"
+  for (const p of paths) {
+    const name = nameOf(p).replace(/\.[a-z0-9]{2,5}$/i, '');
+    if (!/[A-Z]/.test(name)) continue;
+    for (const w of name.split(/[^A-Za-z0-9-]+/)) {
+      if (/^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$/.test(w) && /[A-Z]/.test(w)) joined.set(w.toLowerCase().replace(/-/g, ' '), w);
+      for (const part of w.split('-')) if (/[A-Z]/.test(part) && /[a-z]/i.test(part) && !known.has(part.toLowerCase())) known.set(part.toLowerCase(), part);
+    }
+  }
+  return (title, path) => {
+    const name = nameOf(path).replace(/\.[a-z0-9]{2,5}$/i, '');
+    if (/[A-Z\s]/.test(name)) return title; // the file was named with care: leave it
+    let t = ` ${title} `;
+    for (const [words, as] of joined) t = t.replace(new RegExp(` ${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `, 'gi'), ` ${as} `);
+    t = t.trim().split(' ').map((w) => (w.includes('-') ? w : known.get(w.toLowerCase()) || w)).join(' ');
+    return t[0].toUpperCase() + t.slice(1);
+  };
+}
+
+/** Brings new files of a GitHub folder in as drafts. Files seen before are left alone, whatever was done with them.
+ *  A file kept in two places (the same bytes) is one piece. Pictures an email shows go inside it; a flyer (PDF)
+ *  or video it links to stays a piece of its own, with the email's preview picture as its cover. */
 export async function runGithubSource(source, { db = DB, env = process.env, fetchImpl = fetch, now = Date.now(), max = 300 } = {}) {
-  const counts = { files: 0, added: 0, parts: 0 };
+  const counts = { files: 0, added: 0, parts: 0, copies: 0 };
   try {
     const { sha, files } = await githubFiles(source.repo, source.branch, { env, fetchImpl });
     const prefix = source.path ? `${source.path}/` : '';
     const skip = (source.skip || []).map((s) => `${s.replace(/\/+$/, '')}/`);
     const media = files.filter((f) => {
-      const ext = (f.path.split('.').pop() || '').toLowerCase();
-      const name = f.path.split('/').pop().toLowerCase();
+      const ext = extOf(f.path);
+      const name = nameOf(f.path).toLowerCase();
       return MEDIA[ext] && (!prefix || f.path.startsWith(prefix)) && !skip.some((s) => f.path.startsWith(s) || f.path === s.slice(0, -1))
         && name !== 'index.html' && !(ext !== 'mp4' && f.size > 25 * 1024 * 1024) && !(ext === 'mp4' && f.size > 20 * 1024 * 1024);
     });
     counts.files = media.length;
     const ref = (path) => `${source.repo}:${path}`;
     const have = new Map((await selectAll(db, 'frontrow', 'portfolio_items', `select=id,source_ref,status&company_id=eq.${source.company_id}&source=eq.github&order=id.asc`, { max: 50000 })).map((r) => [r.source_ref, r]));
-    const fresh = media.filter((f) => !have.has(ref(f.path))).slice(0, max);
+    const size = new Map(media.map((f) => [f.path, f.size]));
+    // Copies: one piece per file's bytes. A copy already brought in settles the rest.
+    const groups = new Map();
+    for (const f of media) { const k = f.hash ? `hash|${f.hash}` : `path|${f.path}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
+    const fresh = [...groups.values()].filter((g) => !g.some((f) => have.has(ref(f.path))));
+    const kind = (f) => MEDIA[extOf(f.path)];
     const today = nyDay(now);
-    // Emails first, so their pictures can become their parts.
-    const emails = fresh.filter((f) => MEDIA[f.path.split('.').pop().toLowerCase()] === 'text/html');
-    const partOf = new Map();
+    // Emails first, so their pictures can go inside them.
+    const emailGroups = fresh.filter((g) => kind(g[0]) === 'text/html').slice(0, max);
+    const emails = emailGroups.map(keeperOf);
+    counts.copies += emailGroups.reduce((n, g) => n + g.length - 1, 0);
+    const shows = new Map(); // email path → paths it uses, in order
+    const partOf = new Map(); // picture path → email path
     for (const e of emails.slice(0, 40)) {
       try {
         const res = await fetchImpl(cdn(source.repo, sha, e.path));
-        if (res.ok) for (const p of pathsInEmail((await res.text()).slice(0, 2_000_000), source.repo)) if (!partOf.has(p)) partOf.set(p, e.path);
+        if (!res.ok) continue;
+        const used = pathsInEmail((await res.text()).slice(0, 2_000_000), source.repo).filter((p) => size.has(p));
+        shows.set(e.path, used);
+        for (const p of used) if (IMAGE_TYPES.includes(MEDIA[extOf(p)]) && !partOf.has(p)) partOf.set(p, e.path);
       } catch (err) { console.error('portfolio email read failed', e.path, err && err.message); }
     }
-    const row = (f) => {
-      const ext = f.path.split('.').pop().toLowerCase();
-      const type = MEDIA[ext];
+    const pictures = (emailPath) => (shows.get(emailPath) || []).filter((p) => IMAGE_TYPES.includes(MEDIA[extOf(p)]));
+    // An email's cover: its hero or preview picture, else its biggest one that isn't a logo.
+    const coverOf = (emailPath) => {
+      const pics = pictures(emailPath);
+      return pics.find((p) => COVER_WORDS.test(nameOf(p))) || [...pics].filter((p) => !/logo|icon/i.test(nameOf(p))).sort((a, b) => size.get(b) - size.get(a))[0] || pics[0] || null;
+    };
+    // A flyer or video an email links to: the email's preview picture is its cover (else the email's own cover).
+    const linkedCover = new Map();
+    for (const e of emails) for (const p of shows.get(e.path) || []) if (!IMAGE_TYPES.includes(MEDIA[extOf(p)]) && !linkedCover.has(p)) {
+      const preview = pictures(e.path).find((x) => /preview|cover|thumb/i.test(nameOf(x))) || coverOf(e.path);
+      if (preview) linkedCover.set(p, preview);
+    }
+    const titled = casingFrom(media.map((f) => f.path));
+    const row = (f, extra = {}) => {
+      const type = MEDIA[extOf(f.path)];
       const image = IMAGE_TYPES.includes(type);
-      const firstPicture = type === 'text/html' ? [...partOf].find(([, owner]) => owner === f.path) : null;
+      const cover = type === 'text/html' ? coverOf(f.path) : linkedCover.get(f.path) || null;
       return {
         company_id: source.company_id, status: 'draft', source: 'github', source_ref: ref(f.path),
-        kind: guessKind(f.path.split('/').pop(), { ext, fallback: 'design' }), title: titleFromFile(f.path), done_on: dayForPath(f.path, today),
-        image_url: image ? cdn(source.repo, sha, f.path) : firstPicture ? cdn(source.repo, sha, firstPicture[0]) : null,
-        file_url: image ? null : cdn(source.repo, sha, f.path), file_type: image ? null : type
+        kind: guessKind(nameOf(f.path), { ext: extOf(f.path), fallback: 'design' }), title: clean(titled(titleFromFile(f.path), f.path), 160) || 'Untitled', done_on: dayForPath(f.path, today),
+        image_url: image ? cdn(source.repo, sha, f.path) : cover ? cdn(source.repo, sha, cover) : null,
+        file_url: image ? null : cdn(source.repo, sha, f.path), file_type: image ? null : type, ...extra
       };
     };
     const savedEmails = [];
-    for (let i = 0; i < emails.length; i += 100) savedEmails.push(...(await db.insert('frontrow', 'portfolio_items', emails.slice(i, i + 100).map(row)) || []));
+    for (let i = 0; i < emails.length; i += 100) savedEmails.push(...(await db.insert('frontrow', 'portfolio_items', emails.slice(i, i + 100).map((f) => row(f))) || []));
     const emailId = new Map([...savedEmails.map((s) => [s.source_ref, s.id]), ...[...have].map(([k, v]) => [k, v.id])]);
-    const others = fresh.filter((f) => !emails.includes(f)).map((f) => {
-      const owner = partOf.get(f.path);
+    const others = [];
+    for (const g of fresh.filter((x) => kind(x[0]) !== 'text/html').slice(0, Math.max(0, max - emails.length))) {
+      // Keep the copy an email shows, if one does: that is the one the client saw.
+      const shown = g.find((f) => partOf.has(f.path));
+      const keep = shown || keeperOf(g);
+      counts.copies += g.length - 1;
+      const owner = shown && partOf.get(shown.path);
       const id = owner && emailId.get(ref(owner));
       if (id) counts.parts++;
-      return { ...row(f), ...(id ? { part_of: id, status: (have.get(ref(owner)) || {}).status || 'draft' } : {}) };
-    });
+      others.push(row(keep, id ? { part_of: id, status: (have.get(ref(owner)) || {}).status || 'draft' } : {}));
+    }
     for (let i = 0; i < others.length; i += 100) await db.insert('frontrow', 'portfolio_items', others.slice(i, i + 100));
-    counts.added = fresh.length;
+    counts.added = emails.length + others.length;
     await db.patch('frontrow', 'portfolio_sources', `id=eq.${source.id}`, { last_run_at: new Date(now).toISOString(), last_sha: String(sha).slice(0, 100), last_counts: counts, last_error: null });
     return { id: source.id, ...counts };
   } catch (e) {
