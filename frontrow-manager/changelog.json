@@ -1600,6 +1600,17 @@
       "title": "Each account’s own repository, and Needs a Visual",
       "summary": "Each active account gets its own private GitHub repository for its work and media: files put in it come into the account’s Portfolio as drafts each morning, copied into MKC Core’s private storage. Managers can create one from Where Work Comes From; an account can bring its own instead. A folder inside a month folder now comes in as one project with its pictures inside, and a video’s poster picture is its cover. And a piece with no picture can ask the creative assistant for one: Needs a Visual makes them a Work task, marked done when the picture is saved on the piece.",
       "details": ["The daily job creates a few repositories a day once GITHUB_REPOS_TOKEN is set in Vercel (Admin Console › Keys & Domains says how).", "Airpark’s brand files now come in with AmChar’s."]
+    },
+    {
+      "id": "visuals-in-repo",
+      "date": "2026-12-22",
+      "version": "3.70",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Every account gets its own repository, and visuals saved there find their piece",
+      "summary": "An account that brings its own GitHub repository (like AmChar) now also gets its own private one, for what the team makes. When a piece asks for a visual, the Work task gives a file name: a picture saved in the account’s repository under that name goes onto the piece by itself at the next check, and the task is marked done."
     }
   ]
 }

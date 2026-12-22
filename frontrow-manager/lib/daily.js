@@ -27,8 +27,9 @@ import { ensureCompanies } from './sync.js';
  *              due today (lib/work-reminders.js); off until switched on
  *   accounts   every CRM account has a Frontrow account, so every account
  *              has a page and a portfolio (lib/sync.js ensureCompanies)
- *   repos      with GITHUB_REPOS_TOKEN set, each active account with no
- *              GitHub folder gets its own private repository, a few a day
+ *   repos      with GITHUB_REPOS_TOKEN set, each active account without
+ *              one gets its own private repository (even one that brings
+ *              its own), up to 20 a day
  *              (lib/portfolio-github.js ensureRepos)
  *   portfolio  drafts from finished Work, the assistants' files and GitHub
  *              folders; on Mondays, publishing or a reminder to publish; the
@@ -144,7 +145,7 @@ export async function runDaily({ db = DB, env = process.env, now = Date.now(), f
   if (today.day === s.report_day) await step('reports', () => startReportDrafts({ db, env, now, fetchImpl }));
   if (s.work_reminders) await step('work', () => sendWorkReminders({ db, env, now }));
   await step('accounts', () => ensureCompanies({ db, env }));
-  await step('repos', () => ensureRepos({ db, env, fetchImpl, now }));
+  await step('repos', () => ensureRepos({ db, env, fetchImpl, now, deadline: Date.now() + 45_000 }));
   // Before the digests would be ideal, but they run first for their own day: this week's pieces reach next week's summary.
   await step('portfolio', () => portfolioDaily({ db, env, now, fetchImpl, deadline: Date.now() + 90_000 }));
   // A second comment pass each morning, after the emails, so ClickUp comments the

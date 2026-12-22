@@ -1,6 +1,7 @@
 import { select, insert, patch, json, clean } from './core.js';
 import { selectAll } from './paging.js';
 import { BUCKET, STORAGE, nyDay } from './portfolio-view.js';
+import { visualOf, finishVisualTask } from './portfolio-visual.js';
 
 /* Frontrow Manager — portfolio pieces from GitHub, and each account's own repository.
  *
@@ -13,17 +14,19 @@ import { BUCKET, STORAGE, nyDay } from './portfolio-view.js';
  *   - a folder inside a month folder (2027/01/spring-menu/) is one project,
  *     its pictures inside it;
  *   - "intro.mp4" with "intro-poster.jpg": the poster is the video's cover;
- *   - the same bytes in two places are one piece.
+ *   - the same bytes in two places are one piece;
+ *   - a picture named "…-visual-<8 characters of a piece's id>" is the visual
+ *     that piece asked for (lib/portfolio-visual.js): it goes onto the piece.
  * Public repositories are linked through jsDelivr. Private ones are copied
  * into the private bucket "portfolio", a few at a time, and shown through
  * signed links.
  *
  * MK, Dec 22, 2026: every account gets a private repository in c3jumpw for
- * its work and media (storage, filing, backups), set up for current and new
- * accounts; an account can instead connect a repository of its own (AmChar's
- * mkamchar/amchar-media). With GITHUB_REPOS_TOKEN set, the daily job creates
- * one for each active account with no GitHub folder, and managers can create
- * one from the account's Portfolio tab. Core only ever writes to a repository
+ * its work and media (storage, filing, backups, the team's visuals), set up
+ * for current and new accounts, even one that also brings a repository of its
+ * own (AmChar's mkamchar/amchar-media). With GITHUB_REPOS_TOKEN set, the daily
+ * job creates one for each active account without one, and managers can
+ * create one from the account's Portfolio tab. Core only ever writes to a repository
  * it has just created (its README); everything else is read.
  */
 
@@ -199,11 +202,13 @@ export async function runGithubSource(source, { db = DB, env = process.env, fetc
     counts.files = media.length;
     const ref = (path) => `${source.repo}:${path}`;
     const have = new Map((await selectAll(db, 'frontrow', 'portfolio_items', `select=id,source_ref,status,image_path&company_id=eq.${source.company_id}&source=eq.github&order=id.asc`, { max: 50000 })).map((r) => [r.source_ref, r]));
+    // Visuals already put on their pieces.
+    const seen = new Set((await selectAll(db, 'frontrow', 'portfolio_items', `select=id,visual_ref&company_id=eq.${source.company_id}&visual_ref=not.is.null&order=id.asc`, { max: 50000 })).map((r) => r.visual_ref));
     const size = new Map(media.map((f) => [f.path, f.size]));
     // Copies: one piece per file's bytes. A copy already brought in settles the rest.
     const byBytes = new Map();
     for (const f of media) { const k = f.hash ? `hash|${f.hash}` : `path|${f.path}`; if (!byBytes.has(k)) byBytes.set(k, []); byBytes.get(k).push(f); }
-    const fresh = [...byBytes.values()].filter((g) => !g.some((f) => have.has(ref(f.path))));
+    let fresh = [...byBytes.values()].filter((g) => !g.some((f) => have.has(ref(f.path)) || seen.has(ref(f.path))));
     const today = nyDay(now);
     const read = async (path) => {
       if (priv) return githubRaw(source.repo, sha, path, { env, fetchImpl });
@@ -211,6 +216,25 @@ export async function runGithubSource(source, { db = DB, env = process.env, fetc
       if (!res.ok) throw new Error(`jsDelivr ${res.status} reading ${path}`);
       return new Uint8Array(await res.arrayBuffer());
     };
+
+    // Visuals someone asked for: onto their pieces, the ask answered and its task done. One picture per ask.
+    if (fresh.some((g) => g.some((f) => isPicture(f.path) && visualOf(f.path)))) {
+      const asked = new Map((await db.select('frontrow', 'portfolio_items', `select=id,visual_item_id&company_id=eq.${source.company_id}&needs_visual=eq.true&limit=500`) || []).map((w) => [String(w.id).slice(0, 8).toLowerCase(), w]));
+      const rest = [];
+      for (const g of fresh) {
+        const f = g.find((x) => isPicture(x.path) && asked.has(visualOf(x.path)));
+        if (!f) { rest.push(g); continue; }
+        const piece = asked.get(visualOf(f.path));
+        asked.delete(visualOf(f.path));
+        try {
+          const pic = priv ? { image_path: await copyIn(source.company_id, f.path, await read(f.path), storage), image_url: null } : { image_url: cdn(source.repo, sha, f.path), image_path: null };
+          await db.patch('frontrow', 'portfolio_items', `id=eq.${piece.id}`, { ...pic, needs_visual: false, visual_ref: ref(f.path) });
+          if (piece.visual_item_id) await finishVisualTask(piece.visual_item_id, db);
+          counts.visuals = (counts.visuals || 0) + 1;
+        } catch (err) { console.error('portfolio visual failed', f.path, err && err.message); } // tried again next run
+      }
+      fresh = rest;
+    }
 
     // Emails first: the pictures they show go inside them.
     const emails = fresh.filter((g) => typeOf(g[0].path) === 'text/html').slice(0, max).map((g) => { counts.copies += g.length - 1; return keeperOf(g); });
@@ -431,13 +455,13 @@ export async function createRepo(company, { db = DB, env = process.env, fetchImp
   return { source, created: made.fresh };
 }
 
-/** The daily job: a private repository for each active account (not a demo) with no GitHub folder yet, a few a day. */
-export async function ensureRepos({ db = DB, env = process.env, fetchImpl = fetch, now = Date.now(), max = 5 } = {}) {
+/** The daily job: a private repository for each active account (not a demo) without one of ours yet, `max` a run. */
+export async function ensureRepos({ db = DB, env = process.env, fetchImpl = fetch, now = Date.now(), max = 20, deadline = Infinity } = {}) {
   if (!canCreateRepos(env)) return { skipped: 'GITHUB_REPOS_TOKEN is not set.' };
   let companies; let sources;
   try {
     companies = await db.select('frontrow', 'companies', 'select=id,name,active,demo&demo=eq.false&active=eq.true&order=name.asc') || [];
-    sources = await db.select('frontrow', 'portfolio_sources', 'select=company_id&limit=20000') || [];
+    sources = await db.select('frontrow', 'portfolio_sources', 'select=company_id&managed=eq.true&limit=20000') || [];
   } catch { return { skipped: 'sql/031 is not applied.' }; }
   const has = new Set(sources.map((s) => s.company_id));
   const out = { created: 0, connected: 0, errors: 0, waiting: 0 };
@@ -446,7 +470,10 @@ export async function ensureRepos({ db = DB, env = process.env, fetchImpl = fetc
   const me = await fetchImpl(`${GH}/user`, { headers: headers(String(env.GITHUB_REPOS_TOKEN).trim()) });
   if (!me.ok) return { ...out, waiting: todo.length, error: `GitHub didn’t accept GITHUB_REPOS_TOKEN (${me.status}).` };
   const owner = String((await me.json()).login || '');
+  let tried = 0;
   for (const c of todo.slice(0, max)) {
+    if (Date.now() > deadline) break;
+    tried++;
     try { const r = await createRepo(c, { db, env, fetchImpl, now, owner }); if (r.created) out.created++; else out.connected++; }
     catch (e) {
       out.errors++;
@@ -456,6 +483,6 @@ export async function ensureRepos({ db = DB, env = process.env, fetchImpl = fetc
       console.error('portfolio repo failed', c.id, why);
     }
   }
-  out.waiting = Math.max(0, todo.length - max);
+  out.waiting = Math.max(0, todo.length - tried);
   return out;
 }

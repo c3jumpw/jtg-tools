@@ -8,6 +8,7 @@ import { fakeBackend, install, call, seedOrganizations, ORG_IDS } from './fake-p
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
 const { guessKind, titleFromFile, dayForPath, captureWork, captureAssistantFiles, runGithubSource, weeklyPass, recapPass } = await import('../lib/portfolio.js');
 const { ensureRepos, repoNameFor } = await import('../lib/portfolio-github.js');
+const { visualFileName } = await import('../lib/portfolio-visual.js');
 const { monthsOf, countWords, clientPortfolio } = await import('../lib/portfolio-view.js');
 const { ensureCompanies } = await import('../lib/sync.js');
 const { sendDigests } = await import('../lib/daily.js');
@@ -463,13 +464,15 @@ test('each account’s own private repository: made once, its files copied into 
   try {
     assert.equal((await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('mgr') })).body.repos.canCreate, true);
     assert.equal((await send(`/api/portfolio?companyId=${C.shop}`, { cookie: as('am') })).body.repos.canCreate, false, 'account managers don’t create repositories');
-    // The daily job: one for each active account with no folder; a name someone else has is skipped.
+    // The daily job: one for each active account without one of ours, even one that brings its own; a name someone else has is skipped.
+    b.db['frontrow.portfolio_sources'].push({ id: 'eeeeeeee-0000-4000-8000-0000000000e1', company_id: C.auto, kind: 'github', repo: 'their-own/media', branch: 'main', path: '', skip: [], private: false, managed: false, created_at: new Date().toISOString() });
     const made = await ensureRepos({ now: Date.parse('2026-12-21T17:00:00Z') });
     assert.deepEqual([made.created, made.errors], [3, 0]);
     assert.deepEqual(host.made.map((m) => [m.name, m.private]).sort(), [['client-auto-co', true], ['client-other-co-2', true], ['client-sample-shop', true]]);
     assert.match(host.readmes.get('sample-owner/client-sample-shop'), /# Sample Shop: work and media[\s\S]*2026\/12\//);
     const sources = b.db['frontrow.portfolio_sources'];
-    assert.ok(sources.every((x) => x.private && x.managed && x.branch === 'main'));
+    assert.ok(sources.filter((x) => x.repo !== 'their-own/media').every((x) => x.private && x.managed && x.branch === 'main'));
+    assert.equal(sources.filter((x) => x.company_id === C.auto).length, 2, 'its own and ours');
     assert.deepEqual((await ensureRepos({})).created, 0, 'never twice');
     assert.equal((await post('mgr', { op: 'repo', companyId: C.shop })).status, 409, 'it has one');
     // Files land in it; the first run copies what fits, the next the rest.
@@ -543,6 +546,37 @@ test('needs a visual: a Work task on the creative assistant’s desk, done when 
   const none = await post('am', { op: 'visual', companyId: C.shop, id: audit.id, on: true });
   assert.equal(none.status, 409);
   assert.match(none.body.error, /Office/);
+});
+
+test('a visual saved in the account’s repository goes onto the piece that asked for it', async () => {
+  const IRIS = 'aaaaaaaa-0000-4000-8000-0000000000a1';
+  const DESK = 'ffffffff-0000-4000-8000-0000000000d1';
+  const host = fakeGithubHost({ [REPO]: { private: false, files: [{ path: '2026/12/photo.jpg' }] } });
+  const { b } = world({ github: host, extra: {
+    'core.work_projects': [{ id: DESK, space_id: S.open, name: 'Staff · Iris (creative)', kind: 'tasks', statuses: [], fields: [], sort: 2, archived: false, client_company_id: null }],
+    'core.agents': [{ id: 'dddddddd-0000-4000-8000-000000000001', code: 'creative', name: 'Iris', team: 'digital', status: 'active', person_id: IRIS }],
+    'core.office_places': [{ key: 'home:creative', project_id: DESK }]
+  } });
+  b.db['core.people'].push({ id: IRIS, email: 'iris@mkc.test', full_name: 'Iris', active: true });
+  b.db['frontrow.portfolio_sources'].push({ id: 'eeeeeeee-0000-4000-8000-0000000000e2', company_id: C.shop, kind: 'github', repo: REPO, branch: 'main', path: '', skip: [], private: false, managed: true, created_at: new Date().toISOString() });
+  const src = b.db['frontrow.portfolio_sources'][b.db['frontrow.portfolio_sources'].length - 1];
+  await runGithubSource(src, { now: Date.parse('2026-12-21T17:00:00Z') });
+  const plan = (await post('am', { op: 'save', companyId: C.shop, kind: 'strategy', title: '2027 Growth Strategy', doneOn: '2026-12-15' })).body.piece;
+  const asked = (await post('am', { op: 'visual', companyId: C.shop, id: plan.id, on: true })).body;
+  const task = b.db['core.work_items'].find((x) => x.id === asked.item);
+  const name = visualFileName(plan);
+  assert.equal(name, `2027-growth-strategy-visual-${plan.id.slice(0, 8)}`);
+  assert.ok(task.body.includes(`repository (${REPO}) as visuals/${name}.png`), 'the task says where to save it');
+  // Iris saves it in the repository; a picture named for no piece is just a piece.
+  host.repos[REPO].files.push({ path: `visuals/${name}.png` }, { path: 'visuals/old-visual-deadbeef.png' });
+  const r = await runGithubSource(src, { now: Date.parse('2026-12-22T17:00:00Z') });
+  assert.deepEqual([r.visuals, r.added], [1, 1]);
+  const row = b.db['frontrow.portfolio_items'].find((x) => x.id === plan.id);
+  assert.deepEqual([row.image_url, row.needs_visual, row.visual_ref], [`https://cdn.jsdelivr.net/gh/${REPO}@${SHA}/visuals/${name}.png`, false, `${REPO}:visuals/${name}.png`]);
+  assert.deepEqual([task.status, task.closed], ['done', true]);
+  assert.ok(b.db['frontrow.portfolio_items'].some((x) => x.source_ref === `${REPO}:visuals/old-visual-deadbeef.png`));
+  const again = await runGithubSource(src, {});
+  assert.deepEqual([again.added, again.visuals || 0], [0, 0], 'never twice');
 });
 
 test('Mondays: auto-publishing accounts publish and email; the others’ teams are reminded', async () => {
