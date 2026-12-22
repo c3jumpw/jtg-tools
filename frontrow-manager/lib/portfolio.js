@@ -6,6 +6,7 @@ import { companyPeople, companyStaff, managerUrl } from './notify.js';
 import { notify } from './push.js';
 import { canSeeSpace, statusesOf, statusFields, parseDue } from './work.js';
 import { guessKind, titleFromFile, dayForPath, githubFiles, runGithubSource, createRepo, canCreateRepos } from './portfolio-github.js';
+import { visualDesk, finishVisualTask, visualFileName } from './portfolio-visual.js';
 import { selectIn, selectAll } from './paging.js';
 import { KINDS, KIND_IDS, GROUPS, BUCKET, STORAGE, signPaths, shapeItem, monthsOf, nyDay, monthOf, monthLabel, countWords, clientPortfolio } from './portfolio-view.js';
 
@@ -108,7 +109,7 @@ export async function staffPortfolio(session, companyId, { db = DB, storage = ST
     counts: { drafts: top.filter((i) => WAITING.includes(i.status)).length, waiting: top.filter((i) => i.status === 'in_review').length, published: top.filter((i) => i.status === 'published').length, hidden: top.filter((i) => i.status === 'hidden').length },
     sources, lists,
     // Its own private repository: managers create one here (the daily job does it for active accounts).
-    repos: { canCreate: canCreateRepos(env) && !sources.length && can(ROLE(session), 'manageClients') && !company.demo, tokenSet: canCreateRepos(env) },
+    repos: { canCreate: canCreateRepos(env) && !sources.some((x) => x.managed) && can(ROLE(session), 'manageClients') && !company.demo, tokenSet: canCreateRepos(env) },
     clients: { total: people.length, emailed: people.filter((p) => p.emailMode === 'each').length, weekly: people.filter((p) => p.emailMode === 'weekly').length, emailing: company.active !== false && !company.demo },
     kinds: KINDS, groups: GROUPS,
     canEdit: can(ROLE(session), 'edit'),
@@ -369,43 +370,15 @@ export async function makeRepo(session, b, { db = DB, env = process.env, fetchIm
   if (!can(ROLE(session), 'manageClients')) throw bad('Only managers and super admins create an account’s repository.', 403);
   const company = await loadVisibleCompany(session, b.companyId, db);
   if (company.demo) throw bad('The demo account doesn’t get a repository.');
-  const have = await db.select('frontrow', 'portfolio_sources', `select=id,repo&company_id=eq.${company.id}`) || [];
-  if (have.length) throw bad(`${company.name} already brings work in from ${have[0].repo}.`, 409);
+  // An account that brings its own repository (AmChar's) still gets one of ours, for what the team makes.
+  const have = await db.select('frontrow', 'portfolio_sources', `select=id,repo&company_id=eq.${company.id}&managed=eq.true`) || [];
+  if (have.length) throw bad(`${company.name} already has its own repository: ${have[0].repo}.`, 409);
   const { source, created } = await createRepo(company, { db, env, fetchImpl, now, by: session.personId || null });
   await audit(db, session, 'portfolio.repo', company.id, { repo: source && source.repo, created });
   return { source, created };
 }
 
 /* ---------- "needs a visual": a Work task for the creative assistant ---------- */
-
-/** Where a visual is asked for: the creative assistant's (core.agents code "creative") desk list in the office,
- *  else the office's Requests list; assigned to the creative assistant if there is one. Null if the office has neither. */
-async function visualDesk(db) {
-  let maker = null;
-  try { [maker] = await db.select('core', 'agents', 'select=person_id,name,status&code=eq.creative&person_id=not.is.null') || []; } catch { maker = null; }
-  if (maker && maker.status === 'retired') maker = null;
-  let places = [];
-  try { places = await db.select('core', 'office_places', 'select=key,project_id&key=in.(home:creative,requests)') || []; } catch { places = []; }
-  for (const key of maker ? ['home:creative', 'requests'] : ['requests']) {
-    const place = places.find((p) => p.key === key);
-    if (!place) continue;
-    const [project] = await db.select('core', 'work_projects', `select=*&id=eq.${place.project_id}&archived=eq.false`) || [];
-    if (project) return { project, maker };
-  }
-  return null;
-}
-
-/** Marks the Work task for a visual done (or archives it when the ask is taken back). Never throws. */
-async function finishVisualTask(itemId, db, { archive = false } = {}) {
-  try {
-    const [item] = await db.select('core', 'work_items', `select=id,project_id,closed,archived&id=eq.${itemId}`) || [];
-    if (!item || item.archived || item.closed) return;
-    if (archive) { await db.patch('core', 'work_items', `id=eq.${item.id}`, { archived: true }); return; }
-    const [project] = await db.select('core', 'work_projects', `select=*&id=eq.${item.project_id}`) || [];
-    const done = statusesOf(project).find((st) => st.type === 'closed');
-    if (done) await db.patch('core', 'work_items', `id=eq.${item.id}`, statusFields(done));
-  } catch (e) { console.error('portfolio visual task failed', itemId, e && e.message); }
-}
 
 /** Asks for a visual of a piece with no picture ({ companyId, id, on }): a Work task for the creative assistant.
  *  Saving a picture on the piece answers it; on: false takes the ask back. */
@@ -427,6 +400,8 @@ export async function askVisual(session, b, { db = DB, env = process.env, now = 
   if (!desk) throw bad('The office has no list for visuals yet (the creative assistant’s desk, or Requests). Set one up in the Office first.', 409);
   const kind = (KINDS.find((k) => k.id === piece.kind) || {}).label || 'Piece';
   const link = `${managerUrl(env)}/#/clients/${company.id}/portfolio`;
+  const [own] = await db.select('frontrow', 'portfolio_sources', `select=repo&company_id=eq.${company.id}&managed=eq.true&limit=1`) || [];
+  const file = visualFileName(piece);
   const ask = clean(b.note, 500);
   const body = [
     `${company.name}’s portfolio needs a picture for this piece, so it shows its value next to the flyers and emails.`,
@@ -437,7 +412,9 @@ export async function askVisual(session, b, { db = DB, env = process.env, now = 
     ask ? `From ${session.fullName || 'the account’s team'}: ${ask}` : null,
     '',
     'Make one clear visual of it: a one-page summary in Canva in the account’s brand (the main points, a chart, a before and after). A PNG or JPG, landscape (4:3) shows best.',
-    `Then open ${link}, open the piece and choose it under Picture. Saving the picture marks this task done.`
+    own
+      ? `Then save it in ${company.name}’s repository (${own.repo}) as visuals/${file}.png (or .jpg). It goes onto the piece by itself the next morning, or when someone presses Check for New Work, and this task is marked done. Or open ${link}, open the piece and choose it under Picture.`
+      : `Then open ${link}, open the piece and choose it under Picture. Saving the picture marks this task done. (Saved in the account’s repository as ${file}.png, it goes onto the piece by itself.)`
   ].filter((l) => l !== null).join('\n');
   const first = statusesOf(desk.project)[0];
   const row = {
