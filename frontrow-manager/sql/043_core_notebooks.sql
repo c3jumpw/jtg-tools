@@ -109,7 +109,7 @@ create table if not exists core.notebook_templates (
   updated_by  uuid references core.people (id) on delete set null,
   updated_at  timestamptz not null default now()
 );
-comment on table core.notebook_templates is 'Starting pages for a kind of entry, in place of the built-in ones (lib/notebook-templates.js).';
+comment on table core.notebook_templates is 'Starting pages for a kind of entry, in place of the built-in ones (js/notebook-kinds.js).';
 
 do $$
 declare t text;
