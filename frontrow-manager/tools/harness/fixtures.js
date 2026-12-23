@@ -444,6 +444,28 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
     id: WF(n), item_id: items[4].id, name, type: 'image/jpeg', size_bytes: 90000, path: `items/${items[4].id}/${WF(n)}-${file}.jpg`,
     created_by: P.am.id, recorded_by: null, code_hash: null, code_expires: null, uploaded_at: day(1), created_at: day(1)
   }));
+  // What the assistants write on tasks (invented): two questions, one passed on and answered, and the log with its repeated reminders.
+  items[4].fields = { ...(items[4].fields || {}), office_bot: 'design' };
+  items[1].tags = [...(items[1].tags || []), 'waiting-on-mk'];
+  items[1].fields = { ...(items[1].fields || {}), office_bot: 'design' };
+  const CM = (n) => `3a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const note = (n, item, bot, at, body, extra = {}) => ({ id: CM(n), item_id: items[item].id, author_person_id: null, author_name: `${bot.toUpperCase()} (AI assistant)`, body, is_log: false, created_at: at, kind: null, bot: null, headline: null, bullets: null, about: null,
+    deadline: null, state: null, parent_id: null, answer: null, answered_by: null, answered_at: null, answer_source: null, acted_at: null, options: null, ask_person_id: null, ask_name: null, ...extra });
+  const asks = (n, item, bot, at, headline, extra = {}) => note(n, item, bot, at, headline, { kind: 'question', bot, headline, bullets: [], state: 'open', ...extra });
+  const workComments = [
+    note(1, 4, 'design', day(6), 'Dec 15, 11:40: drafted two covers and the one-page layout. Both fit a phone without zooming. Prices are in the budget sheet. Next: Avery confirms the start date with the board.'),
+    note(2, 4, 'helper', day(5), 'HELPER chase: waiting since Tue 10:54 am, owner Bea. Next step: pick a cover so the page can be finished. Nothing was sent.'),
+    note(3, 4, 'helper', day(4), 'HELPER chase, 3:27 pm: still waiting, about 15 hours left. No reply from Kit since Tuesday. Next step: pick a cover so the page can be finished. Nothing was sent.'),
+    { ...note(4, 4, 'x', day(3), 'The board likes the shorter version. Let’s keep it to one page.'), author_person_id: P.am.id, author_name: 'Avery Stone' },
+    note(5, 4, 'helper', day(2), 'HELPER chase, midday: waiting since Tue 10:54 am (about 77 hours), owner Bea. Now 5 hours past its deadline; no reply from Kit. Next step: pick a cover so the page can be finished; if the date has moved, tell Kit. Nothing was sent.'),
+    asks(6, 4, 'design', day(3), 'Which cover should we use?', { options: ['Cover A: the flyer', 'Cover B: the photo', 'Show me another'], bullets: ['Both are ready to print', 'The board votes January 14'], deadline: rel(1) }),
+    asks(7, 4, 'helper', day(1), 'DECISION 1 of 1 · Pinecrest: send the board a reminder on January 7. A yes means I draft it for you to send.', { kind: 'approval' }),
+    note(8, 1, 'design', day(2), 'Three layouts are drafted. Waiting on MK for: the headline, which photo to use, and where it will run.'),
+    asks(9, 0, 'x', day(2), 'What size is the front window?', { author_person_id: P.boss.id, author_name: P.boss.full_name || 'Bea', bot: null, ask_name: 'Rosa Diaz' }),
+    asks(10, 4, 'design', day(5), 'Is $1,200 the right starting price?', { kind: 'approval', state: 'approved', answer: 'Approved', answered_by: 'MK', answered_at: day(4), answer_source: 'duet', acted_at: day(4) }),
+    { ...note(11, 0, 'x', day(1), 'What size is the front window?\n\n48 by 60 inches. It faces the parking lot.'), author_name: 'Rosa Diaz (by private link)' }
+  ];
+  const askLinks = [{ id: '3b000000-0000-4000-8000-000000000001', comment_id: CM(9), to_name: 'Rosa Diaz', question: 'What size is your front window?', details: 'We’re printing the holiday poster this week.', options: [], from_name: 'Bea', token_hash: 'x', created_by: P.boss.id, created_at: day(2), expires_at: rel(12), opened_at: day(1), replied_at: day(1), reply: '48 by 60 inches. It faces the parking lot.', revoked_at: null }];
   const assign = [[1, 'manager'], [2, 'manager'], [3, 'am'], [4, 'manager'], [4, 'boss'], [5, 'am'], [6, 'manager'], [8, 'boss'],
     [1, 'boss'], [9, 'boss'], [10, 'boss'], [11, 'boss'], [12, 'boss'], [13, 'boss'], [14, 'boss'], [15, 'boss'], [16, 'boss'], [17, 'boss'], [18, 'boss']];
   return {
@@ -480,7 +502,7 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
     'core.work_time_entries': [
       { id: '34000000-0000-4000-8000-000000000001', item_id: items[0].id, person_id: P.manager.id, minutes: 35, note: 'Numbers and charts', worked_on: day(1).slice(0, 10), created_at: day(1) }
     ],
-    'core.work_watchers': [], 'core.work_comments': [],
+    'core.work_watchers': [], 'core.work_comments': workComments, 'core.ask_links': askLinks,
     'core.work_links': [{ id: '35000000-0000-4000-8000-000000000001', item_id: items[0].id, core_task_id: salesRecords().find((r) => r.clickup_id === SALE.deal).id, company_id: null, other_item_id: null, relation: 'about', created_by: P.manager.id, created_at: day(1) }]
   };
 }

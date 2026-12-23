@@ -5,6 +5,7 @@
  * enlarge it. Everything stays usable with a thumb: MK reads these on his phone. */
 
 import { parse, render, setCheck, edit, nextLine } from './richtext.js';
+import { tidy } from './notes.js';
 import { icon } from './icons.js';
 
 const PIC_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -81,12 +82,17 @@ export function richText(x, text, files = {}) {
 /**
  * The description card. save(text) answers true when it was saved.
  * item: { id, body }; files: { id: { url, type, name } } from /api/work?view=item.
+ * auto: an assistant wrote it, so one of their plain blocks is shown as short
+ * lines (js/notes.js), with a way to see it as written. What is stored and
+ * edited is always the text itself.
  */
-export function descriptionCard(x, item, files, save) {
+export function descriptionCard(x, item, files, save, { auto = false } = {}) {
   const { h, toast } = x;
   const known = { ...files };
   let body = item.body || '';
   let editing = false;
+  let asWritten = false;
+  let opened = false;
 
   const slot = h('div', {});
   const editBtn = h('button', { class: 'btn btn-link btn-sm rt-edit', type: 'button', onclick: () => startEdit() }, 'Edit');
@@ -102,7 +108,8 @@ export function descriptionCard(x, item, files, save) {
       slot.replaceChildren(h('button', { class: 'rt-empty', type: 'button', onclick: () => startEdit() }, 'Add a description'));
       return;
     }
-    const view = h('div', { class: 'rt rt-tap' }, render(h, parse(body), {
+    const short = auto && !asWritten ? tidy(body) : body;
+    const view = h('div', { class: 'rt rt-tap' }, render(h, parse(short), {
       files: known,
       onPicture: (s, all) => openPicture(x, s, all),
       onCheck: async (line, on) => {
@@ -118,7 +125,15 @@ export function descriptionCard(x, item, files, save) {
       if (e.target.closest('a, button, input, label, .rt-table, pre') || String(window.getSelection() || '').trim()) return;
       startEdit(e);
     });
-    slot.replaceChildren(view);
+    const foot = short !== body || asWritten ? h('p', { class: 'rt-asis' }, [short !== body ? 'Shown as short lines. ' : 'Shown as written. ', h('button', { class: 'ask-small', type: 'button', onclick: () => { asWritten = !asWritten; show(); } }, asWritten ? 'Short lines' : 'As written')]) : null;
+    slot.replaceChildren(...[view, foot].filter(Boolean));
+    // A long one on a phone opens with a tap, so what comes after it isn't screens away.
+    if (!opened) requestAnimationFrame(() => {
+      if (!view.isConnected || !window.matchMedia('(max-width: 900px)').matches || view.scrollHeight < 620) return;
+      view.classList.add('rt-clip');
+      const all = h('button', { class: 'rt-all', type: 'button', onclick: () => { opened = true; view.classList.remove('rt-clip'); all.remove(); } }, 'Show all');
+      view.after(all);
+    });
   };
 
   const startEdit = (e) => {

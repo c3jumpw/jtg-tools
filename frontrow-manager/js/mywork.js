@@ -16,8 +16,10 @@
  * their own tool. Data: /api/work?view=today (lib/mywork.js). */
 
 import { monthCalendar } from './calendar.js';
+import { viewAsks } from './asks.js';
+import { readAsk } from './notes.js';
 
-const TABS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
+const TABS = [['today', 'Today'], ['input', 'Needs Input'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
 const PRI_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HEAVY = 5;
@@ -133,15 +135,19 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
   const ctx = { x, d, today, ready, picked, lineupFull: lineup.length >= 5, openId };
 
   const tabs = h('nav', { class: 'mw-tabs', 'aria-label': 'My Work views' }, TABS.map(([t, label]) => {
-    const n = t === 'inbox' ? inbox.length : t === 'upcoming' ? mine.filter((i) => i.due_day && i.due_day > today).length : 0;
+    const n = t === 'input' ? (d.asks || {}).count || 0 : t === 'inbox' ? inbox.length : t === 'upcoming' ? mine.filter((i) => i.due_day && i.due_day > today).length : 0;
     return h('a', { href: t === 'today' ? '#/work' : `#/work/t/${t}`, 'aria-current': t === tab ? 'page' : null }, [label, n ? h('span', { class: 'mw-count' }, String(n)) : null]);
   }));
   const calBtn = h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'mywork-calendar', onclick: () => calendarDialog(x) }, 'Calendar link');
   const head = pageHead('My Work', asDate(today).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }), [calBtn]);
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  main.classList.toggle('mw-asking', tab === 'input');
   fill(main, head, tabs, body);
+  const current = tabs.querySelector('[aria-current]');
+  if (current && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = current.offsetLeft - 60;
 
-  if (tab === 'today') fill(body, todayView(ctx, mine, office, lineup));
+  if (tab === 'input') await viewAsks(body, x, () => x.stale(seq));
+  else if (tab === 'today') fill(body, todayView(ctx, mine, office, lineup));
   else if (tab === 'upcoming') fill(body, upcomingView(ctx, mine));
   else if (tab === 'inbox') fill(body, inboxView(ctx, inbox, someday));
   else if (tab === 'calendar') {
@@ -190,6 +196,19 @@ function salesCard(ctx) {
 
 /* ---------- Today ---------- */
 
+/** What needs this person's input, above everything else: how many, the first few, and one button. */
+function inputCard(ctx) {
+  const { x, d } = ctx;
+  const { h } = x;
+  const a = d.asks;
+  if (!a || !a.count) return null;
+  return h('a', { class: 'card mw-input', href: '#/work/t/input', 'data-tour': 'mywork-input' }, [
+    h('span', { class: 'mw-input-n', 'aria-hidden': 'true' }, String(a.count)),
+    h('span', { class: 'mw-input-t' }, [h('b', {}, a.count === 1 ? '1 thing needs your input' : `${a.count} things need your input`), h('span', {}, a.first.map((q) => readAsk(q).ask).join(' · '))]),
+    h('span', { class: 'mw-input-go' }, 'Answer')
+  ]);
+}
+
 function todayView(ctx, mine, office, lineup) {
   const { x, today, picked } = ctx;
   const { h } = x;
@@ -198,6 +217,7 @@ function todayView(ctx, mine, office, lineup) {
   const dueToday = rest.filter((i) => i.due_day === today);
   const week = rest.filter((i) => i.due_day && i.due_day > today && i.due_day <= addDays(today, 6));
   const main = h('div', { class: 'mw-main' }, [
+    inputCard(ctx),
     lineupCard(ctx, mine, lineup),
     salesCard(ctx),
     overdue.length ? overdueBanner(ctx, overdue) : null,
@@ -306,13 +326,6 @@ function rail(ctx, mine, office) {
   const routines = mine.filter((i) => i.recurrence);
   const daily = d.daily || [];
   const cards = [];
-  if (d.waiting && d.waiting.count) {
-    cards.push(h('section', { class: 'card mw-card mw-ask', 'aria-labelledby': 'mw-ask' }, [
-      h('h2', { id: 'mw-ask' }, `${d.waiting.count} decision${d.waiting.count === 1 ? '' : 's'} waiting on you`),
-      h('p', {}, 'The team asks; you answer. Nothing lands in your list.'),
-      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => listDialog(ctx, 'Decisions waiting on you', d.waiting.items, d.waiting.count) }, 'Answer them')
-    ]));
-  }
   if (routines.length || daily.length) {
     cards.push(h('section', { class: 'card mw-card', 'aria-labelledby': 'mw-routines' }, [
       h('h2', { id: 'mw-routines' }, 'Routines'),

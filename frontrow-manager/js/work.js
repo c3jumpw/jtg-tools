@@ -12,6 +12,8 @@ import { viewsMenu } from './views.js';
 import { monthCalendar, movedDue } from './calendar.js';
 import { viewMyWork } from './mywork.js';
 import { descriptionCard, richText } from './description.js';
+import { askCard, askDialog, face, words } from './asks.js';
+import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
@@ -199,7 +201,8 @@ function sidebar(x, spaces, a, b) {
         h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
         h('button', { class: 'wk-nav-fold', type: 'button', 'aria-label': 'Hide the spaces list', title: 'Hide the spaces list', 'data-tour': 'work-fold', onclick: () => { x.writePref('work.nav', 'folded'); x.renderApp(); } }, '«')
       ]),
-      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox') ? 'page' : null }, 'My Work'),
+      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, 'My Work'),
+      h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, 'Needs Input'),
       h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, 'Inbox'),
       ...spaces.map(spaceBlock),
       isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
@@ -1086,7 +1089,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   };
 
   // Formatted to read, a tap to edit; saves when you click away, as in ClickUp (js/description.js).
-  const desc = descriptionCard(x, i, d.files || {}, async (text) => { const r = await send(x, { op: 'update', id: i.id, change: 'body', value: text }, 'Description saved.'); if (r) i.body = text; return Boolean(r); });
+  const desc = descriptionCard(x, i, d.files || {}, async (text) => { const r = await send(x, { op: 'update', id: i.id, change: 'body', value: text }, 'Description saved.'); if (r) i.body = text; return Boolean(r); }, { auto: Boolean((i.fields && i.fields.office_bot) || (i.recorded_by && i.recorded_by !== 'mk')) });
   const watching = (i.watcher_ids || []).includes(me.personId);
 
   const checklist = h('section', { class: 'card', 'aria-labelledby': 'wk-cl' }, [
@@ -1118,22 +1121,27 @@ async function viewItem(main, seq, x, id, panel = null) {
   const links = h('section', { class: 'card', 'aria-labelledby': 'wk-links' }, [
     h('h2', { id: 'wk-links' }, 'Linked records'),
     d.links.length ? h('ul', { class: 'wk-list' }, d.links.map((l) => h('li', {}, [
-      badge(l.relation.replace('_', ' '), 'archived'), ' ',
-      l.record ? (SALES_KEY_OF[l.record.kind] && l.record.clickup_id ? h('a', { href: `#/${SALES_KEY_OF[l.record.kind]}/${encodeURIComponent(l.record.clickup_id)}` }, l.record.name) : (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name)) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another item') : 'A Frontrow client'),
+      l.company ? h('a', { href: `#/clients/${l.company.id}` }, l.company.name) : l.record ? (SALES_KEY_OF[l.record.kind] && l.record.clickup_id ? h('a', { href: `#/${SALES_KEY_OF[l.record.kind]}/${encodeURIComponent(l.record.clickup_id)}` }, l.record.name) : (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name)) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another task') : 'A client'),
       l.record ? h('span', { class: 'muted' }, ` · ${l.record.list}`) : null
     ]))) : h('p', { class: 'muted' }, 'No CRM records or clients linked yet.')
   ]);
 
-  // Activity, newest first (sql/025): each finding is its own comment; MK's answer folds into its question.
-  const shownComments = d.comments.filter((c) => !(c.kind === 'answer' && c.parent_id && d.comments.some((p) => p.id === c.parent_id))).slice().reverse();
-  const comments = h('section', { class: 'card', 'aria-labelledby': 'wk-com' }, [
-    h('h2', { id: 'wk-com' }, `Activity (${shownComments.length})`),
-    inlineAdd(x, 'Write a comment', async (text) => send(x, { op: 'comment', id: i.id, text }), true),
-    h('div', { class: 'thread' }, shownComments.map((c) => feedEntry(x, i, c, d.files)))
+  const comments = activityLog(x, i, d);
+
+  // What needs input comes first; then the description; then only the parts that hold something.
+  const asks = (d.asks || []).map((a) => askCard(x, a, { canAnswer: a.can_answer, onDone: () => { x.toast(a.by.ai ? `Sent to ${a.by.name}.` : 'Answered.'); x.renderApp(); }, onChange: () => x.renderApp() }));
+  const linkClient = async (company) => { if (await send(x, { op: 'link', id: i.id, company }, 'Client linked.')) x.renderApp(); };
+  const parts = [[checklist, 'Checklist', d.checklist.length], [subs, 'Sub-Item', d.children.length], [time, 'Time', d.time.entries.length], [links, null, d.links.length]];
+  parts.forEach(([el, , n]) => { el.hidden = !n; });
+  const reveal = (el, chip) => { el.hidden = false; chip.remove(); const first = el.querySelector('input:not([type=checkbox]), textarea'); if (first) first.focus(); };
+  const add = h('div', { class: 'wk-add', role: 'group', 'aria-label': 'Add to this task', 'data-tour': 'work-add' }, [
+    h('button', { class: 'wk-chip wk-chip-ask', type: 'button', onclick: () => askDialog(x, i, () => x.renderApp()) }, 'Ask for Input'),
+    d.suggest_client ? h('button', { class: 'wk-chip', type: 'button', title: 'The title names this client', onclick: () => linkClient(d.suggest_client.id) }, `Link ${d.suggest_client.name}`) : null,
+    ...parts.filter(([, label, n]) => label && !n).map(([el, label]) => h('button', { class: 'wk-chip', type: 'button', onclick: (e) => (label === 'Sub-Item' ? newItem(x, d.project, i.id) : reveal(el, e.currentTarget)) }, `+ ${label}`))
   ]);
 
   // The title: click it (or Enter on it) to rename in place.
-  const titleEl = h('span', { class: 'wk-title', tabindex: '0', role: 'button', title: 'Click to rename', 'aria-label': `${i.title}. Rename` }, i.title);
+  const titleEl = h('span', { class: 'wk-title', tabindex: '0', role: 'button', title: 'Click to rename', 'aria-label': `${i.title}. Rename` }, plainTitle(i.title));
   const editTitle = () => {
     const input = h('input', { type: 'text', class: 'wk-title-input', maxlength: 300, value: i.title, 'aria-label': 'Title' });
     let done = false;
@@ -1151,10 +1159,33 @@ async function viewItem(main, seq, x, id, panel = null) {
   titleEl.addEventListener('click', editTitle);
   titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editTitle(); } });
   const windowed = x.readPref('work.panel') === 'window';
+  // The details stand beside the task where there's room, and fold into one line where there isn't.
+  const wide = window.matchMedia('(min-width: 901px)').matches && (!panel || windowed);
+  const dueSoon = i.closed ? null : dueText(i.due_at);
+  const owners = (i.assignee_ids || []).map(nameOf);
+  const openDetails = () => { side.open = true; side.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const fact = (text, cls = '') => h('button', { class: `wk-fact ${cls}`, type: 'button', title: 'Change it in Details', onclick: openDetails }, text);
+  const facts = [
+    dueSoon ? fact(dueSoon.text, dueSoon.late ? 'late' : dueSoon.soon ? 'soon' : '') : null,
+    owners.length ? fact(owners.length > 2 ? `${owners[0]} +${owners.length - 1}` : owners.join(', ')) : fact('Nobody yet'),
+    ['urgent', 'high'].includes(i.priority) ? fact(i.priority === 'urgent' ? 'Urgent' : 'High priority', 'soon') : null
+  ].filter(Boolean);
+  const side = h('details', { class: 'card wk-item-side', 'aria-label': 'Details', open: wide ? true : null }, [
+    h('summary', {}, [h('b', {}, 'Details'), h('span', { class: 'muted' }, 'Priority, dates, people, tags')]),
+    h('div', { class: 'wk-side-body' }, [
+        field('Priority', pri), field('Due', due), field('Start', start),
+        field('Estimate (minutes)', est), field('Repeat', repeat, i.recurrence ? 'When this is done, the next one is made with the dates moved on.' : null),
+        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Assignees'), h('div', {}, owners.join(', ') || 'Nobody yet'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => assign(x, i, upd) }, 'Change')]),
+        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
+        field('Tags', tags),
+        ...(d.project.fields || []).map((f) => field(f.name, fieldInput(f))),
+        h('p', { class: 'muted' }, [i.source === 'clickup' ? 'Imported from ClickUp. ' : '', `Added ${fmtDate(i.created_at)}.`])
+    ])
+  ]);
 
   fill(main,
     itemHead(x, {
-      crumbs: [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ', h('a', { href: `#/work/p/${d.project.id}` }, [h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name])],
+      crumbs: [h('span', { class: 'wk-crumb-far' }, [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name), ' › ']), h('a', { href: `#/work/p/${d.project.id}` }, [h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name])],
       // The tools sit in the top right corner: ⋯, then (in a panel) expand and close.
       tools: [
   moreMenu(x, 'More actions for this item', [
@@ -1173,22 +1204,11 @@ async function viewItem(main, seq, x, id, panel = null) {
         panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
       ],
       title: titleEl,
-      under: [status]
+      under: [status, h('span', { class: 'wk-facts' }, facts)]
     }),
     h('div', { class: 'wk-item' }, [
-      h('div', { class: 'wk-item-main' }, [
-        desc,
-        checklist, subs, time, links, comments
-      ]),
-      h('aside', { class: 'card wk-item-side', 'aria-label': 'Details' }, [
-        field('Priority', pri), field('Due', due), field('Start', start),
-        field('Estimate (minutes)', est), field('Repeat', repeat, i.recurrence ? 'When this is done, the next one is made with the dates moved on.' : null),
-        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Assignees'), h('div', {}, (i.assignee_ids || []).map(nameOf).join(', ') || 'Nobody yet'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => assign(x, i, upd) }, 'Change')]),
-        h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
-        field('Tags', tags),
-        ...(d.project.fields || []).map((f) => field(f.name, fieldInput(f))),
-        h('p', { class: 'muted' }, [i.source === 'clickup' ? 'Imported from ClickUp. ' : '', `Added ${fmtDate(i.created_at)}.`])
-      ])
+      h('div', { class: 'wk-item-main' }, [...asks, desc, ...parts.map(([el]) => el), add, comments]),
+      side
     ])
   );
 }
@@ -1212,47 +1232,70 @@ function moveItemDialog(x, i, d) {
   });
 }
 
-const ASK_TAG = { question: 'Question', approval: 'Approval', fyi: 'FYI' };
-const ANSWERED = { answered: 'Answered', approved: 'Approved', denied: 'Denied', skipped: 'Skipped', resolved: 'Resolved' };
-const VIA = { office: 'the office', duet: 'Claude Duet', core: 'MKC Core' };
-/** One comment in an item's activity: who, when, its tag, a bold headline and up to 3 bullets; buttons when it waits on MK. */
-function feedEntry(x, i, c, files) {
-  const { h, badge } = x;
-  const fmtDate = (iso) => x.fmtDate(iso, true);
-  const who = h('div', { class: 'tmsg-who' }, [h('b', {}, c.author_name || 'Someone'), h('span', {}, fmtDate(c.created_at)),
-    ASK_TAG[c.kind] ? badge(ASK_TAG[c.kind], `ask-${c.kind}`) : null]);
-  if (!c.headline) return h('div', { class: 'tmsg' }, [who, richText(x, c.body, files)]);
-  const lines = [h('p', { class: 'feed-head' }, h('b', {}, c.headline))];
-  const bullets = Array.isArray(c.bullets) ? c.bullets.slice(0, 3) : [];
-  if (bullets.length) lines.push(h('ul', { class: 'feed-bullets' }, bullets.map((b) => h('li', {}, b))));
-  else if (c.body && c.body.trim() !== c.headline) lines.push(h('details', { class: 'feed-more' }, [h('summary', {}, 'Full text'), richText(x, c.body, files)]));
-  const meta = [c.about ? `About ${c.about}` : '', c.deadline ? `Due ${fmtDate(c.deadline)}` : ''].filter(Boolean).join(' · ');
-  if (meta) lines.push(h('p', { class: 'muted feed-meta' }, meta));
-  const asks = c.kind === 'question' || c.kind === 'approval';
-  if (asks && c.state && c.state !== 'open') {
-    // Answered: kept in the feed, folded, so it can be read back later.
-    return h('details', { class: 'tmsg feed-done' }, [
-      h('summary', {}, [h('span', { class: 'feed-check', 'aria-hidden': 'true' }, '✓ '), `${ANSWERED[c.state] || 'Answered'} by ${c.answered_by || 'MK'} · ${fmtDate(c.answered_at)} · in ${VIA[c.answer_source] || 'MKC Core'}`,
-        c.answer && c.answer !== ANSWERED[c.state] ? h('span', {}, `: ${c.answer}`) : null]),
-      who, ...lines
-    ]);
-  }
-  const card = h('div', { class: `tmsg${asks ? ' feed-ask' : ''}` }, [who, ...lines]);
-  if (asks) {
-    const act = async (action, text) => {
-      const r = await send(x, { op: 'answer', id: i.id, question: c.id, action, text }, action === 'approve' ? 'Approved.' : action === 'skip' ? 'Skipped.' : action === 'resolve' ? 'Resolved.' : 'Answer sent.');
-      if (r) x.renderApp();
-    };
-    const box = h('form', { class: 'wk-inline', hidden: true, onsubmit: async (e) => { e.preventDefault(); const t = e.target.querySelector('textarea').value.trim(); if (t) await act('answer', t); } },
-      [h('textarea', { rows: 2, 'aria-label': `Your answer to: ${c.headline}`, placeholder: 'Your answer' }), h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Send')]);
-    card.append(h('div', { class: 'feed-acts' }, [
-      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => { box.hidden = false; box.querySelector('textarea').focus(); } }, 'Answer'),
-      c.kind === 'approval' ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => act('approve') }, 'Approve') : null,
-      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act('skip') }, 'Skip'),
-      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act('resolve') }, 'Resolve')
-    ]), box);
-  }
-  return card;
+/* ---------- the activity log ---------- */
+
+const ANSWERED = { answered: 'Answered', approved: 'Yes', denied: 'No', skipped: 'Skipped', resolved: 'Settled' };
+const VIA = { office: 'the office', duet: 'Duet', core: 'MKC Core', link: 'a private link' };
+const OUTSIDE_RE = / \(by private link\)$/;
+const LOG_FIRST = 4;
+
+/** Who wrote a note, by the name people know them by. */
+function writerOf(x, c, agents) {
+  const code = c.bot && c.kind !== 'answer' ? c.bot : (/^([A-Z0-9_]{2,24}) \(AI assistant\)$/.exec(c.author_name || '') || [])[1]?.toLowerCase();
+  if (code) return { key: code, name: (agents[code] && agents[code].name) || c.author_name.replace(/ \(AI assistant\)$/, ''), kind: 'ai', tag: 'AI' };
+  if (OUTSIDE_RE.test(c.author_name || '')) return { key: c.author_name, name: c.author_name.replace(OUTSIDE_RE, ''), kind: 'outside', tag: 'Outside' };
+  return { key: c.author_name, name: c.author_person_id && c.author_person_id === x.me().personId ? 'You' : c.author_name || 'Someone', kind: 'person' };
+}
+
+/** Everything that happened, newest first: one line each, the full note a tap away, repeated reminders folded. Nothing is left out. */
+function activityLog(x, i, d) {
+  const { h } = x;
+  const agents = d.agents || {};
+  // An answer shows with its question, not on its own as well.
+  const all = d.comments.filter((c) => !(c.kind === 'answer' && c.parent_id && d.comments.some((p) => p.id === c.parent_id))).slice().reverse();
+  const entries = foldLog(all, (c) => writerOf(x, c, agents).key).map((e) => logEntry(x, e, agents, d.files));
+  const list = h('ol', { class: 'log' }, entries.slice(0, LOG_FIRST));
+  const rest = entries.slice(LOG_FIRST);
+  const more = rest.length ? h('button', { class: 'log-all', type: 'button', onclick: () => { list.append(...rest); more.remove(); } }, `Show the whole log (${rest.length} more)`) : null;
+  const text = h('textarea', { rows: 1, 'aria-label': 'Write a comment', placeholder: 'Write a comment' });
+  text.addEventListener('input', () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight + 2, 260)}px`; });
+  const form = h('form', { class: 'log-write', onsubmit: async (e) => { e.preventDefault(); if (!text.value.trim()) { text.focus(); return; } if (await send(x, { op: 'comment', id: i.id, text: text.value })) x.renderApp(); } }, [text, h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Add')]);
+  return h('section', { class: 'card log-card', 'aria-labelledby': 'wk-com', 'data-tour': 'work-log' }, [
+    h('div', { class: 'rt-head' }, [h('h2', { id: 'wk-com' }, 'Activity log'), all.length ? h('span', { class: 'muted log-n' }, `${all.length} ${all.length === 1 ? 'note' : 'notes'}`) : null]),
+    form, list, more
+  ]);
+}
+
+function logEntry(x, { note: c, chase, earlier }, agents, files) {
+  const { h } = x;
+  const who = writerOf(x, c, agents);
+  const open = (c.kind === 'question' || c.kind === 'approval') && c.state === 'open';
+  const time = h('time', { datetime: c.created_at, title: x.fmtDate(c.created_at) }, whenText(c.created_at));
+  const tag = open ? 'Needs an answer' : c.kind === 'question' || c.kind === 'approval' ? 'Question' : c.kind === 'fyi' ? 'FYI' : chase ? 'Reminder' : null;
+  const body = [];
+  if (c.headline) {
+    body.push(h('p', { class: 'log-lead' }, c.headline));
+    const bullets = Array.isArray(c.bullets) ? c.bullets : [];
+    if (bullets.length) body.push(h('ul', { class: 'log-bullets' }, bullets.map((b) => h('li', {}, b))));
+    else if (c.body && c.body.trim() !== c.headline) body.push(h('details', { class: 'log-more' }, [h('summary', {}, 'Full note'), richText(x, c.body, files)]));
+    const meta = [c.about ? `About ${c.about}` : '', c.deadline ? `Needed by ${x.fmtDate(c.deadline)}` : ''].filter(Boolean).join(' · ');
+    if (meta) body.push(h('p', { class: 'log-meta' }, meta));
+    if (c.state && c.state !== 'open') body.push(h('p', { class: 'log-answer' }, [h('b', {}, `${ANSWERED[c.state] || 'Answered'}${c.answer && !['Approved', 'Denied', 'Skipped', 'Resolved'].includes(c.answer) ? ': ' : ''}`), c.answer && !['Approved', 'Denied', 'Skipped', 'Resolved'].includes(c.answer) ? c.answer : '', h('span', { class: 'log-meta' }, ` ${c.answered_by || 'MK'}, ${whenText(c.answered_at)}, in ${VIA[c.answer_source] || 'MKC Core'}`)]));
+  } else if (who.kind === 'ai') {
+    const r = readNote(c.body);
+    if (r.lead) body.push(h('div', { class: 'log-lead' }, words(x, r.lead)));
+    if (r.next) body.push(h('div', { class: 'log-next' }, [h('b', {}, 'Next: '), h('span', {}, r.next)]));
+    if (r.more) body.push(h('details', { class: 'log-more' }, [h('summary', {}, 'Full note'), richText(x, c.body, files)]));
+  } else body.push(richText(x, c.body, files));
+  if (earlier.length) body.push(h('details', { class: 'log-more' }, [h('summary', {}, `${earlier.length} earlier ${earlier.length === 1 ? 'reminder' : 'reminders'}`),
+    h('ol', { class: 'log-earlier' }, earlier.map((e) => h('li', {}, [h('time', { datetime: e.created_at }, x.fmtDate(e.created_at)), richText(x, e.body, files)])))]));
+  return h('li', { class: `log-item${open ? ' log-open' : ''}` }, [
+    face(x, who.name === 'You' ? x.me().fullName || 'You' : who.name, who.kind),
+    h('div', { class: 'log-body' }, [
+      h('div', { class: 'log-top' }, [h('b', {}, who.name), who.tag ? h('span', { class: 'log-tag' }, who.tag) : null, tag ? h('span', { class: `log-tag${open ? ' log-tag-open' : ''}` }, tag) : null, time]),
+      ...body
+    ])
+  ]);
 }
 
 /** A duty item is an assistant run's own; 2 hours past due and still open, the run missed it (sql/025). */
