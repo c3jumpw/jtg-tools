@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
+import { Resolver } from 'node:dns';
 import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
 import { seed, PEOPLE, ORG_IDS } from './fixtures.js';
 
@@ -22,11 +23,28 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 export async function start({ port = 0 } = {}) {
   const data = seed();
   data['core.sessions'] = data['core.sessions'].map(({ _raw, ...s }) => ({ ...s, token_hash: sha(_raw) }));
-  // Resend (Keys & Domains): sample account A's key may list its domains; others are sending-only.
+  // Resend (Keys & Domains, Set Up): sample account A's key may list and add domains; others are sending-only.
+  const domains = ['mkcworkspace.com', 'befortune5.com', 'buildmystart-up.com'].map((name, n) => ({ id: `s${n}`, name, status: 'verified' }));
+  // The domains' own DNS (Set Up): kept at GoDaddy, with only the send records in so far.
+  Object.assign(Resolver.prototype, {
+    resolveNs(name, cb) { name.split('.').length === 2 ? cb(null, ['ns01.domaincontrol.com', 'ns02.domaincontrol.com']) : cb(new Error('ENODATA')); },
+    resolveTxt(name, cb) { name.startsWith('send.') ? cb(null, [['v=spf1 include:amazonses.com ~all']]) : cb(new Error('ENODATA')); },
+    resolveMx(name, cb) { name.startsWith('send.') ? cb(null, [{ exchange: 'feedback-smtp.us-east-1.amazonses.com', priority: 10 }]) : cb(new Error('ENODATA')); },
+    resolveCname(name, cb) { cb(new Error('ENODATA')); }
+  });
   const resend = async (init, href) => {
-    if (!href.endsWith('/domains')) return new Response('{"id":"sample"}', { status: 200 });
-    if (String(init.headers.Authorization) !== 'Bearer sample-resend-a') return new Response('{}', { status: 401 });
-    return new Response(JSON.stringify({ data: ['mkcworkspace.com', 'befortune5.com', 'buildmystart-up.com'].map((name) => ({ name, status: 'verified' })) }), { status: 200 });
+    if (!href.includes('/domains')) return new Response('{"id":"sample"}', { status: 200 });
+    if (String(init.headers.Authorization) !== 'Bearer sample-resend-a') return new Response('{"name":"restricted_api_key","message":"This API key is restricted to only send emails"}', { status: 401 });
+    const path = href.replace('https://api.resend.com/domains', '');
+    if (!path && init.method === 'POST') { const { name } = JSON.parse(init.body); domains.push({ id: `s${domains.length}`, name, status: 'not_started' }); return Response.json(domains.at(-1)); }
+    if (!path) return Response.json({ data: domains });
+    const d = domains.find((x) => path.startsWith(`/${x.id}`));
+    if (path.endsWith('/verify')) { d.status = 'pending'; return Response.json({ id: d.id }); }
+    return Response.json({ ...d, records: [
+      { record: 'SPF', name: 'send', type: 'MX', value: 'feedback-smtp.us-east-1.amazonses.com', priority: 10, status: 'not_started' },
+      { record: 'SPF', name: 'send', type: 'TXT', value: '"v=spf1 include:amazonses.com ~all"', status: 'not_started' },
+      { record: 'DKIM', name: 'resend._domainkey', type: 'TXT', value: 'p=SAMPLEMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC7sampleKeyForThePictures', status: 'not_started' }
+    ] });
   };
   // ClickUp (Bring a space in): two invented spaces; one is already in Work.
   const clickup = fakeClickUp({ spaces: [{ id: '90000001', name: 'Studio Projects', folders: [] }, { id: '90000002', name: 'Events Team', folders: [] }] });

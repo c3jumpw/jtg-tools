@@ -86,6 +86,7 @@ const SHOTS = {
     }
   },
   'email-ok': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); for (let i = 0; i < 12 && !(await page.$('.ask-mail')); i++) { await page.click('.ask-step:last-child'); await page.waitForTimeout(80); } await page.waitForTimeout(200); } },
+  'admin-setup': { as: 'boss', hash: '#/admin/setup/domain/befortune5.com', settle: 500, then: async (page) => { await page.evaluate(() => fetch('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'domain-add', domain: 'newbrand.com', letter: 'A' }) })); await page.evaluate(() => { location.hash = '#/admin/setup/domain/newbrand.com'; }); await page.waitForSelector('.su-recs'); await page.waitForTimeout(400); } },
   'brand-senders': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-brands"] tbody tr'); } },
   'needs-input': {
     as: 'boss', hash: '#/work/t/input',
