@@ -1,4 +1,4 @@
-import { select, insert, patch, remove, json, clean, cleanBlock, rateLimited, UUID_RE } from './core.js';
+import { select, insert, patch, remove, rpc, json, clean, cleanBlock, rateLimited, UUID_RE } from './core.js';
 import { canUseSales, salesRecordRow, logOnRecord, lookup, salesLists, showField, RELATIONSHIP_TYPES, KEY_OF } from './sales.js';
 import { logStamp } from './mirror.js';
 import { askGemini } from './gemini.js';
@@ -28,7 +28,7 @@ import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordCon
  * Templates keep the CRM's {{fields}}; a field with no value shows as
  * [Its Name] and the message can't go until those brackets are filled in. */
 
-const DB = { select, insert, patch, remove };
+const DB = { select, insert, patch, remove, rpc };
 const BRACKET = /\[[^\]\n]{2,80}\]/;
 const MAX_BODY = 1600;
 const MAX_EMAIL = 6000;
@@ -388,12 +388,15 @@ export async function tick(db = DB, env = process.env, fetchImpl = fetch) {
     const status = await deliver(m, db, env, fetchImpl);
     if (status === 'sent') sent += 1; else failed += 1;
   }
+  // Reminders at their time, and each person's morning line (sql/040): written down here, sent just below.
+  let reminded = null;
+  try { if (db.rpc) reminded = await db.rpc('core', 'remind_due', {}); } catch (e) { console.error('reminders failed', e && e.message); }
   // Push notifications that waited for quiet hours to end, or that the database wrote down: the team's and clients'.
   const pushed = {};
   for (const [who, go] of [['team', releaseTeam], ['clients', clientPush.release]]) {
     try { pushed[who] = await go({ db, env, fetchImpl }); } catch (e) { console.error('push release failed', who, e && e.message); }
   }
-  return { due: due.length, sent, failed, pushed };
+  return { due: due.length, sent, failed, reminded, pushed };
 }
 
 /* ---------- templates (Templates & Prompts) ---------- */

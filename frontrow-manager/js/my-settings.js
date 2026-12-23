@@ -11,6 +11,7 @@ import { THEMES, applyTheme, applyTimeZone, applyClock, applyTextSize, textSize,
 import { setWeekStart } from './calendar.js';
 import { settingsKit, notifySettings, installCard, notifyNudge, deviceName, ago } from './notify-settings.js';
 import { pushState } from './push-client.js';
+import { withIcon, TAB_ICONS } from './icons.js';
 
 export const CORE_APP = { name: 'MKC Core', icon: '/assets/brand/icon-192.png' };
 const ZONES_FALLBACK = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu', 'America/Puerto_Rico', 'America/Toronto', 'Europe/London', 'Europe/Paris', 'Africa/Lagos', 'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Manila', 'Asia/Singapore', 'Australia/Sydney'];
@@ -21,7 +22,7 @@ const STARTS = [['dashboard', 'Dashboard', null], ['work', 'My Work', 'work'], [
 export const startPages = (has) => STARTS.filter((s) => !s[2] || has(s[2]));
 
 /** What the notification parts need from this app. */
-export const pushKit = (x) => ({ h: x.h, fill: x.fill, api: x.api, toast: x.toast, fail: x.fail, app: CORE_APP, team: true, zone: () => myZone(), href: '#/profile/settings' });
+export const pushKit = (x) => ({ h: x.h, fill: x.fill, api: x.api, toast: x.toast, fail: x.fail, app: CORE_APP, team: true, icon: x.icon, zone: () => myZone(), href: '#/profile/settings' });
 export const pushOffer = (x) => notifyNudge(pushKit(x));
 
 /** ctx: { at: a part to open at, get(): the person, set(fields): saves and returns the person } */
@@ -97,22 +98,22 @@ export function mySettings(x, ctx) {
   const starts = startPages(has).map(([v, l]) => [v, l]);
   const parts = [
     ['notifications', 'Notifications', pushBox],
-    ['appearance', 'Appearance', section('Appearance', null, [cards, row('Text size', 'On this device only.', size, { class: 'st-row st-wide' })], { 'data-tour': 'settings-look' })],
-    ['time', 'Dates and Times', section('Dates and Times', 'Every date and time MKC Core shows you, and the times you pick. Daily emails and due days still follow New York time, as the team does.', [
+    ['appearance', 'Appearance', section(withIcon('colors', 'Appearance', 18), null, [cards, row('Text size', 'On this device only.', size, { class: 'st-row st-wide' })], { 'data-tour': 'settings-look' })],
+    ['time', 'Dates and Times', section(withIcon('clock', 'Dates and Times', 18), 'Every date and time MKC Core shows you, and the times you pick. Daily emails and due days still follow New York time, as the team does.', [
       row('Time zone', null, select([['', `This device’s (${place(here)})`], ...zones.map((z) => [z, place(z)])], person.timezone || '', async (v) => { await ctx.set({ timezone: v }); applyTimeZone(v); x.me().timezone = v; showNow(); fill(pushBox, notifySettings(pushKit(x))); }, 'Time zone'), { class: 'st-row st-wide' }),
       row('Clock', null, select([['12', '3:00 PM'], ['24', '15:00']], prefs.clock, async (v) => { await pref('clock')(v); applyClock(v); showNow(); }, 'Clock')),
       row('Weeks start on', null, select([['sun', 'Sunday'], ['mon', 'Monday']], prefs.week, async (v) => { await pref('week')(v); setWeekStart(v); }, 'Weeks start on')),
       now
     ])],
-    ['start', 'Start Page', section('Start Page', null, row('Open MKC Core on', 'The page you see first.', select(starts, starts.some((s) => s[0] === prefs.start) ? prefs.start : 'dashboard', pref('start'), 'Start page')))],
+    ['start', 'Start Page', section(withIcon('home', 'Start Page', 18), null, row('Open MKC Core on', 'The page you see first.', select(starts, starts.some((s) => s[0] === prefs.start) ? prefs.start : 'dashboard', pref('start'), 'Start page')))],
     ['app', 'The App', installCard(pushKit(x))],
-    ['devices', 'Where You’re Signed In', section('Where You’re Signed In', 'Don’t know one? Sign it out.', signins)]
+    ['devices', 'Where You’re Signed In', section(withIcon('devices', 'Where You’re Signed In', 18), 'Don’t know one? Sign it out.', signins)]
   ].map(([id, label, el]) => { const wrap = h('div', { class: 'st-part', id: `set-${id}` }, el); return { id, label, el: wrap }; });
 
   const jump = (id) => { const el = document.getElementById(`set-${id}`); if (el) el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   if (['theme', 'appearance'].includes(ctx.at)) setTimeout(() => { const el = document.getElementById('set-appearance'); if (el) el.scrollIntoView({ block: 'start' }); }, 400);
   return h('div', { class: 'st-page' }, [
-    h('nav', { class: 'st-nav', 'aria-label': 'Settings' }, parts.map((p) => h('button', { type: 'button', onclick: () => jump(p.id) }, p.label))),
+    h('nav', { class: 'st-nav', 'aria-label': 'Settings' }, parts.map((p) => h('button', { type: 'button', onclick: () => jump(p.id) }, withIcon(TAB_ICONS.settings[p.id], p.label)))),
     h('div', { class: 'st-parts' }, parts.map((p) => p.el))
   ]);
 }

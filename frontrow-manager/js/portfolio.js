@@ -13,6 +13,7 @@
  * x is MKC Core's helper kit (js/app.js WORK_KIT) plus can(power). */
 
 import { card, openViewer, renderPortfolio } from './portfolio-gallery.js';
+import { withIcon, TAB_ICONS } from './icons.js';
 
 const SOURCE_WORDS = { work: 'From Work', github: 'From GitHub', assistant: 'From an assistant', manual: 'Added here', office: 'From the office' };
 const todayNY = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -75,7 +76,7 @@ export async function tabPortfolio(body, seq, c, x, view = 'review') {
         } }, 'Check for New Work') : null
       ])
     ]),
-    h('nav', { class: 'tabs pf-views', 'aria-label': 'Portfolio sections' }, views.map((v) => h('a', { href: '#', 'aria-current': v.id === view ? 'page' : null, onclick: (e) => { e.preventDefault(); reload(v.id); } }, v.label)))
+    h('nav', { class: 'tabs pf-views', 'aria-label': 'Portfolio sections' }, views.map((v) => h('a', { href: '#', 'aria-current': v.id === view ? 'page' : null, onclick: (e) => { e.preventDefault(); reload(v.id); } }, withIcon(TAB_ICONS.portfolio[v.id], v.label))))
   ]);
   const main = h('div', {});
   fill(body, head, main);

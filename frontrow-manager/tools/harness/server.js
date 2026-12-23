@@ -45,6 +45,18 @@ export async function start({ port = 0 } = {}) {
       Object.assign(q, { state: STATE[a.p_action], answer: a.p_answer || 'Approved', answered_by: a.p_name, answered_at: new Date().toISOString(), answer_source: a.p_source, acted_at: null });
       return { ok: true, id: q.id, state: q.state, answer: q.answer };
     },
+    // sql/040: the answer and the person's own task, on the same list.
+    'core.ask_take': (a, db) => {
+      const due = a.p_due ? ` by ${new Date(`${a.p_due}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}` : '';
+      const r = rpc['core.ask_answer']({ ...a, p_action: 'answer', p_answer: `I’ll do this myself${due}.${a.p_prep ? ' Please get it ready for me.' : ''}${a.p_note ? `\n${a.p_note}` : ''}` }, db);
+      if (!r.ok) return r;
+      const q = db['core.work_comments'].find((c) => c.id === r.id), it = db['core.work_items'].find((i) => i.id === q.item_id);
+      const task = { ...it, id: crypto.randomUUID(), parent_id: it.parent_id || it.id, title: a.p_title || q.headline, body: `Taken on from a question: ${q.headline}`, status: 'to do', status_type: 'open', closed: false, due_at: a.p_due ? `${a.p_due}T12:00:00Z` : null, due_has_time: false, tags: [], fields: {}, created_at: new Date().toISOString() };
+      db['core.work_items'].push(task);
+      db['core.work_assignees'].push({ item_id: task.id, person_id: a.p_person });
+      q.taken_item_id = task.id;
+      return { ...r, task: task.id, due: a.p_due, prep: a.p_prep };
+    },
     'core.ask_reopen': (a, db) => { Object.assign(db['core.work_comments'].find((c) => c.id === a.p_id), { state: 'open', answer: null, answered_by: null, answered_at: null }); return { ok: true }; }
   };
   const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc });

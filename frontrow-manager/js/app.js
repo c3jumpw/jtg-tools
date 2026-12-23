@@ -10,7 +10,7 @@ import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
-import { icon } from './icons.js';
+import { icon, withIcon, TAB_ICONS } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 import { viewPerson, avatar } from './people.js';
 import { applyTheme, applyTimeZone, applyClock } from './look.js';
@@ -1044,7 +1044,7 @@ async function viewClient(main, seq, companyId, tab) {
 
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main, head, meta, inactiveNote,
-    h('nav', { class: 'tabs', 'aria-label': 'Account sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, titleCase(t.label)))),
+    h('nav', { class: 'tabs', 'aria-label': 'Account sections' }, tabs.map((t) => h('a', { href: `#/clients/${c.id}/${t.id}`, 'aria-current': t.id === tab ? 'page' : null }, withIcon(TAB_ICONS.account[t.id], titleCase(t.label))))),
     body);
 
   if (tab === 'crm') return viewAccountRecord(body, seq, WORK_KIT, c.clickupAccountId);
@@ -2625,7 +2625,7 @@ function viewGuide(main, seq, deckId) {
     fill(grid, shown.length ? shown.map(card) : h('p', { class: 'muted' }, `Nothing matches “${find.value.trim()}”.`));
     tabs.hidden = Boolean(q);
   };
-  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Guides' }, decks.map((d) => h('a', { href: `#/guide/${d.id}`, 'aria-current': deck && d.id === deck.id ? 'page' : null }, [titleCase(d.title), h('span', { class: 'tab-n' }, String(d.steps.length))])));
+  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Guides' }, decks.map((d) => h('a', { href: `#/guide/${d.id}`, 'aria-current': deck && d.id === deck.id ? 'page' : null }, [...withIcon(TAB_ICONS.guides[d.id], titleCase(d.title)), h('span', { class: 'tab-n' }, String(d.steps.length))])));
   find.addEventListener('input', draw);
   fill(main,
     pageHead('Guides', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}, in ${decks.length} guides. Pictures are retaken from sample data whenever MKC Core changes.`, [
@@ -2656,7 +2656,7 @@ async function viewAdmin(main, seq, section) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main,
     pageHead('Admin Console', 'Super admins only: who has access, and the settings behind MKC Core and Frontrow.'),
-    h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, titleCase(x.label)))),
+    h('nav', { class: 'tabs', 'aria-label': 'Admin Console sections' }, sections.map((x) => h('a', { href: `#/admin/${x.id}`, 'aria-current': x.id === section ? 'page' : null }, withIcon(TAB_ICONS.admin[x.id], titleCase(x.label))))),
     body);
   // On a phone the tabs scroll sideways: keep the open one in view.
   const current = main.querySelector('.tabs a[aria-current]');

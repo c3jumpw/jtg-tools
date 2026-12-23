@@ -13,6 +13,7 @@ import { monthCalendar, movedDue } from './calendar.js';
 import { viewMyWork } from './mywork.js';
 import { descriptionCard, richText } from './description.js';
 import { askCard, askDialog, face, words } from './asks.js';
+import { withIcon } from './icons.js';
 import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
@@ -182,7 +183,7 @@ function sidebar(x, spaces, a, b) {
     return h('div', { class: 'wk-nav-space' }, [
       h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, s.name, s.private ? badge(s.members_only ? 'Members only' : 'Private', 'archived') : null]),
       ...folders.map((f) => h('details', { class: 'wk-nav-folder', open: openFolder(f) || null }, [
-        h('summary', {}, [h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
+        h('summary', {}, [x.icon('folder', 15), h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
         f.projects.length ? h('ul', {}, f.projects.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.')
       ])),
       loose.length ? h('ul', {}, loose.map(proj)) : null,
@@ -195,15 +196,15 @@ function sidebar(x, spaces, a, b) {
   };
   const foldersOn = spaces.some((s) => Array.isArray(s.folders));
   return h('details', { class: 'wk-nav', open: wide || null }, [
-    h('summary', {}, 'Spaces & Lists'),
+    h('summary', { class: 'wk-nav-title' }, withIcon('spaces', 'Spaces & Lists')),
     h('nav', { 'aria-label': 'Work spaces' }, [
       h('div', { class: 'wk-nav-top' }, [
-        h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, ['⌕ Search ', h('span', { class: 'muted' }, 'Ctrl K')]),
+        h('button', { class: 'btn btn-secondary btn-sm wk-nav-search', type: 'button', 'aria-keyshortcuts': 'Control+K Meta+K', onclick: () => openSearch(x) }, [h('span', { class: 'wk-nav-find' }, withIcon('search', 'Search')), h('span', { class: 'muted' }, 'Ctrl K')]),
         h('button', { class: 'wk-nav-fold', type: 'button', 'aria-label': 'Hide the spaces list', title: 'Hide the spaces list', 'data-tour': 'work-fold', onclick: () => { x.writePref('work.nav', 'folded'); x.renderApp(); } }, '«')
       ]),
-      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, 'My Work'),
-      h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, 'Needs Input'),
-      h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, 'Inbox'),
+      h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, withIcon('work', 'My Work')),
+      h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, withIcon('ask', 'Needs Input')),
+      h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, withIcon('inbox', 'Inbox')),
       ...spaces.map(spaceBlock),
       isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
         h('summary', { class: 'btn btn-link wk-nav-new' }, '+ New'),
@@ -1074,6 +1075,9 @@ async function viewItem(main, seq, x, id, panel = null) {
     d.project.statuses.map((s) => h('option', { value: s.name }, s.name)));
   const pri = h('select', { value: i.priority || '', onchange: (e) => upd('priority', e.target.value || null) }, [h('option', { value: '' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
   const due = h('input', { type: 'date', value: dayOf(i.due_at), onchange: (e) => upd('due', e.target.value) });
+  // A time to be reminded: a push to whoever it's assigned to (core.remind_due, sql/040).
+  const local = (iso) => { if (!iso) return ''; const d0 = new Date(iso); return new Date(d0.getTime() - d0.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const remind = h('input', { type: 'datetime-local', step: 300, value: i.remind_at && !i.reminded_at ? local(i.remind_at) : '', onchange: (e) => upd('remind', e.target.value ? new Date(e.target.value).toISOString() : null, e.target.value ? 'Reminder set.' : 'Reminder off.') });
   const start = h('input', { type: 'date', value: dayOf(i.start_at), onchange: (e) => upd('start', e.target.value) });
   const est = h('input', { type: 'number', min: 0, step: 15, value: i.time_estimate_min ?? '', onchange: (e) => upd('estimate', e.target.value === '' ? null : Number(e.target.value)) });
   const repeat = h('select', { value: i.recurrence || '', onchange: (e) => upd('recurrence', e.target.value || null) }, REPEAT.map(([v, l]) => h('option', { value: v }, l)));
@@ -1093,7 +1097,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const watching = (i.watcher_ids || []).includes(me.personId);
 
   const checklist = h('section', { class: 'card', 'aria-labelledby': 'wk-cl' }, [
-    h('h2', { id: 'wk-cl' }, `Checklist (${d.checklist.filter((c) => c.done).length}/${d.checklist.length})`),
+    h('h2', { id: 'wk-cl', class: 'has-ico' }, withIcon('checks', `Checklist (${d.checklist.filter((c) => c.done).length}/${d.checklist.length})`)),
     h('ul', { class: 'wk-list' }, d.checklist.map((c) => h('li', {}, [
       h('label', { class: 'check-row' }, [h('input', { type: 'checkbox', checked: c.done, onchange: async () => { if (await send(x, { op: 'checklist', id: i.id, action: 'toggle', entry: c.id })) x.renderApp(); } }), ` ${c.body}`]),
       h('button', { class: 'btn btn-link btn-sm', type: 'button', 'aria-label': `Remove ${c.body}`, onclick: async () => { if (await send(x, { op: 'checklist', id: i.id, action: 'remove', entry: c.id })) x.renderApp(); } }, 'Remove')
@@ -1104,7 +1108,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const minsIn = h('input', { type: 'number', min: 1, max: 1440, placeholder: 'Minutes', 'aria-label': 'Minutes worked' });
   const noteIn = h('input', { type: 'text', maxlength: 300, placeholder: 'What you did (optional)', 'aria-label': 'Note' });
   const time = h('section', { class: 'card', 'aria-labelledby': 'wk-time' }, [
-    h('h2', { id: 'wk-time' }, `Time: ${mins(d.time.total_min)}${i.time_estimate_min ? ` of ${mins(i.time_estimate_min)} estimated` : ''}`),
+    h('h2', { id: 'wk-time', class: 'has-ico' }, withIcon('clock', `Time: ${mins(d.time.total_min)}${i.time_estimate_min ? ` of ${mins(i.time_estimate_min)} estimated` : ''}`)),
     h('ul', { class: 'wk-list' }, d.time.entries.map((t) => h('li', {}, [
       h('span', {}, `${mins(t.minutes)} · ${nameOf(t.person_id)} · ${t.worked_on}${t.note ? ` · ${t.note}` : ''}`),
       (t.person_id === me.personId || me.realRole === 'super_admin') ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: async () => { if (await send(x, { op: 'time', id: i.id, action: 'remove', entry: t.id })) x.renderApp(); } }, 'Remove') : null
@@ -1113,13 +1117,13 @@ async function viewItem(main, seq, x, id, panel = null) {
   ]);
 
   const subs = h('section', { class: 'card', 'aria-labelledby': 'wk-subs' }, [
-    h('h2', { id: 'wk-subs' }, `Sub-items (${d.children.length})`),
+    h('h2', { id: 'wk-subs', class: 'has-ico' }, withIcon('list', `Sub-items (${d.children.length})`)),
     h('ul', { class: 'wk-list' }, d.children.map((c) => h('li', {}, [h('a', { href: panel ? `#/work/p/${d.project.id}/${c.id}` : `#/work/i/${c.id}` }, c.title), h('span', { class: 'muted' }, ` · ${c.status}`)]))),
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newItem(x, d.project, i.id) }, 'Add a sub-item')
   ]);
 
   const links = h('section', { class: 'card', 'aria-labelledby': 'wk-links' }, [
-    h('h2', { id: 'wk-links' }, 'Linked records'),
+    h('h2', { id: 'wk-links', class: 'has-ico' }, withIcon('link', 'Linked records')),
     d.links.length ? h('ul', { class: 'wk-list' }, d.links.map((l) => h('li', {}, [
       l.company ? h('a', { href: `#/clients/${l.company.id}` }, l.company.name) : l.record ? (SALES_KEY_OF[l.record.kind] && l.record.clickup_id ? h('a', { href: `#/${SALES_KEY_OF[l.record.kind]}/${encodeURIComponent(l.record.clickup_id)}` }, l.record.name) : (l.record.url ? h('a', { href: l.record.url, target: '_blank', rel: 'noopener noreferrer' }, `${l.record.name} ↗`) : l.record.name)) : (l.other_item_id ? h('a', { href: `#/work/i/${l.other_item_id}` }, 'Another task') : 'A client'),
       l.record ? h('span', { class: 'muted' }, ` · ${l.record.list}`) : null
@@ -1129,7 +1133,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const comments = activityLog(x, i, d);
 
   // What needs input comes first; then the description; then only the parts that hold something.
-  const asks = (d.asks || []).map((a) => askCard(x, a, { canAnswer: a.can_answer, onDone: () => { x.toast(a.by.ai ? `Sent to ${a.by.name}.` : 'Answered.'); x.renderApp(); }, onChange: () => x.renderApp() }));
+  const asks = (d.asks || []).map((a) => askCard(x, a, { canAnswer: a.can_answer, onDone: () => x.renderApp(), onChange: () => x.renderApp() }));
   const linkClient = async (company) => { if (await send(x, { op: 'link', id: i.id, company }, 'Client linked.')) x.renderApp(); };
   const parts = [[checklist, 'Checklist', d.checklist.length], [subs, 'Sub-Item', d.children.length], [time, 'Time', d.time.entries.length], [links, null, d.links.length]];
   parts.forEach(([el, , n]) => { el.hidden = !n; });
@@ -1173,7 +1177,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const side = h('details', { class: 'card wk-item-side', 'aria-label': 'Details', open: wide ? true : null }, [
     h('summary', {}, [h('b', {}, 'Details'), h('span', { class: 'muted' }, 'Priority, dates, people, tags')]),
     h('div', { class: 'wk-side-body' }, [
-        field('Priority', pri), field('Due', due), field('Start', start),
+        field('Priority', pri), field('Due', due), field('Remind', remind, 'A push to whoever it’s assigned to.'), field('Start', start),
         field('Estimate (minutes)', est), field('Repeat', repeat, i.recurrence ? 'When this is done, the next one is made with the dates moved on.' : null),
         h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Assignees'), h('div', {}, owners.join(', ') || 'Nobody yet'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => assign(x, i, upd) }, 'Change')]),
         h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
@@ -1261,7 +1265,7 @@ function activityLog(x, i, d) {
   text.addEventListener('input', () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight + 2, 260)}px`; });
   const form = h('form', { class: 'log-write', onsubmit: async (e) => { e.preventDefault(); if (!text.value.trim()) { text.focus(); return; } if (await send(x, { op: 'comment', id: i.id, text: text.value })) x.renderApp(); } }, [text, h('button', { class: 'btn btn-secondary btn-sm', type: 'submit' }, 'Add')]);
   return h('section', { class: 'card log-card', 'aria-labelledby': 'wk-com', 'data-tour': 'work-log' }, [
-    h('div', { class: 'rt-head' }, [h('h2', { id: 'wk-com' }, 'Activity log'), all.length ? h('span', { class: 'muted log-n' }, `${all.length} ${all.length === 1 ? 'note' : 'notes'}`) : null]),
+    h('div', { class: 'rt-head' }, [h('h2', { id: 'wk-com', class: 'has-ico' }, withIcon('changelog', 'Activity log')), all.length ? h('span', { class: 'muted log-n' }, `${all.length} ${all.length === 1 ? 'note' : 'notes'}`) : null]),
     form, list, more
   ]);
 }

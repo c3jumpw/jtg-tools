@@ -91,6 +91,7 @@ const SHOTS = {
     as: 'boss', hash: '#/work/t/input',
     then: async (page) => { await page.waitForSelector('.ask-card'); await page.click('.ask-step:last-child'); await page.waitForTimeout(300); }
   },
+  'ask-take': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); await page.click('.ask-step:last-child'); await page.waitForTimeout(150); await page.getByRole('button', { name: 'I’ll Do It' }).first().click(); await page.waitForSelector('.ask-take'); await page.waitForTimeout(250); } },
   'work-log': {
     as: 'manager', hash: '#/work/i/32000000-0000-4000-8000-000000000005',
     then: async (page) => {

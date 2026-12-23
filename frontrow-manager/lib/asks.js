@@ -17,6 +17,8 @@ import { brands } from './brand-mail.js';
  *               answered in the last two days (an answer can be taken back
  *               until it has been acted on)
  *   answer, reopen, ask
+ *               'mine' takes it on: a task for whoever says it, on the same list (sql/040 ask_take)
+ *               'later' puts it off until a day; nobody is told, it only comes back
  *   makeLink    a private link for someone outside, with the words they see
  *   readLink, replyLink   what that link opens: no sign-in, only those words
  *   useReply    the team takes an outside reply as the answer
@@ -30,9 +32,11 @@ import { brands } from './brand-mail.js';
 
 const DB = { select, insert, patch, rpc };
 const bad = (message, status = 400) => json(status, { error: message });
-const COLS = 'id,item_id,author_person_id,author_name,kind,bot,headline,bullets,about,deadline,state,options,ask_person_id,ask_name,created_at,answer,answered_by,answered_at,acted_at,body';
+const COLS = 'id,item_id,author_person_id,author_name,kind,bot,headline,bullets,about,deadline,state,options,ask_person_id,ask_name,created_at,answer,answered_by,answered_at,acted_at,body,taken_item_id,snoozed_until';
 const LINK_COLS = 'id,comment_id,to_name,question,details,options,from_name,created_by,created_at,expires_at,opened_at,replied_at,reply,revoked_at';
-const ACTIONS = ['answer', 'approve', 'deny', 'skip', 'resolve'];
+const ACTIONS = ['answer', 'approve', 'deny', 'skip', 'resolve', 'mine', 'later'];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const nyDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(t));
 const TAG = 'waiting-on-mk';
 const hashOf = (token) => createHash('sha256').update(token).digest('hex');
 const inList = (ids) => `in.(${[...new Set(ids)].join(',')})`;
@@ -84,7 +88,7 @@ function shape(c, it, agents, links, names) {
     by: code && agents[code] ? { code, ...agents[code], ai: true } : { name: code ? c.author_name.replace(/ \(AI assistant\)$/, '') : c.author_name || 'Someone', title: '', ai: Boolean(code) },
     item: it && it.sees ? { id: it.id, title: it.title, project_id: it.project_id, project: it.project.name, due_at: it.due_at } : null,
     waits_on: c.ask_name ? { name: c.ask_name, outside: true } : c.ask_person_id ? { id: c.ask_person_id, name: names.get(c.ask_person_id) || 'Someone on the team' } : { name: 'MK' },
-    link: lastLink(links, c.id)
+    link: lastLink(links, c.id), until: c.snoozed_until && Date.parse(c.snoozed_until) > Date.now() ? c.snoozed_until : null
   };
 }
 
@@ -117,7 +121,9 @@ export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
   const me = session.personId || '00000000-0000-0000-0000-000000000000';
   const open = (await db.select('core', 'work_comments', `select=${COLS}&state=eq.open&kind=in.(question,approval)&order=created_at.asc&limit=500`) || []);
   const forMe = (c) => (c.ask_person_id ? c.ask_person_id === me : !c.ask_name && sa);
-  const mine = open.filter(forMe);
+  const putOff = (c) => Boolean(c.snoozed_until) && Date.parse(c.snoozed_until) > now;
+  const mine = open.filter((c) => forMe(c) && !putOff(c));
+  const later = open.filter((c) => forMe(c) && putOff(c));
   const others = open.filter((c) => !forMe(c) && (c.ask_name || c.ask_person_id) && (sa || c.author_person_id === me));
   const since = new Date(now - 2 * 864e5).toISOString();
   const done = (await db.select('core', 'work_comments', `select=${COLS}&kind=in.(question,approval)&answered_at=gte.${encodeURIComponent(since)}&order=answered_at.desc&limit=30`) || []).filter(forMe);
@@ -145,8 +151,9 @@ export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
   const when = (a) => (a.link && a.link.replied_at ? 0 : a.deadline ? Date.parse(a.deadline) : 8e15 + Date.parse(a.asked_at));
   return {
     asks: [...mine.filter(live).map(card), ...older, ...emails].sort((a, b) => when(a) - when(b)),
+    later: later.filter(live).map(card).sort((a, b) => Date.parse(a.until) - Date.parse(b.until)),
     others: others.filter(live).map(card).sort((a, b) => when(a) - when(b)),
-    recent: done.filter(live).slice(0, 12).map((c) => ({ ...card(c), state: c.state, answer: c.answer, answered_by: c.answered_by, answered_at: c.answered_at, can_change: !c.acted_at }))
+    recent: done.filter(live).slice(0, 12).map((c) => ({ ...card(c), state: c.state, answer: c.answer, answered_by: c.answered_by, answered_at: c.answered_at, taken: c.taken_item_id || null, can_change: !c.acted_at }))
   };
 }
 
@@ -200,7 +207,9 @@ export async function answer(session, body, { db = DB } = {}) {
   const c = await findAsk(session, body.id, db);
   if (!mayAnswer(session, c)) throw bad('This one is waiting on someone else.', 403);
   const action = String(body.action || 'answer').toLowerCase();
-  if (!ACTIONS.includes(action)) throw bad('Answer it, approve it, say no, skip it or resolve it.');
+  if (!ACTIONS.includes(action)) throw bad('Answer it, approve it, say no, skip it, put it off, take it on or resolve it.');
+  if (action === 'later') return putOffTo(session, c, body, db);
+  if (action === 'mine') return take(session, c, body, db);
   const text = cleanBlock(String(body.text || ''), 4000).trim();
   if (action === 'answer' && !text) throw bad('Write the answer first.');
   let out;
@@ -210,6 +219,38 @@ export async function answer(session, body, { db = DB } = {}) {
     await notify([c.author_person_id], { kind: 'work', title: `${session.fullName || 'Someone'} answered`, body: `${c.headline || ''}: ${out.answer || ''}`, url: `/#/work/i/${c.item_id}` }, { db }).catch(() => null);
   }
   return { done: Boolean(out && out.ok), already: Boolean(out && out.already), state: (out && out.state) || null, id: (out && out.id) || c.id };
+}
+
+/** Puts a question off: it leaves their list until 8 that morning (New York). An empty day brings it back now. */
+async function putOffTo(session, c, body, db, now = Date.now()) {
+  if (c.older) throw bad('This one can’t be put off. Answer it, or say nothing is needed.');
+  if (c.state !== 'open') return { done: false, already: true, state: c.state, id: c.id };
+  const day = String(body.until || '');
+  if (day && (!DAY.test(day) || Number.isNaN(Date.parse(day)) || day <= nyDay(now) || Date.parse(day) > now + 90 * 864e5)) throw bad('Choose a day from tomorrow on, within three months.');
+  // 13:00 UTC is 8 or 9 in the morning in New York.
+  const until = day ? `${day}T13:00:00Z` : null;
+  await db.patch('core', 'work_comments', `id=eq.${c.id}&state=eq.open`, { snoozed_until: until });
+  return { done: true, already: false, state: 'open', id: c.id, until };
+}
+
+/** "I'll do it": answers the question and makes the task, both or neither (core.ask_take). */
+async function take(session, c, body, db) {
+  if (!session.personId) throw bad('Your profile isn’t set up yet. Sign out and back in.');
+  const { item } = await loadItem(session, c.item_id, db);
+  const due = String(body.due || '');
+  if (due && (!DAY.test(due) || Number.isNaN(Date.parse(due)))) throw bad('Choose the day again.');
+  if (due && due < nyDay(Date.now())) throw bad('That day has passed. Choose today or later.');
+  let out;
+  try {
+    out = await db.rpc('core', 'ask_take', {
+      p_id: c.id, p_title: clean(body.title, 300) || null, p_due: due || null, p_note: cleanBlock(String(body.text || ''), 2000).trim() || null,
+      p_prep: body.prep !== false, p_name: await nameOf(session, db), p_person: session.personId, p_source: 'core'
+    });
+  } catch (e) { throw said(e, 'MKC Core couldn’t make your task. Try again.'); }
+  if (out && out.ok && c.author_person_id && c.author_person_id !== session.personId) {
+    await notify([c.author_person_id], { kind: 'work', title: `${session.fullName || 'Someone'} is doing it`, body: `${c.headline || item.title}${due ? `: by ${new Date(`${due}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}` : ''}`, url: `/#/work/i/${c.item_id}` }, { db }).catch(() => null);
+  }
+  return { done: Boolean(out && out.ok), already: Boolean(out && out.already), state: (out && out.state) || null, id: (out && out.id) || c.id, task: (out && out.task) || null, answer: (out && out.answer) || '', prep: Boolean(out && out.prep) };
 }
 
 export async function reopen(session, body, { db = DB } = {}) {

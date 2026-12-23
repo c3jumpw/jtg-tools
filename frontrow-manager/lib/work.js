@@ -691,7 +691,7 @@ export async function createItem(session, body, db = REAL) {
   return { ...item, assignee_ids: people };
 }
 
-const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'start', 'estimate', 'recurrence', 'field', 'assignees', 'tags', 'archived', 'project'];
+const EDITABLE = ['status', 'title', 'body', 'priority', 'due', 'start', 'estimate', 'recurrence', 'field', 'assignees', 'tags', 'archived', 'project', 'remind'];
 
 /** One change to one item: { change, value }. */
 export async function updateItem(session, body, db = REAL) {
@@ -726,6 +726,11 @@ export async function updateItem(session, body, db = REAL) {
     const d = parseDue(v);
     if (!d) throw bad('Give the start date as YYYY-MM-DD, or empty to clear it.');
     fields = { start_at: d.due_at };
+  } else if (change === 'remind') {
+    // A moment, or empty for none: whoever it's assigned to gets a push then (core.remind_due, sql/040).
+    const t = v ? Date.parse(v) : null;
+    if (v && (Number.isNaN(t) || t < Date.now() - 60_000)) throw bad('Choose a time that’s still ahead.');
+    fields = { remind_at: t ? new Date(t).toISOString() : null, reminded_at: null };
   } else if (change === 'estimate') {
     const n = v === null || v === '' ? null : Number(v);
     if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 100000)) throw bad('The estimate is a whole number of minutes.');

@@ -8,6 +8,8 @@
  *         #/inbox/lines                super admins: Quo and the lines
  * Data: /api/inbox (lib/inbox.js). */
 
+import { withIcon, TAB_ICONS } from './icons.js';
+
 const FILTERS = [['new', 'Needs You'], ['all', 'All'], ['archived', 'Archived']];
 
 /** +14045550123 → (404) 555-0123; anything else as it came. */
@@ -47,7 +49,7 @@ export async function viewInbox(main, seq, x, filter, key) {
 
   const search = h('input', { type: 'search', class: 'ib-search', placeholder: 'Search names, numbers and messages', 'aria-label': 'Search the Inbox', value: q });
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { try { sessionStorage.setItem('inbox.q', search.value.trim()); } catch { /* fine */ } x.renderApp(); } });
-  const tabs = h('nav', { class: 'mw-tabs', 'aria-label': 'Inbox views' }, FILTERS.map(([f, label]) => h('a', { href: `#/inbox/${f}`, 'aria-current': f === filter ? 'page' : null }, label)));
+  const tabs = h('nav', { class: 'mw-tabs', 'aria-label': 'Inbox views' }, FILTERS.map(([f, label]) => h('a', { href: `#/inbox/${f}`, 'aria-current': f === filter ? 'page' : null }, withIcon(TAB_ICONS.inbox[f], label))));
   const head = pageHead('Inbox', 'Texts, calls and voicemails from your Quo lines, matched to your leads and deals.', [
     isSuper ? h('a', { class: 'btn btn-secondary', href: '#/inbox/lines', 'data-tour': 'inbox-lines' }, 'Lines & Quo') : null
   ]);

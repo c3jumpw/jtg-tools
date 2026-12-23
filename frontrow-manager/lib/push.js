@@ -16,13 +16,14 @@ const DB = { select, insert, patch, remove };
 export const KINDS = {
   input: 'Questions waiting on you',
   work: 'Work assigned to you',
+  due: 'Reminders, and what’s due each morning at 8',
   inbox: 'Texts and calls in your Inbox',
   requests: 'Profile change requests',
   test: 'Tests'
 };
 const team = pushFor({
   schema: 'core', owner: 'person_id', kinds: KINDS,
-  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', inbox: 'Something new in your Inbox', requests: 'A profile request' },
+  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', due: 'Something is due', inbox: 'Something new in your Inbox', requests: 'A profile request' },
   prefs: { schema: 'core', table: 'person_profiles', col: 'notify' }
 });
 export { publicKey, vapidHeader };

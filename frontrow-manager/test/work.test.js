@@ -244,6 +244,12 @@ test('ClickUp features: checklist, time, watchers, custom fields, estimates, rep
   assert.equal(res.status, 400);
   res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'estimate', value: 90 }));
   assert.equal((await res.json()).item.time_estimate_min, 90);
+  // A reminder: a moment still ahead, or none. A new one is not yet given.
+  const soon = new Date(Date.now() + 3600_000).toISOString();
+  res = await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'remind', value: soon }));
+  assert.deepEqual(await res.json().then((r) => [r.item.remind_at, r.item.reminded_at]), [soon, null]);
+  assert.equal((await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'remind', value: '2026-01-01T09:00:00Z' }))).status, 400);
+  assert.equal((await (await call(h, '/api/work', post('mgr', { op: 'update', id: item.id, change: 'remind', value: null }))).json()).item.remind_at, null);
 
   res = await call(h, '/api/work', post('mgr', { op: 'checklist', id: item.id, action: 'add', text: 'Pull the numbers' }));
   const line = (await res.json()).result;

@@ -1695,6 +1695,41 @@
       "title": "Emails the assistants write wait for your OK",
       "summary": "An assistant can now write an email to a client, but it can’t send one. The email waits in Needs Input, where you read it, change it if you like, then tap Send It or Don’t Send.",
       "details": ["Set each brand’s sender in Admin Console, under Keys and Domains.", "The assistant sees whether its email went, and your reason if it didn’t."]
+    },
+    {
+      "id": "ask-take",
+      "date": "2026-12-23",
+      "version": "3.76",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "I’ll Do It turns a question into your task",
+      "summary": "When you answer a question with “I’ll do it”, it can now become a task of yours. Tap I’ll Do It, pick a day, and it’s in My Work with a reminder that morning. The assistant knows it’s yours and can get things ready for you first.",
+      "details": ["Everyone who can see the question’s task sees yours too.", "If you type an answer like “I’ll send it”, Core offers to make it your task.", "When you mark it done, the assistant is told and carries on.", "Not Now puts a question off until a morning you pick. Skip closes it, and the assistant won’t ask again unless something changes.", "After each answer, Core says what happens next."]
+    },
+    {
+      "id": "reminders",
+      "date": "2026-12-23",
+      "version": "3.76",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Reminders on your phone or computer",
+      "summary": "Core can now remind you. Each morning at 8, your time, you get one notification with what’s due that day. You can also set a reminder for a task at any time you like, under Remind in its details.",
+      "details": ["Turn on notifications in My Profile, under Settings, to get them.", "Reminders you ask an assistant to record come through too.", "You can switch reminders off by themselves, and quiet hours still apply."]
+    },
+    {
+      "id": "tab-icons",
+      "date": "2026-12-23",
+      "version": "3.76",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": false,
+      "title": "Icons on tabs, menus and section titles",
+      "summary": "Tabs, the Work side panel, Settings and the parts of a task now have an icon in front of their name, so you can find them faster."
     }
   ]
 }
