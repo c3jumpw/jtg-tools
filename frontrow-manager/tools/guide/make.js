@@ -85,6 +85,8 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'email-ok': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); for (let i = 0; i < 12 && !(await page.$('.ask-mail')); i++) { await page.click('.ask-step:last-child'); await page.waitForTimeout(80); } await page.waitForTimeout(200); } },
+  'brand-senders': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-brands"] tbody tr'); } },
   'needs-input': {
     as: 'boss', hash: '#/work/t/input',
     then: async (page) => { await page.waitForSelector('.ask-card'); await page.click('.ask-step:last-child'); await page.waitForTimeout(300); }
@@ -292,7 +294,7 @@ const SHOTS = {
   },
   'core-import': { as: 'boss', hash: '#/admin/core', settle: 400, then: async (page) => { await page.waitForSelector('[data-tour="core-import"] .imp-row'); await page.evaluate(() => { const el = document.querySelector('[data-tour="core-import"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); } },
   'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
-  'settings-keys': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-senders"] tbody tr'); } },
+  'settings-keys': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-senders"] tbody tr'); await page.evaluate(() => document.querySelector('[data-tour="keys-senders"]').scrollIntoView({ block: 'start' })); } },
   guide: { as: 'boss', hash: '#/guide' }
 };
 

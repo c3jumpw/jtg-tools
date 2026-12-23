@@ -1671,6 +1671,30 @@
       "title": "Clients can get notifications from their portal",
       "summary": "Clients now have a Settings page in their portal. They can turn on notifications for their phone or computer and hear when you publish an update, reply to them or add to their portfolio. The Publish window says how many people will get one. Their email choice is on the same page.",
       "details": ["One tick in the Publish window covers both email and notifications.", "Portfolio pieces send at most one notification every six hours, since they often go up one by one.", "Clients can set quiet hours, keep names and messages off the lock screen, make text larger, change their password and sign out other devices."]
+    },
+    {
+      "id": "brand-email",
+      "date": "2026-12-23",
+      "version": "3.75",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Clients hear from their own brand",
+      "summary": "When you email someone with Message, it now comes from their brand’s own sender, such as Pia at Fortune 5, and replies go to that brand’s inbox, or to you while it has none. You can still choose to write in your own name. Each email is kept on the record with who it came from.",
+      "details": ["Marketing email needs a recorded yes from the person first. It always carries an unsubscribe link and the brand’s mailing address.", "Someone who unsubscribes stays unsubscribed from that brand’s marketing. You can still write to them personally.", "If a brand’s domain can’t send yet, Core says so instead of sending from another address.", "Emails can now be up to 6,000 characters."]
+    },
+    {
+      "id": "email-ok",
+      "date": "2026-12-23",
+      "version": "3.75",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Emails the assistants write wait for your OK",
+      "summary": "An assistant can now write an email to a client, but it can’t send one. The email waits in Needs Input, where you read it, change it if you like, then tap Send It or Don’t Send.",
+      "details": ["Set each brand’s sender in Admin Console, under Keys and Domains.", "The assistant sees whether its email went, and your reason if it didn’t."]
     }
   ]
 }

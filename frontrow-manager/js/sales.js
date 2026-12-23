@@ -630,6 +630,36 @@ async function messageDialog(x, r) {
   const aiBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button' }, 'Draft With AI');
   const tailorBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button' }, 'Tailor With AI');
   const aiRow = h('div', { class: 'msg-ai' }, [about, aiBtn]);
+  // Who it's from (lib/brand-mail.js): the client's brand when its domain can send, or yourself.
+  const list0 = d.brands || [];
+  const fromSel = h('select', { 'aria-label': 'From' }, [...list0.map((b) => h('option', { value: b.slug, disabled: !b.ready || null }, `${b.name}: ${b.from}${b.ready ? '' : ' (can’t send yet)'}`)), h('option', { value: '' }, 'Me, in my own name')]);
+  const mine = list0.find((b) => b.slug === d.brand && b.ready);
+  fromSel.value = mine ? mine.slug : '';
+  const fromField = x.field('From', fromSel);
+  const purposeSel = h('select', { 'aria-label': 'What kind of email' }, [h('option', { value: 'personal' }, 'Personal: written to them'), h('option', { value: 'marketing' }, 'Marketing: a promotion, offer or newsletter')]);
+  const purposeField = x.field('Kind of email', purposeSel);
+  const consentBox = h('div', { class: 'msg-consent', hidden: true, role: 'status' });
+  let consentFor = '';
+  const drawConsent = async () => {
+    const [ch, to] = toSel.value.split('|');
+    const b = list0.find((y) => y.slug === fromSel.value);
+    const want = ch === 'email' && b && purposeSel.value === 'marketing';
+    consentBox.hidden = !want;
+    if (!want) { consentFor = ''; return; }
+    if (consentFor === `${to}|${b.slug}`) return;
+    consentFor = `${to}|${b.slug}`;
+    const show = (c) => {
+      if (!b.marketing) { x.fill(consentBox, h('p', {}, `${b.name} needs a mailing address before it can send marketing email. A super admin adds it in Admin Console → Keys & Domains.`)); return; }
+      if (c.state === 'yes') { x.fill(consentBox, h('p', {}, `They agreed to marketing email${c.how ? `: ${c.how}` : ''}. An unsubscribe link is added.`)); return; }
+      if (c.state === 'no') { x.fill(consentBox, h('p', {}, 'They asked not to get marketing email. You can still write to them personally.')); return; }
+      const how = h('input', { type: 'text', maxlength: 200, placeholder: 'Ticked the box on the brand quiz, Dec 3', 'aria-label': 'How they agreed' });
+      x.fill(consentBox, h('p', {}, 'Marketing email needs their yes first. How did they agree?'), how, h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async (e) => {
+        e.target.disabled = true;
+        try { show(await api('/api/messages', { method: 'POST', body: { op: 'consent', email: to, brand: b.slug, state: 'yes', how: how.value } })); x.toast('Saved.'); } catch (err) { x.fail(err); e.target.disabled = false; }
+      } }, 'Record Their Yes'));
+    };
+    try { show(await api('/api/messages', { method: 'POST', body: { op: 'consent', email: to, brand: b.slug } })); } catch (e) { x.fill(consentBox, h('p', {}, e.message)); }
+  };
   const subject = h('input', { type: 'text', maxlength: 200, placeholder: 'Subject' });
   const subjectField = x.field('Subject', subject);
   const body = h('textarea', { rows: 8, maxlength: 1600, placeholder: 'Your message' });
@@ -644,12 +674,17 @@ async function messageDialog(x, r) {
   const sync = () => {
     const ch = channel();
     subjectField.hidden = ch !== 'email';
+    fromField.hidden = ch !== 'email' || !list0.length;
+    purposeField.hidden = ch !== 'email' || !fromSel.value;
+    body.maxLength = ch === 'email' ? 6000 : 1600;
+    drawConsent();
+    const brand = list0.find((b) => b.slug === fromSel.value);
     aiRow.hidden = tplSel.value !== 'ai';
     tailorBtn.hidden = !(tplSel.value && tplSel.value !== 'ai');
     when.hidden = !later.checked;
     count.textContent = `${body.value.length}${ch === 'text' ? ' characters (a text over 160 goes as several parts)' : ' characters'}`;
     warn.textContent = /\[[^\]\n]{2,80}\]/.test(body.value) ? 'Fill in the [bracketed] parts before sending.' : '';
-    how.textContent = ch === 'text' ? `Goes from your Quo line, ${d.quo_line}, and is logged on this record.` : 'Goes by email with your name, replies come to your sign-in email, and it is logged on this record.';
+    how.textContent = ch === 'text' ? `Goes from your Quo line, ${d.quo_line}, and is logged on this record.` : brand ? `Goes from ${brand.from}. Replies go to ${brand.reply_to}. It’s logged on this record.` : 'Goes by email with your name, replies come to your sign-in email, and it is logged on this record.';
     if (sendBtn) sendBtn.textContent = later.checked ? 'Schedule' : 'Send';
   };
   const busy = async (btn, fn) => { const t = btn.textContent; btn.disabled = true; btn.textContent = 'Drafting…'; try { await fn(); } catch (e) { x.fail(e); } finally { btn.disabled = false; btn.textContent = t; sync(); } };
@@ -667,7 +702,7 @@ async function messageDialog(x, r) {
     const res = await api('/api/messages', { method: 'POST', body: { op: 'draft', record: r.clickup_id, mode: 'tailor', text: body.value, channel: channel() } });
     body.value = res.text;
   }));
-  [toSel, body, later].forEach((el) => el.addEventListener(el === body ? 'input' : 'change', sync));
+  [toSel, body, later, fromSel, purposeSel].forEach((el) => el.addEventListener(el === body ? 'input' : 'change', sync));
   const list = (items, title) => items.length ? h('details', { class: 'msg-list', open: title === 'Scheduled' }, [h('summary', {}, `${title} (${items.length})`), h('ul', {}, items.map((m) => h('li', {}, [
     h('b', {}, `${m.channel === 'text' ? 'Text' : 'Email'} · ${m.label || 'Message'}`), ` to ${m.to} · `,
     m.status === 'scheduled' ? `for ${new Date(m.send_at).toLocaleString()}` : `${m.status} ${m.sent_at ? new Date(m.sent_at).toLocaleString() : ''}${m.error ? ` (${m.error})` : ''}`,
@@ -677,7 +712,7 @@ async function messageDialog(x, r) {
     title: `Message ${r.name}`,
     sub: d.can_text ? null : 'You can email from here. To text, a super admin sets your Quo line on your Team page.',
     body: [
-      x.field('Send to', toSel), x.field('Start from', tplSel), aiRow, h('div', { class: 'msg-tailor' }, tailorBtn), subjectField,
+      x.field('Send to', toSel), fromField, purposeField, consentBox, x.field('Start from', tplSel), aiRow, h('div', { class: 'msg-tailor' }, tailorBtn), subjectField,
       h('div', { class: 'field' }, [h('label', {}, 'Message'), body, h('div', { class: 'msg-meta' }, [count, warn])]),
       whenWrap, how, list(d.scheduled, 'Scheduled'), list(d.sent, 'Sent from Core')
     ],
@@ -685,7 +720,7 @@ async function messageDialog(x, r) {
     onSubmit: async () => {
       const [ch, to] = toSel.value.split('|');
       if (later.checked && !when.value) { when.focus(); throw new Error('Choose when to send it.'); }
-      const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, template: templateId || null, label, send_at: later.checked ? zonedToIso(when.value) : null } });
+      const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, ...(ch === 'email' && fromSel.value ? { brand: fromSel.value, purpose: purposeSel.value } : {}), template: templateId || null, label, send_at: later.checked ? zonedToIso(when.value) : null } });
       x.toast(res.status === 'scheduled' ? `Scheduled for ${new Date(res.send_at).toLocaleString()}.` : `${ch === 'text' ? 'Texted' : 'Emailed'} ${to}. Logged on the record.`);
       x.renderApp();
     }

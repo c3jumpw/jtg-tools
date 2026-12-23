@@ -130,6 +130,8 @@ const UNIQUE = {
   'core.push_keys': [['id']],
   'frontrow.push_subscriptions': [['endpoint']],
   'core.email_senders': [['letter']],
+  'core.brand_senders': [['slug']],
+  'core.email_consents': [['email', 'brand']],
   'core.inbox_settings': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
