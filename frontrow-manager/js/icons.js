@@ -76,6 +76,20 @@ const PATHS = {
   share: 'M20 4L3.5 11l6.5 2.5L12.5 20zM10 13.5L20 4',
   skip: 'M5 6l8 6l-8 6zM17 6v12',
   write: 'M4 4.5h16v11.5H10l-4 4v-4H4zM8 8.5h8M8 12h5',
+  // Notebooks (js/notebook.js, js/editor.js).
+  notebook: 'M6.5 3.5h12v17h-12zM10 3.5v17M4.5 7.5h3M4.5 12h3M4.5 16.5h3M13 8h2.5M13 11.5h2.5',
+  notebooks: 'M6.5 3.5h12v17h-12zM10 3.5v17M4.5 7.5h3M4.5 12h3M4.5 16.5h3M13 8h2.5M13 11.5h2.5',
+  clip: 'M19.5 11.5l-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5l8-8a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.9a1.5 1.5 0 0 1-2.2-2.2l7.2-7.1',
+  code: 'M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5',
+  quote: 'M5 17.5c2.6-.6 4-2.4 4-5.2V7H4.5v5H9M15 17.5c2.6-.6 4-2.4 4-5.2V7h-4.5v5H19',
+  table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14',
+  line: 'M4 12h16',
+  indent: 'M4 5.5h16M11 10h9M11 14h9M4 18.5h16M4 9.5l3 2.5l-3 2.5',
+  outdent: 'M4 5.5h16M11 10h9M11 14h9M4 18.5h16M7 9.5L4 12l3 2.5',
+  undo: 'M8.5 5L4.5 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-3',
+  redo: 'M15.5 5l4 4l-4 4M19.5 9H10a5.5 5.5 0 0 0 0 11h3',
+  tack: 'M9 4h6M10 4v6l-3 3.5h10L14 10V4M12 13.5V20',
+  copy: 'M9 8.5h10.5V20H9zM5.5 15.5h-1V4H15v1.5',
   signout: 'M14 4h5v16h-5M10 8l-4 4l4 4M6 12h9',
   colors: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.5-2.2c-.6-1.5.3-2.8 2-2.8h1.6c2 0 3.4-1.4 3.4-3.6C20.5 7 16.7 3.5 12 3.5M7.5 12h.01M9.5 8h.01M14 7h.01'
 };
@@ -99,11 +113,12 @@ export const withIcon = (name, label, size = 16) => [hasIcon(name) ? icon(name, 
 export const TAB_ICONS = {
   mywork: { today: 'today', input: 'ask', upcoming: 'upcoming', inbox: 'inbox', delegated: 'handoff', done: 'done', calendar: 'calendar' },
   inbox: { new: 'bell', all: 'inbox', archived: 'archive' },
-  account: { crm: 'crm-tasks', updates: 'updates', portfolio: 'portfolio', people: 'contacts', staff: 'team', settings: 'settings' },
+  account: { crm: 'crm-tasks', notebook: 'notebook', updates: 'updates', portfolio: 'portfolio', people: 'contacts', staff: 'team', settings: 'settings' },
   portfolio: { review: 'checks', published: 'done', client: 'eye', sources: 'link' },
   profile: { overview: 'profile', settings: 'settings', details: 'edit', access: 'orgs', personal: 'heart', hr: 'lock' },
   settings: { notifications: 'bell', calendars: 'calendar', appearance: 'colors', time: 'clock', start: 'home', app: 'phone', devices: 'devices' },
   admin: { roles: 'shield', demo: 'test', notify: 'bell', ai: 'spark', orgs: 'orgs', core: 'work', setup: 'plus', map: 'map', keys: 'key' },
+  entry: { main: 'profile', notebook: 'notebook' },
   guides: { start: 'home', clients: 'clients', admin: 'admin', settings: 'settings' }
 };
 

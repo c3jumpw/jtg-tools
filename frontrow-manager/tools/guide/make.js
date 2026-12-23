@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO, UP, SALE, WK } from '../harness/fixtures.js';
+import { CO, UP, SALE, WK, NB } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
@@ -109,6 +109,19 @@ const SHOTS = {
       await page.waitForTimeout(400);
     }
   },
+  notebook: {
+    as: 'manager', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => { await page.click('[data-tour="notebook-tab"]'); await page.waitForSelector('.nb-card'); await page.waitForTimeout(250); }
+  },
+  'notebook-write': {
+    as: 'manager', hash: `#/notebook/${NB.deal}/${NB.page(1)}`,
+    then: async (page) => { await page.waitForSelector('.nb-body .rt'); await page.click('.nb-tools .btn-primary'); await page.waitForSelector('.ed'); await page.click('.ed-bar [aria-label="More to add"]'); await page.waitForTimeout(250); }
+  },
+  'notebook-export': {
+    as: 'manager', hash: `#/notebook/${NB.deal}`,
+    then: async (page) => { await page.waitForSelector('.nb-card'); await page.click('[data-tour="notebook-more"] summary'); await page.click('[data-tour="notebook-export"]'); await page.waitForSelector('.nb-form'); await page.waitForTimeout(250); }
+  },
+  notebooks: { as: 'boss', hash: '#/notebooks', then: async (page) => { await page.waitForSelector('.nb-card'); await page.waitForTimeout(200); } },
   'work-colors': {
     as: 'boss', hash: `#/work/s/${WK.jtg}`,
     then: async (page) => {

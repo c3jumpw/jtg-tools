@@ -6,6 +6,7 @@
  * Stored client pages are never inserted into this document: they are shown
  * through /api/view in a sandboxed iframe.
  */
+import { viewNotebook, viewNotebooks, openNotebook } from './notebook.js';
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
@@ -175,6 +176,8 @@ async function api(path, opts = {}) {
   if (opts.body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(opts.body);
+    // A last save as the page closes. Browsers let only small ones finish.
+    if (opts.keepalive && init.body.length < 60000) init.keepalive = true;
   }
   let res;
   try {
@@ -488,6 +491,7 @@ function navItems() {
   return [
     { id: 'dashboard', label: 'Dashboard', group: 'day' },
     rank() >= RANK.supervisor ? { id: 'work', label: 'Work', group: 'day' } : null,
+    rank() >= RANK.supervisor ? { id: 'notebooks', label: 'Notebooks', group: 'day' } : null,
     // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
     // Accounts and the portal's clients are one Accounts page (route
     // 'clients'); the old 'companies' route opens an account there.
@@ -517,6 +521,7 @@ function navGroups(items) {
 
 function activeNav() {
   if (current.route === 'companies') return 'clients';
+  if (current.route === 'notebook') return 'notebooks';
   return ['compose', 'edit', 'add'].includes(current.route) ? (current.route === 'add' ? 'accounts' : 'clients') : current.route;
 }
 
@@ -603,6 +608,8 @@ function renderApp() {
     guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
     inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
+    notebooks: () => viewNotebooks(main, seq, WORK_KIT),
+    notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
     assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
@@ -1022,6 +1029,7 @@ async function viewClient(main, seq, companyId, tab) {
   const crmTab = rank() >= RANK.manager && c.clickupAccountId && !c.demo;
   const tabs = [
     crmTab ? { id: 'crm', label: 'Account' } : null,
+    crmTab ? { id: 'notebook', label: 'Notebook' } : null,
     { id: 'updates', label: 'Updates' },
     // Every account has one, with or without clients in the portal yet (lib/portfolio.js).
     { id: 'portfolio', label: 'Portfolio' },
@@ -1049,6 +1057,7 @@ async function viewClient(main, seq, companyId, tab) {
     body);
 
   if (tab === 'crm') return viewAccountRecord(body, seq, WORK_KIT, c.clickupAccountId);
+  if (tab === 'notebook') return openNotebook(WORK_KIT, body, { kind: 'record', ref: c.clickupAccountId, key: `record:${c.clickupAccountId}` });
   if (tab === 'updates') return tabUpdates(body, seq, c);
   if (tab === 'portfolio') return tabPortfolio(body, seq, c, WORK_KIT);
   if (tab === 'people') return tabPeople(body, seq, c);

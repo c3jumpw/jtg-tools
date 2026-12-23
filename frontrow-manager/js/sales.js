@@ -8,6 +8,7 @@
  * sql/010 is applied: saved in ClickUp and copied back), so the old CRM app
  * shows the same thing. */
 
+import { withNotebook } from './notebook.js';
 import { zonedToIso } from './people.js';
 import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
@@ -534,23 +535,24 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null,
     panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
   ];
+  const page = h('div', { class: 'wk-item' }, [
+    h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
+    h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
+      h('section', { class: 'card' }, [
+        field('Status', status, d.home === 'core' ? 'Saved here and logged, as the CRM does.' : d.core_first ? 'Saved here, logged as the CRM does, and sent to ClickUp.' : 'Saved in ClickUp and logged, as the CRM does.'),
+        key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
+        field('Priority', pri),
+        r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
+        h('p', { class: 'muted' }, `Changed in ClickUp ${fmtDate(r.updated_at)}.`)
+      ]),
+      convos, related, work
+    ])
+  ]);
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
       : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
-    h('div', { class: 'wk-item' }, [
-      h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
-      h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
-        h('section', { class: 'card' }, [
-          field('Status', status, d.home === 'core' ? 'Saved here and logged, as the CRM does.' : d.core_first ? 'Saved here, logged as the CRM does, and sent to ClickUp.' : 'Saved in ClickUp and logged, as the CRM does.'),
-          key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
-          field('Priority', pri),
-          r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
-          h('p', { class: 'muted' }, `Changed in ClickUp ${fmtDate(r.updated_at)}.`)
-        ]),
-        convos, related, work
-      ])
-    ])
+    embedded ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
   );
   if (key !== 'crm-tasks') loadConversations(x, convos, r);
 }

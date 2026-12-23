@@ -37,6 +37,8 @@ export function googleSample() {
   };
 }
 
+export const NB = { deal: '63000000-0000-4000-8000-000000000001', bea: '63000000-0000-4000-8000-000000000002', contact: '63000000-0000-4000-8000-000000000003', task: '63000000-0000-4000-8000-000000000004',
+  page: (n) => `64000000-0000-4000-8000-${String(n).padStart(12, '0')}`, file: (n) => `65000000-0000-4000-8000-${String(n).padStart(12, '0')}` };
 export const PEOPLE = {
   boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', phone: '(404) 555-0100', role: 'super_admin' },
   manager: { id: '10000000-0000-4000-8000-000000000002', email: 'morgan.lee@example.com', full_name: 'Morgan Lee', phone: '(404) 555-0101', role: 'manager' },
@@ -409,6 +411,41 @@ function salesActivity() {
     c(5, deal, '#meeting Walked through the three page designs. — Morgan Lee | 12/05/2026 | 1:00 PM', 'Morgan Lee', day(2))
   ];
 }
+/** Notebooks (sql/043): one on the bakery's deal, Bea's private one beside it, one on its contact, one on a task. Invented. */
+function notebooks(task) {
+  const P = PEOPLE;
+  const id = (cid) => salesRecords().find((r) => r.clickup_id === cid).id;
+  const book = (nid, kind, entry, extra = {}) => ({ id: nid, entry_kind: kind, entry_id: entry, title: '', main: true, private: false, owner_person_id: P.manager.id, template: kind === 'item' ? 'item' : 'pipeline', recorded_by: null, archived_at: null, created_at: day(12), updated_at: day(1), ...extra });
+  const pg = (n, notebook_id, title, body = '', extra = {}) => ({ id: NB.page(n), notebook_id, parent_id: null, title, body, kind: 'page', state: null, pinned: false, sort: n, adds: null, blank: !body, hint: '', met_on: null, transcript: '', version: 3, created_by: P.manager.id, updated_by: body ? P.manager.id : null, recorded_by: null, archived_at: null, created_at: day(10), updated_at: day(n % 7 + 1), ...extra });
+  const file = (n, name, sample, type = 'image/jpeg', size_bytes = 90000) => ({ id: NB.file(n), notebook_id: NB.deal, name, type, size_bytes, path: `notebooks/${NB.deal}/${NB.file(n)}-${sample}`, created_by: P.manager.id, uploaded_at: day(5), created_at: day(5) });
+  return {
+    'core.notebooks': [
+      book(NB.deal, 'record', id(SALE.deal)), book(NB.bea, 'record', id(SALE.deal), { title: 'My Notes', main: false, private: true, owner_person_id: P.boss.id, template: '' }),
+      // It began on a lead who is a contact now.
+      book(NB.contact, 'record', id(SALE.contact), { template: 'leads' }), book(NB.task, 'item', task)
+    ],
+    'core.notebook_pages': [
+      pg(1, NB.deal, 'Scope', '## Goal\n\nA new site that takes **pie orders online** before the November rush.\n\n## What’s Included\n\n- Home, Menu, Order and Contact pages\n- Photos of every pie\n  - Shot in the shop, morning light\n- Two rounds of changes\n\n## Steps\n\n- [x] Agree the pages\n- [x] Take the photos\n- [ ] Write the menu copy\n- [ ] Test an order on a phone\n\n| Part | Who | Price |\n| --- | --- | --- |\n| Design | Morgan | $1,800 |\n| Build | Avery | $2,400 |\n| Photos | Morgan | $600 |', { kind: 'plan', state: 'doing', pinned: true }),
+      pg(2, NB.deal, 'Meetings & Workshops', '', { adds: 'meeting', hint: 'Meeting notes, kept as a reference for this record. Add one with +.' }),
+      pg(3, NB.deal, 'Design walkthrough', '## Who Was There\n\nJamie, Morgan\n\n## What We Talked About\n\n- Jamie likes the second layout: the big pie photo first\n- Orders should close at 3 pm the day before pickup\n\n## Decisions\n\n- Layout B\n- Pickup only, no delivery yet\n\n## Next Steps\n\n- [x] Send the price list (Jamie, Monday)\n- [ ] Menu copy (Morgan, Friday)', { parent_id: NB.page(2), kind: 'meeting', met_on: day(2).slice(0, 10), transcript: 'Morgan: This is layout A, and this is B.\nJamie: B. The pie should be the first thing people see.\nMorgan: And orders?\nJamie: We need them by three the day before.' }),
+      pg(4, NB.deal, 'First call', '## What We Talked About\n\n- The old site can’t take orders\n- They sell out every weekend in November', { parent_id: NB.page(2), kind: 'meeting', met_on: day(11).slice(0, 10) }),
+      pg(5, NB.deal, 'Project Files', '', { adds: 'page', hint: 'Drafts and deliverables. Mark each page Idea, In Progress or Done.' }),
+      pg(6, NB.deal, 'Photos and flyer', `The ones Jamie picked.\n\n![Cherry pie](file:${NB.file(1)})\n![Weekend flyer](file:${NB.file(2)})\n\n![Price list.pdf](file:${NB.file(3)})`, { parent_id: NB.page(5), kind: 'media', state: 'done' }),
+      pg(7, NB.deal, 'Order form settings', 'What the order form checks before it sends.\n\n```js\nconst CLOSES = 15; // 3 pm the day before\nconst PICKUP_ONLY = true;\n```', { parent_id: NB.page(5), state: 'idea' }),
+      pg(8, NB.bea, 'Things to ask Jamie', '- Who else decides?\n- Would she speak at the spring workshop?', { updated_by: P.boss.id, created_by: P.boss.id }),
+      pg(9, NB.contact, 'Background', 'Met at the food fair. Runs the shop with her sister. Prefers a call before 10 am.', {}),
+      pg(10, NB.task, 'What This Project Is', '## Goal\n\nOne page that shows what the campaign brought in, for the owner to read on a phone.', { kind: 'plan' }),
+      pg(11, NB.task, 'Prompts', '', { adds: 'prompt', hint: 'Prompts used for this work, with their older versions.' }),
+      pg(12, NB.task, 'Results summary', 'Write a one-page summary of a bakery’s spring campaign for its owner.\n\nPlain words, no jargon. Start with the number that matters most, then what we did, then what happens next.', { parent_id: NB.page(11), kind: 'prompt', updated_by: P.boss.id })
+    ],
+    'core.notebook_versions': [
+      { id: '66000000-0000-4000-8000-000000000001', page_id: NB.page(12), title: 'Results summary', body: 'Write a summary of a bakery’s spring campaign.', saved_by: P.boss.id, by_name: '', saved_at: day(3) },
+      { id: '66000000-0000-4000-8000-000000000002', page_id: NB.page(12), title: 'Results summary', body: 'Write a one-page summary of a bakery’s spring campaign for its owner. Plain words.', saved_by: P.manager.id, by_name: '', saved_at: day(2) }
+    ],
+    'core.notebook_files': [file(1, 'cherry-pie.jpg', 'bakery-pie.jpg'), file(2, 'weekend-flyer.jpg', 'bakery-flyer.jpg'), file(3, 'Price list.pdf', 'price-list.pdf', 'application/pdf', 182000)],
+    'core.notebook_shown': [], 'core.notebook_templates': []
+  };
+}
 function salesLinks() {
   const id = (cid) => salesRecords().find((r) => r.clickup_id === cid).id;
   return [
@@ -540,7 +577,7 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
       { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) },
       { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' }
     ],
-    'core.work_items': items, 'core.work_files': workFiles,
+    'core.work_items': items, 'core.work_files': workFiles, ...notebooks(items[0].id),
     // Folders (sql/014): JTG keeps its client lists in one.
     'core.work_folders': [{ id: WK.jtgFolder, space_id: WK.jtg, name: 'Client work', sort: 0, archived: false, created_by: P.boss.id, created_at: day(20), updated_at: day(20) },
       { id: WK.studioFolder, space_id: WK.studio, name: 'Launches', sort: 0, archived: false, created_by: P.boss.id, created_at: day(2), updated_at: day(2), clickup_folder_id: '70000001' }],

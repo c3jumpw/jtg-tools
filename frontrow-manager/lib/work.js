@@ -1,3 +1,4 @@
+import { notebookCount } from './notebook-count.js';
 import { notify } from './push.js';
 import { bootstrapEmails } from './auth.js';
 import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } from './core.js';
@@ -380,11 +381,13 @@ export async function itemDetail(session, itemId, db = REAL) {
     try { clients = await db.select('frontrow', 'companies', linked.length ? `select=id,name&id=in.(${linked.join(',')})` : 'select=id,name&demo=is.false&limit=500') || []; }
     catch (e) { console.error('client names failed', e && e.message); }
   }
+  const notebook = await notebookCount(session, 'item', item.id, db);
   const named = links.length ? null : clients.filter((c) => c.name && c.name.length > 3 && ` ${item.title.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ')} `.includes(` ${c.name.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ').trim()} `)).sort((a, b) => b.name.length - a.name.length)[0];
   return {
     suggest_client: named ? { id: named.id, name: named.name } : null,
     item: { ...item, clickup_url: clickUpUrl(item.clickup_id), assignee_ids: who.get(item.id) || [], watcher_ids: watchers.map((w) => w.person_id) },
     project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project), fields: fieldsOf(project) },
+    notebook,
     checklist,
     time: { entries: time, total_min: time.reduce((n, t) => n + (t.minutes || 0), 0) },
     space: { id: space.id, slug: space.slug, name: space.name },
