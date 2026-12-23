@@ -334,6 +334,9 @@ async function run(ctx, acc, until) {
   const same = (g) => (g.iCalUID && g.start ? `${g.iCalUID} ${g.start.dateTime ? iso(g.start.dateTime) : g.start.date}` : null);
   const known = new Set();
   for (const c of cals) for (const g of lists.get(c.id) || []) if (at.has(`${c.google_id} ${g.id}`) && g.status !== 'cancelled') known.add(same(g));
+  // Of the copies, the one to keep: where it was made (it can be changed there), then the first that wasn't declined.
+  const worth = (g, c) => (((g.attendees || []).find((a) => a.self) || {}).responseStatus === 'declined' ? 0 : lockedOn(g, c) ? 1 : 2), best = new Map();
+  for (const c of cals) for (const g of lists.get(c.id) || []) { const k = g.status !== 'cancelled' && same(g); if (k && (!best.has(k) || worth(g, c) > best.get(k).w)) best.set(k, { c, w: worth(g, c) }); }
 
   for (const c of cals) {
     const list = lists.get(c.id);
@@ -347,7 +350,7 @@ async function run(ctx, acc, until) {
         if (link && link.item_id) await settleItem(ctx, g, link, items.get(link.item_id), c);
         else if (link) { const e = evs.get(link.event_id); if (e) await settle(ctx, g, link, e, c); }
         else {
-          const row = await adopt(ctx, g, c, { loose, items, home, taken: known.has(same(g)) });
+          const row = await adopt(ctx, g, c, { loose, items, home, taken: Boolean(same(g)) && (known.has(same(g)) || best.get(same(g)).c !== c) });
           if (row) { fresh.push([g, row]); if (same(g)) known.add(same(g)); }
         }
       } catch (e) { await failed(ctx, e, link); }
