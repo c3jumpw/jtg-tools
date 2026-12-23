@@ -90,7 +90,7 @@ test('the first guess reads each calendar’s name, and leaves holidays off', ()
   const { calendars, routes } = guess([
     { google_id: 'a', name: 'Outside', role: 'owner', is_primary: true }, { google_id: 'b', name: 'My Personal', role: 'owner' }, { google_id: 'c', name: 'Mine - Professional', role: 'owner' }, { google_id: 'd', name: 'MKC CRM', role: 'owner' },
     { google_id: 'e', name: 'Accounting', role: 'owner' }, { google_id: 'f', name: 'JTG Team', role: 'owner' }, { google_id: 'x#holiday@g', name: 'Holidays', role: 'reader' }], { home: 'H', places: { jtg: 'J', mkc: 'M' } });
-  assert.deepEqual(calendars.map((c) => [c.name, c.mode, c.space_id]), [['Outside', 'in', 'H'], ['My Personal', 'both', 'H'], ['Mine - Professional', 'both', 'H'], ['MKC CRM', 'both', 'M'], ['Accounting', 'both', 'H'], ['JTG Team', 'in', 'J'], ['Holidays', 'off', 'H']]);
+  assert.deepEqual(calendars.map((c) => [c.name, c.mode, c.space_id]), [['Outside', 'both', 'H'], ['My Personal', 'both', 'H'], ['Mine - Professional', 'both', 'H'], ['MKC CRM', 'both', 'M'], ['Accounting', 'both', 'H'], ['JTG Team', 'in', 'J'], ['Holidays', 'off', 'H']]);
   assert.deepEqual(routes, { personal: 'b', client: 'd', else: 'c', 'tag:birthday': null, 'tag:accounting': 'e', 'tag:public-event': null });
   const plainOne = guess([{ google_id: 'a', name: 'someone@x.test', role: 'owner', is_primary: true }], { home: 'H' });
   assert.equal(plainOne.calendars[0].mode, 'both');

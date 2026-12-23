@@ -29,12 +29,12 @@ export const LABELS = [['birthday', 'Birthdays and anniversaries', /birthday|ann
 const PERSONAL = /personal|family|private/i, WORK = /professional|\bwork\b/i, CRM = /\bcrm\b/i;
 const off = (c) => /#(holiday|contacts|weather)@/.test(c.google_id) || c.role === 'freeBusyReader';
 
-/** Modes, spaces and routes for a new account's calendars, from their names. places: { key: space_id } they can see. */
+/** Modes, spaces and routes for a new account's calendars, from their names. places: { key: space_id } they can see.
+ *  Their main calendar works both ways too; new things only go there when no calendar is named for them. */
 export function guess(cals, { home, places = {} }) {
-  const named = cals.some((c) => canWrite(c) && (PERSONAL.test(c.name) || WORK.test(c.name)));
   const spaceOf = (n) => (/\bjtg\b/i.test(n) && places.jtg) || (/\bmco\b|mambay co/i.test(n) && places.mco) || (/\buny\b/i.test(n) && places.uny) || ((CRM.test(n) || /\bsa team\b/i.test(n)) && places.mkc) || home;
   const out = cals.map((c) => {
-    const both = canWrite(c) && !off(c) && (PERSONAL.test(c.name) || WORK.test(c.name) || CRM.test(c.name) || LABELS.some(([, , re]) => re.test(c.name)) || (c.is_primary && !named));
+    const both = canWrite(c) && !off(c) && (PERSONAL.test(c.name) || WORK.test(c.name) || CRM.test(c.name) || LABELS.some(([, , re]) => re.test(c.name)) || c.is_primary);
     return { ...c, mode: off(c) ? 'off' : both ? 'both' : 'in', space_id: spaceOf(c.name) };
   });
   const pick = (re) => (out.find((c) => c.mode === 'both' && re.test(c.name)) || {}).google_id || null;
