@@ -4,6 +4,7 @@ import { sendEmail, portfolioEmail, staffEmail, undeliverable } from './mail.js'
 import { orgsByIds, portalBase } from './directory.js';
 import { companyPeople, companyStaff, managerUrl } from './notify.js';
 import { notify } from './push.js';
+import { tellCompany } from './client-push.js';
 import { canSeeSpace, statusesOf, statusFields, parseDue } from './work.js';
 import { guessKind, titleFromFile, dayForPath, githubFiles, runGithubSource, createRepo, canCreateRepos } from './portfolio-github.js';
 import { visualDesk, finishVisualTask, visualFileName } from './portfolio-visual.js';
@@ -237,7 +238,11 @@ async function changeStatus(company, ids, status, { db, env, fetchImpl, now, by 
   }
   const fresh = mine.filter((i) => i.status !== status && !i.part_of);
   let emailed = { sent: 0 };
-  if (status === 'published' && fresh.length) emailed = await tellClients(company, fresh, { db, env, fetchImpl, now });
+  if (status === 'published' && fresh.length) {
+    emailed = await tellClients(company, fresh, { db, env, fetchImpl, now });
+    // And clients with notifications on, at most once in six hours: pieces often go up one by one.
+    if (!company.demo && company.active !== false) await tellCompany(company, { kind: 'portfolio', title: fresh.length === 1 ? 'New in your portfolio' : `${fresh.length} new pieces in your portfolio`, body: fresh.slice(0, 3).map((i) => i.title).join(' · '), path: '#/portfolio' }, { db, env, fetchImpl, now, quietly: 6 });
+  }
   return { changed: all.length, emailed: emailed.sent };
 }
 

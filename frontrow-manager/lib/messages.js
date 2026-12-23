@@ -6,6 +6,8 @@ import { e164, sendText, quoLineFor } from './people.js';
 import { sendEmail, clientFrom } from './mail.js';
 import { resendKeyFor } from './senders.js';
 import { audit } from './pipeline.js';
+import { release as releaseTeam } from './push.js';
+import { clientPush } from './client-push.js';
 
 /* MKC Core — Message (MK, Dec 15, 2026): the MKC CRM's CRM Actions, Message
  * Templates, Follow Up Based on Last Activity, Write Custom Message and
@@ -15,7 +17,7 @@ import { audit } from './pipeline.js';
  *   draftMessage(session, b)    AI: a new message ("about", or a follow-up on recent activity), or a template tailored
  *   sendMessage(session, b)     sends now (text from the sender's Quo line, or email) or schedules it
  *   cancelMessage(session, id)  stops a scheduled message
- *   tick()                      the timer (sql/023, every 5 minutes) sends what is due
+ *   tick()                      the timer (sql/023, every 5 minutes) sends what is due, and pushes that waited (lib/web-push.js)
  *   templatesFor / saveTemplate / deleteTemplate   Templates & Prompts → Message Templates
  *
  * A sent message is logged on the record, as the CRM did: "[LOG] Text sent:
@@ -312,7 +314,12 @@ export async function tick(db = DB, env = process.env, fetchImpl = fetch) {
     const status = await deliver(m, db, env, fetchImpl);
     if (status === 'sent') sent += 1; else failed += 1;
   }
-  return { due: due.length, sent, failed };
+  // Push notifications that waited for quiet hours to end, or that the database wrote down: the team's and clients'.
+  const pushed = {};
+  for (const [who, go] of [['team', releaseTeam], ['clients', clientPush.release]]) {
+    try { pushed[who] = await go({ db, env, fetchImpl }); } catch (e) { console.error('push release failed', who, e && e.message); }
+  }
+  return { due: due.length, sent, failed, pushed };
 }
 
 /* ---------- templates (Templates & Prompts) ---------- */

@@ -182,7 +182,7 @@ export async function answer(session, body, { db = DB } = {}) {
   try { out = await db.rpc('core', 'ask_answer', { p_id: c.id, p_answer: text || null, p_source: 'core', p_action: action, p_name: await nameOf(session, db), p_person: session.personId || null }); }
   catch (e) { throw said(e, 'MKC Core did not take the answer. Try again.'); }
   if (out && out.ok && c.author_person_id && c.author_person_id !== session.personId) {
-    await notify([c.author_person_id], { kind: 'work', title: `${session.fullName || 'Someone'} answered`, body: `${c.headline || ''}: ${out.answer || ''}`, url: `#/work/i/${c.item_id}` }, { db }).catch(() => null);
+    await notify([c.author_person_id], { kind: 'work', title: `${session.fullName || 'Someone'} answered`, body: `${c.headline || ''}: ${out.answer || ''}`, url: `/#/work/i/${c.item_id}` }, { db }).catch(() => null);
   }
   return { done: Boolean(out && out.ok), already: Boolean(out && out.already), state: (out && out.state) || null, id: (out && out.id) || c.id };
 }
@@ -218,7 +218,7 @@ export async function ask(session, body, { db = DB } = {}) {
     state: 'open', options: options.length ? options : null, deadline: day, ask_person_id: person && person !== await mkId(db) ? person : null, ask_name: outside || null
   });
   await db.insert('core', 'audit_log', { actor_person_id: session.personId || null, tool: 'work', action: 'ask', entity: 'work_item', entity_id: item.id, detail: { question: row && row.id, outside: Boolean(outside) } });
-  if (person && person !== session.personId) await notify([person], { kind: 'work', title: `${session.fullName || 'Someone'} needs your input`, body: question, url: '#/work/t/input' }, { db }).catch(() => null);
+  if (person && person !== session.personId) await notify([person], { kind: 'input', title: `${session.fullName || 'Someone'} needs your input`, body: question, url: `/#/work/i/${item.id}` }, { db }).catch(() => null);
   return { id: row && row.id };
 }
 
@@ -299,6 +299,6 @@ export async function replyLink(token, body, { db = DB, now = Date.now() } = {})
   if (Array.isArray(took) && !took.length) throw bad('Your answer is already in. Thank you.', 409);
   await db.insert('core', 'work_comments', { item_id: c.item_id, author_name: `${l.to_name} (by private link)`, body: `${l.question}\n\n${reply}` });
   const tell = [l.created_by, c.author_person_id].filter(Boolean);
-  if (tell.length) await notify(tell, { kind: 'work', title: `${l.to_name} replied`, body: `${l.question}: ${choice || text}`, url: '#/work/t/input' }, { db }).catch(() => null);
+  if (tell.length) await notify(tell, { kind: 'input', title: `${l.to_name} replied`, body: `${l.question}: ${choice || text}`, url: `/#/work/i/${c.item_id}` }, { db }).catch(() => null);
   return { done: true };
 }

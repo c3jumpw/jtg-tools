@@ -189,3 +189,24 @@ a.card:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0,
 .views a { padding: 10px 14px; font-weight: 600; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .views a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent, #15161D); }
 .views a:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; border-radius: 6px; }
+
+/* ---- Settings (js/app.js settingsView), with css/settings.css ---- */
+.btn-sm { min-height: 42px; padding: 8px 18px; font-size: .9375rem; }
+.btn-gear { gap: 8px; }
+.btn-gear[aria-current="page"] { border-color: var(--text); }
+.st-page { display: grid; gap: 14px; max-width: 680px; }
+.st-control select { min-height: 46px; padding: 8px 38px 8px 14px; }
+.st-times input[type=time] { width: auto; }
+.st-seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; background: #fff; }
+.st-seg button { border: 0; background: none; border-radius: 999px; padding: 7px 16px; min-height: 40px; font: 600 .9375rem var(--body); color: var(--muted); cursor: pointer; }
+.st-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.st-nudge a.btn, .st-nudge .btn { min-height: 44px; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; max-width: min(420px, calc(100vw - 32px)); padding: 13px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 600; font-size: .9375rem; line-height: 1.4; box-shadow: 0 8px 28px rgba(0,0,0,.22); }
+.toast-bad { background: var(--danger); }
+html[data-text="large"] { font-size: 112.5%; }
+html[data-text="largest"] { font-size: 125%; }
+html[data-text="large"] :is(.st-card, .st-nudge) { zoom: 1.1; }
+html[data-text="largest"] :is(.st-card, .st-nudge) { zoom: 1.2; }
+@media (max-width: 700px) { .btn-gear span { display: none; } .btn-gear { padding: 8px 12px; } .st-wide .st-seg { display: flex; } .st-wide .st-seg button { flex: 1; padding: 7px 8px; } }
+.prefs-line { display: block; }
+.toast { width: max-content; }

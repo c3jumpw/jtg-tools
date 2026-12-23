@@ -128,6 +128,7 @@ const UNIQUE = {
   'core.inbox_items': [['quo_id']],
   'core.push_subscriptions': [['endpoint']],
   'core.push_keys': [['id']],
+  'frontrow.push_subscriptions': [['endpoint']],
   'core.email_senders': [['letter']],
   'core.inbox_settings': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],

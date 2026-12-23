@@ -14,6 +14,13 @@ import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
 
+// Notifications: the picture's browser has no push service, so this stands in for one that is on.
+const PUSH_ON = () => {
+  const reg = { pushManager: { getSubscription: async () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/sample-computer' }) } };
+  Object.defineProperty(window, 'Notification', { value: { permission: 'granted' } });
+  Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg), addEventListener() {} } });
+};
+
 // Who takes each picture, and where. `then` runs on the page before the shot.
 const SHOTS = {
   welcome: { as: 'manager', hash: '#/dashboard' },
@@ -136,8 +143,9 @@ const SHOTS = {
   assistants: { as: 'manager', hash: '#/assistants/helper', then: async (page) => { await page.waitForSelector('.as-files'); } },
   'team-member': { as: 'boss', hash: '#/team/10000000-0000-4000-8000-000000000003', then: async (page) => { await page.waitForSelector('.person-hero'); } },
   profile: { as: 'am', hash: '#/profile', then: async (page) => { await page.waitForSelector('.person-hero'); } },
-  themes: { as: 'am', hash: '#/profile/appearance', then: async (page) => { await page.waitForSelector('.theme-card'); await page.hover('.theme-card:nth-child(2)'); } },
-  'profile-notifications': { as: 'am', hash: '#/profile/notifications', then: async (page) => { await page.waitForSelector('[data-tour="profile-notify-card"] .card'); await page.waitForTimeout(200); } },
+  'my-settings': { as: 'am', hash: '#/profile/settings', push: true, then: async (page) => { await page.waitForSelector('.st-main'); await page.waitForSelector('.st-page .st-list'); await page.evaluate(() => document.getElementById('set-appearance').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); } },
+  'profile-notifications': { as: 'am', hash: '#/profile/settings', push: true, then: async (page) => { await page.waitForSelector('.st-main'); await page.waitForTimeout(200); } },
+  themes: { as: 'am', hash: '#/profile/appearance', then: async (page) => { await page.waitForSelector('.theme-card'); await page.waitForTimeout(600); await page.hover('.theme-card:nth-child(2)'); } },
   'team-requests': { as: 'boss', hash: '#/team', then: async (page) => { await page.waitForSelector('[data-tour="team-requests"]'); } },
   changelog: { as: 'boss', hash: '#/changelog' },
   'settings-roles': { as: 'boss', hash: '#/admin/roles' },
@@ -300,6 +308,9 @@ try {
     const shot = SHOTS[step.id];
     const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
+    // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.
+    await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
+    if (shot.push) await ctx.addInitScript(PUSH_ON);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

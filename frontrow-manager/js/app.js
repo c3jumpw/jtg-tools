@@ -12,7 +12,11 @@ import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
 import { icon } from './icons.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
-import { viewPerson, applyTheme, applyTimeZone, avatar } from './people.js';
+import { viewPerson, avatar } from './people.js';
+import { applyTheme, applyTimeZone, applyClock } from './look.js';
+import { setWeekStart } from './calendar.js';
+import { CORE_APP, pushOffer } from './my-settings.js';
+import { keepOn, turnOff, onTap, setBadge, isIos, isStandalone } from './push-client.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
 import { viewAssistants } from './assistants.js';
@@ -243,6 +247,9 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// A notification tapped while MKC Core is open goes to its page here, keeping unsaved work safe (the hashchange above asks first).
+onTap((to) => { if (to.hash && to.hash !== location.hash) location.hash = to.hash; });
+
 window.addEventListener('beforeunload', (e) => {
   if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
@@ -272,7 +279,9 @@ const LINK_CODES = {
   used: LOGIN_ERRORS.used,
   expired: LOGIN_ERRORS.expired,
   notallowed: LOGIN_ERRORS.notallowed,
-  slow: 'Too many sign-in attempts. Wait a few minutes and try again.'
+  slow: 'Too many sign-in attempts. Wait a few minutes and try again.',
+  badcode: 'That code doesn’t match. Check the newest email and try again.',
+  codegone: 'That code is no longer good. Send yourself a new one.'
 };
 
 /** Arrived from an email link (/#signin=<token>). The token is wiped from the
@@ -290,6 +299,7 @@ function renderFinishSignin(token) {
       btn.disabled = true; btn.textContent = 'Signing you in…';
       try {
         await api('/api/auth-callback', { method: 'POST', body: { t: token } });
+        waitingFor('');
         boot();
       } catch (err) {
         const code = err.data && err.data.code;
@@ -327,12 +337,18 @@ async function boot() {
       state.me = me;
       applyTheme(me.theme);
       applyTimeZone(me.timezone);
+      applyClock((me.prefs || {}).clock);
+      setWeekStart((me.prefs || {}).week);
       await loadOrgs().catch(() => null);
       // Came from the CRM's "Add to Frontrow" while signed out: go there now.
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
       if (next) { try { localStorage.removeItem('frm_next'); } catch { /* ignore */ } if (/^#\/add\/[a-z0-9]+$/i.test(next) && location.hash !== next) { location.hash = next; return; } }
+      // Opened with no page named: the one chosen in Settings.
+      const first = (me.prefs || {}).start;
+      if (first && /^#?\/?$/.test(location.hash) && first !== 'dashboard') { history.replaceState(null, '', `#/${first}`); lastHash = location.hash; current = parseHash(); }
       renderApp();
       welcomeOrNews();
+      keepOn(api, CORE_APP);
       return;
     }
     if (/^#\/add\/[a-z0-9]+$/i.test(location.hash)) { try { localStorage.setItem('frm_next', location.hash); } catch { /* ignore */ } }
@@ -351,11 +367,28 @@ function coreBrand(onLight) {
   ];
 }
 
-function renderLogin(message) {
+// The address a sign-in email went to, kept 15 minutes: a phone may reload the app while you're in Mail.
+const WAITING = 'signin.email';
+function waitingFor(email) {
+  try {
+    if (email === undefined) { const w = JSON.parse(localStorage.getItem(WAITING) || 'null'); return w && Date.now() - w.at < 15 * 60000 ? w.email : ''; }
+    if (email) localStorage.setItem(WAITING, JSON.stringify({ email, at: Date.now() })); else localStorage.removeItem(WAITING);
+  } catch { /* private mode */ }
+  return email || '';
+}
+
+function loginCard(kids) {
   document.title = 'Sign in · MKC Core';
+  fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [h('div', { class: 'brand' }, coreBrand(true)), ...kids])));
+}
+
+function renderLogin(message) {
+  const pending = waitingFor();
+  if (pending && !message) { renderCode(pending); return; }
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'email', required: true, placeholder: 'you@company.com', inputmode: 'email' });
-  const submit = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Email me a sign-in link');
+  const submit = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Email Me a Sign-In Link');
   const msg = h('div', { class: `login-msg${message ? ' err' : ''}`, role: 'status', 'aria-live': 'polite' }, message || '');
+  if (pending) email.value = pending;
   let busy = false;
   const form = h('form', {
     novalidate: true,
@@ -368,30 +401,69 @@ function renderLogin(message) {
       }
       busy = true; submit.disabled = true; submit.textContent = 'Sending…';
       try {
-        const d = await api('/api/auth-request', { method: 'POST', body: { email: value } });
-        msg.className = 'login-msg';
-        msg.textContent = (d && d.message) || 'If that email has access, a sign-in link is on the way.';
-        submit.textContent = 'Link sent — check your inbox';
+        await api('/api/auth-request', { method: 'POST', body: { email: value } });
+        waitingFor(value);
+        renderCode(value);
       } catch (err) {
-        busy = false; submit.disabled = false; submit.textContent = 'Email me a sign-in link';
+        busy = false; submit.disabled = false; submit.textContent = 'Email Me a Sign-In Link';
         msg.className = 'login-msg err'; msg.textContent = err.message;
       }
     }
   }, [field('Work email', email), submit]);
-  fill(app, h('main', { class: 'login-shell' }, h('div', { class: 'login-card' }, [
-    h('div', { class: 'brand' }, coreBrand(true)),
+  loginCard([
     h('h1', {}, 'Sign in'),
     h('p', {}, 'For the team: work, client portals, people, organizations and updates. We’ll email you a sign-in link — no password needed.'),
     form,
     msg,
     h('p', { class: 'login-alt' }, ['Are you a client? ', h('a', { href: CLIENT_SIGNIN }, 'Client sign in →')])
-  ])));
+  ]);
   setTimeout(() => email.focus(), 0);
+}
+
+/** After the email went: tap its link, or type its code here. In the app on an iPhone's Home Screen only the code works, since the link opens Safari. */
+function renderCode(email) {
+  const inApp = isIos() && isStandalone();
+  const code = h('input', { type: 'text', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, placeholder: '8 digits', class: 'login-code' });
+  const go = h('button', { class: 'btn btn-primary', type: 'submit', style: 'width:100%;padding:12px' }, 'Sign In');
+  const msg = h('div', { class: 'login-msg', role: 'status', 'aria-live': 'polite' });
+  const say = (text, err) => { msg.className = `login-msg${err ? ' err' : ''}`; msg.textContent = text; };
+  const enter = async () => {
+    const digits = code.value.replace(/\D/g, '');
+    if (go.disabled) return;
+    if (digits.length !== 8) { say('The code has 8 digits.', true); code.focus(); return; }
+    go.disabled = true; go.textContent = 'Signing you in…'; say('');
+    try {
+      await api('/api/auth-callback', { method: 'POST', body: { email, code: digits } });
+      waitingFor('');
+      boot();
+    } catch (err) {
+      const why = err.data && err.data.code;
+      go.disabled = false; go.textContent = 'Sign In';
+      say(LINK_CODES[why] || err.message, true);
+      code.value = ''; code.focus();
+    }
+  };
+  code.addEventListener('input', () => { if (code.value.replace(/\D/g, '').length === 8) enter(); });
+  const again = h('button', { type: 'button', class: 'btn btn-link', onclick: async () => {
+    again.disabled = true;
+    try { await api('/api/auth-request', { method: 'POST', body: { email } }); waitingFor(email); say('Sent again. Use the newest email.'); } catch (err) { say(err.message, true); }
+    setTimeout(() => { again.disabled = false; }, 20000);
+  } }, 'Send It Again');
+  loginCard([
+    h('h1', {}, 'Check your email'),
+    h('p', {}, ['If ', h('b', {}, email), ' has access, a sign-in email is on its way. ', inApp ? 'Type the code from it here. (The link in it opens Safari, not this app.)' : 'Tap the link in it, or type its code here.']),
+    h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); enter(); } }, [field('Sign-in code', code), go]),
+    msg,
+    h('div', { class: 'login-more' }, [again, h('button', { type: 'button', class: 'btn btn-link', onclick: () => { waitingFor(''); renderLogin(); } }, 'Use Another Email')])
+  ]);
+  setTimeout(() => code.focus(), 0);
 }
 
 async function signOut() {
   if (state.dirty && !confirm('You have unsaved changes. Sign out anyway?')) return;
   state.dirty = false;
+  // This device's notifications stop with the sign-in.
+  await turnOff(api).catch(() => null);
   try { await api('/api/auth-me?action=logout', { method: 'POST' }); } catch { /* cookie is cleared server-side either way */ }
   state.me = null;
   renderLogin('You’re signed out.');
@@ -483,6 +555,7 @@ function renderApp() {
         h('span', { class: 'icon' }, icon('admin')), h('span', { class: 'nav-label' }, 'Admin Console')
       ]) : null,
       h('div', { class: 'foot-row' }, [
+        h('a', { class: 'foot-settings', href: '#/profile/settings', 'data-tour': 'nav-settings', title: mini ? 'Settings' : null, 'aria-label': 'Settings' }, [icon('settings', 16), h('span', { class: 'nav-label' }, 'Settings')]),
         h('button', { type: 'button', class: 'signout', onclick: signOut }, 'Sign Out'),
         h('button', {
           type: 'button', class: 'nav-fold', 'aria-pressed': String(mini), 'aria-label': mini ? 'Show the menu’s names' : 'Fold the menu to its icons',
@@ -496,7 +569,7 @@ function renderApp() {
   // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
-    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? 'My Profile' : ((items.find((i) => i.id === active) || {}).label || ''))
+    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : ((items.find((i) => i.id === active) || {}).label || ''))
   ]);
   const tabs = tabBar(items, active, inConsole);
 
@@ -605,7 +678,7 @@ function moreSheet(items, active, inConsole) {
       ...g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': !inConsole && i.id === active ? 'page' : null, 'data-nav': i.id }, [h('span', { class: 'icon' }, icon(i.id, 20)), i.label]))
     ])),
     isSuper() ? h('div', { class: 'msheet-group' }, [h('div', { class: 'msheet-label' }, 'Super Admins'), h('a', { href: '#/admin', 'aria-current': inConsole ? 'page' : null }, [h('span', { class: 'icon' }, icon('admin', 20)), 'Admin Console'])]) : null,
-    h('div', { class: 'msheet-foot' }, [h('a', { class: 'me-link', href: '#/profile' }, [avatar(PEOPLE_KIT, state.me.fullName || state.me.email, state.me.personId, 'sm'), h('span', {}, ['My Profile', h('span', { class: 'muted msheet-me' }, state.me.fullName || state.me.email)])]), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
+    h('div', { class: 'msheet-foot' }, [h('a', { class: 'me-link', href: '#/profile' }, [avatar(PEOPLE_KIT, state.me.fullName || state.me.email, state.me.personId, 'sm'), h('span', {}, ['My Profile', h('span', { class: 'muted msheet-me' }, state.me.fullName || state.me.email)])]), h('a', { class: 'btn btn-secondary btn-sm', href: '#/profile/settings' }, [icon('settings', 16), 'Settings']), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { close(); signOut(); } }, 'Sign Out')])
   ]);
   const back = h('div', { class: 'modal-back msheet-back', onclick: (e) => { if (e.target === back) close(); } }, sheet);
   document.body.appendChild(back);
@@ -621,9 +694,9 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; } };
+const WORK_KIT = { h, fill, api, toast, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; } };
 // What the profile pages (js/people.js) borrow on top of that.
-const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
+const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, canOpen: (id) => navItems().some((i) => i.id === id), orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
@@ -1822,7 +1895,9 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     const n = active.filter((p) => p.account && p.account.status === 'active').length;
     const emailed = active.filter((p) => (p.emailMode || 'each') === 'each' && !/\.invalid$/i.test(p.email || '')).length;
     const others = active.length - emailed;
-    const notify = h('input', { type: 'checkbox', checked: (state.me.defaults || {}).notifyOnPublish !== false && emailed > 0, disabled: !emailed });
+    // Clients who turned on notifications in their portal hear on their phone or computer too.
+    const pushed = active.filter((p) => p.pushOn).length;
+    const notify = h('input', { type: 'checkbox', checked: (state.me.defaults || {}).notifyOnPublish !== false && emailed + pushed > 0, disabled: !(emailed + pushed) });
     const message = h('textarea', { rows: 4, maxlength: 1500, value: doc.clientMessage || '', placeholder: 'Optional. A short personal note at the top of the email.' });
     const msgBtn = canWrite ? h('button', { class: 'btn btn-link btn-sm gem-link', type: 'button', onclick: async (e) => {
       if (message.value.trim() && !confirm('Replace your note?')) return;
@@ -1839,7 +1914,8 @@ async function viewComposer(main, seq, { companyId, updateId }) {
           : `${n ? `${n} ${n === 1 ? 'person has' : 'people have'} portal access and will see “${doc.title}” straight away.` : `Nobody at ${company.name} has signed in yet; they’ll see this when they do.`}`,
       body: [
         h('label', { class: 'check-row' }, [notify, emailed
-          ? ` ${submit ? 'When it’s approved, email' : 'Email'} ${emailed === 1 ? 'the 1 person' : `the ${emailed} people`} at ${company.name} who get an email for each update.${others ? ` ${others === 1 ? '1 other' : `${others} others`} chose a weekly summary or no emails.` : ''}`
+          ? ` ${submit ? 'When it’s approved, email' : 'Email'} ${emailed === 1 ? 'the 1 person' : `the ${emailed} people`} at ${company.name} who get an email for each update.${others ? ` ${others === 1 ? '1 other' : `${others} others`} chose a weekly summary or no emails.` : ''}${pushed ? ` ${pushed} also ${pushed === 1 ? 'gets' : 'get'} a notification on their phone or computer.` : ''}`
+          : pushed ? ` ${submit ? 'When it’s approved, send' : 'Send'} a notification to the ${pushed === 1 ? '1 person' : `${pushed} people`} at ${company.name} with notifications on. Nobody there gets an email for each update.`
           : ` Nobody at ${company.name} gets an email for each update${others ? ' (they chose a weekly summary or no emails)' : ''}.`]),
         field('Note for the email', message, null, '(optional)'),
         msgBtn ? h('div', { class: 'help-row' }, msgBtn) : null,
@@ -1851,7 +1927,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
         const r = await api(`/api/updates?id=${doc.id}&action=${action}`, { method: 'POST', body: { notify: notify.checked, message: message.value } });
         doc = { ...doc, ...r.update };
         doc._notifyWanted = notify.checked;
-        const emailed = r.notified ? ` Emailed ${r.notified.sent} ${r.notified.sent === 1 ? 'person' : 'people'}.` : '';
+        const emailed = r.notified ? ` Emailed ${r.notified.sent} ${r.notified.sent === 1 ? 'person' : 'people'}${r.notified.pushed ? `, and ${r.notified.pushed} got a notification` : ''}.` : '';
         toast(submit ? 'Submitted for review.' : `Published to ${company.name}.${emailed}`);
         state.dirty = false;
         renderApp();
@@ -2479,6 +2555,7 @@ async function viewDashboard(main, seq) {
   const cadenceWord = Object.fromEntries(CADENCES);
   fill(main,
     pageHead('Dashboard', 'What needs doing across your clients.'),
+    pushOffer(WORK_KIT),
     h('div', { class: 'stat-row' }, [
       tile(d.rhythm.filter((r) => r.state === 'overdue').length, 'updates overdue', d.rhythm.some((r) => r.state === 'overdue') ? 'bad' : ''),
       tile(d.rhythm.filter((r) => r.state === 'soon').length, 'due in two days'),

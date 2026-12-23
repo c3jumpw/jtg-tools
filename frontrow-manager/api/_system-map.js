@@ -26,7 +26,7 @@ export const MAP = {
     {
       id: 'portal', kind: 'app', x: 0, y: 205, w: 300, h: 300, title: 'Frontrow (client portal)',
       lines: ['frontrow.mkcworkspace.com', 'Vercel: jtg-tools-frontrow · folder frontrow/', 'Sign in (password or email link), read updates (read receipts), reply, mark tasks done, choose emails', 'Portfolio (portfolio): each company’s published work by month, grouped by value (strategy, creative, campaigns, systems, reports); emails open sandboxed like updates'],
-      routes: ['access', 'access-confirm', 'login', 'manifest', 'me', 'page', 'portfolio', 'replies', 'set-password', 'token', 'updates', 'view'],
+      routes: ['access', 'access-confirm', 'login', 'manifest', 'me', 'page', 'portfolio', 'push', 'replies', 'set-password', 'token', 'updates', 'view'],
       env: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLICKUP_API_TOKEN', 'RESEND_API_KEY', 'FROM_EMAIL', 'FRONTROW_URL', 'MANAGER_URL']
     },
     {
@@ -57,7 +57,7 @@ export const MAP = {
     { id: 'resend', kind: 'service', x: 530, y: 640, w: 460, h: 132, title: 'Resend (email)', hosts: ['api.resend.com'], lines: ['To clients: sign-in links, new-update emails, replies, weekly summaries. To the team: sign-in links, client replies, tasks done, reviews, due reminders, report drafts, profile requests. Message emails as the person’s own address, through the Resend account that has its domain (RESEND_API_KEY_<letter>; which account has which domain: core.email_senders, Admin Console → Keys and domains).'] },
     { id: 'quo', kind: 'service', x: 1560, y: 640, w: 290, h: 132, title: 'Quo (texts, calls)', hosts: ['api.quo.com'], lines: ['Out: texts from a person’s Quo line (Templates, Message, Inbox replies); the account’s numbers. In: a webhook to quo-webhook for the Inbox. Key: QUO_API_KEY.'] },
     { id: 'systeme', kind: 'service', x: 24, y: 812, w: 460, h: 132, title: 'Systeme.io (a sub-account per entity)', hosts: ['api.systeme.io'], lines: ['Form actions and bookings that come to MKC Core (lead-activity, booking-created): the contact is added or updated and tagged “<BRAND> · <Action>”, with a Last action line, in its brand’s sub-account. Keys made inside each: SYSTEME_API_KEY (Jump Tech Group), SYSTEME_API_KEY_UNYWEBS, SYSTEME_API_KEY_MAMBAYCO.'] },
-    { id: 'push', kind: 'service', x: 530, y: 812, w: 460, h: 132, title: 'Push services (Apple, Google, Mozilla, Microsoft)', hosts: ['fcm.googleapis.com', 'web.push.apple.com'], lines: ['Each device’s own push service: MKC Core sends it an empty, signed push (lib/push.js); the device then asks MKC Core what to show. Nothing readable passes through them.'] },
+    { id: 'push', kind: 'service', x: 530, y: 812, w: 460, h: 132, title: 'Push services (Apple, Google, Mozilla, Microsoft)', hosts: ['fcm.googleapis.com', 'web.push.apple.com'], lines: ['Each device’s own push service: MKC Core and the client portal send it an empty, signed push (lib/web-push.js); the device then asks the app what to show. Nothing readable passes through them.'] },
     { id: 'github', kind: 'service', x: 1036, y: 812, w: 470, h: 132, title: 'GitHub and jsDelivr (portfolio folders)', hosts: ['api.github.com', 'data.jsdelivr.com', 'cdn.jsdelivr.net', 'raw.githubusercontent.com'], lines: ['In: each account’s GitHub folder of media, read nightly for new portfolio drafts: its own private repository in c3jumpw (files copied into the portfolio bucket), or a public one it brings (shown from jsDelivr, pinned to the commit; jsDelivr also answers when GitHub is busy).', 'Out: creates each active account’s private repository and its README, even for an account that also brings its own (GITHUB_REPOS_TOKEN: Repository creation and Contents). A picture saved there as …-visual-<piece> goes onto the piece that asked for it. Optional read-only key: GITHUB_TOKEN.'] },
     { id: 'gemini', kind: 'service', x: 1036, y: 640, w: 470, h: 132, title: 'Gemini API (Google)', hosts: ['generativelanguage.googleapis.com'], lines: ['Short writing help only: titles, summaries, email notes, reply drafts, tidying ClickUp activity. Level set in Admin Console → AI drafting. Key: GEMINI_API_KEY.'] }
   ],
@@ -88,7 +88,7 @@ export const DATA = {
     'Files: private Storage buckets agent-files (the assistants’ files, 5-minute signed links), portfolio (pieces uploaded to an account’s portfolio or copied from its private repository, hour-long signed links) and work-files (pictures and PDFs in Work descriptions, hour-long signed links for whoever may see the item).'
   ],
   jobs: [
-    'Supabase pg_cron core-tick, every 5 minutes: sends scheduled messages (POST /api/messages?op=tick).',
+    'Supabase pg_cron core-tick, every 5 minutes: sends scheduled messages, and notifications that waited for quiet hours or that the database wrote down (POST /api/messages?op=tick).',
     'Supabase pg_cron core-office-sweep, every 15 minutes: the office’s duty sweep.',
     'Supabase pg_cron core-space-import, every 5 minutes, only while an import is waiting or a nightly one is due: a pass over the ClickUp space being brought into Work (POST /api/space-import?op=tick).',
     'Vercel cron, 07:17 UTC: the ClickUp sync, then MKC Core’s copy of ClickUp. 12:41 UTC: reminders, weekly summaries and report drafts.'
@@ -99,6 +99,7 @@ export const DATA = {
       ['core.people', 'Everyone: team members, and the assistants (no sign-in). Name, sign-in email, work phone. Shared with MKC Admin.'],
       ['core.tool_access', 'Who can use MKC Core, and their role. Shared with MKC Admin.'],
       ['core.sessions, core.magic_links', 'Staff sign-ins and sign-in links. Shared with MKC Admin.'],
+      ['core.signin_codes', 'The code in each sign-in email, for the app on a phone’s Home Screen: kept as a keyed fingerprint, 15 minutes, five tries.'],
       ['core.audit_log', 'Who changed what, when. Shared with MKC Admin.'],
       ['core.person_profiles', 'Each person’s profile: position, HR details, main organization, Quo line, booking links, sending address, theme, time zone, which notifications they want.'],
       ['core.profile_requests', 'Changes people asked for on their own profile, until a super admin approves or declines.'],
@@ -115,7 +116,8 @@ export const DATA = {
       ['frontrow.updates, frontrow.update_reads, frontrow.update_replies', 'Updates published to clients, who read them, and their replies.'],
       ['frontrow.portfolio_items, frontrow.portfolio_sources, frontrow.portfolio_recaps', 'Every account’s portfolio: each piece of work (draft, published or hidden) with what it did for the client and any visual asked of the creative assistant (a Work task; visual_ref is the repository file it came from), the GitHub folders drafts come from (private or public; managed when MKC Core created the repository), and each month’s recap (frozen after the next month’s first week). core.work_projects.client_company_id says which Work lists belong to an account.'],
       ['frontrow.files, frontrow.requests, frontrow.access_requests', 'Files on updates, client requests, and requests for portal access.'],
-      ['frontrow.notification_prefs, frontrow.push_subscriptions', 'How each client wants to hear about updates (portal push is reserved, not in use).'],
+      ['frontrow.notification_prefs, frontrow.push_subscriptions', 'How each client wants to hear about updates, and the phones and computers they turned notifications on for.'],
+      ['frontrow.notifications', 'What each client’s devices were told: updates, replies and portfolio pieces. The devices fetch these when a push arrives.'],
       ['frontrow.tasks_mirror, frontrow.sync_runs', 'The client tasks copied from ClickUp for the portal, and each sync run.'],
       ['frontrow.settings', 'Team-wide settings.']
     ] },
@@ -146,7 +148,7 @@ export const DATA = {
       ['core.inbox_lines, core.inbox_line_people', 'MKC’s Quo lines, and who else sees each one.'],
       ['core.inbox_items', 'Texts, calls and voicemails from Quo, matched to records, with whether they were logged.'],
       ['core.inbox_settings', 'The Quo webhook MKC Core made, and its signing key.'],
-      ['core.notifications', 'What each person was told (Inbox, change requests, Work): their devices fetch these when a push arrives.'],
+      ['core.notifications', 'What each person was told (questions waiting on them, Inbox, change requests, Work): their devices fetch these when a push arrives. An assistant’s question is written here by the database (ask_tell).'],
       ['core.push_subscriptions, core.push_keys', 'The browsers and phones each person turned push on for, and MKC Core’s push key pair.'],
       ['core.email_senders', 'MKC’s Resend accounts (A, B, C…) and the sending domains in each; their keys are Vercel settings, never here.']
     ] },

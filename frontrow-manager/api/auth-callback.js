@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { select, insert, patch, json, readJson, originAllowed, clientIp, rateLimited, route } from '../lib/core.js';
+import { select, insert, patch, json, readJson, clean, originAllowed, clientIp, rateLimited, route, EMAIL_RE } from '../lib/core.js';
 import { hashToken, sessionCookie, SESSION_TTL_SEC, ensurePerson, getAccessRole } from '../lib/auth.js';
 import { audit } from '../lib/pipeline.js';
+import { useCode, spendCode, endCodeOf } from '../lib/signin-code.js';
 
-/* POST { t } — exchanges a sign-in token for a session cookie.
+/* POST { t }             exchanges a sign-in token for a session cookie
+ * POST { email, code }   the same, with the code from that email (lib/signin-code.js)
  *
  * The emailed link is /#signin=<token>. The token sits in the URL fragment,
  * which never reaches a server, and the page posts it here only after the
@@ -20,6 +22,19 @@ export default route(async (request) => {
 
   const { body, error } = await readJson(request, 512);
   if (error) return error;
+
+  if ('code' in body) {
+    const email = clean(body.email, 200).toLowerCase();
+    const code = String(body.code || '').replace(/\D/g, '');
+    if (!EMAIL_RE.test(email) || code.length !== 8) return fail('badcode');
+    if (rateLimited(`pm-code:${email}`, 20, 60 * 60_000)) return fail('slow', 429);
+    const found = await useCode(email, code);
+    if (!found.ok) return fail(found.error);
+    if (!(await getAccessRole(email))) return fail('notallowed', 403);
+    if (!(await spendCode(found))) return fail('codegone');
+    return startSession(request, email);
+  }
+
   const raw = typeof body.t === 'string' ? body.t : '';
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(raw)) return fail('badlink');
   const th = hashToken(raw);
@@ -37,17 +52,21 @@ export default route(async (request) => {
   // Spend the link only if nobody spent it first (two tabs, a double tap).
   const spent = await patch('core', 'magic_links', `token_hash=eq.${th}&used_at=is.null`, { used_at: new Date().toISOString() });
   if (!spent || spent.length === 0) return fail('used');
+  await endCodeOf(th);
+  return startSession(request, ml.email);
+});
 
-  const person = await ensurePerson(ml.email);
+async function startSession(request, email) {
+  const person = await ensurePerson(email);
   const sessionToken = randomBytes(32).toString('base64url');
   await insert('core', 'sessions', {
     token_hash: hashToken(sessionToken),
-    email: ml.email,
+    email,
     person_id: person ? person.id : null,
     expires_at: new Date(Date.now() + SESSION_TTL_SEC * 1000).toISOString(),
     ip: clientIp(request),
     user_agent: (request.headers.get('user-agent') || '').slice(0, 400)
   });
-  await audit({ email: ml.email, personId: person ? person.id : null }, 'staff.sign_in', person && person.id, {});
+  await audit({ email, personId: person ? person.id : null }, 'staff.sign_in', person && person.id, {});
   return json(200, { ok: true }, { 'Set-Cookie': sessionCookie(sessionToken) });
-});
+}

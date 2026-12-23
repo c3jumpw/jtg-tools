@@ -1,30 +1,48 @@
-/* MKC Core's service worker: push notifications only (lib/push.js).
+/* The service worker: push notifications only. Shared by MKC Core and the
+ * client portal (copied; a test keeps the copies identical). The page names
+ * the app when it registers this: /sw.js?name=MKC%20Core&icon=/assets/…
  *
- * A push from MKC Core carries no text. When one arrives, this asks MKC Core
- * what to show (GET /api/push?op=next, with the person's own sign-in) and
- * shows it. Tapping a notification opens MKC Core at the right page. It
- * caches nothing and never touches other requests. */
+ * A push carries no text. When one arrives, this asks the app what to show
+ * (POST /api/push { op: 'next' }, with the person's own sign-in) and shows
+ * it. Tapping a notification opens the app at the right page. It caches
+ * nothing and never touches other requests. */
+
+const named = new URL(self.location.href).searchParams;
+const APP = named.get('name') || 'MKC';
+const own = (v) => (/^\/assets\/[a-z0-9/._-]+$/i.test(v || '') ? v : '/assets/brand/icon-192.png');
+const ICON = own(named.get('icon'));
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
-    let list = [];
+    let d = {};
     try {
-      const res = await fetch('/api/push?op=next', { credentials: 'include', cache: 'no-store' });
-      if (res.ok) list = (await res.json()).notifications || [];
+      const sub = await self.registration.pushManager.getSubscription();
+      const res = await fetch('/api/push', { method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'next', endpoint: sub ? sub.endpoint : '' }) });
+      if (res.ok) d = await res.json();
     } catch { /* offline: say something general */ }
-    // A push must show something; if MKC Core can't say what (signed out, offline), keep it plain.
-    if (!list.length) list = [{ id: 'mkc', title: 'MKC Core', body: 'Something new is waiting for you.', url: '/' }];
+    let list = d.notifications || [];
+    // A push must show something; if the app can't say what (signed out, offline), keep it plain.
+    if (!list.length) list = [{ id: 'new', title: APP, body: 'Something new is waiting for you.', url: d.home || '/' }];
     await Promise.all(list.map((n) => self.registration.showNotification(n.title, {
       body: n.body || '',
-      tag: n.id,
-      icon: '/assets/brand/icon-192.png',
-      badge: '/assets/brand/favicon-64.png',
+      tag: String(n.id),
+      icon: own(n.icon || ICON),
+      badge: '/assets/brand/badge-96.png',
       data: { url: n.url || '/' }
     })));
+    if (typeof d.badge === 'number' && self.navigator.setAppBadge) await (d.badge ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => null);
   })());
+});
+
+/** Asks an open window to go there itself (it keeps its place and unsaved work); false when it doesn't answer. */
+const askPage = (win, url) => new Promise((done) => {
+  const line = new MessageChannel();
+  const late = setTimeout(() => done(false), 800);
+  line.port1.onmessage = () => { clearTimeout(late); done(true); };
+  win.postMessage({ type: 'open', url }, [line.port2]);
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -34,8 +52,21 @@ self.addEventListener('notificationclick', (event) => {
   if (target.origin !== self.location.origin) return;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
-    if (open) { await open.focus(); return open.navigate(target.href).catch(() => null); }
-    return self.clients.openWindow(target.href);
+    const open = wins.find((w) => w.focused) || wins.find((w) => new URL(w.url).pathname === target.pathname) || wins[0];
+    if (open) {
+      await open.focus().catch(() => null);
+      if (await askPage(open, target.pathname + target.search + target.hash)) return;
+      if (await open.navigate(target.href).catch(() => null)) return;
+    }
+    await self.clients.openWindow(target.href);
+  })());
+});
+
+// The browser renewed this device's address: tell the app, so nothing is missed.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    const old = event.oldSubscription;
+    const sub = event.newSubscription || (old && await self.registration.pushManager.subscribe(old.options).catch(() => null));
+    if (sub) await fetch('/api/push', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'subscribe', subscription: sub.toJSON(), replaces: old ? old.endpoint : '' }) }).catch(() => null);
   })());
 });

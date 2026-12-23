@@ -5,6 +5,7 @@ import { audit } from '../lib/pipeline.js';
 import { contactByEmail, orgsByIds } from '../lib/directory.js';
 import { clickupAvailable, createContact, relateContactToAccount, comment } from '../lib/clickup.js';
 import { accountFor } from '../lib/invites.js';
+import { withDevices } from '../lib/client-push.js';
 
 /* The people on one client company.
  *
@@ -34,12 +35,16 @@ export default route(async (request) => {
       ? await select('frontrow', 'notification_prefs', `select=contact_id,email_mode,email_enabled&contact_id=in.(${ids.join(',')})`) || []
       : [];
     const modeOf = new Map(prefs.map((p) => [p.contact_id, p.email_enabled === false ? 'off' : p.email_mode]));
+    let devices = new Set();
+    try { devices = await withDevices(ids); } catch (e) { console.error('devices read failed', e && e.message); }
     const out = [];
     for (const l of links.filter((x) => x.contacts)) {
       out.push({
         id: l.contacts.id, email: l.contacts.email, fullName: l.contacts.full_name, active: l.contacts.active,
         clickupContactId: l.contacts.clickup_contact_id, role: l.role, source: l.source,
         emailMode: modeOf.get(l.contacts.id) || 'each',
+        // Notifications are on for one of their phones or computers.
+        pushOn: devices.has(l.contacts.id),
         account: await accountFor(l.contacts.id)
       });
     }

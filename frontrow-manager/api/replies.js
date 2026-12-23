@@ -5,6 +5,7 @@ import { audit } from '../lib/pipeline.js';
 import { sendEmail, updateEmail } from '../lib/mail.js';
 import { noteInClickUp } from '../lib/notify.js';
 import { orgsByIds, portalBase } from '../lib/directory.js';
+import { tellClients } from '../lib/client-push.js';
 
 /* The team's side of a client conversation on an update.
  *
@@ -62,6 +63,7 @@ export default route(async (request) => {
       mail.subject = `${sender || `Your ${org.name} team`} replied: ${u.title}`;
       if (!(await sendEmail({ to: p.email, ...mail }))) emailed++;
     }
+    await tellClients(people.map((p) => p.id), { kind: 'replies', title: `${sender || 'Your team'} replied`, body: `${u.title}: ${text}`, path: `#/u/${u.id}`, organizationId: company.organization_id });
   }
   await noteInClickUp(company, `Team reply on “${u.title}”: ${text.slice(0, 500)}`);
   return json(201, { reply: { id: rows[0].id, from: 'team', body: text, at: rows[0].created_at }, emailed });

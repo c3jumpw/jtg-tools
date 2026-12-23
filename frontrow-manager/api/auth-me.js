@@ -4,6 +4,7 @@ import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
 import { geminiConfig, levelModels } from '../lib/gemini.js';
 import { getSettings } from '../lib/settings.js';
+import { seenNow } from '../lib/my-sessions.js';
 
 export default route(async (request) => {
   const action = (new URL(request.url).searchParams.get('action') || '').toLowerCase();
@@ -58,6 +59,7 @@ export default route(async (request) => {
     }
     throw e;
   }
+  await seenNow(request);
   const teamSettings = await getSettings();
   const g = geminiConfig(process.env, teamSettings.ai_level);
   let seen = { tour: '', changes: '' };
@@ -68,11 +70,11 @@ export default route(async (request) => {
     } catch (e) { console.error('staff_seen read failed', e.message); }
   }
   // Their theme and the name they go by (My Profile).
-  let profile = { theme: 'sky', knownAs: '', timezone: '' };
+  let profile = { theme: 'sky', knownAs: '', timezone: '', prefs: {}, badge: true };
   if (session.personId) {
     try {
-      const rows = await select('core', 'person_profiles', `select=theme,known_as,timezone&person_id=eq.${session.personId}`);
-      if (rows && rows[0]) profile = { theme: rows[0].theme || 'sky', knownAs: rows[0].known_as || '', timezone: rows[0].timezone || '' };
+      const rows = await select('core', 'person_profiles', `select=theme,known_as,timezone,prefs,notify&person_id=eq.${session.personId}`);
+      if (rows && rows[0]) profile = { theme: rows[0].theme || 'sky', knownAs: rows[0].known_as || '', timezone: rows[0].timezone || '', prefs: rows[0].prefs || {}, badge: (rows[0].notify || {}).badge !== false };
     } catch (e) { console.error('person_profiles read failed', e.message); }
   }
   const res = json(200, {
@@ -83,6 +85,10 @@ export default route(async (request) => {
     theme: profile.theme,
     // Times are shown in this zone (js/people.js applyTimeZone); empty: the browser's.
     timezone: profile.timezone,
+    // Which page opens first, 12- or 24-hour times, the week's first day (My Profile → Settings).
+    prefs: profile.prefs,
+    // The number on the app's icon: questions waiting on them.
+    badge: profile.badge,
     personId: session.personId,
     role: session.role,
     can: CAN[session.role],
