@@ -1681,7 +1681,7 @@
       "audience": "admin",
       "announce": true,
       "title": "Clients hear from their own brand",
-      "summary": "When you email someone with Message, it now comes from their brand’s own sender, such as Pia at Fortune 5, and replies go to that brand’s inbox. You can still choose to write in your own name. Each email is kept on the record with who it came from.",
+      "summary": "When you email someone with Message, it now comes from their brand’s own sender, such as Pia at Fortune 5, and replies go to that brand’s inbox, or to you while it has none. You can still choose to write in your own name. Each email is kept on the record with who it came from.",
       "details": ["Marketing email needs a recorded yes from the person first. It always carries an unsubscribe link and the brand’s mailing address.", "Someone who unsubscribes stays unsubscribed from that brand’s marketing. You can still write to them personally.", "If a brand’s domain can’t send yet, Core says so instead of sending from another address.", "Emails can now be up to 6,000 characters."]
     },
     {

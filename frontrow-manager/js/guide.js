@@ -353,7 +353,7 @@ export const GUIDE_STEPS = [
   {
     id: 'brand-senders', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-23', covers: ['keys-brands'],
     title: 'Who clients hear from, brand by brand',
-    body: 'Keys and Domains starts with each brand’s own sender: the name and address clients see, and where their replies go. Message picks the sender from the record’s brand, and so do the assistants. Can It Send? says whether one of MKC’s Resend accounts sends for that domain, and what’s missing if not; a brand that can’t send never goes out from another brand’s address. Marketing email also needs the brand’s mailing address, a recorded yes from the person, and carries an unsubscribe link.'
+    body: 'Keys and Domains starts with each brand’s own sender: the name and address clients see, and where their replies go. While a brand has no inbox, replies go to whoever sent or approved the email. Message picks the sender from the record’s brand, and so do the assistants. Can It Send? says whether one of MKC’s Resend accounts sends for that domain, and what’s missing if not; a brand that can’t send never goes out from another brand’s address. Marketing email also needs the brand’s mailing address, a recorded yes from the person, and carries an unsubscribe link.'
   },
   {
     id: 'settings-keys', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-17', covers: ['settings:keys', 'keys-senders', 'keys-systeme', 'keys-settings'],

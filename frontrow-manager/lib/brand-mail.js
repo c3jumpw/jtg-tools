@@ -89,7 +89,11 @@ export function wrap(brand, m, { unsubUrl = '' } = {}) {
   };
 }
 
-/** Sends one stored message as its brand. Returns { error } or { id } (Resend's own number for it). */
+/**
+ * Sends one stored message as its brand. Replies go to the brand's inbox, or while it has none
+ * (its sender's mailbox isn't set up) to whoever sent or approved it: never to an address nobody reads.
+ * Returns { error } or { id } (Resend's own number for it).
+ */
 export async function sendAsBrand(m, { db = DB, env = process.env, fetchImpl = fetch } = {}) {
   const brand = (await brands(db)).find((b) => b.slug === m.brand && b.active);
   if (!brand) return { error: 'That brand’s sender is no longer set up.' };
@@ -108,7 +112,7 @@ export async function sendAsBrand(m, { db = DB, env = process.env, fetchImpl = f
   const out = {};
   const error = await sendEmail({
     to: m.to_addr, subject: m.subject, ...wrap(brand, m, { unsubUrl }), key: `message-${m.id}`, headers, out,
-    from: `${brand.from_name.replace(/[<>"@]/g, '')} <${brand.from_email}>`, replyTo: brand.reply_to || undefined, apiKey: ready.key
+    from: `${brand.from_name.replace(/[<>"@]/g, '')} <${brand.from_email}>`, replyTo: brand.reply_to || m.reply_to || undefined, apiKey: ready.key
   }, env, fetchImpl);
   return error ? { error } : { id: out.id || null };
 }

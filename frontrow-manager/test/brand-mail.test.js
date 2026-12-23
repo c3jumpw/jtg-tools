@@ -84,6 +84,24 @@ test('Message: goes from the record’s brand with that account’s key, replies
   assert.equal(b.sent.emails.length, n);
 });
 
+test('While a brand has no inbox, replies go to whoever sent or approved the email, never to the sender address', async () => {
+  const { b } = world();
+  await runMirror({});
+  b.db['core.brand_senders'].find((x) => x.slug === 'f5').reply_to = null;
+  const email = (id) => b.db['core.people'].find((p) => p.id === id).email;
+  const d = await go('messages', '/api/messages?record=lead1', { cookie: as('mgr') });
+  assert.equal(d.body.brands.find((x) => x.slug === 'f5').reply_to, email(P.mgr));
+  assert.equal((await post('mgr', mail())).status, 200);
+  assert.deepEqual(b.sent.emails.at(-1).reply_to, [email(P.mgr)]);
+  // An assistant's: the super admin who says yes, and the card says so first.
+  const id = 'dddddddd-0000-4000-8000-000000000009';
+  b.db['core.messages'].push({ id, clickup_id: 'lead1', person_id: null, sender_name: 'Pia at Fortune 5', channel: 'email', to_addr: 'lead1@client.test', from_addr: 'pia@befortune5.com', reply_to: null, subject: 'Photos', body: 'Hi Robin', label: 'Written by an assistant', status: 'draft', brand: 'f5', purpose: 'personal', drafted_by: 'ea', send_at: future(), created_at: new Date().toISOString() });
+  const card = (await go('work', '/api/work?view=asks', { cookie: as('boss') })).body.asks.find((a) => a.id === id);
+  assert.equal(card.email.reply_to, email(P.boss));
+  assert.equal((await post('boss', { op: 'email-decide', id, action: 'send' })).status, 200);
+  assert.deepEqual(b.sent.emails.at(-1).reply_to, [email(P.boss)]);
+});
+
 test('Marketing: only with a recorded yes and a mailing address, always with a way out; unsubscribing sticks', async () => {
   const { b } = world();
   await runMirror({});

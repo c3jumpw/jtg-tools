@@ -2719,7 +2719,7 @@ async function settingsKeys(body, seq) {
       sub: 'Clients of this brand get their email from this address.',
       body: [
         h('div', { class: 'form-grid' }, [field('Brand', name), field('Used for clients of', covers), field('Sender name', fromName), field('Sends from', fromEmail)]),
-        field('Replies go to', replyTo, 'An inbox someone reads. Empty: the sending address, so it needs a real mailbox.', '(optional)'),
+        field('Replies go to', replyTo, 'An inbox someone reads. Leave it empty until there is one: replies then go to whoever sent or approved the email.', '(optional)'),
         field('Mailing address', address, 'Only shown in marketing email. US law asks for one there.', '(optional)'),
         h('label', { class: 'check-row' }, [main, ' Use for clients of brands that aren’t listed'])
       ],
@@ -2739,7 +2739,7 @@ async function settingsKeys(body, seq) {
         h('tbody', {}, rows.map((b) => h('tr', {}, [
           h('td', { class: 'primary-cell' }, [b.name, b.is_default ? [' ', badge('For the rest', 'blue')] : null, h('div', { class: 'hint' }, coversText(b) === b.name ? null : `For ${coversText(b)}`)].flat()),
           h('td', { 'data-label': 'Clients see' }, [b.from_name, h('div', { class: 'hint' }, b.from_email)]),
-          h('td', { 'data-label': 'Replies go to' }, b.reply_to || b.from_email),
+          h('td', { 'data-label': 'Replies go to' }, b.reply_to || 'Whoever sent it'),
           h('td', { 'data-label': 'Can it send?' }, b.ready ? [h('span', { class: 'brand-ok' }, 'Yes'), h('div', { class: 'hint' }, `Account ${b.account}${b.confirmed ? ', confirmed by Resend' : ', from the list below'}${b.mailing_address ? '' : '. Personal email only: no mailing address'}`)] : [h('span', { class: 'brand-no' }, 'Not yet'), h('div', { class: 'hint' }, b.why)]),
           h('td', {}, h('div', { class: 'keys-actions' }, [h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => brandDialog(b) }, 'Edit'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => modal({ title: `Take ${b.name} off?`, sub: 'Its clients then hear from the brand used for the rest.', body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: () => post({ op: 'brand-delete', slug: b.slug }, 'Taken off.') }) }, 'Remove')]))
         ])))
