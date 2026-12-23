@@ -105,6 +105,12 @@ test('Push: a phone and a computer both show it, two pushes close together never
   const many = (await ask('mgr', sub(1).endpoint)).notifications;
   assert.deepEqual(many.map((n) => n.title), ['3 more while you were away', 'Assigned to you: 4', 'Assigned to you: 5', 'Assigned to you: 6', 'Assigned to you: 7']);
   assert.equal(many[0].url, '/#/profile/settings');
+  // Written a moment before the device last asked, and saved a moment after: still new to it.
+  await new Promise((r) => setTimeout(r, 5));
+  const just = new Date(Date.now() - 2).toISOString();
+  await ask('mgr', sub(1).endpoint);
+  b.db['core.notifications'].push({ ...b.db['core.notifications'].at(-1), id: 'n-late', title: 'Saved late', ready_at: just, shown_at: null });
+  assert.deepEqual((await ask('mgr', sub(1).endpoint)).notifications.map((n) => n.title), ['Saved late']);
   // Three or more questions are one notification.
   for (let i = 1; i <= 3; i++) await notify([P.mgr], { kind: 'input', title: 'Sam needs your input', body: `Question ${i}`, url: '/#/work/i/1' });
   const asked = (await ask('mgr', sub(1).endpoint)).notifications;

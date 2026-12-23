@@ -216,7 +216,8 @@ export function pushFor({ schema, owner, kinds, hidden, prefs, extra = [], devic
     const [sub] = endpoint ? await db.select(schema, SUBS, `select=id,last_shown_at&endpoint=eq.${encodeURIComponent(endpoint)}&${owner}=eq.${id}`) || [] : [];
     const rows = await db.select(schema, NOTES, `select=${['id', 'kind', 'title', 'body', 'url', 'ready_at', 'shown_at', ...extra].join(',')}&${owner}=eq.${id}&ready_at=gte.${encodeURIComponent(day)}&ready_at=lte.${encodeURIComponent(at)}&order=ready_at.asc&limit=100`) || [];
     const fresh = rows.filter((r) => (sub ? Date.parse(r.ready_at) > Date.parse(sub.last_shown_at || 0) : !r.shown_at));
-    if (sub) await db.patch(schema, SUBS, `id=eq.${sub.id}`, { last_shown_at: at });
+    // Up to the newest it was given, not to now: one being written as the device asks is still new next time.
+    if (sub && fresh.length) await db.patch(schema, SUBS, `id=eq.${sub.id}`, { last_shown_at: fresh[fresh.length - 1].ready_at });
     const first = fresh.filter((r) => !r.shown_at).map((r) => r.id);
     if (first.length) await db.patch(schema, NOTES, `id=${inList(first)}`, { shown_at: at });
     const p = (await prefsOf([id], db)).get(id) || {};
