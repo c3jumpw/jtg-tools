@@ -252,10 +252,11 @@ function blocksOf(lines, depth) {
     if (FENCE_RE.test(s)) {
       endPara();
       const body = [];
+      const lang = (/^\s*```+\s*([\w+#.-]{1,20})\s*$/.exec(s) || [])[1];
       i += 1;
       while (i < lines.length && !FENCE_RE.test(lines[i].s)) { body.push(lines[i].s); i += 1; }
       i += 1;
-      out.push({ t: 'pre', text: body.join('\n') });
+      out.push({ t: 'pre', text: body.join('\n'), ...(lang ? { lang } : {}) });
       continue;
     }
     if (HR_RE.test(s)) { endPara(); out.push({ t: 'hr' }); i += 1; continue; }
@@ -401,8 +402,9 @@ export function nextLine(text, at) {
 /* ---------- blocks into elements ---------- */
 
 /**
- * ctx: { files: { id: { url, type, name } }, onCheck(line, on)?, onPicture(pic, all)? }
- * Pictures given to onPicture: { src, caption }.
+ * ctx: { files: { id: { url, type, name } }, onCheck(line, on)?, onPicture(pic, all)?, fileCard(file, label)?, codeTools(text, lang)? }
+ * Pictures given to onPicture: { src, caption }. fileCard draws a stored file that isn't a
+ * picture (a recording, a document); codeTools adds buttons over a block of code.
  */
 export function render(h, blocks, ctx = {}) {
   const files = ctx.files || {};
@@ -412,6 +414,7 @@ export function render(h, blocks, ctx = {}) {
 
   const picture = (pic) => {
     const f = pic.file ? files[pic.file] : null;
+    if (pic.file && f && ctx.fileCard && !/^image\/(png|jpe?g|gif|webp|svg\+xml|avif)$/.test(f.type || '')) return ctx.fileCard(f, pic.alt || f.name || 'File');
     if (pic.file && f && !/^image\//.test(f.type || '')) return h('div', { class: 'rt-filebox' }, external(f.url, `📄 ${pic.alt || f.name || 'File'}`, f.name));
     const src = pic.file ? f && f.url : pic.href;
     if (!src) return h('div', { class: 'rt-missing' }, pic.alt ? `${pic.alt} (picture not available)` : 'Picture not available');
@@ -448,8 +451,19 @@ export function render(h, blocks, ctx = {}) {
     if (b.t === 'h') return h(['h3', 'h3', 'h4', 'h5'][b.level - 1], { class: `rt-h rt-h${b.level}` }, b.kids.map(span));
     if (b.t === 'p') return h('p', {}, rowsOf(b.lines));
     if (b.t === 'hr') return h('hr');
-    if (b.t === 'pics') return h('div', { class: b.pics.length > 1 ? 'rt-pics' : 'rt-one' }, b.pics.map(picture));
-    if (b.t === 'pre') return h('pre', { tabindex: '0' }, h('code', {}, b.text));
+    if (b.t === 'pics') {
+      const row = (pics) => h('div', { class: pics.length > 1 ? 'rt-pics' : 'rt-one' }, pics.map(picture));
+      // Where files have their own cards, only the pictures sit side by side.
+      const card = (k) => Boolean(ctx.fileCard && k.file && files[k.file] && !/^image\//.test(files[k.file].type || ''));
+      if (b.pics.length < 2 || !b.pics.some(card)) return row(b.pics);
+      const parts = [];
+      for (const k of b.pics) { const prev = parts[parts.length - 1]; if (prev && !card(k) && !card(prev[0])) prev.push(k); else parts.push([k]); }
+      return h('div', { class: 'rt-mix' }, parts.map(row));
+    }
+    if (b.t === 'pre') {
+      const pre = h('pre', { tabindex: '0' }, h('code', {}, b.text));
+      return ctx.codeTools ? h('div', { class: 'rt-code' }, [ctx.codeTools(b.text, b.lang), pre]) : pre;
+    }
     if (b.t === 'quote') return h('blockquote', {}, b.blocks.map(block));
     if (b.t === 'table') return h('div', { class: 'rt-table', tabindex: '0', role: 'group', 'aria-label': 'Table' }, h('table', {}, [
       h('thead', {}, h('tr', {}, b.head.map((c) => h('th', { scope: 'col' }, c.map(span))))),

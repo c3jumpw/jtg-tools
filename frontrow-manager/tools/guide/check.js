@@ -17,6 +17,7 @@ const people = readFileSync(`${ROOT}js/people.js`, 'utf8');
 const events = readFileSync(`${ROOT}js/events.js`, 'utf8');
 const myCalendars = readFileSync(`${ROOT}js/my-calendars.js`, 'utf8');
 const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
+const notebook = readFileSync(`${ROOT}js/notebook.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -63,6 +64,7 @@ const need = [
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
   ...['mywork-events', 'mywork-new-event', 'mywork-schedule'].filter((n) => events.includes(`'data-tour': '${n}'`)),
   ...['settings-calendars', 'settings-routes'].filter((n) => myCalendars.includes(`'data-tour': '${n}'`)),
+  ...['notebook-start', 'notebook-add', 'notebook-page', 'notebook-more', 'notebook-export', 'notebook-versions', 'notebook-copy', 'notebook-page-more'].filter((n) => notebook.includes(`'${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
   ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];

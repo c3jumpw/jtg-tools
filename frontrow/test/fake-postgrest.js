@@ -158,7 +158,9 @@ const UNIQUE = {
   'core.events': [['came_from', 'came_ref']],
   'core.calendar_links': [['google_calendar', 'google_event'], ['event_id'], ['item_id']],
   'core.calendars': [['account_id', 'google_id']],
-  'core.calendar_routes': [['person_id', 'kind', 'key']]
+  'core.calendar_routes': [['person_id', 'kind', 'key']],
+  'core.notebook_templates': [['entry_type']],
+  'core.notebook_shown': [['page_id', 'entry_kind', 'entry_id']]
 };
 
 function splitTop(s) {
@@ -189,7 +191,7 @@ function likeToRegex(pattern) {
     else if (c === '_') re += '.';
     else re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}$`, 'i');
+  return new RegExp(`^${re}$`, 'is');
 }
 
 function test(value, op) {

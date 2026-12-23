@@ -14,6 +14,7 @@ import { viewMyWork } from './mywork.js';
 import { descriptionCard, richText } from './description.js';
 import { askCard, askDialog, face, words } from './asks.js';
 import { withIcon } from './icons.js';
+import { withNotebook } from './notebook.js';
 import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
@@ -132,7 +133,7 @@ export function openSearch(x) {
   const { h, fill } = x;
   if (document.querySelector('.modal-back')) return;
   const prevFocus = document.activeElement;
-  const what = isLead(x) ? 'Search Work items and Sales records' : 'Search Work items';
+  const what = isLead(x) ? 'Search work, sales records and notebooks' : 'Search work and notebooks';
   const input = h('input', { type: 'search', placeholder: what, 'aria-label': what, autocomplete: 'off' });
   const out = h('div', { class: 'sr-results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, 'Type two letters or more.'));
   let timer = null; let asked = 0;
@@ -147,14 +148,16 @@ export function openSearch(x) {
     const q = input.value.trim();
     if (q.length < 2) { fill(out, h('p', { class: 'muted' }, 'Type two letters or more.')); return; }
     const mine = ++asked;
-    let r;
-    try { r = await x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`); }
+    let r; let nb;
+    try { [r, nb] = await Promise.all([x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`), x.api(`/api/notebooks?view=search&q=${encodeURIComponent(q)}`).catch(() => ({ pages: [] }))]); }
     catch (e) { if (mine === asked) fill(out, h('p', { class: 'form-err' }, (e && e.message) || 'Search didn’t work. Try again.')); return; }
     if (mine !== asked) return;
-    if (!r.work.length && !r.sales.length) { fill(out, h('p', { class: 'muted' }, `Nothing matches “${r.q}”.`)); return; }
+    const pages = (nb.pages || []).slice(0, 12);
+    if (!r.work.length && !r.sales.length && !pages.length) { fill(out, h('p', { class: 'muted' }, `Nothing matches “${r.q}”.`)); return; }
     fill(out,
       r.work.length ? [h('h3', {}, 'Work'), h('ul', { class: 'sr-list' }, r.work.map((i) => row(`#/work/i/${i.id}`, i.title, `${i.where} · ${i.status}`)))] : null,
-      r.sales.length ? [h('h3', {}, 'Sales'), h('ul', { class: 'sr-list' }, r.sales.map((s) => row(`#/${s.key}/${encodeURIComponent(s.id)}`, s.name, `${s.one} · ${s.status}`)))] : null);
+      r.sales.length ? [h('h3', {}, 'Sales'), h('ul', { class: 'sr-list' }, r.sales.map((s) => row(`#/${s.key}/${encodeURIComponent(s.id)}`, s.name, `${s.one} · ${s.status}`)))] : null,
+      pages.length ? [h('h3', {}, 'Notebooks'), h('ul', { class: 'sr-list' }, pages.map((p) => row(`#/notebook/${p.notebook_id}/${p.id}`, p.title || 'Untitled', `${p.entry.name} · ${p.notebook}`)))] : null);
   }
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
   const box = h('div', { class: 'modal sr-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' }, [input, out]);
@@ -1210,10 +1213,11 @@ async function viewItem(main, seq, x, id, panel = null) {
       title: titleEl,
       under: [status, h('span', { class: 'wk-facts' }, facts)]
     }),
-    h('div', { class: 'wk-item' }, [
+    // The Notebook tab keeps what's worth keeping, apart from the task's activity (js/notebook.js).
+    withNotebook(x, { kind: 'item', ref: i.id, label: 'Task', count: d.notebook, content: h('div', { class: 'wk-item' }, [
       h('div', { class: 'wk-item-main' }, [...asks, desc, ...parts.map(([el]) => el), add, comments]),
       side
-    ])
+    ]) })
   );
 }
 

@@ -1768,6 +1768,19 @@
       "summary": "Super admins can connect their Google Calendar in Settings, under Calendars. A change in one place shows in the other within five minutes, and what you save in MKC Core is on Google at once.",
       "details": ["It needs a one-time setup first: Admin Console, Set Up, Google Calendar.", "You choose which calendars take part, who sees each, and where new things go. Nothing moves until you press Start.", "Personal things go to your personal calendar, client ones to the CRM one, and the rest to your professional one, if your calendars are named that way.", "Your tasks with a time show in Google as free. Ones with only a day don’t go out, and CRM tasks aren’t included yet.", "An event deleted in Google is cancelled here, never deleted. If both sides changed, MKC Core’s version stays and Google’s is kept in the log.", "Guests are never emailed unless you tick the box on an event.", "Someone else’s meeting is only changed in Google."],
       "slides": ["google-calendar", "setup-google"]
+    },
+    {
+      "id": "notebooks",
+      "date": "2026-12-23",
+      "version": "3.79",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Notebooks on every record and task",
+      "summary": "Leads, contacts, deals, accounts and tasks have a Notebook tab for the things worth keeping: meeting notes, plans, prompts, files. Tap + and it opens with the right pages. Nothing in it shows in the activity or sends a notification.",
+      "details": ["Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours.", "A page saves as you type. It takes headings, checklists, tables, code, pictures, recordings and any file up to 50 MB, and keeps the formatting of what you paste.", "Pages can be blank, or a meeting, a plan, a process, a prompt with a Copy button, or media and copy.", "Export a page, a section or the pages you tick as a PDF, a web page or Markdown.", "A lead’s notebook goes with it when it becomes a contact, and a deal’s shows on its account.", "Past Versions keeps what a page said before. Pages and notebooks you put away can be brought back.", "Notebooks in the menu, and Search, find any word in any page you may open.", "Super admins can make a notebook’s pages the starting pages for new ones."],
+      "slides": ["notebook", "notebook-write", "notebook-export", "notebooks"]
     }
   ]
 }

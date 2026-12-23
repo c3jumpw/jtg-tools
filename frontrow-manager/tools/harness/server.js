@@ -18,7 +18,9 @@ import { seed, PEOPLE, ORG_IDS, WK, googleSample } from './fixtures.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SQL = join(ROOT, 'sql/001_frontrow_foundation.sql');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
+// The page's security policy, as Vercel sends it, so what it blocks is blocked here too.
+const CSP = JSON.parse(await readFile(join(ROOT, 'vercel.json'), 'utf8')).headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy').value;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function start({ port = 0 } = {}) {
@@ -97,12 +99,13 @@ export async function start({ port = 0 } = {}) {
     if (!at.startsWith(base)) return rest(href, init);
     const path = decodeURIComponent(at.slice(base.length).split('?')[0]);
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
-    if (path === 'sign/work-files') return Response.json(body.paths.map((p) => ({ path: p, signedURL: `/object/sign/work-files/${p}?token=t` })));
-    if (path.startsWith('upload/sign/work-files/')) return Response.json({ url: `/object/${path}?token=u` });
-    if (path === 'list/work-files') return Response.json([...kept].filter(([p]) => p === `${body.prefix}/${body.search}`).map(([p, f]) => ({ name: p.split('/').pop(), metadata: { size: f.bytes.length, mimetype: f.type } })));
+    const m = path.match(/^sign\/(work-files|notebook-files)$/);
+    if (m) return Response.json(body.paths.map((p) => ({ path: p, signedURL: `/object/sign/${m[1]}/${p}?token=t` })));
+    if (/^upload\/sign\/(work|notebook)-files\//.test(path)) return Response.json({ url: `/object/${path}?token=u` });
+    if (path === 'list/work-files' || path === 'list/notebook-files') return Response.json([...kept].filter(([p]) => p === `${body.prefix}/${body.search}`).map(([p, f]) => ({ name: p.split('/').pop(), metadata: { size: f.bytes.length, mimetype: f.type } })));
     return new Response('{}', { status: 404 });
   };
-  const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/work-files\//g;
+  const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/(?:work|notebook)-files\//g;
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
@@ -142,7 +145,7 @@ export async function start({ port = 0 } = {}) {
         if (cookies.length) headers['set-cookie'] = cookies;
         res.writeHead(r.status, headers);
         const out = Buffer.from(await r.arrayBuffer());
-        res.end(m[1] === 'work' ? out.toString('utf8').replace(LOCAL, '/harness-files/') : out);
+        res.end(['work', 'notebooks'].includes(m[1]) ? out.toString('utf8').replace(LOCAL, '/harness-files/') : out);
         return;
       }
       if (url.pathname.startsWith('/harness-files/')) {
@@ -155,7 +158,7 @@ export async function start({ port = 0 } = {}) {
         }
         // One uploaded here, or a sample whose name ends the path.
         const sample = path.replace(/^.*\/[0-9a-f-]{36}-/, '');
-        const f = kept.get(path) || { type: 'image/jpeg', bytes: await readFile(join(ROOT, 'tools/harness/samples', normalize(sample).replace(/^(\.\.[/\\])+/, ''))).catch(() => null) };
+        const f = kept.get(path) || { type: sample.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg', bytes: await readFile(join(ROOT, 'tools/harness/samples', normalize(sample).replace(/^(\.\.[/\\])+/, ''))).catch(() => null) };
         if (!f.bytes) { res.writeHead(404); res.end('not found'); return; }
         res.writeHead(200, { 'Content-Type': f.type }); res.end(f.bytes); return;
       }
@@ -163,7 +166,7 @@ export async function start({ port = 0 } = {}) {
       if (path.endsWith('/')) path += 'index.html';
       const file = join(ROOT, path);
       if (!file.startsWith(ROOT) || !(await stat(file).catch(() => null))?.isFile()) { res.writeHead(404); res.end('not found'); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store', ...(file.endsWith('.html') ? { 'Content-Security-Policy': CSP } : {}) });
       res.end(await readFile(file));
     } catch (e) {
       console.error(e);

@@ -141,6 +141,26 @@ export const GUIDE_STEPS = [
     body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'
   },
   {
+    id: 'notebook', deck: 'admin', min: 1, route: '#/work', since: '2026-12-23', covers: ['tab:notebook', 'notebook-tab', 'notebook-start', 'notebook-add'],
+    title: 'Notebooks: the things worth keeping',
+    body: 'Leads, contacts, deals, accounts, CRM tasks and Work items each have a Notebook tab. Tap + and it opens with the pages that kind of entry needs. Activity tells the story; the notebook keeps the meeting notes, plans, prompts and files, and nothing in it sends a notification or adds to the activity. Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours. When a lead becomes a contact, its notebook goes along, and a deal’s notebook shows on its account.'
+  },
+  {
+    id: 'notebook-write', deck: 'admin', min: 1, route: '#/notebooks', since: '2026-12-23', covers: ['notebook-page', 'notebook-page-more', 'notebook-versions', 'notebook-copy'],
+    title: 'Writing a page',
+    body: 'Tap the words to change them; it saves as you type. The buttons make headings, lists, checklists, tables and code, and add pictures and any file up to 50 MB; on a phone they sit on the keyboard. Typing / lists everything you can add, and what you paste from Google Docs, ClickUp or a web page keeps its formatting. Add a Page offers a blank page, a meeting, a plan, a process, a prompt (with a Copy button) or media and copy. ⋯ has Past Versions, Move, Pin and Show on Another Entry.'
+  },
+  {
+    id: 'notebook-export', deck: 'admin', min: 1, route: '#/notebooks', since: '2026-12-23', covers: ['notebook-more', 'notebook-export'],
+    title: 'Export a page, a section or a selection',
+    body: 'Export, in the notebook’s ⋯ menu or a page’s, makes a PDF, a web page or Markdown from the pages you tick. Ticking a section takes the pages under it. Pictures go in; tick Put the Attached Files in Too for a ZIP with the rest. On a phone it opens the share sheet, to save or send. Pages nobody has written on stay out.'
+  },
+  {
+    id: 'notebooks', deck: 'admin', min: 1, route: '#/notebooks', since: '2026-12-23', covers: ['nav:notebooks'],
+    title: 'Every notebook in one place',
+    body: 'Notebooks, in the menu, shows pinned pages, the latest ones and your private notebooks, and finds any word in any page you may open, meeting transcripts too. Search (Ctrl K) finds pages as well. You only ever see notebooks on entries you can open.'
+  },
+  {
     id: 'work-colors', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-colors'],
     title: 'Colors for spaces, lists and statuses',
     body: 'A space’s ⋯ menu has Colors: pick a color for the space (super admins), each folder and list, and each status of a list; a list’s ⋯ menu has Colors & Statuses for that one list. The sidebar’s dots, My Work’s rows and every status dropdown use them, so lists and statuses are easy to tell apart. ∅ goes back to the default.'

@@ -1,3 +1,4 @@
+import { notebookCount } from './notebook-count.js';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask, refreshComments, okClickUpId, logStamp, parseLog } from './mirror.js';
@@ -245,6 +246,7 @@ export async function salesRecord(session, clickupId, db = REAL) {
       text: String(c.body || '').slice(0, 4000)
     })),
     work,
+    notebook: await notebookCount(session, 'record', row.id, db),
     tags: NOTE_TAGS,
     // Saved in Core first once sql/010 is applied, so ClickUp being down doesn't stop a change.
     core_first: outbox.core_first,
