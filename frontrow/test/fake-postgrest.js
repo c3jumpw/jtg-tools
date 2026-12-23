@@ -90,8 +90,9 @@ export function schemaFromMigration(sqlPath) {
     }
     tables[m[1]] = cols;
   }
-  const add = /alter table ((?:frontrow|core)\.\w+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g;
-  while ((m = add.exec(sql))) if (tables[m[1]] && !tables[m[1]].includes(m[2])) tables[m[1]].push(m[2]);
+  // One statement may add several columns (sql/033).
+  const alter = /alter table ((?:frontrow|core)\.\w+)\s+add column [^;]+;/g;
+  while ((m = alter.exec(sql))) for (const [, col] of m[0].matchAll(/add column (?:if not exists )?([a-z_][a-z0-9_]*)/g)) if (tables[m[1]] && !tables[m[1]].includes(col)) tables[m[1]].push(col);
   for (const v of Object.keys(VIEWS)) if (sql.includes(`create view ${v} `) || sql.includes(`create or replace view ${v} `)) tables[v] = VIEWS[v].cols;
   return tables;
 }

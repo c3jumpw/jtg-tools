@@ -53,6 +53,7 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   POST { op: 'comment', id, text }
  *   GET ?view=asks              what waits on my input, what I asked of others, what was just answered
  *   POST { op: 'answer', id | question, action: answer|approve|deny|skip|resolve, text? }  (lib/asks.js, sql/037)
+ *        action 'mine' + title?, due?, prep?: takes it on, as a task of their own (sql/040) · 'later' + until: puts it off
  *   POST { op: 'reopen', id }                             takes an answer back until it has been acted on
  *   POST { op: 'ask', item, question, options?, why?, kind?, person | outside, deadline? }   asks someone for input
  *   POST { op: 'ask_link', id, to, question, details?, options?, from?, days? }   a private link for someone outside:

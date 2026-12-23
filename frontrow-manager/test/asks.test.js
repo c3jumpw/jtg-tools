@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeBackend, install } from './fake-postgrest.js';
+import { soundsMine, quickDays, dayWords } from '../js/asks.js';
 import { sentences, parts, tidy, isWall, readNote, needOf, foldLog, readAsk, plainTitle, whenText, waited, dueText } from '../js/notes.js';
 
 test('sentences and lists are cut where a person would', () => {
@@ -65,7 +66,7 @@ async function setup() {
   const q = (qid, item_id, headline, extra = {}) => ({ id: qid, item_id, author_person_id: null, author_name: 'DESIGN (AI assistant)', body: headline, is_log: false, kind: 'question', bot: 'design', headline, bullets: [], state: 'open', created_at: '2026-12-16T00:00:00Z', options: null, ask_person_id: null, ask_name: null, answered_at: null, acted_at: null, deadline: null, about: null, ...extra });
   const backend = fakeBackend({
     sqlPath: new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname,
-    rpc: { 'core.hub_mk': () => P.mk, 'core.ask_answer': (a, db) => { calls.push(a); const c = db['core.work_comments'].find((x) => x.id === a.p_id); if (c) Object.assign(c, { state: 'answered', answer: a.p_answer }); return { ok: true, id: a.p_id, state: 'answered', answer: a.p_answer }; } },
+    rpc: { 'core.hub_mk': () => P.mk, 'core.ask_answer': (a, db) => { calls.push(a); const c = db['core.work_comments'].find((x) => x.id === a.p_id); if (c) Object.assign(c, { state: 'answered', answer: a.p_answer }); return { ok: true, id: a.p_id, state: 'answered', answer: a.p_answer }; }, 'core.ask_take': (a) => { calls.push(a); return { ok: true, id: a.p_id, state: 'answered', answer: 'I’ll do this myself.', task: id(99, 'c'), prep: a.p_prep }; } },
     seed: {
       'core.people': [{ id: P.mk, full_name: 'Moe', email: 'moe@mkc.test', active: true }, { id: P.ann, full_name: 'Ann', email: 'ann@mkc.test', active: true }, { id: P.bo, full_name: 'Bo', email: 'bo@mkc.test', active: true }, { id: id(8, 'd'), full_name: 'Kit', email: 'design@assistants.mkc.invalid', active: true }],
       'core.agents': [{ id: id(1, '6'), code: 'design', name: 'Kit', title: 'Designer', status: 'active' }],
@@ -108,6 +109,42 @@ test('asks: answered only by the person it waits on or a super admin, under thei
   await lib.answer(mk, { id: Q.mk, text: 'A' });
   await lib.answer(admin, { id: IT.older, text: 'Use the blue one' });
   assert.deepEqual(calls.map((c) => [c.p_name, c.p_action, c.p_answer, c.p_source]), [['Ann', 'approve', null, 'core'], ['MK', 'answer', 'A', 'core'], ['Ada', 'answer', 'Use the blue one', 'core']]);
+});
+
+test('I’ll do it: the question becomes a task of whoever says so, by name, day and note; never for a task they can’t open', async () => {
+  const { lib, calls } = await setup();
+  const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+  await says(lib.answer(mk, { id: Q.mk, action: 'mine', due: 'Friday' }), 400, /day again/);
+  await says(lib.answer(mk, { id: Q.mk, action: 'mine', due: '2026-01-01' }), 400, /passed/);
+  await says(lib.answer(bo, { id: Q.ann, action: 'mine' }), 403, /someone else/);
+  await says(lib.answer(ann, { id: Q.locked, action: 'mine' }), 404, /./);
+  const r = await lib.answer(mk, { id: Q.mk, action: 'mine', title: 'Pick the cover', due: day, text: 'tonight', prep: true });
+  assert.deepEqual([r.done, r.task, r.prep], [true, id(99, 'c'), true]);
+  await lib.answer(ann, { id: Q.out, action: 'mine', prep: false });
+  assert.deepEqual(calls.map((c) => [c.p_id, c.p_person, c.p_name, c.p_title, c.p_due, c.p_note, c.p_prep, c.p_source]), [[Q.mk, P.mk, 'MK', 'Pick the cover', day, 'tonight', true, 'core'], [Q.out, P.ann, 'Ann', null, null, null, false, 'core']]);
+});
+
+test('Not now: a question leaves the list until its day, and can be brought back', async () => {
+  const { lib, calls } = await setup();
+  const day = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  await says(lib.answer(mk, { id: Q.mk, action: 'later', until: '2026-01-01' }), 400, /tomorrow/);
+  await says(lib.answer(mk, { id: IT.older, action: 'later', until: day }), 400, /can’t be put off/);
+  await lib.answer(mk, { id: Q.mk, action: 'later', until: day });
+  let m = await lib.openAsks(mk);
+  assert.deepEqual([m.asks.map((a) => a.question), m.later.map((a) => [a.question, a.until.slice(0, 10)])], [['DESIGN · Flyer'], [['Which cover?', day]]]);
+  assert.deepEqual((await lib.openAsks(mk, { now: Date.parse(`${day}T14:00:00Z`) })).asks.map((a) => a.question), ['Which cover?', 'DESIGN · Flyer'], 'back that morning');
+  await lib.answer(mk, { id: Q.mk, action: 'later', until: '' });
+  m = await lib.openAsks(mk);
+  assert.deepEqual([m.asks.length, m.later.length, calls.length], [2, 0, 0]);
+});
+
+test('an answer that promises to do it is noticed; the days offered are the next ones', () => {
+  for (const s of ['I’ll send it tonight', "Yes, I'll send the draft", 'No, I will paste the note', 'Leave it to me', 'ok let me handle it']) assert.ok(soundsMine(s), s);
+  for (const s of ['Use the blue one', 'I’ll take cover A', 'Let me know when it ships', 'Will they send it?', '']) assert.ok(!soundsMine(s), s);
+  assert.deepEqual(quickDays(new Date(2026, 11, 23, 15)).map((d) => [d.day, d.label]), [['2026-12-23', 'Today'], ['2026-12-24', 'Tomorrow'], ['2026-12-25', 'Friday'], ['2026-12-28', 'Monday']]);
+  assert.deepEqual(quickDays(new Date(2026, 11, 24), { today: false }).map((d) => d.label), ['Tomorrow', 'Monday'], 'Friday is tomorrow');
+  const now = new Date(2026, 11, 23, 15);
+  assert.deepEqual(['2026-12-23', '2026-12-24T13:00:00Z', '2026-12-28', '2027-01-06'].map((d) => dayWords(d, now)), ['today', 'tomorrow', 'Monday', 'Jan 6']);
 });
 
 test('asks: a person asks someone on the team or outside; assistants aren’t asked this way', async () => {

@@ -123,7 +123,12 @@ export const GUIDE_STEPS = [
   {
     id: 'needs-input', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-22', covers: ['mywork-input', 'work-ask'],
     title: 'Needs Input: answer in a tap',
-    body: 'Everything waiting on you is under My Work → Needs Input, one question at a time: who asks, what to decide, and what helps you decide. Tap a choice, Yes or No, or write a reply; Later shows the next one, and Skip says you won’t be answering. Undo is under Answered Lately until someone has acted on it. The same card sits at the top of the task. Pass It On makes a private link for someone who isn’t in MKC Core: they see only the words you write for them, answer without an account, and you choose whether to use what they say.'
+    body: 'Everything waiting on you is under My Work → Needs Input, one question at a time: who asks, what to decide, and what helps you decide. Tap a choice, Yes or No, or write a reply; Next shows the one after. Not Now brings a question back on a morning you pick, and Skip closes it: an assistant won’t ask again unless something changes. Undo is under Answered Lately until someone has acted on it. The same card sits at the top of the task. Pass It On makes a private link for someone who isn’t in MKC Core: they see only the words you write for them, answer without an account, and you choose whether to use what they say.'
+  },
+  {
+    id: 'ask-take', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-23', covers: ['ask-take'],
+    title: 'I’ll Do It: a question becomes your task',
+    body: 'When the answer is that you’ll handle it, tap I’ll Do It and pick a day. It becomes a task of yours in My Work, on the same list as the question, so whoever sees that task sees yours. The assistant is told it’s yours and not to do it for you; leave the box ticked and it gets things ready first, like the draft or the link, and adds them to your task. You’re reminded the morning it’s due, and when you mark it done, the assistant carries on. Undo, under Answered Lately, takes the task away too.'
   },
   {
     id: 'work-log', deck: 'admin', min: 3, route: '#/work', since: '2026-12-22', covers: ['work-log', 'work-add'],

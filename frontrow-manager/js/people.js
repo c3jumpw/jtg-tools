@@ -9,6 +9,7 @@
 
 import { THEMES, validZone, applyTimeZone, myZone, zonedToIso, applyTheme } from './look.js';
 import { mySettings } from './my-settings.js';
+import { withIcon, TAB_ICONS } from './icons.js';
 export { THEMES, validZone, applyTimeZone, myZone, zonedToIso, applyTheme };
 
 const EMPLOYMENT = [['', '—'], ['full_time', 'Full-Time'], ['part_time', 'Part-Time'], ['contractor', 'Contractor'], ['intern', 'Intern'], ['volunteer', 'Volunteer']];
@@ -114,7 +115,7 @@ export async function viewPerson(main, seq, x, personId, tab) {
     ])
   ]);
 
-  const tabNav = h('nav', { class: 'tabs', 'aria-label': 'Profile' }, tabs.map(([id, l]) => h('a', { href: `${base}/${id}`, 'aria-current': id === on ? 'page' : null, 'data-tour': id === 'settings' ? 'profile-settings' : null }, l)));
+  const tabNav = h('nav', { class: 'tabs', 'aria-label': 'Profile' }, tabs.map(([id, l]) => h('a', { href: `${base}/${id}`, 'aria-current': id === on ? 'page' : null, 'data-tour': id === 'settings' ? 'profile-settings' : null }, withIcon(TAB_ICONS.profile[id], l))));
   // A change waiting for a super admin: what it is, and a way to take it back.
   const waiting = person.request && (self || admin) && ['overview', 'details', 'personal'].includes(on) ? h('section', { class: 'card req-banner', role: 'status' }, [
     h('div', {}, [

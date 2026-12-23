@@ -18,6 +18,7 @@
 import { monthCalendar } from './calendar.js';
 import { viewAsks } from './asks.js';
 import { readAsk } from './notes.js';
+import { withIcon, TAB_ICONS } from './icons.js';
 
 const TABS = [['today', 'Today'], ['input', 'Needs Input'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
 const PRI_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -136,7 +137,7 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
 
   const tabs = h('nav', { class: 'mw-tabs', 'aria-label': 'My Work views' }, TABS.map(([t, label]) => {
     const n = t === 'input' ? (d.asks || {}).count || 0 : t === 'inbox' ? inbox.length : t === 'upcoming' ? mine.filter((i) => i.due_day && i.due_day > today).length : 0;
-    return h('a', { href: t === 'today' ? '#/work' : `#/work/t/${t}`, 'aria-current': t === tab ? 'page' : null }, [label, n ? h('span', { class: 'mw-count' }, String(n)) : null]);
+    return h('a', { href: t === 'today' ? '#/work' : `#/work/t/${t}`, 'aria-current': t === tab ? 'page' : null }, [...withIcon(TAB_ICONS.mywork[t], label), n ? h('span', { class: 'mw-count' }, String(n)) : null]);
   }));
   const calBtn = h('button', { class: 'btn btn-secondary', type: 'button', 'data-tour': 'mywork-calendar', onclick: () => calendarDialog(x) }, 'Calendar link');
   const head = pageHead('My Work', asDate(today).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }), [calBtn]);

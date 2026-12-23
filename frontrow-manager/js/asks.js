@@ -8,7 +8,34 @@
 
 import { parse, render } from './richtext.js';
 import { readAsk, needOf, plainTitle, waited, dueText, whenText } from './notes.js';
+import { icon, withIcon } from './icons.js';
 import { avatarColor } from './people.js';
+
+/* ---------- days ---------- */
+
+const pad = (n) => String(n).padStart(2, '0');
+const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayFrom = (n, from = new Date()) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + n);
+/** The days worth one tap: today, tomorrow, then Friday or Monday when they are neither. */
+export function quickDays(now = new Date(), { today = true } = {}) {
+  const out = [];
+  if (today) out.push({ day: isoOf(now), label: 'Today' });
+  out.push({ day: isoOf(dayFrom(1, now)), label: 'Tomorrow' });
+  for (const [wd, name] of [[5, 'Friday'], [1, 'Monday']]) {
+    const n = (wd - now.getDay() + 7) % 7;
+    if (n > 1) out.push({ day: isoOf(dayFrom(n, now)), label: name });
+  }
+  return out;
+}
+/** A day in words: today, tomorrow, Friday, Jan 6. */
+export function dayWords(day, now = new Date()) {
+  const [y, m, d] = String(day).slice(0, 10).split('-').map(Number);
+  const at = new Date(y, m - 1, d);
+  const n = Math.round((at - dayFrom(0, now)) / 864e5);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n < 7 ? at.toLocaleDateString('en-US', { weekday: 'long' }) : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+/** Words that say the person will do it: "I'll send the draft", "Yes, let me handle it". */
+export const soundsMine = (text) => /(^|[\s,.;:–—-])(i[’']ll|i will|i[’']m going to|i am going to|let me|leave it (to|with) me|i[’']ve got (it|this)|i got (it|this))\b/i.test(String(text || '')) && !/\bi[’']ll (take|go with|have|pick|choose|pass)\b|\blet me know\b/i.test(String(text || ''));
 
 const DONE_WORD = { answered: 'Answered', approved: 'Yes', denied: 'No', skipped: 'Skipped', resolved: 'Nothing needed' };
 
@@ -101,15 +128,22 @@ export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = 
   const you = canAnswer;
   let busy = false;
 
-  const act = async (action, text, button) => {
+  const act = async (action, text, button, extra = {}) => {
     if (busy) return;
     busy = true;
     card.classList.add('ask-busy');
     if (button) button.setAttribute('aria-busy', 'true');
     try {
-      const r = await post(x, { op: 'answer', id: a.id, action, text });
-      if (r.answer.already) toast('That was answered already.');
-      if (onDone) onDone({ id: r.answer.id || a.id, action, text });
+      const r = await post(x, { op: 'answer', id: a.id, action, text, ...extra });
+      const next = a.by.ai ? `${a.by.name} picks it up on the next run.` : `${a.by.name} is told.`;
+      toast(r.answer.already ? 'That was answered already.' : {
+        answer: `Saved as your answer. ${next}`, approve: `Saved: yes. ${next}`, deny: `Saved: no. ${next}`,
+        skip: a.by.ai ? `Skipped. ${a.by.name} won’t ask again unless something changes.` : 'Skipped.',
+        resolve: 'Closed. Nothing more happens.',
+        later: extra.until ? `Back ${dayWords(extra.until)} morning.` : 'Back on your list.',
+        mine: `It’s in your My Work${extra.due ? `, due ${dayWords(extra.due)}` : ''}.${r.answer.prep ? ` ${a.by.name} gets it ready.` : ''}`
+      }[action]);
+      if (onDone) onDone({ id: r.answer.id || a.id, action, text: action === 'mine' ? r.answer.answer || text : text, until: extra.until, task: r.answer.task });
     } catch (e) {
       busy = false;
       card.classList.remove('ask-busy');
@@ -122,7 +156,10 @@ export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = 
   box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight + 2, 240)}px`; });
   const send = h('button', { class: 'btn btn-primary ask-send', type: 'button', onclick: () => { const t = box.value.trim(); if (!t) { box.focus(); return; } act('answer', t, send); } }, 'Send');
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send.click(); } });
-  const writing = h('div', { class: 'ask-write' }, [box, send]);
+  // "I'll send it" is a promise, not only an answer: offer to keep it as a task.
+  const offer = h('button', { class: 'ask-offer', type: 'button', hidden: true, onclick: () => openTake(box.value.trim()) }, withIcon('hand', 'Doing it yourself? Make it your task'));
+  box.addEventListener('input', () => { offer.hidden = !canTake || !soundsMine(box.value); });
+  const writing = h('div', { class: 'ask-writes' }, [h('div', { class: 'ask-write' }, [box, send]), offer]);
   const choices = a.options && a.options.length ? a.options : null;
   const yesNo = !choices && a.kind === 'approval';
   if (choices || yesNo) writing.hidden = true;
@@ -132,13 +169,57 @@ export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = 
     : choices ? h('div', { class: 'ask-choices', role: 'group', 'aria-label': 'Choices' }, choices.map((o) => big(o, (b) => act('answer', o, b))))
       : yesNo ? h('div', { class: 'ask-choices ask-yesno', role: 'group', 'aria-label': 'Yes or no' }, [big('Yes', (b) => act('approve', '', b)), big('No', (b) => act('deny', '', b))]) : null;
 
-  const small = (label, go) => h('button', { class: 'ask-small', type: 'button', onclick: go }, label);
+  const small = (label, go, ico) => h('button', { class: 'ask-small', type: 'button', onclick: go }, ico ? withIcon(ico, label) : label);
+
+  /* I'll Do It: what, by when, and whether the assistant gets it ready. */
+  const canTake = you && Boolean(a.item || !showTask);
+  let taking = null;
+  const openTake = (note = '') => {
+    if (taking) { taking.remove(); taking = null; }
+    const what = h('input', { type: 'text', maxlength: 300, value: read.ask });
+    const other = h('input', { type: 'date', class: 'ask-day', 'aria-label': 'Another day', min: isoOf(new Date()) });
+    const ahead = a.deadline && String(a.deadline).slice(0, 10) >= isoOf(new Date()) ? String(a.deadline).slice(0, 10) : null;
+    const days = quickDays();
+    let day = ahead || days[1].day;
+    const chips = h('div', { class: 'ask-days', role: 'group', 'aria-label': 'By when' });
+    const drawDays = () => {
+      x.fill(chips, [...days.map((d) => [d.day, d.label]), ['', 'No date']].map(([v, l]) => h('button', { type: 'button', class: 'ask-day', 'aria-pressed': String(day === v), onclick: () => { day = v; drawDays(); } }, l)).concat(other));
+      other.value = days.some((d) => d.day === day) ? '' : day;
+      other.classList.toggle('on', Boolean(other.value));
+      hint.textContent = `Goes in your My Work and on this task, where everyone who can see the task sees it. ${day ? 'You get a reminder that morning.' : 'No reminder without a date.'}`;
+    };
+    other.addEventListener('change', () => { if (other.value) { day = other.value; drawDays(); } });
+    const prep = a.by.ai ? h('input', { type: 'checkbox', checked: true }) : null;
+    const words2 = h('input', { type: 'text', maxlength: 2000, value: note, placeholder: 'Anything to add (optional)', 'aria-label': 'Anything to add' });
+    const hint = h('p', { class: 'ask-hint' });
+    const go = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Make It Mine');
+    taking = h('form', { class: 'ask-take', 'data-tour': 'ask-take', onsubmit: (e) => { e.preventDefault(); act('mine', words2.value.trim(), go, { title: what.value.trim(), due: day, prep: prep ? prep.checked : false }); } }, [
+      h('label', { class: 'ask-take-l' }, ['What you’ll do', what]),
+      h('div', { class: 'ask-take-l' }, ['By when', chips]),
+      words2,
+      prep ? h('label', { class: 'check-row' }, [prep, ` ${a.by.name} gets it ready for me first`]) : null,
+      hint,
+      h('div', { class: 'ask-take-go' }, [go, h('button', { class: 'btn btn-link', type: 'button', onclick: () => { taking.remove(); taking = null; for (const el of tucked) el.hidden = false; } }, 'Cancel')])
+    ]);
+    drawDays();
+    const tucked = [answers, writing, more].filter((el) => el && !el.hidden);
+    for (const el of tucked) el.hidden = true;
+    card.insertBefore(taking, card.querySelector('.ask-task'));
+    go.focus({ preventScroll: true });
+  };
+  const putOff = (e) => {
+    const row = h('div', { class: 'ask-days ask-later', role: 'group', 'aria-label': 'Bring it back' }, [h('span', {}, 'Bring it back'), ...quickDays(new Date(), { today: false }).map((d) => h('button', { type: 'button', class: 'ask-day', onclick: (ev) => act('later', '', ev.currentTarget, { until: d.day }) }, d.label))]);
+    e.currentTarget.replaceWith(row);
+    row.querySelector('button').focus();
+  };
   const l = a.link;
   const live = l && !l.over && !l.replied_at;
   const more = !you ? null : h('div', { class: 'ask-more' }, [
-    choices || yesNo ? small('Write a reply', (e) => { writing.hidden = false; e.currentTarget.remove(); box.focus(); }) : null,
-    older ? null : small(l ? 'New link' : 'Pass it on', () => linkDialog(x, a, () => { if (onChange) onChange(); })),
-    small(older ? 'Nothing needed' : 'Skip', () => act(older ? 'resolve' : 'skip', ''))
+    choices || yesNo ? small('Write a Reply', (e) => { writing.hidden = false; e.currentTarget.remove(); box.focus(); }, 'write') : null,
+    canTake ? small('I’ll Do It', () => openTake(box.value.trim()), 'hand') : null,
+    older ? null : a.until ? small('Bring Back Now', () => act('later', '', null, { until: '' }), 'later') : small('Not Now', putOff, 'later'),
+    older ? null : small(l ? 'New Link' : 'Pass It On', () => linkDialog(x, a, () => { if (onChange) onChange(); }), 'share'),
+    small(older ? 'Nothing Needed' : 'Skip', () => act(older ? 'resolve' : 'skip', ''), 'skip')
   ]);
 
   const outside = !l ? null : l.replied_at ? h('div', { class: 'ask-reply' }, [
@@ -161,6 +242,7 @@ export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = 
       face(x, a.by.name, a.by.ai ? 'ai' : 'person'),
       h('span', { class: 'ask-who' }, [h('b', {}, a.by.name), waitsOn ? ` is waiting on ${waitsOn}` : older ? ' is waiting on you' : ' asks']),
       h('span', { class: 'ask-age' }, [age === 'today' ? 'Asked today' : `Waiting ${age}`]),
+      a.until ? h('span', { class: 'ask-due' }, `Put off until ${dayWords(a.until)}`) : null,
       due ? h('span', { class: `ask-due${due.late ? ' late' : due.soon ? ' soon' : ''}` }, due.text) : null
     ]),
     h('h2', { class: 'ask-q' }, read.ask),
@@ -280,8 +362,9 @@ export async function viewAsks(body, x, isStale) {
     const a = list[at];
     const done = (r) => {
       list.splice(at, 1);
+      if (r.action === 'later') { (d.later = d.later || []).push({ ...a, until: `${r.until}T13:00:00Z` }); draw(); return; }
       // An email that went can't be taken back, so it isn't offered under Answered lately.
-      if (a.kind !== 'email') d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' }[r.action], answer: r.text || '', answered_at: new Date().toISOString(), can_change: true });
+      if (a.kind !== 'email') d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved', mine: 'answered' }[r.action], answer: r.text || '', taken: r.task || null, answered_at: new Date().toISOString(), can_change: true });
       draw();
       const next = body.querySelector('.ask-card .ask-q');
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
@@ -296,17 +379,21 @@ export async function viewAsks(body, x, isStale) {
           h('p', { 'aria-live': 'polite' }, [h('b', {}, `${at + 1} of ${list.length}`), list.length === 1 ? ' waiting on you' : ' waiting on you']),
           list.length > 1 ? h('div', {}, [
             h('button', { class: 'ask-step', type: 'button', 'aria-label': 'The one before', onclick: () => go(-1) }, x.icon('prev', 20)),
-            h('button', { class: 'ask-step', type: 'button', 'aria-label': 'Later: show the next one', onclick: () => go(1) }, ['Later', x.icon('next', 20)])
+            h('button', { class: 'ask-step', type: 'button', 'aria-label': 'Show the next one', onclick: () => go(1) }, ['Next', x.icon('next', 20)])
           ]) : null
         ]),
         askCard(x, a, { showTask: true, onDone: done, onChange: again })
       ]) : h('section', { class: 'card ask-none' }, [h('h2', {}, 'Nothing needs your input'), h('p', { class: 'muted' }, 'Questions from the team and the assistants show up here, one at a time.')]),
       h('div', { class: 'ask-side' }, [
         d.recent.length ? h('details', { class: 'card ask-fold', open: null }, [h('summary', {}, `Answered lately (${d.recent.length})`), h('ul', { class: 'ask-list' }, d.recent.map((r) => h('li', { class: 'ask-was' }, [
-          h('span', { class: 'ask-row-t' }, [h('span', { class: 'ask-row-q' }, readAsk(r.question).ask), h('span', { class: 'ask-row-m' }, `${r.state === 'answered' ? r.answer : DONE_WORD[r.state] || r.state} · ${whenText(r.answered_at)}`)]),
+          h('span', { class: 'ask-row-t' }, [h('span', { class: 'ask-row-q' }, readAsk(r.question).ask), h('span', { class: 'ask-row-m' }, `${r.state === 'answered' ? r.answer : DONE_WORD[r.state] || r.state} · ${whenText(r.answered_at)}`), r.taken ? h('a', { class: 'ask-row-m', href: `#/work/i/${r.taken}` }, 'Open your task') : null]),
           r.can_change ? h('button', { class: 'ask-small', type: 'button', onclick: () => undo(r) }, 'Undo') : h('span', { class: 'ask-row-m' }, 'In use')
         ])))]) : null,
         list.length > 1 ? h('details', { class: 'card ask-fold', open: window.matchMedia('(min-width: 901px)').matches ? true : null }, [h('summary', {}, `All ${list.length} waiting on you`), h('ol', { class: 'ask-list' }, list.map((q, n) => row(q, n, () => { at = n; draw(); window.scrollTo({ top: 0 }); })))]) : null,
+        (d.later || []).length ? h('details', { class: 'card ask-fold' }, [h('summary', {}, `Put off (${d.later.length})`), h('ul', { class: 'ask-list' }, d.later.map((q) => h('li', { class: 'ask-was' }, [
+          h('span', { class: 'ask-row-t' }, [h('span', { class: 'ask-row-q' }, readAsk(q.question).ask), h('span', { class: 'ask-row-m' }, `Back ${dayWords(q.until)}`)]),
+          h('button', { class: 'ask-small', type: 'button', onclick: async () => { try { await post(x, { op: 'answer', id: q.id, action: 'later', until: '' }); await again(); } catch (e) { toast((e && e.message) || 'Try again.', 'err'); } } }, 'Bring Back')
+        ])))]) : null,
         d.others.length ? h('details', { class: 'card ask-fold' }, [h('summary', {}, `Waiting on others (${d.others.length})`), h('div', { class: 'ask-others' }, d.others.map((o) => askCard(x, o, { showTask: true, onDone: again, onChange: again })))]) : null
       ])
     ]));

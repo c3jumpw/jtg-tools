@@ -97,7 +97,7 @@ export function descriptionCard(x, item, files, save, { auto = false } = {}) {
   const slot = h('div', {});
   const editBtn = h('button', { class: 'btn btn-link btn-sm rt-edit', type: 'button', onclick: () => startEdit() }, 'Edit');
   const card = h('section', { class: 'card rt-card', 'aria-labelledby': 'wk-desc', 'data-tour': 'work-description' }, [
-    h('div', { class: 'rt-head' }, [h('h2', { id: 'wk-desc' }, 'Description'), editBtn]),
+    h('div', { class: 'rt-head' }, [h('h2', { id: 'wk-desc', class: 'has-ico' }, [icon('prompts', 18), 'Description']), editBtn]),
     slot
   ]);
 

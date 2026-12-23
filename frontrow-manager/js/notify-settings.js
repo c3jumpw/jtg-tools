@@ -6,7 +6,8 @@
  *   notifySettings(opts)      this device's switch, what to hear about, quiet hours, privacy, devices
  *   notifyNudge(opts)         one card that offers it, until turned on or dismissed on this device
  *
- * opts: { h, fill, api, app: { name, icon }, toast, fail, zone(), team } */
+ * opts: { h, fill, api, app: { name, icon }, toast, fail, zone(), team,
+ *         icon(name, size) puts one in front of each title, where the app has them } */
 
 import { deviceName, isPhone, isIos, isAndroid, pushState, turnOn, turnOff, installSteps, unblockSteps, canInstall, askInstall, onInstallChange } from './push-client.js';
 
@@ -20,6 +21,8 @@ const ago = (iso) => {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 export { ago };
+
+const titled = (o, name, words) => (o.icon ? [o.icon(name, 18), words] : words);
 
 let ids = 0;
 export function settingsKit(h) {
@@ -106,15 +109,15 @@ export function notifySettings(o) {
     to.addEventListener('change', keepTimes);
     showQuiet();
     fill(box, [
-      section('Notifications', o.team ? 'When something needs you, your phone or computer tells you.' : 'Hear on your phone or computer when your team posts something new.', thisDevice(o, d, here, draw), { 'data-tour': 'settings-push' }),
-      section('Tell Me About', d.devices.length ? null : 'These count once a device is on.', d.kinds.map((k) => row(k.label, null, toggle(k.on, (on) => save({ notify: { [k.kind]: on } }), { fail })))),
-      section('Quiet Hours and Privacy', null, [
+      section(titled(o, 'bell', 'Notifications'), o.team ? 'When something needs you, your phone or computer tells you.' : 'Hear on your phone or computer when your team posts something new.', thisDevice(o, d, here, draw), { 'data-tour': 'settings-push' }),
+      section(titled(o, 'checks', 'Tell Me About'), d.devices.length ? null : 'These count once a device is on.', d.kinds.map((k) => row(k.label, null, toggle(k.on, (on) => save({ notify: { [k.kind]: on } }), { fail })))),
+      section(titled(o, 'later', 'Quiet Hours and Privacy'), null, [
         row('Quiet hours', 'No notifications while you’re off.', toggle(quiet.on, async (on) => { const next = { ...quiet, on }; await save({ quiet: next }); quiet = next; showQuiet(); }, { fail })),
         times, hold,
         row('Show names and messages', 'Off: the lock screen only says something is new.', toggle(d.details, (on) => save({ details: on }), { fail })),
         o.team ? row('Number on the app’s icon', 'How many questions are waiting on you.', toggle(d.badge, (on) => save({ badge: on }), { fail })) : null
       ]),
-      d.devices.length ? section('Devices That Get Notifications', null, h('ul', { class: 'st-list' }, d.devices.map((v) => h('li', {}, [
+      d.devices.length ? section(titled(o, 'devices', 'Devices That Get Notifications'), null, h('ul', { class: 'st-list' }, d.devices.map((v) => h('li', {}, [
         h('div', {}, [h('b', {}, v.label), here.endpoint && v.endpoint === here.endpoint ? h('span', { class: 'st-here' }, 'This one') : null, h('span', { class: 'st-hint' }, v.last_sent_at ? `Last notified ${ago(v.last_sent_at)}` : 'Not notified yet')]),
         here.endpoint && v.endpoint === here.endpoint ? null : h('button', { class: 'btn btn-link link btn-sm', type: 'button', 'aria-label': `Remove ${v.label}`, onclick: async () => { try { await api('/api/push', { method: 'POST', body: { op: 'unsubscribe', id: v.id } }); toast('Removed.'); draw(); } catch (err) { fail(err); } } }, 'Remove')
       ])))) : null,
@@ -163,13 +166,13 @@ export function installCard(o) {
   const { h, fill, app } = o;
   const { section, steps } = settingsKit(h);
   const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  if (standalone) return section(`The ${app.name} App`, null, h('p', { class: 'st-hint' }, `You’re using the app on this ${thing()}.`));
+  if (standalone) return section(titled(o, 'phone', `The ${app.name} App`), null, h('p', { class: 'st-hint' }, `You’re using the app on this ${thing()}.`));
   const box = h('div', {});
   const draw = () => fill(box, canInstall()
     ? h('div', { class: 'st-actions' }, h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async () => { await askInstall(); draw(); } }, `Install ${app.name}`))
     : steps(installSteps(app)));
   onInstallChange(draw);
   draw();
-  return section(`Get the ${app.name} App`, isPhone() || isIos() ? 'Its own icon on your Home Screen, full screen, with notifications.' : 'Its own window and icon on this computer.', box);
+  return section(titled(o, 'phone', `Get the ${app.name} App`), isPhone() || isIos() ? 'Its own icon on your Home Screen, full screen, with notifications.' : 'Its own window and icon on this computer.', box);
 }
 export { deviceName };

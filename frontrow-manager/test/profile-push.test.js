@@ -117,12 +117,12 @@ test('Push choices: each kind on its own, private previews, the icon’s number,
   // Switching one off, then another, keeps both off.
   await choose('mgr', { notify: { inbox: false } });
   let r = await choose('mgr', { notify: { requests: false } });
-  assert.deepEqual(r.body.kinds.map((k) => [k.kind, k.on]), [['input', true], ['work', true], ['inbox', false], ['requests', false]]);
+  assert.deepEqual(r.body.kinds.map((k) => [k.kind, k.on]), [['input', true], ['work', true], ['due', true], ['inbox', false], ['requests', false]]);
   assert.equal((await notify([P.mgr, P.boss], { kind: 'inbox', title: 'Text from Robin', url: '/#/inbox' })).told, 1);
   assert.ok(!b.db['core.notifications'].some((n) => n.person_id === P.mgr && n.kind === 'inbox'));
   assert.equal(pushed.length, 0);
   r = await choose('mgr', { details: false, badge: false });
-  assert.deepEqual([r.body.details, r.body.badge, r.body.kinds[2].on], [false, false, false]);
+  assert.deepEqual([r.body.details, r.body.badge, r.body.kinds[3].on], [false, false, false]);
   await notify([P.mgr], { kind: 'work', title: 'Assigned to you: Payroll', body: 'Secret name', url: '/#/work/i/1' });
   const n = await ask('mgr', sub(1).endpoint);
   assert.deepEqual([n.notifications[0].title, n.notifications[0].body, n.notifications[0].url, 'badge' in n], ['Something new in Work', '', '/#/work/i/1', false]);

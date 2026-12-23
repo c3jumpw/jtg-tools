@@ -43,6 +43,38 @@ const PATHS = {
   checks: 'M4 5h5v5H4zM5.3 7.4l1 1l1.6-1.9M13 7.5h7M4 14h5v5H4zM13 16.5h7',
   prev: 'M15 6l-6 6l6 6',
   next: 'M9 6l6 6l-6 6',
+  // Tabs, menu lines and section titles (MK, Dec 23: "add icons … before section titles").
+  spaces: 'M12 3.5l8.5 4.5L12 12.5L3.5 8zM3.5 12l8.5 4.5l8.5-4.5M3.5 16l8.5 4.5l8.5-4.5',
+  folder: 'M3.5 6h6l2 2.5h9v10.5h-17z',
+  ask: 'M4 4.5h16v12h-8.5L7 20.5v-4H4zM9.8 8.9a2.3 2.3 0 1 1 3 2.2c-.6.2-.8.6-.8 1.1M12 14.2h.01',
+  today: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4',
+  upcoming: 'M4 6.5h16v13.5H4zM4 10.5h16M8 4v4M16 4v4M9 15.2h6M12.8 13l2.2 2.2l-2.2 2.2',
+  handoff: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 10.5-5.1M14 18h7M18 15l3 3l-3 3',
+  done: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M8.5 12.5l2.5 2.5l4.5-5',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4',
+  clock: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17M12 7.5V12l3 2',
+  home: 'M4 11l8-7l8 7M6 9.5V20h12V9.5M10 20v-5.5h4V20',
+  phone: 'M7.5 3h9v18h-9zM11 18h2',
+  devices: 'M3 5h13v9H3zM6.5 18H12M9.5 14v4M17 9.5h4.5v10H17z',
+  key: 'M8 11.5a4 4 0 1 0 0 8a4 4 0 0 0 0-8M11 12.8L20 4M16.5 7.4l2.6 2.6M13.8 10l2 2',
+  map: 'M10 4.5h4v4h-4zM4 15.5h4v4H4zM16 15.5h4v4h-4zM12 8.5V12M6 15.5V12h12v3.5',
+  shield: 'M12 3l7.5 2.8v5.4c0 4.6-3 7.9-7.5 9.8c-4.5-1.9-7.5-5.2-7.5-9.8V5.8zM8.8 12l2.3 2.3l4.2-4.6',
+  test: 'M9.5 3.5h5M10.5 3.5v6L5 19.5h14L13.5 9.5v-6M7.6 15h8.8',
+  spark: 'M12 3.5l1.9 5.6l5.6 1.9l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9zM18.5 16.5v4M16.5 18.5h4',
+  mail: 'M3.5 5.5h17v13h-17zM3.5 7l8.5 6.5L20.5 7',
+  globe: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17M3.5 12h17M12 3.5c-5 5-5 12 0 17c5-5 5-12 0-17',
+  updates: 'M4 10v4h3.5l8 4.5v-13l-8 4.5zM18.5 9.5c1.3 1.4 1.3 3.6 0 5M7.5 14.5V19H10',
+  portfolio: 'M4 4.5h7v8H4zM13 4.5h7v5h-7zM4 14.5h7v5H4zM13 11.5h7v8h-7z',
+  profile: 'M4 5h16v14H4zM9 9a1.8 1.8 0 1 0 0 3.6A1.8 1.8 0 0 0 9 9M6.3 16.3a2.8 2.8 0 0 1 5.4 0M14.5 10h3M14.5 13.5h3',
+  heart: 'M12 19.5S4 15 4 9.3a4.2 4.2 0 0 1 8-1.9a4.2 4.2 0 0 1 8 1.9c0 5.7-8 10.2-8 10.2z',
+  lock: 'M5.5 10.5h13v10h-13zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2',
+  eye: 'M2.5 12c5-8.5 14-8.5 19 0c-5 8.5-14 8.5-19 0M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6',
+  archive: 'M3.5 5h17v4h-17zM5 9v10.5h14V9M10 13h4',
+  hand: 'M7 12.5V7a1.4 1.4 0 0 1 2.8 0v4M9.8 10.5V5a1.4 1.4 0 0 1 2.8 0v5.5M12.6 10.5V6a1.4 1.4 0 0 1 2.8 0v6M15.4 11V8.5a1.4 1.4 0 0 1 2.8 0V15a5.5 5.5 0 0 1-5.5 5.5c-2.5 0-4-.8-5.3-2.8L4.6 14a1.5 1.5 0 0 1 2.4-1.6z',
+  later: 'M12 5.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15M9.8 10.2h4.4l-4.4 5.6h4.4M4 6l2.8-2.5M20 6l-2.8-2.5',
+  share: 'M20 4L3.5 11l6.5 2.5L12.5 20zM10 13.5L20 4',
+  skip: 'M5 6l8 6l-8 6zM17 6v12',
+  write: 'M4 4.5h16v11.5H10l-4 4v-4H4zM8 8.5h8M8 12h5',
   signout: 'M14 4h5v16h-5M10 8l-4 4l4 4M6 12h9',
   colors: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.5-2.2c-.6-1.5.3-2.8 2-2.8h1.6c2 0 3.4-1.4 3.4-3.6C20.5 7 16.7 3.5 12 3.5M7.5 12h.01M9.5 8h.01M14 7h.01'
 };
@@ -58,5 +90,20 @@ export function icon(name, size = 18) {
   svg.appendChild(path);
   return svg;
 }
+
+/** A tab's, menu line's or section title's words with its icon in front. */
+export const withIcon = (name, label, size = 16) => [hasIcon(name) ? icon(name, size) : null, label].flat().filter(Boolean);
+
+/** Which icon each tab carries, page by page. */
+export const TAB_ICONS = {
+  mywork: { today: 'today', input: 'ask', upcoming: 'upcoming', inbox: 'inbox', delegated: 'handoff', done: 'done', calendar: 'calendar' },
+  inbox: { new: 'bell', all: 'inbox', archived: 'archive' },
+  account: { crm: 'crm-tasks', updates: 'updates', portfolio: 'portfolio', people: 'contacts', staff: 'team', settings: 'settings' },
+  portfolio: { review: 'checks', published: 'done', client: 'eye', sources: 'link' },
+  profile: { overview: 'profile', settings: 'settings', details: 'edit', access: 'orgs', personal: 'heart', hr: 'lock' },
+  settings: { notifications: 'bell', appearance: 'colors', time: 'clock', start: 'home', app: 'phone', devices: 'devices' },
+  admin: { roles: 'shield', demo: 'test', notify: 'bell', ai: 'spark', orgs: 'orgs', core: 'work', setup: 'plus', map: 'map', keys: 'key' },
+  guides: { start: 'home', clients: 'clients', admin: 'admin', settings: 'settings' }
+};
 
 export const hasIcon = (name) => Object.prototype.hasOwnProperty.call(PATHS, name);
