@@ -8,6 +8,7 @@ import { resendKeyFor } from './senders.js';
 import { audit } from './pipeline.js';
 import { release as releaseTeam } from './push.js';
 import { clientPush } from './client-push.js';
+import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordConsent } from './brand-mail.js';
 
 /* MKC Core — Message (MK, Dec 15, 2026): the MKC CRM's CRM Actions, Message
  * Templates, Follow Up Based on Last Activity, Write Custom Message and
@@ -17,6 +18,8 @@ import { clientPush } from './client-push.js';
  *   draftMessage(session, b)    AI: a new message ("about", or a follow-up on recent activity), or a template tailored
  *   sendMessage(session, b)     sends now (text from the sender's Quo line, or email) or schedules it
  *   cancelMessage(session, id)  stops a scheduled message
+ *   decideEmail(session, b)     an email an assistant wrote (sql/039 hub_email): MK sends it, with or without changes, or not
+ *   consent(session, b)         reads or records someone's yes or no to marketing email
  *   tick()                      the timer (sql/023, every 5 minutes) sends what is due, and pushes that waited (lib/web-push.js)
  *   templatesFor / saveTemplate / deleteTemplate   Templates & Prompts → Message Templates
  *
@@ -28,6 +31,7 @@ import { clientPush } from './client-push.js';
 const DB = { select, insert, patch, remove };
 const BRACKET = /\[[^\]\n]{2,80}\]/;
 const MAX_BODY = 1600;
+const MAX_EMAIL = 6000;
 
 const isSuper = (session) => session.realRole === 'super_admin' && !session.previewing;
 function requireSales(session) {
@@ -140,12 +144,17 @@ export async function messageSetup(session, id, db = DB, env = process.env) {
   const vars = await varsFor(session, row, list, ctx, db);
   const rows = kind ? await db.select('core', 'message_templates', `select=id,group_name,label,body,sort&kind=eq.${kind}&active=eq.true&order=sort.asc`) || [] : [];
   const line = await quoLineFor(session.personId, db);
+  // Who the client sees it from: their brand, when its domain can send (lib/brand-mail.js).
+  const all = (await brands(db)).filter((b) => b.active);
+  const brand = all.length ? await brandForRecord(ctx.field, all, db) : null;
+  const from = await Promise.all(all.map(async (b) => { const r = await senderReady(b, env, fetch, db); return { slug: b.slug, name: b.name, from: `${b.from_name} <${b.from_email}>`, reply_to: b.reply_to || b.from_email, ready: r.ok, why: r.why || '', marketing: Boolean(b.mailing_address) }; }));
   const history = await db.select('core', 'messages', `select=*&clickup_id=eq.${encodeURIComponent(row.clickup_id)}&order=created_at.desc&limit=20`) || [];
   return {
     record: { id: row.clickup_id, name: row.name, key: KEY_OF[list.kind] || null },
     recipients: uniq,
     can_text: Boolean(line && env.QUO_API_KEY), quo_line: line,
-    can_email: Boolean(env.RESEND_API_KEY && clientFrom(env)),
+    can_email: Boolean(env.RESEND_API_KEY && clientFrom(env)) || from.some((b) => b.ready),
+    brands: from, brand: brand ? brand.slug : null,
     templates: rows.map((t) => ({ id: t.id, group: t.group_name, label: t.label, ...fillTemplate(t.body, vars) })),
     scheduled: history.filter((m) => m.status === 'scheduled').map(shownMessage),
     sent: history.filter((m) => m.status !== 'scheduled').slice(0, 10).map(shownMessage)
@@ -209,6 +218,10 @@ async function deliver(m, db, env, fetchImpl) {
   let failed = '';
   if (m.channel === 'text') {
     failed = await sendText({ from: m.from_addr, to: m.to_addr, content: m.body }, env, fetchImpl);
+  } else if (m.brand) {
+    const r = await sendAsBrand(m, { db, env, fetchImpl });
+    failed = r.error || '';
+    if (r.id) await db.patch('core', 'messages', `id=eq.${m.id}`, { provider_id: r.id });
   } else {
     const name = clean(String(m.sender_name || 'MKC').replace(/[<>"@]/g, ''), 80) || 'MKC';
     const [p] = m.person_id ? await db.select('core', 'people', `select=email&id=eq.${m.person_id}`) || [] : [];
@@ -232,8 +245,8 @@ async function deliver(m, db, env, fetchImpl) {
   }
   await db.patch('core', 'messages', `id=eq.${m.id}`, { status: 'sent', sent_at: now, error: null });
   const what = `${m.channel === 'text' ? 'Text' : 'Email'} sent: ${m.label || 'Custom message'}`;
-  const line = `[LOG] ${what} — ${clean(String(m.sender_name || 'MKC Core').replace(/[|—\n]/g, ' '), 60)} | ${logStamp()}\n\nTo: ${m.to_addr}${m.subject ? `\nSubject: ${m.subject}` : ''}\n\n${m.body}`;
-  try { await logOnRecord({ personId: m.person_id, fullName: m.sender_name, email: null }, m.clickup_id, line, db); } catch (e) { console.error('message log failed', e && e.message); }
+  const line = `[LOG] ${what} — ${clean(String(m.sender_name || 'MKC Core').replace(/[|—\n]/g, ' '), 60)} | ${logStamp()}\n\n${m.brand ? `From: ${m.from_addr}\n` : ''}To: ${m.to_addr}${m.subject ? `\nSubject: ${m.subject}` : ''}\n\n${m.body}`;
+  if (m.clickup_id) try { await logOnRecord({ personId: m.person_id, fullName: m.sender_name, email: null }, m.clickup_id, line, db); } catch (e) { console.error('message log failed', e && e.message); }
   return 'sent';
 }
 
@@ -242,9 +255,10 @@ export async function sendMessage(session, b, db = DB, env = process.env, fetchI
   const { row } = await loadRecord(session, b.record, db);
   const channel = b.channel === 'email' ? 'email' : b.channel === 'text' ? 'text' : '';
   if (!channel) throw bad('Choose text or email.');
-  const body = cleanBlock(b.body, MAX_BODY + 1).trim();
+  const most = channel === 'email' ? MAX_EMAIL : MAX_BODY;
+  const body = cleanBlock(b.body, most + 1).trim();
   if (!body) throw bad('Write the message first.');
-  if (body.length > MAX_BODY) throw bad(`Keep it under ${MAX_BODY} characters.`);
+  if (body.length > most) throw bad(`Keep it under ${most} characters.`);
   if (BRACKET.test(body)) throw bad('Fill in the [bracketed] parts first.');
   let to, from = '';
   if (channel === 'text') {
@@ -256,9 +270,24 @@ export async function sendMessage(session, b, db = DB, env = process.env, fetchI
   } else {
     to = String(b.to || '').trim().toLowerCase();
     if (!EMAIL_RE.test(to) || to.length > 200) throw bad('Choose an email address.');
-    if (!env.RESEND_API_KEY || !clientFrom(env)) throw json(503, { error: 'Email isn’t set up here.' });
+    if (!b.brand && (!env.RESEND_API_KEY || !clientFrom(env))) throw json(503, { error: 'Email isn’t set up here.' });
   }
   const subject = channel === 'email' ? clean(b.subject, 200) : '';
+  const purpose = b.purpose === 'marketing' ? 'marketing' : 'personal';
+  let brand = null;
+  if (channel === 'email' && b.brand) {
+    brand = (await brands(db)).find((x) => x.slug === b.brand && x.active);
+    if (!brand) throw bad('Choose who it’s from.');
+    if (!subject) throw bad('Write a subject.');
+    const ready = await senderReady(brand, env, fetchImpl, db);
+    if (!ready.ok) throw bad(`${brand.name} can’t send yet: ${ready.why}`);
+  }
+  if (channel === 'email' && purpose === 'marketing') {
+    if (!brand) throw bad('Marketing email goes from a brand. Choose one under From.');
+    if (!brand.mailing_address) throw bad(`Marketing email has to carry a mailing address. A super admin adds one for ${brand.name} in Keys & Domains.`);
+    const said = await consentFor(to, brand.slug, db);
+    if (said.state !== 'yes') throw bad(said.state === 'no' ? 'They asked not to get marketing email.' : 'There’s no recorded yes to marketing email from them. Record it first.');
+  }
   let sendAt = null;
   if (b.send_at) {
     const t = Date.parse(b.send_at);
@@ -276,10 +305,10 @@ export async function sendMessage(session, b, db = DB, env = process.env, fetchI
   const name = String(session.fullName || '').includes('@') ? '' : clean(session.fullName, 120);
   const [m] = await db.insert('core', 'messages', {
     task_id: row.id, clickup_id: row.clickup_id, person_id: session.personId || null, sender_name: name || 'MKC Core',
-    channel, to_addr: to, from_addr: from, subject, body, template_id: templateId, label: label || '',
+    channel, to_addr: to, from_addr: brand ? brand.from_email : from, ...(brand ? { brand: brand.slug, reply_to: brand.reply_to, purpose } : {}), subject, body, template_id: templateId, label: label || '',
     status: sendAt ? 'scheduled' : 'sending', send_at: sendAt || new Date().toISOString()
   });
-  await audit(session, sendAt ? 'message.schedule' : 'message.send', row.clickup_id, { channel, to, template: templateId, send_at: sendAt }, db);
+  await audit(session, sendAt ? 'message.schedule' : 'message.send', row.clickup_id, { channel, to, template: templateId, send_at: sendAt, ...(brand ? { brand: brand.slug, purpose } : {}) }, db);
   if (sendAt) return { status: 'scheduled', id: m.id, send_at: sendAt };
   const status = await deliver(m, db, env, fetchImpl);
   if (status === 'failed') {
@@ -287,6 +316,51 @@ export async function sendMessage(session, b, db = DB, env = process.env, fetchI
     throw json(502, { error: `It didn’t go: ${(again && again.error) || 'unknown reason'}` });
   }
   return { status, id: m.id };
+}
+
+/** Someone's yes or no to marketing email from a brand: { email, brand }, with state and how to record one. */
+export async function consent(session, b, db = DB) {
+  requireSales(session);
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) throw bad('Choose an email address.');
+  if (!b.state) return consentFor(email, clean(b.brand, 24) || 'all', db);
+  const r = await recordConsent(session, { ...b, email }, db);
+  await audit(session, 'message.consent', null, { brand: b.brand || 'all', state: r.state }, db);
+  return r;
+}
+
+/** An email an assistant wrote waits for a super admin: { id, action: 'send' | 'decline', subject?, body?, note? }. */
+export async function decideEmail(session, b, db = DB, env = process.env, fetchImpl = fetch) {
+  if (!isSuper(session)) throw json(403, { error: 'Emails the assistants write wait for a super admin.' });
+  if (!UUID_RE.test(String(b.id || ''))) throw bad('Choose an email.');
+  const [m] = await db.select('core', 'messages', `select=*&id=eq.${b.id}`) || [];
+  if (!m || !m.drafted_by) throw json(404, { error: 'That email isn’t here.' });
+  if (m.status !== 'draft') throw json(409, { error: m.status === 'sent' ? 'It was already sent.' : 'It was already decided.' });
+  const at = new Date().toISOString();
+  if (b.action === 'decline') {
+    const rows = await db.patch('core', 'messages', `id=eq.${m.id}&status=eq.draft`, { status: 'declined', error: clean(b.note, 300) || null, approved_by: session.personId || null, approved_at: at }) || [];
+    if (!rows.length) throw json(409, { error: 'It was already decided.' });
+    await audit(session, 'message.decline', m.clickup_id, { id: m.id, by: m.drafted_by }, db);
+    return { status: 'declined' };
+  }
+  if (b.action !== 'send') throw bad('Send it, or don’t.');
+  const subject = 'subject' in b ? clean(b.subject, 200) : m.subject;
+  const body = 'body' in b ? cleanBlock(b.body, MAX_EMAIL + 1).trim() : m.body;
+  if (!subject) throw bad('Write a subject.');
+  if (!body || body.length > MAX_EMAIL) throw bad(`The message is 1 to ${MAX_EMAIL} characters.`);
+  if (BRACKET.test(body)) throw bad('Fill in the [bracketed] parts first.');
+  // Claimed first, so two taps never send it twice.
+  const [taken] = await db.patch('core', 'messages', `id=eq.${m.id}&status=eq.draft`, { status: 'sending', subject, body, approved_by: session.personId || null, approved_at: at, person_id: session.personId || null }) || [];
+  if (!taken) throw json(409, { error: 'It was already decided.' });
+  await audit(session, 'message.approve', m.clickup_id, { id: m.id, by: m.drafted_by, brand: m.brand, purpose: m.purpose, changed: subject !== m.subject || body !== m.body }, db);
+  const status = await deliver(taken, db, env, fetchImpl);
+  if (status === 'failed') {
+    const [again] = await db.select('core', 'messages', `select=error&id=eq.${m.id}`) || [];
+    // Back to waiting, so it isn't lost: the reason is shown, and it can be sent once that's fixed.
+    await db.patch('core', 'messages', `id=eq.${m.id}`, { status: 'draft', approved_by: null, approved_at: null, person_id: null });
+    throw json(502, { error: `It didn’t go. ${(again && again.error) || 'Try again in a minute.'}` });
+  }
+  return { status };
 }
 
 /** Stops a scheduled message (its sender, or a super admin). */

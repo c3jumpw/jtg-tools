@@ -24,10 +24,73 @@ export function words(x, text) { return x.h('div', { class: 'rt nt-words' }, ren
 const post = (x, body) => x.api('/api/work', { method: 'POST', body });
 
 /**
+ * An email an assistant wrote (sql/039 hub_email): who it's from, who gets it
+ * and every word, with Send It and Don't Send side by side. It can be changed
+ * first. Nothing goes to a client without this.
+ */
+function mailCard(x, a, { onDone } = {}) {
+  const { h, toast } = x;
+  const m = a.email;
+  const age = waited(a.asked_at);
+  let busy = false, subject = null, body = null;
+  const note = h('input', { type: 'text', maxlength: 300, placeholder: `Tell ${a.by.name} why (optional)`, 'aria-label': 'Why not' });
+  const noteRow = h('div', { class: 'ask-write', hidden: true }, note);
+  const act = async (action, button) => {
+    if (busy) return;
+    busy = true;
+    card.classList.add('ask-busy');
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await x.api('/api/messages', { method: 'POST', body: { op: 'email-decide', id: a.id, action, ...(action === 'send' && body ? { subject: subject.value, body: body.value } : {}), ...(action === 'decline' ? { note: note.value } : {}) } });
+      toast(action === 'send' ? `Sent to ${m.to}.` : 'Not sent.');
+      if (onDone) onDone({ id: a.id, action: action === 'send' ? 'approve' : 'deny', text: '', kept: false });
+    } catch (e) {
+      busy = false;
+      card.classList.remove('ask-busy');
+      button.removeAttribute('aria-busy');
+      trouble.textContent = (e && e.message) || 'That didn’t go through. Try again.';
+      trouble.hidden = false;
+    }
+  };
+  const words = h('div', { class: 'ask-mail-body' }, m.body);
+  const title = h('p', { class: 'ask-mail-subject' }, m.subject);
+  const long = m.body.length > 700 || m.body.split('\n').length > 14;
+  if (long) words.classList.add('ask-mail-cut');
+  const all = long ? h('button', { class: 'ask-small', type: 'button', onclick: () => { words.classList.remove('ask-mail-cut'); all.remove(); } }, 'Show the whole email') : null;
+  const change = h('button', { class: 'ask-small', type: 'button', onclick: () => {
+    subject = h('input', { type: 'text', maxlength: 200, value: m.subject, 'aria-label': 'Subject' });
+    body = h('textarea', { rows: Math.min(16, Math.max(8, m.body.split('\n').length + 2)), maxlength: 6000, 'aria-label': 'Message' });
+    body.value = m.body;
+    title.replaceWith(subject); words.replaceWith(body);
+    if (all) all.remove();
+    change.remove();
+    body.focus();
+  } }, 'Change it first');
+  const why = h('button', { class: 'ask-small', type: 'button', onclick: () => { noteRow.hidden = false; why.remove(); note.focus(); } }, 'Say why not');
+  const trouble = h('p', { class: 'ask-mail-trouble', role: 'alert', hidden: !m.trouble }, m.trouble);
+  const big = (label, action, cls = '') => { const b = h('button', { class: `ask-choice ${cls}`, type: 'button' }, label); b.addEventListener('click', () => act(action, b)); return b; };
+  const card = h('section', { class: 'ask-card', 'data-tour': 'ask-email', 'aria-label': a.question }, [
+    h('div', { class: 'ask-top' }, [face(x, a.by.name, 'ai'), h('span', { class: 'ask-who' }, [h('b', {}, a.by.name), ' wrote an email']), h('span', { class: 'ask-age' }, age === 'today' ? 'Today' : `Waiting ${age}`)]),
+    h('h2', { class: 'ask-q' }, a.question),
+    a.about ? h('p', { class: 'ask-about' }, a.about) : null,
+    h('div', { class: 'ask-mail' }, [
+      h('dl', {}, [h('dt', {}, 'From'), h('dd', {}, m.from), h('dt', {}, 'To'), h('dd', {}, [m.to, m.marketing ? h('span', { class: 'ask-mail-tag' }, 'Marketing') : null]), m.reply_to && !m.from.includes(m.reply_to) ? h('dt', {}, 'Replies') : null, m.reply_to && !m.from.includes(m.reply_to) ? h('dd', {}, `go to ${m.reply_to}`) : null]),
+      title, words, all
+    ]),
+    trouble,
+    h('div', { class: 'ask-choices ask-yesno', role: 'group', 'aria-label': 'Send it or not' }, [big('Send It', 'send'), big('Don’t Send', 'decline')]),
+    noteRow,
+    h('div', { class: 'ask-more' }, [change, why])
+  ]);
+  return card;
+}
+
+/**
  * One question. opts: { onDone(result) after an answer, onTask: show which task
  * it is on, canAnswer }.
  */
 export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = true } = {}) {
+  if (a.kind === 'email') return mailCard(x, a, { onDone });
   const { h, toast } = x;
   const older = a.kind === 'waiting';
   const need = older ? needOf(a.notes) : null;
@@ -217,7 +280,8 @@ export async function viewAsks(body, x, isStale) {
     const a = list[at];
     const done = (r) => {
       list.splice(at, 1);
-      d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' }[r.action], answer: r.text || '', answered_at: new Date().toISOString(), can_change: true });
+      // An email that went can't be taken back, so it isn't offered under Answered lately.
+      if (a.kind !== 'email') d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' }[r.action], answer: r.text || '', answered_at: new Date().toISOString(), can_change: true });
       draw();
       const next = body.querySelector('.ask-card .ask-q');
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }

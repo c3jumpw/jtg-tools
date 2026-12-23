@@ -137,6 +137,14 @@ export function seed() {
       { field: 'intro_call_link', label: 'Intro call link', from: '', to: 'https://book.example.com/avery' },
       { field: 'phone', label: 'Work phone', from: '(404) 555-0102', to: '(404) 555-0188' }
     ] }],
+    // Who clients see email from (lib/brand-mail.js): invented mailing addresses, MKC's own domains.
+    'core.brand_senders': [
+      { slug: 'f5', name: 'Fortune 5 Agency', organization_id: O.jtg, branch_id: B.f5, from_name: 'Pia at Fortune 5', from_email: 'pia@befortune5.com', reply_to: 'inbox@example.com', mailing_address: '100 Sample St, Atlanta, GA 30301', is_default: false, active: true },
+      { slug: 'bms', name: 'Build My Start-Up', organization_id: O.jtg, branch_id: B.bms, from_name: 'Pia at Build My Start-Up', from_email: 'pia@buildmystart-up.com', reply_to: 'inbox@example.com', mailing_address: '', is_default: false, active: true },
+      { slug: 'jtg', name: 'Jump Tech Group', organization_id: O.jtg, branch_id: null, from_name: 'Pia at Jump Tech Group', from_email: 'pia@j-tgroup.com', reply_to: 'inbox@example.com', mailing_address: '', is_default: true, active: true }
+    ],
+    'core.email_consents': [],
+    'core.messages': [{ id: '1d000000-0000-4000-8000-000000000001', clickup_id: null, person_id: null, sender_name: 'Pia at Fortune 5', channel: 'email', to_addr: 'dana@brightside.example', from_addr: 'pia@befortune5.com', reply_to: 'inbox@example.com', subject: 'Your January photos', body: 'Hi Dana,\n\nThe new photos for the January menu are ready. Could you pick your three favorites by Friday? We’ll build the flyer around them.\n\nThank you,\nPia', label: 'Written by an assistant', status: 'draft', brand: 'f5', purpose: 'personal', drafted_by: 'design', about: 'The January flyer needs its photos by Friday.', send_at: new Date().toISOString(), created_at: new Date(Date.now() - 3600000).toISOString() }],
     'core.notifications': [
       { id: '1e000000-0000-4000-8000-000000000001', person_id: P.am.id, kind: 'input', title: 'Sloane needs your input', body: 'Which photo should lead the January flyer?', url: '/#/work/t/input', created_at: day(0), ready_at: day(0), sent_at: day(0), shown_at: day(0) },
       { id: '1e000000-0000-4000-8000-000000000002', person_id: P.am.id, kind: 'work', title: 'Assigned to you: Holiday hours page', body: 'Morgan Lee assigned you this in Admin Tasks & Projects.', url: '/#/work', created_at: day(1), ready_at: day(1), sent_at: day(1), shown_at: day(1) }

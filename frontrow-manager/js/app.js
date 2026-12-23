@@ -2702,6 +2702,51 @@ async function settingsKeys(body, seq) {
     });
   };
 
+  // Who clients see email from, brand by brand (lib/brand-mail.js).
+  const brandDialog = (b) => {
+    const at = b ? (b.branch_id ? `b:${b.branch_id}` : b.organization_id ? `o:${b.organization_id}` : '') : '';
+    const orgName = (id) => (d.brands.orgs.find((o) => o.id === id) || {}).name || '';
+    const covers = h('select', {}, [h('option', { value: '' }, 'Neither: chosen by hand'), ...d.brands.orgs.map((o) => h('option', { value: `o:${o.id}` }, `${o.name} (whole organization)`)), ...d.brands.branches.map((br) => h('option', { value: `b:${br.id}` }, `${br.name} (${orgName(br.organization_id)})`))]);
+    covers.value = at;
+    const name = h('input', { type: 'text', maxlength: 80, value: b ? b.name : '', placeholder: 'Fortune 5 Agency' });
+    const fromName = h('input', { type: 'text', maxlength: 80, value: b ? b.from_name : '', placeholder: 'Pia at Fortune 5' });
+    const fromEmail = h('input', { type: 'email', maxlength: 200, value: b ? b.from_email : '', placeholder: 'pia@befortune5.com' });
+    const replyTo = h('input', { type: 'email', maxlength: 200, value: b ? b.reply_to || '' : '' });
+    const address = h('input', { type: 'text', maxlength: 200, value: b ? b.mailing_address : '', placeholder: '100 Main St, Atlanta, GA 30301' });
+    const main = h('input', { type: 'checkbox', checked: b && b.is_default ? true : null });
+    modal({
+      title: b ? b.name : 'Add a brand sender',
+      sub: 'Clients of this brand get their email from this address.',
+      body: [
+        h('div', { class: 'form-grid' }, [field('Brand', name), field('Used for clients of', covers), field('Sender name', fromName), field('Sends from', fromEmail)]),
+        field('Replies go to', replyTo, 'An inbox someone reads. Empty: the sending address, so it needs a real mailbox.', '(optional)'),
+        field('Mailing address', address, 'Only shown in marketing email. US law asks for one there.', '(optional)'),
+        h('label', { class: 'check-row' }, [main, ' Use for clients of brands that aren’t listed'])
+      ],
+      submitLabel: 'Save',
+      onSubmit: () => post({ op: 'brand-save', slug: b ? b.slug : '', name: name.value, fromName: fromName.value, fromEmail: fromEmail.value, replyTo: replyTo.value, mailingAddress: address.value, isDefault: main.checked, organizationId: covers.value.startsWith('o:') ? covers.value.slice(2) : null, branchId: covers.value.startsWith('b:') ? covers.value.slice(2) : null }, 'Saved.')
+    });
+  };
+  const brandsCard = () => {
+    const rows = d.brands.rows;
+    const coversText = (b) => b.branch_id ? (d.brands.branches.find((x) => x.id === b.branch_id) || {}).name : b.organization_id ? (d.brands.orgs.find((o) => o.id === b.organization_id) || {}).name : 'Chosen by hand';
+    return h('section', { class: 'card', 'data-tour': 'keys-brands' }, [
+      h('h2', {}, 'Email: who clients hear from'),
+      h('p', { class: 'sub' }, 'Each brand’s own sender. Message picks it from the record’s brand, and the assistants’ emails use it too. An assistant’s email always waits for your OK in Needs Input.'),
+      h('div', { class: 'keys-head-actions' }, [h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => brandDialog(null) }, 'Add a Brand')]),
+      rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable keys-brands' }, [
+        h('thead', {}, h('tr', {}, ['Brand', 'Clients see', 'Replies go to', 'Can it send?', ''].map((c) => h('th', { scope: 'col' }, c)))),
+        h('tbody', {}, rows.map((b) => h('tr', {}, [
+          h('td', { class: 'primary-cell' }, [b.name, b.is_default ? [' ', badge('For the rest', 'blue')] : null, h('div', { class: 'hint' }, coversText(b) === b.name ? null : `For ${coversText(b)}`)].flat()),
+          h('td', { 'data-label': 'Clients see' }, [b.from_name, h('div', { class: 'hint' }, b.from_email)]),
+          h('td', { 'data-label': 'Replies go to' }, b.reply_to || b.from_email),
+          h('td', { 'data-label': 'Can it send?' }, b.ready ? [h('span', { class: 'brand-ok' }, 'Yes'), h('div', { class: 'hint' }, `Account ${b.account}${b.confirmed ? ', confirmed by Resend' : ', from the list below'}${b.mailing_address ? '' : '. Personal email only: no mailing address'}`)] : [h('span', { class: 'brand-no' }, 'Not yet'), h('div', { class: 'hint' }, b.why)]),
+          h('td', {}, h('div', { class: 'keys-actions' }, [h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => brandDialog(b) }, 'Edit'), h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => modal({ title: `Take ${b.name} off?`, sub: 'Its clients then hear from the brand used for the rest.', body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: () => post({ op: 'brand-delete', slug: b.slug }, 'Taken off.') }) }, 'Remove')]))
+        ])))
+      ])) : h('p', { class: 'muted' }, 'No brand senders yet. Until there are, Message emails go in the sender’s own name.')
+    ]);
+  };
+
   const tester = h('input', { type: 'email', placeholder: 'name@befortune5.com', 'aria-label': 'A sending address to test' });
   const testOut = h('p', { class: 'muted', 'aria-live': 'polite' });
   const testBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => {
@@ -2731,6 +2776,7 @@ async function settingsKeys(body, seq) {
       ])))
     ]));
     fill(body,
+      brandsCard(),
       h('section', { class: 'card', 'data-tour': 'keys-senders' }, [
         h('h2', {}, 'Email: MKC’s Resend accounts'),
         h('p', { class: 'sub' }, 'Each Resend account sends from the domains verified in it. When someone’s profile says Sends email as name@domain, Message emails go out through the account that has that domain, with its key RESEND_API_KEY_<letter> on MKC Core. No account for a domain: MKC Core’s own address, with their name, replies to them.'),

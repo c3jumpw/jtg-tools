@@ -9,6 +9,8 @@ import { keysPage, keysAction } from '../lib/keys.js';
  *   GET                                        the page
  *   POST { op: 'sender-save', letter, label, domains, notes }
  *   POST { op: 'sender-delete', letter }
+ *   POST { op: 'brand-save', slug?, name, fromName, fromEmail, replyTo, mailingAddress, organizationId?, branchId?, isDefault }
+ *   POST { op: 'brand-delete', slug }        who clients see email from (lib/brand-mail.js)
  *   POST { op: 'sender-test', email }          which account would send as that address */
 
 export default route(async (request) => {

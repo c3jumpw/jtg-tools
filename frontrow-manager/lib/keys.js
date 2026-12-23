@@ -1,3 +1,4 @@
+import { brandReport, saveBrand, deleteBrand } from './brand-mail.js';
 import { select, insert, patch, remove, json, clean } from './core.js';
 import { SYSTEME_ACCOUNTS, systemeKey } from './systeme.js';
 import { BRANDS, systemeAccountOf } from './forms-catalog.js';
@@ -88,7 +89,7 @@ function requireSuper(session) {
 
 export async function keysPage(session, env = process.env, db = DB, fetchImpl = fetch) {
   requireSuper(session);
-  return { settings: settingsReport(env), senders: await sendersReport(env, db, fetchImpl), systeme: systemeReport(env), resendKeys: configuredKeys(env).map((k) => k.account) };
+  return { settings: settingsReport(env), senders: await sendersReport(env, db, fetchImpl), brands: await brandReport(env, db, fetchImpl), systeme: systemeReport(env), resendKeys: configuredKeys(env).map((k) => k.account) };
 }
 
 export async function keysAction(session, b, env = process.env, db = DB, fetchImpl = fetch) {
@@ -96,6 +97,8 @@ export async function keysAction(session, b, env = process.env, db = DB, fetchIm
   if (b.op === 'sender-save') { await saveSender(session, b, db); return keysPage(session, env, db, fetchImpl); }
   if (b.op === 'sender-delete') { await deleteSender(session, b, env, db); return keysPage(session, env, db, fetchImpl); }
   if (b.op === 'sender-match') { await matchSender(session, b, env, db, fetchImpl); return keysPage(session, env, db, fetchImpl); }
+  if (b.op === 'brand-save') { await saveBrand(session, b, db); return keysPage(session, env, db, fetchImpl); }
+  if (b.op === 'brand-delete') { await deleteBrand(session, b.slug, db); return keysPage(session, env, db, fetchImpl); }
   if (b.op === 'sender-test') return whoSends(clean(b.email, 200), env, db, fetchImpl);
   throw json(400, { error: 'Unknown action.' });
 }

@@ -116,6 +116,11 @@ export const GUIDE_STEPS = [
     body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it.'
   },
   {
+    id: 'email-ok', deck: 'admin', min: 4, route: '#/work/t/input', since: '2026-12-23', covers: ['ask-email'],
+    title: 'Emails the assistants write wait for you',
+    body: 'When an assistant writes to a client, the email waits in Needs Input with who it’s from, who gets it and every word. Send It sends it as it stands. Change it first lets you edit it, and Don’t Send stops it; add why, and the assistant sees that. Nothing an assistant writes reaches a client without this. If an email can’t go, it stays here with the reason.'
+  },
+  {
     id: 'needs-input', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-22', covers: ['mywork-input', 'work-ask'],
     title: 'Needs Input: answer in a tap',
     body: 'Everything waiting on you is under My Work → Needs Input, one question at a time: who asks, what to decide, and what helps you decide. Tap a choice, Yes or No, or write a reply; Later shows the next one, and Skip says you won’t be answering. Undo is under Answered Lately until someone has acted on it. The same card sits at the top of the task. Pass It On makes a private link for someone who isn’t in MKC Core: they see only the words you write for them, answer without an account, and you choose whether to use what they say.'
@@ -344,6 +349,11 @@ export const GUIDE_STEPS = [
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
     title: 'System map',
     body: 'How MKC Core’s and Frontrow’s apps, database and outside services connect. Below the map: the database, with how it’s protected, the scheduled jobs and every table and what it holds. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
+  },
+  {
+    id: 'brand-senders', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-23', covers: ['keys-brands'],
+    title: 'Who clients hear from, brand by brand',
+    body: 'Keys and Domains starts with each brand’s own sender: the name and address clients see, and where their replies go. Message picks the sender from the record’s brand, and so do the assistants. Can It Send? says whether one of MKC’s Resend accounts sends for that domain, and what’s missing if not; a brand that can’t send never goes out from another brand’s address. Marketing email also needs the brand’s mailing address, a recorded yes from the person, and carries an unsubscribe link.'
   },
   {
     id: 'settings-keys', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-17', covers: ['settings:keys', 'keys-senders', 'keys-systeme', 'keys-settings'],

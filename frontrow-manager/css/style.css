@@ -1692,3 +1692,22 @@ html[data-text="largest"] :is(.main, .modal, .msheet, .sidebar nav, .login-card)
   .st-wide .st-seg button { flex: 1; min-height: 42px; }
   .msheet-foot { flex-wrap: wrap; }
 }
+
+/* ---- An email an assistant wrote, in Needs Input (js/asks.js mailCard) ---- */
+.ask-mail { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); padding: 14px; }
+.ask-mail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.ask-mail dt { color: var(--steel); }
+.ask-mail dd { margin: 0; overflow-wrap: anywhere; }
+.ask-mail-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); font-size: 12px; font-weight: 700; }
+.ask-mail-subject { font-weight: 700; margin: 0 0 8px; overflow-wrap: anywhere; }
+.ask-mail-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
+.ask-mail-cut { max-height: 230px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
+.ask-mail input, .ask-mail textarea { width: 100%; margin-bottom: 8px; background: var(--surface); }
+.ask-mail-trouble { color: var(--danger); font-weight: 600; font-size: 14px; margin: 12px 0 0; }
+.ask-mail-trouble[hidden] { display: none; }
+.msg-consent { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); font-size: 14px; }
+.msg-consent[hidden] { display: none; }
+.msg-consent p { margin: 0 0 8px; }
+.msg-consent input[type=text] { width: 100%; margin-bottom: 8px; }
+.brand-ok { color: var(--success); font-weight: 600; }
+.brand-no { color: var(--danger); font-weight: 600; }

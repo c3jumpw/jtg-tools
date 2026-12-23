@@ -203,7 +203,8 @@ export function undeliverable(to) {
   return /(^|\.)(invalid|example)$/.test(domain) || /^example\.(com|net|org)$/.test(domain);
 }
 
-export async function sendEmail({ to, subject, html, text, key, from, replyTo, apiKey }, env = process.env, fetchImpl = fetch) {
+// headers: extra mail headers (an unsubscribe link). out: gets Resend's own id for the email.
+export async function sendEmail({ to, subject, html, text, key, from, replyTo, apiKey, headers, out }, env = process.env, fetchImpl = fetch) {
   if (undeliverable(to)) return null;
   const sender = from || clientFrom(env);
   // apiKey: another Resend account's key, for sending as a person's own address (lib/senders.js).
@@ -217,9 +218,10 @@ export async function sendEmail({ to, subject, html, text, key, from, replyTo, a
         'Content-Type': 'application/json',
         ...(key ? { 'Idempotency-Key': key } : {})
       },
-      body: JSON.stringify({ from: sender, to: [to], subject, html, text, ...(replyTo ? { reply_to: [replyTo] } : {}) })
+      body: JSON.stringify({ from: sender, to: [to], subject, html, text, ...(replyTo ? { reply_to: [replyTo] } : {}), ...(headers ? { headers } : {}) })
     });
     if (!res.ok) return `Resend ${res.status}: ${(await res.text()).slice(0, 200)}`;
+    if (out) { try { out.id = (await res.json()).id || null; } catch { /* sent all the same */ } }
     return null;
   } catch (e) {
     return `Resend unreachable: ${e.message}`;

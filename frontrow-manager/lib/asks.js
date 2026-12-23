@@ -12,7 +12,7 @@ import { notify } from './push.js';
  * waiting-on-mk with no question written down counts as one too; its id is
  * the item's.
  *
- *   openAsks    what waits on this person, what they passed on, and what was
+ *   openAsks    what waits on this person (questions, and emails the assistants wrote), what they passed on, and what was
  *               answered in the last two days (an answer can be taken back
  *               until it has been acted on)
  *   answer, reopen, ask
@@ -87,6 +87,27 @@ function shape(c, it, agents, links, names) {
   };
 }
 
+/** Emails the assistants wrote, waiting for a super admin's OK (sql/039 hub_email): cards like any other question. */
+async function draftEmails(sa, db) {
+  if (!sa) return [];
+  let rows = [];
+  try { rows = await db.select('core', 'messages', 'select=id,to_addr,from_addr,sender_name,reply_to,subject,body,brand,purpose,drafted_by,about,clickup_id,created_at,error&status=eq.draft&channel=eq.email&order=created_at.asc&limit=100') || []; }
+  catch (e) { console.error('draft emails failed', e && e.message); return []; }
+  if (!rows.length) return [];
+  const agents = await agentNames(rows.map((r) => r.drafted_by), db);
+  const ids = [...new Set(rows.map((r) => r.clickup_id).filter(Boolean))];
+  const records = ids.length ? await db.select('core', 'tasks', `select=clickup_id,name&clickup_id=in.(${ids.map(encodeURIComponent).join(',')})`) || [] : [];
+  return rows.map((r) => {
+    const who = (records.find((t) => t.clickup_id === r.clickup_id) || {}).name || '';
+    return {
+      id: r.id, kind: 'email', question: `Send this email to ${who || r.to_addr}?`, why: [], about: r.about || null, options: [], deadline: null, asked_at: r.created_at,
+      by: agents[r.drafted_by] ? { code: r.drafted_by, ...agents[r.drafted_by], ai: true } : { name: 'An assistant', title: '', ai: true },
+      item: null, waits_on: { name: 'MK' }, link: null,
+      email: { from: `${r.sender_name} <${r.from_addr}>`, to: r.to_addr, reply_to: r.reply_to || r.from_addr, subject: r.subject, body: r.body, marketing: r.purpose === 'marketing', trouble: r.error || '' }
+    };
+  });
+}
+
 /** What waits on this person; what they (or, for a super admin, the team) asked of others; and what was just answered. */
 export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
   const sa = session.role === 'super_admin';
@@ -116,10 +137,11 @@ export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
       waits_on: { name: 'MK' }, link: null, notes: notes.filter((n) => n.item_id === i.id).slice(0, 6).map((n) => ({ body: n.body, created_at: n.created_at }))
     };
   });
+  const emails = await draftEmails(sa, db);
   // Replies from outside first, then what has a date, soonest first, then the oldest.
   const when = (a) => (a.link && a.link.replied_at ? 0 : a.deadline ? Date.parse(a.deadline) : 8e15 + Date.parse(a.asked_at));
   return {
-    asks: [...mine.filter(live).map(card), ...older].sort((a, b) => when(a) - when(b)),
+    asks: [...mine.filter(live).map(card), ...older, ...emails].sort((a, b) => when(a) - when(b)),
     others: others.filter(live).map(card).sort((a, b) => when(a) - when(b)),
     recent: done.filter(live).slice(0, 12).map((c) => ({ ...card(c), state: c.state, answer: c.answer, answered_by: c.answered_by, answered_at: c.answered_at, can_change: !c.acted_at }))
   };
