@@ -58,7 +58,7 @@ export const GUIDE_STEPS = [
   {
     id: 'publish', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['publish-dialog'],
     title: 'Publish, and tell the client',
-    body: 'Publishing can email the client’s people, with a short note from you (Gemini can write it). People who chose a weekly summary or no emails aren’t emailed. Clients that need review get “Submit for review” instead.'
+    body: 'Publishing can email the client’s people, with a short note from you (Gemini can write it), and sends a notification to those who turned that on in their portal’s Settings. People who chose a weekly summary or no emails aren’t emailed. Clients that need review get “Submit for review” instead.'
   },
   {
     id: 'conversation', deck: 'clients', min: 1, route: '#/dashboard', since: '2026-12-07', covers: ['client-panel'],
@@ -356,14 +356,19 @@ export const GUIDE_STEPS = [
     body: 'Click your name at the bottom of the menu (on a phone: More, then My Profile). It shows your position, organizations, accounts and contact details. Changes to your details (the name you go by, phones, personal contact, birthday, emergency contact, booking links, the address your emails go out as) are sent to a super admin to approve; you see what’s waiting, and can take it back. Super admins’ own changes save at once. Your position, organizations and accounts are set by super admins.'
   },
   {
-    id: 'themes', deck: 'start', min: 1, route: '#/profile/appearance', since: '2026-12-15', covers: ['themes'],
-    title: 'Appearance: theme and time zone',
-    body: 'My Profile → Appearance has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal), and your time zone. Both save at once and follow you to any device you sign in on. Every date and time MKC Core shows you, and the time you pick when scheduling a message, is in your time zone; daily emails and due days follow New York time.'
+    id: 'my-settings', deck: 'start', min: 1, route: '#/profile/settings', since: '2026-12-23', covers: ['my-settings'],
+    title: 'Settings: MKC Core your way',
+    body: 'Settings is beside your name at the bottom of the menu (on a phone: More, then Settings). Choose notifications, the look, text size, your time zone, 12- or 24-hour times, the day your week starts, and the page MKC Core opens on. It also lists where you’re signed in, so you can sign out a device you don’t know. Everything saves as you change it. Text size and notifications belong to the device you’re on; the rest follows you.'
   },
   {
-    id: 'profile-notifications', deck: 'start', min: 1, route: '#/profile/notifications', since: '2026-12-15', covers: ['profile-notifications'],
-    title: 'Push notifications',
-    body: 'My Profile → Notifications turns on push notifications for the phone or computer you’re on: texts and calls in your Inbox, profile changes to review (super admins), the answer to yours, and Work assigned to you. Choose which kinds you want, send a test, and remove old devices. On an iPhone or iPad, add MKC Core to your Home Screen first (Share → Add to Home Screen) and open it from there. The push carries no text: your device asks MKC Core what to show, with your sign-in.'
+    id: 'profile-notifications', deck: 'start', min: 1, route: '#/profile/settings', since: '2026-12-23', covers: ['profile-notifications'],
+    title: 'Notifications on your phone and computer',
+    body: 'Turn on the switch in Settings on each phone or computer you want to hear from. You hear about questions waiting on you, Work assigned to you, texts and calls in your Inbox, and profile changes; switch off any you don’t want. Quiet hours hold everything until morning, and you can keep names and messages off the lock screen. On an iPhone, add MKC Core to your Home Screen first, open it from its icon, and sign in with the code from the email: a link would open Safari instead.'
+  },
+  {
+    id: 'themes', deck: 'start', min: 1, route: '#/profile/appearance', since: '2026-12-15', covers: ['themes'],
+    title: 'The look: themes and text size',
+    body: 'Settings has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal). Match My Device uses Sky by day and Midnight when your phone or computer goes dark. Make the text larger there too, for the device you’re on.'
   },
   {
     id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],

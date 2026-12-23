@@ -57,7 +57,7 @@ const need = [
   ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : []),
   ...(app.includes("'data-tour': 'core-import'") ? ['core-import'] : []),
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
-  ...(people.includes("'profile-notifications'") ? ['profile-notifications'] : [])
+  ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);
 for (const n of need) if (!covered.has(n)) problems.push(`${n} has no tour step. Add one to GUIDE_STEPS in js/guide.js (with covers: ['${n}']) and its picture in tools/guide/make.js.`);

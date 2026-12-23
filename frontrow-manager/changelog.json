@@ -1647,6 +1647,30 @@
       "title": "Needs Input: every question in one place, answered in a tap",
       "summary": "My Work has a Needs Input tab. It shows what is waiting on you one question at a time, with choices to tap. You can also ask for input from any task, or pass a question to someone outside with a private link. They answer without an account, and you decide whether to use what they say. Tasks are easier to read on a phone too.",
       "details": ["A task now starts with what needs an answer. Its due date, owner and priority are at the top, and empty parts stay out of the way.", "The activity log keeps everything. Each note shows its point first, and repeated reminders fold behind the newest one.", "Answers are kept under the name of whoever gave them, and can be taken back until someone has acted on them.", "Someone outside sees only the words written for them, never the task or its log."]
+    },
+    {
+      "id": "my-settings",
+      "date": "2026-12-23",
+      "version": "3.74",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Settings, with notifications on your phone and computer",
+      "summary": "Settings now sits beside your name in the menu. Turn on notifications for the phone or computer you’re on, choose what you hear about, and set quiet hours. You can also match your device’s light or dark look, make text larger, choose 12- or 24-hour times, the day your week starts and the page MKC Core opens on, and sign out devices you don’t use.",
+      "details": ["You now hear when an assistant asks you something, not only when a person does.", "Every device you turn on shows the notification. Before, only the first one to wake did.", "Sign-in emails now include a code. On an iPhone, notifications only work from the app on your Home Screen, and that app needs the code because an emailed link opens Safari.", "Turning one kind of notification off used to turn the others back on. Fixed."]
+    },
+    {
+      "id": "client-notifications",
+      "date": "2026-12-23",
+      "version": "3.74",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Clients can get notifications from their portal",
+      "summary": "Clients now have a Settings page in their portal. They can turn on notifications for their phone or computer and hear when you publish an update, reply to them or add to their portfolio. The Publish window says how many people will get one. Their email choice is on the same page.",
+      "details": ["One tick in the Publish window covers both email and notifications.", "Portfolio pieces send at most one notification every six hours, since they often go up one by one.", "Clients can set quiet hours, keep names and messages off the lock screen, make text larger, change their password and sign out other devices."]
     }
   ]
 }

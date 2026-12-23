@@ -11,10 +11,14 @@ export function dayKey(iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** The weeks shown for a month: Sunday to Saturday, from the week holding the 1st to the week holding the last day. */
-export function monthWeeks(year, month) {
+// The first day of a week, 0 Sunday or 1 Monday (My Profile → Settings).
+let WEEK_START = 0;
+export function setWeekStart(week) { WEEK_START = week === 'mon' ? 1 : 0; }
+
+/** The weeks shown for a month, from the week holding the 1st to the week holding the last day. */
+export function monthWeeks(year, month, weekStart = WEEK_START) {
   const first = new Date(year, month, 1);
-  const start = new Date(year, month, 1 - first.getDay());
+  const start = new Date(year, month, 1 - ((first.getDay() - weekStart + 7) % 7));
   const last = new Date(year, month + 1, 0);
   const weeks = [];
   for (let d = start; d <= last;) {
@@ -90,7 +94,7 @@ export function monthCalendar(x, opts) {
       h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => go(now.getFullYear(), now.getMonth()) }, 'Today')
     ]),
     h('div', { class: 'cal-wrap' }, h('table', { class: 'cal-grid' }, [
-      h('thead', {}, h('tr', {}, WEEKDAYS.map((d) => h('th', { scope: 'col' }, d)))),
+      h('thead', {}, h('tr', {}, WEEKDAYS.map((_, n) => h('th', { scope: 'col' }, WEEKDAYS[(n + WEEK_START) % 7])))),
       h('tbody', {}, weeks.map((w) => h('tr', {}, w.map((c) => {
         const list = byDay.get(c.key) || [];
         const label = new Date(`${c.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });

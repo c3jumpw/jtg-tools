@@ -22,11 +22,14 @@ import { audit } from './pipeline.js';
 
 const DB = { select, insert, patch, remove };
 
-export const THEMES = ['sky', 'midnight', 'sand'];
+// auto: Sky or Midnight, as the device is set.
+export const THEMES = ['auto', 'sky', 'midnight', 'sand'];
+// Settings: the page MKC Core opens on, how times read, the first day of a week.
+export const PREF_CHOICES = { start: ['dashboard', 'work', 'work/t/input', 'work/t/calendar', 'inbox', 'leads', 'pipeline', 'clients'], clock: ['12', '24'], week: ['sun', 'mon'] };
 export const EMPLOYMENT = ['full_time', 'part_time', 'contractor', 'intern', 'volunteer'];
 export const STATUSES = ['active', 'on_leave', 'former'];
 
-const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,updated_at,intro_call_link,discovery_call_link,walkthrough_call_link,send_from_email,notify';
+const PROFILE_COLS = 'person_id,known_as,position,department,employment_type,status,start_date,end_date,reports_to,main_org_id,quo_line,personal_email,personal_phone,birthday,timezone,emergency_name,emergency_phone,emergency_relation,hr_notes,theme,prefs,updated_at,intro_call_link,discovery_call_link,walkthrough_call_link,send_from_email,notify';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BIRTHDAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 const TZ = /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
@@ -131,7 +134,7 @@ export async function personDetail(session, personId, db = DB) {
     emergency: { name: p.emergency_name || '', phone: p.emergency_phone || '', relation: p.emergency_relation || '' },
     links: { intro: p.intro_call_link || '', discovery: p.discovery_call_link || '', walkthrough: p.walkthrough_call_link || '' },
     sendFrom: p.send_from_email || '',
-    theme: p.theme || 'sky', updatedAt: p.updated_at || null
+    theme: p.theme || 'sky', prefs: p.prefs || {}, updatedAt: p.updated_at || null
   };
   if (admin) out.hrNotes = p.hr_notes || '';
   // A change they asked for that a super admin hasn't decided yet (lib/people.js requests).
@@ -181,6 +184,14 @@ function ownFields(b) {
     if (!THEMES.includes(b.theme)) bad('Choose a theme.');
     row.theme = b.theme;
   }
+  if (b.prefs && typeof b.prefs === 'object') {
+    row.prefs = {};
+    for (const [k, ok] of Object.entries(PREF_CHOICES)) {
+      if (!(k in b.prefs)) continue;
+      if (!ok.includes(b.prefs[k])) bad('Choose one of the settings listed.');
+      row.prefs[k] = b.prefs[k];
+    }
+  }
   // Booking links: the {{introCallLink}} and other call links in message templates (lib/messages.js).
   if (b.links && typeof b.links === 'object') {
     for (const [k, col, label] of [['intro', 'intro_call_link', 'Intro call link'], ['discovery', 'discovery_call_link', 'Discovery call link'], ['walkthrough', 'walkthrough_call_link', 'Walkthrough call link']]) {
@@ -207,7 +218,7 @@ const ASK_LABEL = {
   intro_call_link: 'Intro call link', discovery_call_link: 'Discovery call link', walkthrough_call_link: 'Walkthrough call link', send_from_email: 'Sends email as'
 };
 // Preferences: saved at once, never asked for.
-const PREFS = ['theme', 'timezone'];
+const PREFS = ['theme', 'timezone', 'prefs'];
 
 /** The checked columns a body would change (profile columns, plus phone for core.people). */
 function askedColumns(b) {
@@ -268,6 +279,12 @@ export async function saveOwn(session, b, db = DB, env = process.env) {
   const superAdmin = session.realRole === 'super_admin' && !session.previewing;
   const prefs = ownFields(Object.fromEntries(PREFS.filter((k) => k in b).map((k) => [k, b[k]])));
   const cols = askedColumns(Object.fromEntries(Object.entries(b).filter(([k]) => !PREFS.includes(k))));
+  if (prefs.prefs) prefs.prefs = { ...(((await profilesOf([me], db)).get(me) || {}).prefs || {}), ...prefs.prefs };
+  // Quiet hours follow the time zone they choose.
+  if (prefs.timezone) {
+    const { notify } = (await profilesOf([me], db)).get(me) || {};
+    if (notify && notify.quiet) prefs.notify = { ...notify, quiet: { ...notify.quiet, tz: prefs.timezone } };
+  }
   await upsertProfile(me, prefs, me, db);
   const { changes, diff } = differences(cols, await currentColumns(me, db));
   if (superAdmin) {

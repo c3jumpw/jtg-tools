@@ -14,9 +14,15 @@
  *
  * Each company also has a Portfolio (#/portfolio): the work done for it,
  * month by month, drawn by js/portfolio-gallery.js (shared with MKC Core).
+ *
+ * Settings (#/settings): notifications on this phone or computer
+ * (js/notify-settings.js, shared with MKC Core), emails, text size, the app,
+ * and where they're signed in.
  */
 
 import { renderPortfolio } from './portfolio-gallery.js';
+import { settingsKit, notifySettings, notifyNudge, installCard as appCard, deviceName } from './notify-settings.js';
+import { keepOn, turnOff, onTap, pushState, askInstall, canInstall, isIos, isStandalone } from './push-client.js';
 
 const app = document.getElementById('app');
 const BOOT = JSON.parse(document.getElementById('fr-boot').textContent || '{}');
@@ -29,7 +35,7 @@ const LINK_ERRORS = {
   expired: 'That link has expired. Ask for a new one below.',
   slow: 'Too many attempts. Wait a few minutes and try again.'
 };
-const state = { me: null, companyId: null, updates: null, installEvent: null };
+const state = { me: null, companyId: null, updates: null };
 
 /* ---------- helpers ---------- */
 
@@ -262,7 +268,9 @@ function signinLinkView(prefill = '') {
   gate([
     h('p', { class: 'eyebrow' }, 'No password needed'),
     h('h1', {}, 'Sign in with an email link'),
-    h('p', { class: 'lede' }, 'We’ll email you a link. Open it on this device and you’re in. It works once and lasts 15 minutes.'),
+    h('p', { class: 'lede' }, isIos() && isStandalone()
+      ? 'The link opens Safari, not this app. To sign in here, go back and use your password. You only need to do it once a month.'
+      : 'We’ll email you a link. Open it on this device and you’re in. It works once and lasts 15 minutes.'),
     form
   ], { focus: email });
 }
@@ -432,24 +440,22 @@ function requestForm(token, info) {
 
 /* ---------- signed in ---------- */
 
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); state.installEvent = e; });
-
 function installCard() {
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = isStandalone();
+  const ios = isIos();
   const android = /android/i.test(navigator.userAgent);
   const key = `fr_install_dismissed_${ORG ? ORG.slug : 'x'}`;
   if (standalone || (!ios && !android) || store.get(key)) return null;
   const card = h('div', { class: 'install', role: 'note' });
   const close = h('button', { class: 'x', type: 'button', 'aria-label': 'Dismiss', onclick: () => { store.set(key, '1'); card.remove(); } }, '×');
-  const action = state.installEvent && !ios
-    ? h('button', { class: 'link', type: 'button', onclick: async () => { state.installEvent.prompt(); await state.installEvent.userChoice.catch(() => null); state.installEvent = null; card.remove(); } }, 'Install now')
+  const action = canInstall() && !ios
+    ? h('button', { class: 'link', type: 'button', onclick: async () => { await askInstall(); card.remove(); } }, 'Install now')
     : null;
   put(card, [
     h('img', { src: `${B.icon || '/assets/brand'}/icon-192.png`, alt: '' }),
     h('div', {}, [
       h('b', {}, `Add ${ORG ? ORG.name : 'your portal'} to your home screen`),
-      h('p', {}, ios ? 'Tap Share, then “Add to Home Screen”.' : 'Tap ⋮, then “Install app”.'),
+      h('p', {}, ios ? 'Tap Share, then “Add to Home Screen”. You can then get notifications too.' : 'Tap ⋮, then “Install app”.'),
       action
     ]),
     close
@@ -465,6 +471,7 @@ function shell(content) {
       h('a', { href: '#/', 'aria-label': 'Your updates' }, logo()),
       h('span', { class: 'spacer' }),
       h('span', { class: 'who', title: me.email }, me.fullName || me.email),
+      h('a', { class: 'btn btn-ghost btn-gear', href: '#/settings', 'aria-label': 'Settings', 'aria-current': location.hash === '#/settings' ? 'page' : null }, [gear(), h('span', {}, 'Settings')]),
       h('button', { class: 'btn btn-ghost', type: 'button', onclick: signOut }, 'Sign out')
     ])),
     h('main', { class: 'wrap', id: 'main', tabindex: '-1' }, [
@@ -479,6 +486,8 @@ function shell(content) {
 }
 
 async function signOut() {
+  // This device's notifications stop with the sign-in.
+  await turnOff(api).catch(() => null);
   try { await api('/api/me?action=logout', { method: 'POST' }); } catch { /* cookie is cleared server-side either way */ }
   state.me = null;
   history.replaceState(null, '', location.pathname);
@@ -532,13 +541,13 @@ async function listView() {
   document.title = `${company.name} · ${ORG ? ORG.name : 'Client portal'}`;
   const list = h('div', {}, h('p', { class: 'boot', role: 'status' }, 'Loading your updates…'));
   shell([
-    installCard(),
+    installCard() || notifyNudge(pushKit()),
     h('h1', { class: 'page-title' }, company.name),
     h('p', { class: 'page-sub' }, `Updates, tasks and guides from your ${ORG ? ORG.name : ''} team.`.replace('  ', ' ')),
     switcher,
     tabs,
     list,
-    emailPrefs()
+    h('p', { class: 'prefs prefs-line' }, ['Choose your notifications and emails in ', h('a', { href: '#/settings' }, 'Settings'), '.'])
   ]);
   try {
     const d = await api(`/api/updates?companyId=${encodeURIComponent(company.id)}`);
@@ -615,25 +624,98 @@ async function conversation(box, id, known) {
   ]);
 }
 
-/* Email me: an email for every update, a weekly summary, or none. */
-function emailPrefs() {
-  const sel = h('select', { 'aria-label': 'Email me', onchange: async (e) => {
-    const v = e.target.value; note.textContent = 'Saving…';
-    try { await api('/api/me', { method: 'PATCH', body: { emailMode: v } }); state.me.emailMode = v; note.textContent = 'Saved.'; }
-    catch (err) { note.textContent = err.message; }
-  } }, [h('option', { value: 'each' }, 'for every new update'), h('option', { value: 'weekly' }, 'a weekly summary'), h('option', { value: 'off' }, 'never')]);
-  sel.value = state.me.emailMode || 'each';
-  const note = h('span', { class: 'pref-note', role: 'status', 'aria-live': 'polite' });
-  return h('div', { class: 'prefs' }, [h('span', {}, 'Email me'), sel, note]);
+/* ---------- settings ---------- */
+
+function gear() {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '20', height: '20', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) el.setAttribute(k, v);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5l-2-3.4l-2.3 1a7.6 7.6 0 0 0-2.6-1.5L14.2 2.5h-4.4l-.3 2.6a7.6 7.6 0 0 0-2.6 1.5l-2.3-1l-2 3.4l2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5l2 3.4l2.3-1a7.6 7.6 0 0 0 2.6 1.5l.3 2.6h4.4l.3-2.6a7.6 7.6 0 0 0 2.6-1.5l2.3 1l2-3.4z');
+  el.append(p);
+  return el;
+}
+
+/** A short message at the bottom, gone after a few seconds. */
+function toast(text, bad) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = h('div', { class: `toast${bad ? ' toast-bad' : ''}`, role: bad ? 'alert' : 'status' }, text);
+  document.body.append(t);
+  setTimeout(() => t.remove(), bad ? 7000 : 3500);
+}
+const problem = (err) => { if (err && err.status === 401) return signInView('Your session has ended. Sign in again to continue.'); return toast((err && err.message) || 'Something went wrong. Please try again.', true); };
+
+const appName = () => (ORG ? (ORG.name.length <= 16 ? ORG.name : ORG.slug.toUpperCase()) : 'Frontrow');
+const pushKit = () => ({ h, fill: put, api, toast, fail: problem, app: { name: appName(), icon: `${B.icon || '/assets/brand'}/icon-192.png` }, team: false, href: '#/settings' });
+
+const TEXT = [['', 'Standard'], ['large', 'Large'], ['largest', 'Largest']];
+function setText(v) {
+  if (v) document.documentElement.setAttribute('data-text', v); else document.documentElement.removeAttribute('data-text');
+  try { if (v) localStorage.setItem('fr_text', v); else localStorage.removeItem('fr_text'); } catch { /* private mode */ }
+}
+
+function settingsView() {
+  document.title = `Settings · ${ORG ? ORG.name : 'Client portal'}`;
+  const { row, section } = settingsKit(h);
+  const kit = pushKit();
+
+  const mail = h('select', {}, [h('option', { value: 'each' }, 'For every new update'), h('option', { value: 'weekly' }, 'A weekly summary'), h('option', { value: 'off' }, 'Never')]);
+  mail.value = state.me.emailMode || 'each';
+  mail.addEventListener('change', async () => {
+    const v = mail.value;
+    mail.disabled = true;
+    try { await api('/api/me', { method: 'PATCH', body: { emailMode: v } }); state.me.emailMode = v; toast('Saved.'); }
+    catch (err) { mail.value = state.me.emailMode || 'each'; problem(err); }
+    mail.disabled = false;
+  });
+
+  const size = h('div', { class: 'st-seg', role: 'group', 'aria-label': 'Text size' });
+  const drawSize = () => { const at = document.documentElement.getAttribute('data-text') || ''; put(size, TEXT.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(at === v), onclick: () => { setText(v); drawSize(); } }, l))); };
+  drawSize();
+
+  const signins = h('div', {}, h('p', { class: 'st-hint' }, 'Loading…'));
+  const drawSignins = (d) => {
+    const others = d.sessions.filter((x) => !x.here).length;
+    put(signins, [
+      h('ul', { class: 'st-list' }, d.sessions.slice(0, 8).map((x) => h('li', {}, h('div', {}, [h('b', {}, deviceName(x.ua, kit.app.name)), x.here ? h('span', { class: 'st-here' }, 'This one') : null, h('span', { class: 'st-hint' }, `Signed in ${fmtDate(x.since)}`)])))),
+      others ? h('div', { class: 'st-actions' }, h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async (e) => {
+        if (!confirm(others === 1 ? 'Sign out the other device?' : `Sign out the other ${others} devices?`)) return;
+        e.target.disabled = true;
+        try { const st = await pushState([]); drawSignins(await api('/api/me?action=signout-others', { method: 'POST', body: { endpoint: st.endpoint } })); toast('Signed out everywhere else.'); } catch (err) { problem(err); e.target.disabled = false; }
+      } }, 'Sign Out Everywhere Else')) : null
+    ]);
+  };
+  api('/api/me?view=sessions').then(drawSignins).catch((err) => put(signins, h('p', { class: 'error' }, err.message)));
+
+  const reset = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => {
+    reset.disabled = true;
+    try { await api('/api/access', { method: 'POST', body: { email: state.me.email, org: ORG ? ORG.slug : '' } }); toast(`We’ve emailed a link to ${state.me.email}.`); } catch (err) { problem(err); reset.disabled = false; }
+  } }, 'Email Me a Link');
+
+  shell([
+    h('a', { class: 'back', href: '#/' }, '← All updates'),
+    h('h1', { class: 'page-title' }, 'Settings'),
+    h('p', { class: 'page-sub' }, [state.me.fullName ? `${state.me.fullName} · ` : '', state.me.email]),
+    h('div', { class: 'st-page' }, [
+      notifySettings(kit),
+      section('Emails', null, row('Email me', null, mail, { class: 'st-row st-wide' })),
+      section('Text Size', null, row('How big words are', 'On this device only.', size, { class: 'st-row st-wide' })),
+      appCard(kit),
+      section('Password', null, row('Change your password', 'We’ll email you a link to choose a new one.', reset)),
+      section('Where You’re Signed In', null, signins)
+    ])
+  ]);
 }
 
 function route() {
   if (!state.me) return;
   const m = location.hash.match(/^#\/u\/([0-9a-f-]{36})$/i);
-  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else listView();
+  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else if (location.hash === '#/settings') settingsView(); else listView();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => { if (state.me && !/^#(setup|reset|request)=/.test(location.hash)) route(); });
+
+// A notification tapped while the portal is open: go there in this window (another organization's page loads it).
+onTap((to) => { if (to.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')) location.hash = to.hash || '#/'; else location.assign(to.href); });
 
 /* ---------- start ---------- */
 
@@ -652,6 +734,7 @@ async function start() {
   if (!companies.length) return signInView('Your account isn’t linked to an active client right now. Contact your account manager.');
   if (!ORG || !companies.some((c) => c.org === ORG.slug)) { location.replace(orgPath(companies[0].org)); return; }
   route();
+  keepOn(api, pushKit().app);
 }
 
 start();

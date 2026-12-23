@@ -69,6 +69,12 @@ const CORE_LISTS = [
   ['c1000000-0000-4000-8000-000000000010', 'Staff · Nova (NOVA)', 'staff_home', 'nova']
 ];
 
+const UA = {
+  windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15'
+};
+
 export function seed() {
   const P = PEOPLE;
   return {
@@ -86,7 +92,9 @@ export function seed() {
     // The team, and the assistant Juno's own row (no sign-in), so Work items and private spaces can be hers.
     'core.people': [...Object.values(P).map(({ role, ...p }) => ({ ...p, active: true })), { id: '61000000-0000-4000-8000-0000000000a1', email: 'helper@assistants.mkc.invalid', full_name: 'Juno (assistant)', active: true }],
     'core.tool_access': Object.values(P).filter((p) => p.role !== 'super_admin').map((p) => ({ person_id: p.id, tool: 'frontrow', role: p.role })),
-    'core.sessions': Object.entries(P).map(([k, p]) => ({ token_hash: null, _raw: `${k}-token`, email: p.email, person_id: p.id, expires_at: '2099-01-01T00:00:00Z' })),
+    'core.sessions': Object.entries(P).map(([k, p]) => ({ token_hash: null, _raw: `${k}-token`, email: p.email, person_id: p.id, expires_at: '2099-01-01T00:00:00Z', created_at: day(6), last_seen_at: day(0), user_agent: UA.windows }))
+      // Settings → Where You're Signed In: a phone's app and an old laptop.
+      .concat([['am-app', P.am, UA.iphone, 9, 0], ['am-old', P.am, UA.mac, 25, 21], ['boss-app', P.boss, UA.iphone, 4, 0]].map(([k, p, user_agent, made, seen]) => ({ token_hash: null, _raw: k, email: p.email, person_id: p.id, expires_at: '2099-01-01T00:00:00Z', created_at: day(made), last_seen_at: day(seen), user_agent }))),
     // Tour finished and every change seen, so no pop-up covers a picture.
     'frontrow.staff_seen': Object.values(P).map((p) => ({ person_id: p.id, tour: 'super_admin,manager,account_manager,supervisor', changes: '9999-12-31|9999' })),
     'frontrow.companies': [
@@ -124,13 +132,18 @@ export function seed() {
       {"id":"invite_discovery_call","kind":"deal","group_name":"Appointments","label":"Invite to Discovery Call","body":"Hi {{firstName}}, it's {{senderFirstName}} — let's find some time for a discovery call so I can get a clear picture of what you're working with and where we can actually help. Here's my calendar: {{discoveryCallLink}}","sort":60,"active":true},
       {"id":"reminder_1","kind":"deal","group_name":"Sales Follow-Up","label":"Send Reminder 1","body":"Hi {{firstName}}, just a friendly nudge on the proposal I sent over — any questions on my end I can answer? Here it is again for easy reference: {{nextActionLink}}","sort":70,"active":true}
     ],
-    // A profile change waiting for a super admin (lib/people.js), and nobody's devices yet (lib/push.js).
+    // A profile change waiting for a super admin (lib/people.js), and what people were told (lib/push.js).
     'core.profile_requests': [{ id: '1c000000-0000-4000-8000-000000000001', person_id: P.am.id, status: 'pending', requested_at: day(0), changes: { phone: '(404) 555-0188', intro_call_link: 'https://book.example.com/avery' }, diff: [
       { field: 'intro_call_link', label: 'Intro call link', from: '', to: 'https://book.example.com/avery' },
       { field: 'phone', label: 'Work phone', from: '(404) 555-0102', to: '(404) 555-0188' }
     ] }],
-    'core.notifications': [],
-    'core.push_subscriptions': [],
+    'core.notifications': [
+      { id: '1e000000-0000-4000-8000-000000000001', person_id: P.am.id, kind: 'input', title: 'Sloane needs your input', body: 'Which photo should lead the January flyer?', url: '/#/work/t/input', created_at: day(0), ready_at: day(0), sent_at: day(0), shown_at: day(0) },
+      { id: '1e000000-0000-4000-8000-000000000002', person_id: P.am.id, kind: 'work', title: 'Assigned to you: Holiday hours page', body: 'Morgan Lee assigned you this in Admin Tasks & Projects.', url: '/#/work', created_at: day(1), ready_at: day(1), sent_at: day(1), shown_at: day(1) }
+    ],
+    // Nobody's devices, except Avery's computer and phone (Settings).
+    'core.push_subscriptions': [{ id: '1f000000-0000-4000-8000-000000000002', person_id: P.am.id, endpoint: 'https://fcm.googleapis.com/fcm/send/sample-computer', p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), label: 'Chrome on Windows', failures: 0, created_at: day(6), last_sent_at: day(1), last_shown_at: day(1) },
+      { id: '1f000000-0000-4000-8000-000000000001', person_id: P.am.id, endpoint: 'https://web.push.apple.com/sample-phone', p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), label: 'MKC Core app on iPhone', failures: 0, created_at: day(9), last_sent_at: day(0), last_shown_at: day(0) }],
     // Inbox (lib/inbox.js): two invented Quo lines and a few texts, calls and a voicemail, as Quo sends them.
     'core.inbox_lines': [
       { number: '+14045550100', quo_id: 'PNsample1', name: 'Main line', active: true, synced_at: day(0) },

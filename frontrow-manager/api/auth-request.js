@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { insert, json, clean, EMAIL_RE, rateLimited, clientIp, originAllowed, readJson, route, atLeast } from '../lib/core.js';
 import { hashToken, getAccessRole } from '../lib/auth.js';
 import { magicLinkEmail, sendEmail } from '../lib/emails.js';
+import { makeCode } from '../lib/signin-code.js';
 
 const SITE_URL = () => (process.env.SITE_URL || 'https://frontrow-manager.mkcworkspace.com').replace(/\/$/, '');
 
@@ -20,22 +21,26 @@ export default route(async (request) => {
   // Same answer, in about the same time, whether or not the address has
   // access, so this form cannot be used to discover who is on the team.
   const started = Date.now();
-  const generic = async () => { await atLeast(1500, started); return json(200, { ok: true, message: 'If that email has MKC Core access, a sign-in link is on the way.' }); };
+  const generic = async () => { await atLeast(1500, started); return json(200, { ok: true, message: 'If that email has MKC Core access, a sign-in email is on the way.' }); };
   if (!(await getAccessRole(email))) return generic();
 
   const raw = randomBytes(24).toString('base64url');
   // Token in the #fragment: never sent to a server, so it stays out of logs
   // and link scanners can't spend it (see api/auth-callback.js).
   const link = `${SITE_URL()}/#signin=${raw}`;
+  let code = null;
   try {
     await insert('core', 'magic_links', { token_hash: hashToken(raw), email, ip });
+    // Something to type where the link can't open: the app on a phone's Home Screen.
+    code = await makeCode(email, hashToken(raw), ip);
+    if (!code) return generic(); // Eight in an hour already.
   } catch (e) {
     console.error('magic_links insert failed', e.message);
     return json(500, { error: 'Couldn’t send a link right now. Please try again.' });
   }
   const err = await sendEmail({
     to: email,
-    ...magicLinkEmail({ url: link, siteUrl: SITE_URL(), email, ip }),
+    ...magicLinkEmail({ url: link, code, siteUrl: SITE_URL(), email, ip }),
     key: `pm-ml-${hashToken(raw).slice(0, 24)}`
   });
   if (err) { console.error('magic link email failed', err); return json(500, { error: 'Couldn’t send the email. Please try again.' }); }

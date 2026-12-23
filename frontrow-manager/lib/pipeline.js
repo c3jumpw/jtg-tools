@@ -2,6 +2,7 @@ import { select, insert, patch, json, clean, cleanBlock, UUID_RE } from './core.
 import { requirePower, loadVisibleCompany, can } from './access.js';
 import { sanitizeHtml } from './sanitize.js';
 import { emailClientsAboutUpdate, noteInClickUp, managerUrl } from './notify.js';
+import { tellCompany } from './client-push.js';
 import { sendEmail, staffEmail } from './mail.js';
 
 /* The one pipeline every update action goes through, as the explainer sets
@@ -220,6 +221,11 @@ export async function transition(session, id, action, db = DEFAULT_DB, opts = {}
       const r = await emailClientsAboutUpdate({ update: updated, company, message, sender }, { db, env });
       updated.notified_count = r.sent;
       updated._notify = r;
+    }
+    // Their phones and computers, for clients who turned that on. The dialog's one tick covers both.
+    if (opts.notify) {
+      const p = await tellCompany(company, { kind: 'updates', title: updated.type === 'task' ? `To do: ${updated.title}` : updated.title, body: updated.summary || 'Tap to read it in your portal.', path: `#/u/${updated.id}` }, { db, env });
+      updated._notify.pushed = p.told;
     }
     await noteInClickUp(company, `Published to the client portal: “${current.title}”${opts.notify && updated._notify && updated._notify.sent ? ` (emailed ${updated._notify.sent})` : ''}.`, { env });
     if (action === 'approve') {

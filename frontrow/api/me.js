@@ -3,11 +3,14 @@ import { requireClient, readCookie, sessionCookie } from '../lib/client-auth.js'
 import { hashToken } from '../lib/tokens.js';
 import { activeCompaniesFor, orgsByIds, branchesFor, publicOrg } from '../lib/directory.js';
 import { auditClient } from '../lib/audit.js';
+import { clientPush } from '../lib/client-push.js';
 
 /*  GET                  who is signed in, their companies, the public face
  *                       of each organization, and how they want emails
  *  PATCH { emailMode }  each | weekly | off: an email for every update, a
  *                       weekly summary, or none
+ *  GET ?view=sessions   where they're signed in
+ *  POST ?action=signout-others { endpoint? }   ends every other sign-in, and its notifications
  *  POST ?action=logout  ends the session */
 
 export default route(async (request) => {
@@ -33,6 +36,22 @@ export default route(async (request) => {
     await insert('frontrow', 'notification_prefs', { contact_id: client.contactId, email_mode: body.emailMode, email_enabled: body.emailMode !== 'off', updated_at: new Date().toISOString() }, { onConflict: 'contact_id' });
     await auditClient(client, 'client.email_pref', client.contactId, { email_mode: body.emailMode });
     return json(200, { emailMode: body.emailMode });
+  }
+  const others = request.method === 'POST' && action === 'signout-others';
+  if (others || (request.method === 'GET' && new URL(request.url).searchParams.get('view') === 'sessions')) {
+    if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
+    const client = await requireClient(request);
+    const here = hashToken(readCookie(request));
+    const now = encodeURIComponent(new Date().toISOString());
+    if (others) {
+      const { body, error } = await readJson(request, 2000);
+      if (error) return error;
+      const ended = await patch('frontrow', 'client_sessions', `contact_id=eq.${client.contactId}&token_hash=neq.${here}&expires_at=gt.${now}`, { expires_at: new Date(Date.now() - 1000).toISOString() }) || [];
+      await clientPush.keepOnly(client.contactId, String(body.endpoint || '').slice(0, 1000));
+      await auditClient(client, 'client.sign_out_others', client.contactId, { devices: ended.length });
+    }
+    const rows = await select('frontrow', 'client_sessions', `select=token_hash,user_agent,created_at&contact_id=eq.${client.contactId}&expires_at=gt.${now}&order=created_at.desc&limit=30`) || [];
+    return json(200, { sessions: rows.map((r) => ({ ua: String(r.user_agent || '').slice(0, 300), since: r.created_at, here: r.token_hash === here })).sort((a, b) => b.here - a.here) });
   }
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed.' });
 

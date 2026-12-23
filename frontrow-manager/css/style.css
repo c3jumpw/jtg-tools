@@ -1658,3 +1658,37 @@ div.rt-missing { border: 1px dashed var(--line-dark); border-radius: 8px; paddin
 .ask-go { min-height: 50px; justify-content: center; font-size: 16px; }
 .ask-foot { font-size: 13px; color: var(--steel); }
 .ask-tick { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--success-tint); color: var(--success); font-size: 26px; font-weight: 700; }
+
+/* ---- Settings (js/my-settings.js), with css/settings.css ---- */
+.st-page { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: 28px; align-items: start; }
+.st-parts { display: grid; gap: 14px; min-width: 0; }
+.st-part { scroll-margin-top: 16px; min-width: 0; }
+.st-nav { position: sticky; top: 16px; display: grid; gap: 2px; }
+.st-nav button { background: none; border: 0; text-align: left; padding: 9px 12px; border-radius: 8px; font: 600 14px var(--font-body); color: var(--steel); cursor: pointer; }
+.st-nav button:hover { background: var(--fill); color: var(--ink); }
+.st-page .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0 12px; }
+.st-page .theme-pic { height: 98px; }
+.st-page .theme-what { font-size: 12.5px; line-height: 1.4; }
+.st-page .tp-sheet { overflow: hidden; }
+.theme-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.st-control .st-seg { flex-wrap: nowrap; }
+.st-more summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 600; color: var(--link); }
+.sidebar .foot .foot-settings { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-weight: 500; text-decoration: none; padding: 6px 0; }
+.sidebar .foot .foot-settings:hover { color: var(--ink); }
+.nav-mini .sidebar .foot .foot-row { flex-direction: column; }
+.login-code { font-size: 22px !important; letter-spacing: .14em; text-align: center; font-variant-numeric: tabular-nums; }
+.login-more { display: flex; justify-content: center; gap: 18px; margin-top: 10px; }
+/* Text size, on this device only: the page, pop-ups and menus grow together. */
+html[data-text="large"] :is(.main, .modal, .msheet, .sidebar nav, .login-card) { zoom: 1.12; }
+html[data-text="largest"] :is(.main, .modal, .msheet, .sidebar nav, .login-card) { zoom: 1.25; }
+@media (max-width: 1000px) { .st-page { grid-template-columns: minmax(0, 1fr); } .st-nav { display: none; } }
+@media (max-width: 800px) {
+  /* Settings is about the settings: on a phone the person card stays out of the way. */
+  .person-hero-slim { display: none; }
+  .st-page .theme-pic { height: 62px; padding: 6px; }
+  .st-page .theme-card { padding: 9px; }
+  .st-page .theme-what, .st-page .tp-sheet u { display: none; }
+  .st-wide .st-seg { display: flex; }
+  .st-wide .st-seg button { flex: 1; min-height: 42px; }
+  .msheet-foot { flex-wrap: wrap; }
+}

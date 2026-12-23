@@ -142,7 +142,8 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
   const head = pageHead('My Work', asDate(today).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }), [calBtn]);
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   main.classList.toggle('mw-asking', tab === 'input');
-  fill(main, head, tabs, body);
+  fill(main, head, x.pushOffer && ['today', 'input'].includes(tab) ? x.pushOffer() : null, tabs, body);
+  if (x.setBadge) x.setBadge((d.asks || {}).count || 0);
   const current = tabs.querySelector('[aria-current]');
   if (current && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = current.offsetLeft - 60;
 
