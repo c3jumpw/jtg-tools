@@ -39,7 +39,7 @@ export const PLACE_LIST = { requests: 'Requests', 'daily-sync': 'Daily Sync', re
 const ITEM_COLS = 'id,project_id,title,body,status,status_type,closed,priority,due_at,tags,fields,created_at,updated_at,archived';
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 const REPEAT_COLS = 'id,project_id,parent_id,title,body,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort';
-const FEED_COLS = 'id,author_name,body,is_log,created_at,kind,bot,headline,bullets,about,deadline,state,parent_id,answer,answered_by,answered_at,answer_source';
+const FEED_COLS = 'id,author_name,body,is_log,created_at,kind,bot,headline,bullets,about,deadline,state,parent_id,answer,answered_by,answered_at,answer_source,options,ask_name';
 /** How late a duty item's run may be before it shows as missed (sql/025's sweep uses the same). */
 export const MISSED_AFTER_MS = 2 * 3600e3;
 export const ANSWER_ACTIONS = ['answer', 'approve', 'deny', 'skip', 'resolve'];
@@ -215,6 +215,7 @@ export function feedOf(rows) {
         id: c.id, kind: c.kind || null, bot: c.bot || null, author: c.author_name || '', at: c.created_at,
         headline, bullets, about: c.about || null, deadline: c.deadline || null, state: c.state || null,
         answer: c.answer || null, answered_by: c.answered_by || null, answered_at: c.answered_at || null, source: c.answer_source || null,
+        options: choices(c.options), waits_on: c.ask_name || null,
         parent: c.parent_id || null,
         // The full text only where it says more than the headline and bullets.
         text: !headline || (body.trim() !== plain.trim() && body.trim() !== headline) ? body.slice(0, 6000) : '',
@@ -222,6 +223,9 @@ export function feedOf(rows) {
       };
     });
 }
+
+/** The choices to tap on a question (sql/037): up to 6 short texts, or none. */
+function choices(v) { return Array.isArray(v) ? v.map((o) => clean(o, 80)).filter(Boolean).slice(0, 6) : []; }
 
 /**
  * Everything that needs MK: open questions and approvals, then the older items
@@ -246,11 +250,17 @@ export async function needsYou(db = DB) {
       }))
     };
   }
+  // The inbox view has no choices in it; they are read from the questions themselves.
+  const offered = new Map();
+  try {
+    const own = await db.select('core', 'work_comments', 'select=id,options&state=eq.open&options=not.is.null&limit=300') || [];
+    for (const c of own) offered.set(c.id, choices(c.options));
+  } catch (e) { console.error('office needs: the choices could not be read', String((e && e.message) || e).slice(0, 200)); }
   return {
     ready: true,
     items: rows.map((r) => ({
       id: r.id, kind: r.kind, bot: r.bot || null, item_id: r.item_id, item: r.item, project: r.project,
-      question: r.question, about: r.about || null, bullets: Array.isArray(r.bullets) ? r.bullets.slice(0, 3) : [],
+      question: r.question, about: r.about || null, bullets: Array.isArray(r.bullets) ? r.bullets.slice(0, 3) : [], options: offered.get(r.id) || [],
       created_at: r.created_at, deadline: r.deadline || null, age_hours: Number(r.age_hours) || 0, urgent: Boolean(r.urgent),
       source: r.source, url: r.project_id ? itemUrl({ project_id: r.project_id, id: r.item_id }) : null
     }))
