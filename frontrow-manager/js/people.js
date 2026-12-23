@@ -36,7 +36,7 @@ export function avatar(x, name, seed, size = 'md') {
 const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const fmtBirthday = (b) => (b ? `${MONTHS[Number(b.slice(0, 2)) - 1]} ${Number(b.slice(3))}` : '');
 
-export async function viewPerson(main, seq, x, personId, tab) {
+export async function viewPerson(main, seq, x, personId, tab, part = '', note = '') {
   const { h, fill, api } = x;
   const me = x.me();
   const self = !personId || personId === me.personId;
@@ -292,7 +292,7 @@ export async function viewPerson(main, seq, x, personId, tab) {
 
   if (on === 'settings') {
     body = mySettings(x, {
-      at: tab === 'settings' ? '' : tab,
+      at: tab === 'settings' ? part || '' : tab, note: note || '',
       get: () => person,
       set: async (fields) => { person = (await api('/api/profile', { method: 'PATCH', body: fields })).person; return person; }
     });

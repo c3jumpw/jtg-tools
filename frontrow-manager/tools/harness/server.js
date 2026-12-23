@@ -13,7 +13,8 @@ import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 import { Resolver } from 'node:dns';
 import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
-import { seed, PEOPLE, ORG_IDS } from './fixtures.js';
+import { fakeGoogle } from '../../test/fake-google.js';
+import { seed, PEOPLE, ORG_IDS, WK, googleSample } from './fixtures.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SQL = join(ROOT, 'sql/001_frontrow_foundation.sql');
@@ -75,9 +76,18 @@ export async function start({ port = 0 } = {}) {
       q.taken_item_id = task.id;
       return { ...r, task: task.id, due: a.p_due, prep: a.p_prep };
     },
+    // sql/042: Bea's own space, and the key Google gave her (in the vault).
+    'core.calendar_home': () => WK.studio,
+    'core.google_key': () => 'refresh-1',
+    'core.google_key_save': () => null,
+    'core.google_key_drop': (a, db) => { Object.assign(db['core.google_accounts'].find((x) => x.id === a.p_account), { revoked_at: new Date().toISOString(), started_at: null }); db['core.calendars'] = []; return null; },
     'core.ask_reopen': (a, db) => { Object.assign(db['core.work_comments'].find((c) => c.id === a.p_id), { state: 'open', answer: null, answered_by: null, answered_at: null }); return { ok: true }; }
   };
-  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc });
+  // Bea's Google Calendar: a fake one with invented events.
+  const { events, ...sample } = googleSample(), google = fakeGoogle(sample);
+  for (const [cal, e] of events) google.put(cal, e);
+  data['core.google_accounts'] = [{ id: '62000000-0000-4000-8000-000000000001', person_id: PEOPLE.boss.id, email: sample.email, secret_name: 'sample', scopes: '', connected_at: new Date(Date.now() - 6 * 864e5).toISOString(), started_at: new Date(Date.now() - 6 * 864e5).toISOString(), syncing_until: null, last_sync_at: null, last_counts: null, last_error: null, revoked_at: null }];
+  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc, other: google.handle });
   // Storage for pictures in descriptions: links come back as this server's own addresses (below).
   const kept = new Map();
   const rest = backend.fetch;
@@ -99,8 +109,14 @@ export async function start({ port = 0 } = {}) {
     // Invented, so Settings → MKC Core shows the office door as set up.
     OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000',
     // Invented, so Admin Console → Keys and domains shows some set.
-    RESEND_API_KEY_A: 'sample-resend-a', RESEND_API_KEY_C: 'sample-resend-c', SYSTEME_API_KEY_UNYWEBS: 'sample-systeme'
+    RESEND_API_KEY_A: 'sample-resend-a', RESEND_API_KEY_C: 'sample-resend-c', SYSTEME_API_KEY_UNYWEBS: 'sample-systeme',
+    GOOGLE_CLIENT_ID: 'sample-google-id', GOOGLE_CLIENT_SECRET: 'test-google-secret'
   });
+  // Her calendars come in the way they do for real: read from Google, then one pass of the sync.
+  const { calendarAction } = await import('../../lib/calendars.js');
+  const bea = { personId: PEOPLE.boss.id, role: 'super_admin', realRole: 'super_admin', previewing: false };
+  await calendarAction(bea, { op: 'reread' });
+  await calendarAction(bea, { op: 'sync' });
   // The demo client, made the same way Settings makes it.
   const { setupDemo } = await import('../../lib/demo.js');
   const demo = await setupDemo(ORG_IDS.jtg, PEOPLE.boss.id);

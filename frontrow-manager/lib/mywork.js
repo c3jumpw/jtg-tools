@@ -4,6 +4,8 @@ import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueD
 import { updateRecord } from './sales.js';
 import { places, itemUrl } from './office-desk.js';
 import { openAsks } from './asks.js';
+import { schedule } from './events.js';
+import { calendarNote } from './calendars.js';
 
 /* MKC Core — My Work: one calm place to run the day (sql/014_core_my_work.sql).
  *
@@ -69,6 +71,9 @@ export async function today(session, db = REAL, now = Date.now()) {
   // What needs their input (lib/asks.js): the count, and the first few to show.
   try { const { asks } = await openAsks(session, { db, now }); out.asks = { count: asks.length, first: asks.slice(0, 3).map((a) => a.question) }; }
   catch (e) { console.error('asks read failed', e && e.message); out.asks = { count: 0, first: [] }; }
+  // What's on today and tomorrow, and whether Google Calendar needs them (lib/events.js, lib/calendars.js).
+  try { [out.schedule, out.google] = await Promise.all([schedule(session, day), calendarNote(session)]); }
+  catch (e) { console.error('schedule read failed', e && e.message); out.schedule = []; }
   if (session.role === 'super_admin') {
     const desk = await deskItems(db);
     const [team, daily] = await Promise.all([digitalTeam(db, now, desk, day), dailySync(db, day, desk)]);

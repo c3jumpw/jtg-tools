@@ -8,6 +8,35 @@ const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
 const rel = (n) => new Date(Date.parse(`${TODAY}T12:00:00Z`) + n * 864e5).toISOString();
 const nextMon = () => { const w = new Date(`${TODAY}T12:00:00Z`).getUTCDay(); return w === 0 ? 1 : 8 - w; };
 
+/** Bea's Google calendars (invented), for a fake Google (test/fake-google.js): what's on around the real today, New York's. */
+export function googleSample() {
+  const NY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+  const on = (n) => NY.format(new Date(Date.now() + n * 864e5));
+  const at = (n, hhmm) => {
+    const guess = Date.parse(`${on(n)}T${hhmm}:00Z`), shown = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', day: '2-digit' }).formatToParts(new Date(guess)).reduce((o, p) => ({ ...o, [p.type]: Number(p.value) }), {});
+    const [h, m] = hhmm.split(':').map(Number), back = ((h - shown.hour + 24) % 24) * 60 + (m - shown.minute);
+    return { dateTime: new Date(guess + back * 6e4).toISOString() };
+  };
+  const me = 'bea.boss@example.com', pro = 'bea-professional@group.example', own = 'bea-personal@group.example', crm = 'crm@group.example', team = 'jtg-team@group.example';
+  const guest = (email, displayName, responseStatus) => ({ email, displayName, responseStatus });
+  return {
+    email: me,
+    calendars: [{ id: me, name: 'Bea’s Outside Calendars', color: '#9a9cff', primary: true }, { id: own, name: 'Bea - Personal', color: '#f691b2' }, { id: pro, name: 'Bea - Professional', color: '#16a765' }, { id: crm, name: 'CRM', color: '#4986e7' },
+      { id: 'birthdays@group.example', name: 'Birthdays and Anniversaries', color: '#fbe983' }, { id: team, name: 'JTG Team', color: '#ffad46', role: 'reader' }, { id: 'en.usa#holiday@group.v.calendar.google.com', name: 'Holidays in the United States', color: '#16a765', role: 'reader' }],
+    events: [
+      [pro, { summary: 'Leadership check-in', start: at(0, '09:30'), end: at(0, '10:00'), hangoutLink: 'https://meet.google.com/abc-defg-hij' }],
+      [crm, { summary: 'Brightside Bakery: monthly review', description: 'Bring the booking numbers and the holiday campaign results.', location: '12 Mill Street, Atlanta, GA', start: at(0, '14:00'), end: at(0, '15:00'), hangoutLink: 'https://meet.google.com/kqp-wxyz-rst',
+        attendees: [{ email: me, self: true, responseStatus: 'accepted' }, guest('dana@brightside.example', 'Dana Cole', 'accepted'), guest('lee@brightside.example', 'Lee Park', 'tentative'), guest('morgan.lee@example.com', 'Morgan Lee', 'needsAction')] }],
+      [own, { summary: 'Pick up Theo from practice', start: at(0, '17:45'), end: at(0, '18:15') }],
+      [pro, { summary: 'Budget planning', start: at(1, '10:00'), end: at(1, '11:00') }], [me, { summary: 'Chamber breakfast', organizer: { email: 'events@chamber.example' }, location: 'Main Street Hall', start: at(1, '08:00'), end: at(1, '09:30') }],
+      [team, { summary: 'Team standup', organizer: { email: team }, start: at(1, '09:00'), end: at(1, '09:15') }], [own, { summary: 'Dentist', start: at(3, '11:30'), end: at(3, '12:15') }],
+      [crm, { summary: 'Harbor Fitness: kickoff', start: at(4, '13:00'), end: at(4, '14:00'), location: 'https://us02web.zoom.us/j/8885550100' }], [own, { summary: 'Family trip', start: { date: on(6) }, end: { date: on(9) } }],
+      [pro, { summary: 'Quarterly planning', start: { date: on(-3) }, end: { date: on(-2) } }], ['birthdays@group.example', { summary: 'Morgan’s birthday', start: { date: on(2) }, end: { date: on(3) } }],
+      [pro, { summary: 'Vendor call', start: at(-4, '15:30'), end: at(-4, '16:00') }]
+    ]
+  };
+}
+
 export const PEOPLE = {
   boss: { id: '10000000-0000-4000-8000-000000000001', email: 'bea.boss@example.com', full_name: 'Bea Boss', phone: '(404) 555-0100', role: 'super_admin' },
   manager: { id: '10000000-0000-4000-8000-000000000002', email: 'morgan.lee@example.com', full_name: 'Morgan Lee', phone: '(404) 555-0101', role: 'manager' },
@@ -492,6 +521,8 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
   return {
     'core.work_spaces': [space(WK.sa, 'super-admin', 'Super Admin', true, 0), space(WK.jtg, 'jtg', 'JTG', false, 2), space(WK.uny, 'unywebs', 'Unywebs', false, 3),
       { ...space(WK.studio, 'studio-projects', 'Studio Projects', true, 4), members_only: true, clickup_space_id: '90000001' }],
+    // The names tools use for a space (sql/033).
+    'core.hub_places': [{ key: 'personal', label: 'Personal', space_id: WK.studio }, { key: 'mkc', label: 'MKC', space_id: WK.sa }, { key: 'jtg', label: 'JTG', space_id: WK.jtg }],
     // Who is on the members-only space: Bea, Avery and the assistant Juno. Morgan (a manager) and other super admins are not.
     'core.work_space_members': [P.boss.id, P.am.id, '61000000-0000-4000-8000-0000000000a1'].map((person_id) => ({ space_id: WK.studio, person_id, added_by: P.boss.id, added_at: day(2) })),
     'core.space_imports': [{

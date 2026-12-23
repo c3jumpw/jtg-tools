@@ -8,17 +8,17 @@
  *              sort them one at a time by keyboard
  *   Delegated  open items you made that someone else is doing
  *   Done       what you closed in the last 14 days
- *   Calendar   a month of what's due; drag to move
+ *   Calendar   a month of events and what's due; drag to move (js/events.js)
  *
  * Beside them, for super admins: decisions waiting on you, routines, the
  * digital team and the office's tasks for you, so assistants' paperwork never
  * fills your list. Lightbulbs (projects of kind 'ideas') stay out: they get
  * their own tool. Data: /api/work?view=today (lib/mywork.js). */
 
-import { monthCalendar } from './calendar.js';
 import { viewAsks } from './asks.js';
 import { readAsk } from './notes.js';
 import { withIcon, TAB_ICONS } from './icons.js';
+import { viewCalendar, scheduleCard } from './events.js';
 
 const TABS = [['today', 'Today'], ['input', 'Needs Input'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
 const PRI_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -153,12 +153,11 @@ export async function viewMyWork(main, seq, x, { tab = 'today', openId = null } 
   else if (tab === 'upcoming') fill(body, upcomingView(ctx, mine));
   else if (tab === 'inbox') fill(body, inboxView(ctx, inbox, someday));
   else if (tab === 'calendar') {
-    const draw = () => fill(body, h('section', { class: 'card' }, monthCalendar(x, {
-      scope: 'my-work', items: mine.filter((i) => i.due_day).map((i) => ({ ...i, due_at: `${i.due_day}T12:00:00` })), redraw: draw,
-      chip: (i) => link(ctx, i, { class: `cal-item cal-src-${i.source}`, title: [i.title, i.where].join(' · ') }),
-      onMove: (i, key) => move(ctx, [i], key || '')
-    })));
-    draw();
+    await viewCalendar(body, x, {
+      tasks: mine.filter((i) => i.due_day), stale: () => x.stale(seq),
+      taskChip: (i) => link(ctx, i, { class: `cal-item cal-src-${i.source}`, title: [i.title, i.where].join(' · ') }),
+      moveTask: (i, key) => move(ctx, [i], key)
+    });
   } else {
     let list;
     try { list = await x.api(`/api/work?view=${tab}`); }
@@ -220,6 +219,7 @@ function todayView(ctx, mine, office, lineup) {
   const week = rest.filter((i) => i.due_day && i.due_day > today && i.due_day <= addDays(today, 6));
   const main = h('div', { class: 'mw-main' }, [
     inputCard(ctx),
+    scheduleCard(x, ctx.d, today, () => x.renderApp()),
     lineupCard(ctx, mine, lineup),
     salesCard(ctx),
     overdue.length ? overdueBanner(ctx, overdue) : null,

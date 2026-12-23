@@ -5,6 +5,7 @@ import { brands } from './brand-mail.js';
 import { BRANDS } from './forms-catalog.js';
 import { SYSTEME_ACCOUNTS, allSystemeAccounts, brandsFor, systemeKey } from './systeme.js';
 import { sendEmail } from './mail.js';
+import { googleReady, callbackOf, siteOf } from './google.js';
 
 /* MKC Core — Set Up (MK, Dec 23, 2026: "a wizard / set up menu for new MKC
  * domains and resend accounts, Systeme IO accounts, etc.").
@@ -15,6 +16,7 @@ import { sendEmail } from './mail.js';
  *                       DNS, the brand's sender, and a test email
  *   a Resend account    the next letter, the key's name in Vercel, and a check
  *   a Systeme.io sub-account   the same, and which brands go to it
+ *   Google Calendar    MKC's own app at Google, once, so people can connect theirs
  *
  * Nothing here remembers a step: what is done is read each time from Resend,
  * the domain's DNS and Vercel's settings (set or not). Close the page and it
@@ -247,7 +249,9 @@ export async function setupHome(session, { env = process.env, db = DB, fetchImpl
   return {
     free: FREE_DOMAINS, accounts: rows.map(({ domains: ds, ...a }) => ({ ...a, domains: ds.map((d) => d.name) })), domains,
     next: letter ? { letter, variable: `RESEND_API_KEY_${letter}` } : null, systeme, brands: Object.entries(BRANDS).map(([key, b]) => ({ key, name: b.name })),
-    orgs: orgs || [], branches: branches || []
+    orgs: orgs || [], branches: branches || [],
+    // Google Calendar (lib/google.js): whether its two settings are in Vercel, and what to paste into Google.
+    google: { ready: googleReady(env), callback: callbackOf(env), site: siteOf(env) }
   };
 }
 

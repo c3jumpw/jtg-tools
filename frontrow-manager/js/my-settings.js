@@ -12,6 +12,7 @@ import { setWeekStart } from './calendar.js';
 import { settingsKit, notifySettings, installCard, notifyNudge, deviceName, ago } from './notify-settings.js';
 import { pushState } from './push-client.js';
 import { withIcon, TAB_ICONS } from './icons.js';
+import { calendarSettings } from './my-calendars.js';
 
 export const CORE_APP = { name: 'MKC Core', icon: '/assets/brand/icon-192.png' };
 const ZONES_FALLBACK = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu', 'America/Puerto_Rico', 'America/Toronto', 'Europe/London', 'Europe/Paris', 'Africa/Lagos', 'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Manila', 'Asia/Singapore', 'Australia/Sydney'];
@@ -25,7 +26,7 @@ export const startPages = (has) => STARTS.filter((s) => !s[2] || has(s[2]));
 export const pushKit = (x) => ({ h: x.h, fill: x.fill, api: x.api, toast: x.toast, fail: x.fail, app: CORE_APP, team: true, icon: x.icon, zone: () => myZone(), href: '#/profile/settings' });
 export const pushOffer = (x) => notifyNudge(pushKit(x));
 
-/** ctx: { at: a part to open at, get(): the person, set(fields): saves and returns the person } */
+/** ctx: { at: a part to open at, note: what Google said on the way back, get(): the person, set(fields): saves and returns the person } */
 export function mySettings(x, ctx) {
   const { h, fill } = x;
   const { row, section } = settingsKit(h);
@@ -98,6 +99,8 @@ export function mySettings(x, ctx) {
   const starts = startPages(has).map(([v, l]) => [v, l]);
   const parts = [
     ['notifications', 'Notifications', pushBox],
+    // Super admins only for now (lib/calendars.js).
+    x.isSuper && x.isSuper() ? ['calendars', 'Calendars', calendarSettings(x, ctx.note)] : null,
     ['appearance', 'Appearance', section(withIcon('colors', 'Appearance', 18), null, [cards, row('Text size', 'On this device only.', size, { class: 'st-row st-wide' })], { 'data-tour': 'settings-look' })],
     ['time', 'Dates and Times', section(withIcon('clock', 'Dates and Times', 18), 'Every date and time MKC Core shows you, and the times you pick. Daily emails and due days still follow New York time, as the team does.', [
       row('Time zone', null, select([['', `This device’s (${place(here)})`], ...zones.map((z) => [z, place(z)])], person.timezone || '', async (v) => { await ctx.set({ timezone: v }); applyTimeZone(v); x.me().timezone = v; showNow(); fill(pushBox, notifySettings(pushKit(x))); }, 'Time zone'), { class: 'st-row st-wide' }),
@@ -108,10 +111,11 @@ export function mySettings(x, ctx) {
     ['start', 'Start Page', section(withIcon('home', 'Start Page', 18), null, row('Open MKC Core on', 'The page you see first.', select(starts, starts.some((s) => s[0] === prefs.start) ? prefs.start : 'dashboard', pref('start'), 'Start page')))],
     ['app', 'The App', installCard(pushKit(x))],
     ['devices', 'Where You’re Signed In', section(withIcon('devices', 'Where You’re Signed In', 18), 'Don’t know one? Sign it out.', signins)]
-  ].map(([id, label, el]) => { const wrap = h('div', { class: 'st-part', id: `set-${id}` }, el); return { id, label, el: wrap }; });
+  ].filter(Boolean).map(([id, label, el]) => { const wrap = h('div', { class: 'st-part', id: `set-${id}` }, el); return { id, label, el: wrap }; });
 
   const jump = (id) => { const el = document.getElementById(`set-${id}`); if (el) el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
-  if (['theme', 'appearance'].includes(ctx.at)) setTimeout(() => { const el = document.getElementById('set-appearance'); if (el) el.scrollIntoView({ block: 'start' }); }, 400);
+  const at = ctx.at === 'theme' ? 'appearance' : ctx.at;
+  if (at && at !== 'notifications') setTimeout(() => { const el = document.getElementById(`set-${at}`); if (el) el.scrollIntoView({ block: 'start' }); }, 400);
   return h('div', { class: 'st-page' }, [
     h('nav', { class: 'st-nav', 'aria-label': 'Settings' }, parts.map((p) => h('button', { type: 'button', onclick: () => jump(p.id) }, withIcon(TAB_ICONS.settings[p.id], p.label)))),
     h('div', { class: 'st-parts' }, parts.map((p) => p.el))

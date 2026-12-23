@@ -5,6 +5,7 @@
  *   #/admin/setup/domain[/<domain>]  a sending domain, step by step
  *   #/admin/setup/resend/<letter>    a Resend account
  *   #/admin/setup/systeme[/<id>]     a Systeme.io sub-account
+ *   #/admin/setup/google             MKC Core's app at Google, for Google Calendar
  *
  * Each step shows done or not from what the server finds in Resend, the
  * domain's DNS and Vercel's settings (lib/setup.js), so leaving and coming
@@ -27,6 +28,7 @@ export async function viewSetup(body, seq, x, kind, id) {
   if (kind === 'domain') return domainPage(body, seq, x, d, id ? decodeURIComponent(id) : '');
   if (kind === 'resend') return resendPage(body, x, d, id);
   if (kind === 'systeme') return systemePage(body, x, d, id);
+  if (kind === 'google') return googlePage(body, x, d);
   fill(body, home(x, d));
 }
 
@@ -50,7 +52,7 @@ function stepList(x, steps) {
     const state = s.done ? 'done' : n === now || s.open ? 'now' : 'later';
     const head = [h('span', { class: 'su-n', 'aria-hidden': 'true' }, s.done ? x.icon('done', 22) : String(n + 1)), h('span', { class: 'su-t' }, [h('b', {}, s.title), s.said ? h('span', { class: 'su-said' }, s.said) : null]), h('span', { class: 'sr-only' }, state === 'done' ? 'Done' : state === 'now' ? 'Do this now' : 'Later')];
     if (state === 'done') return h('li', { class: 'su-step su-done' }, s.body ? h('details', { open: s.keepOpen || null }, [h('summary', { class: 'su-head' }, head), h('div', { class: 'su-body' }, s.body)]) : h('div', { class: 'su-head' }, head));
-    return h('li', { class: `su-step su-${state}`, 'aria-current': state === 'now' ? 'step' : null }, [h('div', { class: 'su-head' }, head), state === 'now' ? h('div', { class: 'su-body' }, s.body) : null]);
+    return h('li', { class: `su-step su-${state}`, 'aria-current': n === now ? 'step' : null }, [h('div', { class: 'su-head' }, head), state === 'now' ? h('div', { class: 'su-body' }, s.body) : null]);
   }));
 }
 const back = (x) => x.h('a', { class: 'su-back', href: root }, [x.icon('prev', 16), 'Set Up']);
@@ -58,6 +60,15 @@ const back = (x) => x.h('a', { class: 'su-back', href: root }, [x.icon('prev', 1
 /** The part every key shares: put it in Vercel, then redeploy. */
 function vercelSteps(x, variable) {
   const { h } = x;
+  if (Array.isArray(variable)) return [
+    h('ol', { class: 'su-how' }, [
+      h('li', {}, ['In Vercel, open Environment Variables for mkc-core and choose Add. ', out(x, `${VERCEL}/settings/environment-variables`, 'Open Vercel')]),
+      ...variable.map(([name, what]) => h('li', {}, [`Add one named exactly this, with ${what} as its value:`, copyBox(x, name, 'the name')])),
+      h('li', {}, 'For both, tick Sensitive, keep Production ticked, and save.'),
+      h('li', {}, ['Then in Deployments, open the ⋯ on the top one and choose Redeploy. They work after that, about two minutes. ', out(x, `${VERCEL}/deployments`, 'Open Deployments')])
+    ]),
+    h('p', { class: 'hint' }, 'Paste the secret only in Vercel. MKC Core shows whether it’s set, never the secret.')
+  ];
   return [
     h('ol', { class: 'su-how' }, [
       h('li', {}, ['In Vercel, open Environment Variables for mkc-core and choose Add. ', out(x, `${VERCEL}/settings/environment-variables`, 'Open Vercel')]),
@@ -89,6 +100,7 @@ function home(x, d) {
       card('mail', 'A Domain', 'So a brand’s email comes from its own address.', `${root}/domain`),
       card('key', 'A Resend Account', d.next ? `The next one is account ${d.next.letter}. Each free account holds ${d.free} domains.` : 'All 26 letters are used.', d.next ? `${root}/resend/${d.next.letter}` : '#/admin/keys'),
       card('spark', 'A Systeme.io Account', 'A new sub-account, and which brands’ contacts go to it.', `${root}/systeme`),
+      d.google ? card('calendar', 'Google Calendar', d.google.ready ? 'Set up. Each super admin connects their own in Settings.' : 'Once for MKC Core, so your calendars and My Work stay in step.', `${root}/google`) : null,
       card('link', 'A Website Form', 'A key so a site’s form sends its leads here.', '#/admin/core'),
       card('phone', 'A Phone Line', 'Which Quo lines come in, and who sees each.', '#/inbox/lines'),
       card('orgs', 'An Organization or Brand', 'Its name, logo and portal look.', '#/admin/orgs')
@@ -246,4 +258,36 @@ function systemePage(body, x, d, id) {
     ]),
     row && row.custom ? h('div', { class: 'su-go' }, h('button', { class: 'btn btn-link', type: 'button', onclick: () => x.modal({ title: `Take ${row.name} off?`, sub: 'Its brands’ contacts go back to where they went before. Nothing changes in Systeme.io, and its key stays in Vercel until you remove it there.', body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: async () => { await x.api('/api/setup', { method: 'POST', body: { op: 'systeme-delete', id: row.id } }); location.hash = root; } }) }, 'Take It Off')) : null
   ]));
+}
+
+/* ---------- Google Calendar ---------- */
+
+/** MKC Core's own app at Google, made once. Nothing can be read back from Google before the first person connects, so the steps before Vercel show done together. */
+function googlePage(body, x, d) {
+  const { h, fill } = x;
+  const g = d.google, done = g.ready, console_ = 'https://console.cloud.google.com';
+  const list = (items) => h('ol', { class: 'su-how' }, items.map((i) => h('li', {}, i)));
+  const steps = [
+    { title: 'Make a project at Google', done, open: true, body: [h('p', {}, ['Sign in with the Google account that owns your calendars, name the project ', h('b', {}, 'MKC Core'), ', and create it. It’s free.']), h('div', { class: 'su-go' }, out(x, `${console_}/projectcreate`, 'Open Google Cloud'))] },
+    { title: 'Turn on the Calendar API', done, open: true, body: [h('p', {}, 'Check that MKC Core is the project at the top of the page, then choose Enable.'), h('div', { class: 'su-go' }, out(x, `${console_}/apis/library/calendar-json.googleapis.com`, 'Open the Calendar API'))] },
+    { title: 'Say what the app is', done, open: true, body: [
+      list([
+        ['Choose Get started, and name the app:', copyBox(x, 'MKC Core', 'the app’s name')],
+        ['Pick your own email for support and contact, and ', h('b', {}, 'External'), ' for the audience.'],
+        ['On Branding, fill in the home page:', copyBox(x, g.site, 'the home page')],
+        ['Then the privacy policy:', copyBox(x, `${g.site}/privacy.html`, 'the privacy policy address')],
+        ['And under Authorized domains, unless it’s there already:', copyBox(x, g.site.replace(/^https:\/\/(?:[^.]+\.)?([^.]+\.[^.]+)$/, '$1'), 'the domain')]
+      ]), h('div', { class: 'su-go' }, out(x, `${console_}/auth/branding`, 'Open Branding'))] },
+    { title: 'Publish it', done, open: true, body: [h('p', {}, ['On Audience, choose ', h('b', {}, 'Publish app'), ' and confirm, so it says In production. Left in Testing, Google ends the connection every seven days.']), h('p', { class: 'su-tip' }, 'If the button is grey, something on Branding is still empty. You don’t need to send it for verification: that’s for apps strangers use.'), h('div', { class: 'su-go' }, out(x, `${console_}/auth/audience`, 'Open Audience'))] },
+    { title: 'Make its sign-in', done, open: true, body: [
+      list([
+        ['Choose Create client, then ', h('b', {}, 'Web application'), ', and name it MKC Core.'],
+        ['Under Authorized redirect URIs, add this one exactly:', copyBox(x, g.callback, 'the redirect address')],
+        'Choose Create. Google shows a Client ID and a Client secret: keep that window open for the next step.'
+      ]), h('div', { class: 'su-go' }, out(x, `${console_}/auth/clients`, 'Open Clients'))] },
+    { title: 'Put both in Vercel', done, open: true, said: done ? 'Both are set' : '', body: [...vercelSteps(x, [['GOOGLE_CLIENT_ID', 'the Client ID'], ['GOOGLE_CLIENT_SECRET', 'the Client secret']]), h('div', { class: 'su-go' }, h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => x.renderApp() }, 'Check Again'))] },
+    { title: 'Connect your calendar', done: false, body: [h('p', {}, 'Each super admin connects their own, and chooses which calendars take part.'), h('div', { class: 'su-go' }, h('a', { class: 'btn btn-primary', href: '#/profile/settings/calendars' }, 'Open Calendars'))] }
+  ];
+  fill(body, h('div', { class: 'su', 'data-tour': 'setup-google' }, [back(x), h('div', { class: 'su-title' }, [h('h2', {}, 'Google Calendar'), h('span', { class: `su-chip ${done ? 'ok' : ''}` }, done ? 'Set up' : 'Not set up yet')]),
+    h('p', { class: 'sub' }, 'Once for the whole of MKC Core, about ten minutes. Easiest on a computer.'), stepList(x, steps)]));
 }

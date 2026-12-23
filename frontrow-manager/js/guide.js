@@ -171,8 +171,18 @@ export const GUIDE_STEPS = [
     body: 'Leads, Contacts, Accounts and CRM tasks are the CRM’s own records, so the CRM and MKC Core always agree. Search a list (press / to jump to the search box), filter by status, by who it’s assigned to or by when its next action is due (the overdue count shows those at a click, and Clear filters starts over), click a column’s heading to sort by it, save the filters and sort you use most as a named view under Views, change a record’s status, priority and next action or due date right in the list or tick several to change them together, and click a record to open it in a panel beside the list for its details, activity and related records, so you keep your place (Escape, × or a click on the page beside it closes it; the arrows by × open it as a window). Every list also opens as a board, with a column for each status: use List and Board above the list, and drag a card to change its status. Changes save in MKC Core first and reach the CRM moments later.'
   },
   {
+    id: 'mywork-events', deck: 'admin', min: 3, route: '#/work/t/calendar', since: '2026-12-23', covers: ['mywork-events', 'mywork-new-event'],
+    title: 'Events in My Work',
+    body: 'My Work → Calendar shows your events beside what’s due, a month at a time. Tap an event for its place, guests, notes and a Join button; Edit changes it, and on a computer you can drag it to another day. New Event adds one: a time or all day, where or a link, when to remind you, and which space sees it. Everyone’s shows the rest of what your spaces hold. If your Google Calendar is connected, what you save here is on it at once. Guests are only emailed when you tick the box.'
+  },
+  {
+    id: 'mywork-schedule', deck: 'admin', min: 3, route: '#/work', since: '2026-12-23', covers: ['mywork-schedule'],
+    title: 'Today’s schedule',
+    body: 'Today starts with what’s on: each event with its time and place, a Join button for calls, and a line for tomorrow. What’s over fades, and what’s on now says Now. Tap one for its guests and notes. It shows once you have an event, or your Google Calendar is connected.'
+  },
+  {
     id: 'mywork-calendar', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['mywork-calendar'],
-    title: 'My Work in your calendar',
+    title: 'My Work in any calendar app',
     body: 'Calendar link at the top of My Work makes a private link for Google, Apple or Outlook Calendar: your open items with a due date, each on its day and linking back here. It’s shown once; make a new one any time and the old one stops, or stop it. Anyone with the link can see those titles, so keep it to yourself.'
   },
   {
@@ -359,6 +369,16 @@ export const GUIDE_STEPS = [
     id: 'admin-setup', deck: 'settings', min: 4, route: '#/admin/setup', since: '2026-12-23', covers: ['settings:setup', 'admin-setup'],
     title: 'Set Up: add a domain or an account, step by step',
     body: 'Set Up walks you through a new sending domain, a Resend account or a Systeme.io sub-account, one step at a time. For a domain, MKC Core adds it to the Resend account with the most room, gives you each DNS record to copy, looks for them in the domain’s own DNS, and marks each one found. Then you choose who clients see and send yourself a test. Keys are pasted in Vercel, never here; the page tells you the exact name and checks that the key works. Stop whenever you like: Not Finished lists what’s left, and each page picks up where things stand.'
+  },
+  {
+    id: 'google-calendar', deck: 'settings', min: 4, route: '#/profile/settings/calendars', since: '2026-12-23', covers: ['settings-calendars', 'settings-routes'],
+    title: 'Google Calendar and MKC Core, in step',
+    body: 'My Profile → Settings → Calendars connects your Google Calendar. MKC Core makes a first guess from each calendar’s name; tap one to choose how it works (both ways, into Core only, or off) and who sees its events. Where New Things Go says which calendar gets personal, client and other events. Nothing moves until you press Start. After that the two are compared every five minutes: a change in one shows in the other, an event deleted in Google is cancelled here, and your tasks with a time show in Google as free. If both changed, MKC Core’s version stays. Someone else’s meeting is only changed in Google.'
+  },
+  {
+    id: 'setup-google', deck: 'settings', min: 4, route: '#/admin/setup/google', since: '2026-12-23', covers: ['setup-google'],
+    title: 'Set up Google Calendar, once',
+    body: 'Before anyone can connect, MKC Core needs its own app at Google: Admin Console → Set Up → Google Calendar walks you through it in about ten minutes, with each page to open and each value to copy. The two keys Google gives you go in Vercel, never here. Publish the app, or Google ends every connection after seven days.'
   },
   {
     id: 'brand-senders', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-23', covers: ['keys-brands'],
