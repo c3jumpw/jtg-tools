@@ -1,7 +1,6 @@
 import { brandReport, saveBrand, deleteBrand } from './brand-mail.js';
 import { select, insert, patch, remove, json, clean } from './core.js';
-import { SYSTEME_ACCOUNTS, systemeKey } from './systeme.js';
-import { BRANDS, systemeAccountOf } from './forms-catalog.js';
+import { SYSTEME_ACCOUNTS, systemeKey, allSystemeAccounts, brandsFor } from './systeme.js';
 import { configuredKeys, sendersReport, saveSender, deleteSender, matchSender, whoSends } from './senders.js';
 
 /* MKC Core — Keys & Domains (MK, Dec 17, 2026: "a key for reference … near the
@@ -76,10 +75,10 @@ export function settingsReport(env = process.env) {
 }
 
 /** The Systeme.io sub-accounts: key set or not, and the brands each takes. */
-export function systemeReport(env = process.env) {
-  return Object.entries(SYSTEME_ACCOUNTS).map(([id, a]) => ({
-    id, name: a.name, variable: a.vars.find((v) => isSet(env, v)) || a.vars[0], set: Boolean(systemeKey(id, env)),
-    brands: Object.values(BRANDS).filter((b) => systemeAccountOf(b) === id).map((b) => `${b.code} (${b.name})`)
+export function systemeReport(env = process.env, all = SYSTEME_ACCOUNTS) {
+  return Object.entries(all).map(([id, a]) => ({
+    id, name: a.name, variable: a.vars.find((v) => isSet(env, v)) || a.vars[0], set: Boolean(systemeKey(id, env, all)),
+    brands: brandsFor(id, all).map((b) => `${b.code} (${b.name})`)
   }));
 }
 
@@ -89,7 +88,7 @@ function requireSuper(session) {
 
 export async function keysPage(session, env = process.env, db = DB, fetchImpl = fetch) {
   requireSuper(session);
-  return { settings: settingsReport(env), senders: await sendersReport(env, db, fetchImpl), brands: await brandReport(env, db, fetchImpl), systeme: systemeReport(env), resendKeys: configuredKeys(env).map((k) => k.account) };
+  return { settings: settingsReport(env), senders: await sendersReport(env, db, fetchImpl), brands: await brandReport(env, db, fetchImpl), systeme: systemeReport(env, await allSystemeAccounts(db)), resendKeys: configuredKeys(env).map((k) => k.account) };
 }
 
 export async function keysAction(session, b, env = process.env, db = DB, fetchImpl = fetch) {

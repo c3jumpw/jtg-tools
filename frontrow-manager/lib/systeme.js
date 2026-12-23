@@ -13,14 +13,32 @@
  * 401/403 is "wrong or missing key" and is never retried. Best effort:
  * runSysteme() returns a result and never throws. */
 
+import { BRANDS, systemeAccountOf } from './forms-catalog.js';
+
 export const SYSTEME_ACCOUNTS = {
   JTG: { name: 'Jump Tech Group', vars: ['SYSTEME_API_KEY_JTG', 'SYSTEME_API_KEY'] },
   UNYWEBS: { name: 'Unywebs', vars: ['SYSTEME_API_KEY_UNYWEBS'] },
   MAMBAYCO: { name: 'Mambay Co', vars: ['SYSTEME_API_KEY_MAMBAYCO'] }
 };
+/** The three above and the ones added on Admin Console → Set Up (core.systeme_accounts, sql/041). */
+export async function allSystemeAccounts(db) {
+  let rows = [];
+  try { rows = await db.select('core', 'systeme_accounts', 'select=id,name,brands,notes&order=name.asc') || []; } catch { rows = []; }
+  return { ...SYSTEME_ACCOUNTS, ...Object.fromEntries(rows.filter((r) => !SYSTEME_ACCOUNTS[r.id]).map((r) => [r.id, { name: r.name, vars: [`SYSTEME_API_KEY_${r.id}`], brands: r.brands || [], notes: r.notes || '', custom: true }])) };
+}
+const keyOf = (brand) => Object.keys(BRANDS).find((k) => BRANDS[k] === brand || BRANDS[k].code === brand.code);
+/** Which sub-account a brand's contacts go to: an added one that names it, else the catalog's. */
+export function accountForBrand(brand, all = SYSTEME_ACCOUNTS) {
+  const k = keyOf(brand);
+  const hit = Object.entries(all).find(([, a]) => a.custom && (a.brands || []).includes(k));
+  return hit ? hit[0] : systemeAccountOf(brand);
+}
+/** The brands that go to a sub-account, as "F5 (The Fortune 5 Agency)". */
+export const brandsFor = (id, all = SYSTEME_ACCOUNTS) => Object.values(BRANDS).filter((b) => accountForBrand(b, all) === id).map((b) => ({ key: keyOf(b), name: b.name, code: b.code }));
+
 /** The key for a sub-account, or '' when it isn't set. */
-export function systemeKey(account = 'JTG', env = process.env) {
-  const a = SYSTEME_ACCOUNTS[account] || SYSTEME_ACCOUNTS.JTG;
+export function systemeKey(account = 'JTG', env = process.env, all = SYSTEME_ACCOUNTS) {
+  const a = all[account] || SYSTEME_ACCOUNTS.JTG;
   for (const v of a.vars) { const k = String(env[v] || '').trim(); if (k) return k; }
   return '';
 }
@@ -103,10 +121,10 @@ function fieldList(p, lastAction, existing) {
 }
 
 /** { person: { email, firstName, lastName, phone, company, website }, tag, lastAction } → { ok, contactId?, created?, tag?, error? } */
-export async function runSysteme(input, { env = process.env, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), account = 'JTG' } = {}) {
-  const sub = SYSTEME_ACCOUNTS[account] ? account : 'JTG';
-  const key = systemeKey(sub, env);
-  if (!key) return { ok: false, error: `${SYSTEME_ACCOUNTS[sub].vars[0]} (the ${SYSTEME_ACCOUNTS[sub].name} sub-account’s key) is not set in MKC Core.` };
+export async function runSysteme(input, { env = process.env, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), account = 'JTG', all = SYSTEME_ACCOUNTS } = {}) {
+  const sub = all[account] ? account : 'JTG';
+  const key = systemeKey(sub, env, all);
+  if (!key) return { ok: false, error: `${all[sub].vars[0]} (the ${all[sub].name} sub-account’s key) is not set in MKC Core.` };
   const email = String(input.person.email || '').trim().toLowerCase();
   if (!email) return { ok: false, error: 'No email address, so nothing to add to Systeme.io.' };
   const call = caller(key, fetchImpl, wait);
@@ -133,9 +151,9 @@ export async function runSysteme(input, { env = process.env, fetchImpl = fetch, 
     if (!(contact.tags || []).some((t) => String(t.id) === String(tag.id))) {
       try { await call('POST', `/contacts/${contact.id}/tags`, { tagId: tag.id }); } catch (e) { if (!e || e.status !== 422) throw e; }
     }
-    return { ok: true, account: SYSTEME_ACCOUNTS[sub].name, contactId: contact.id, created, tag: tag.name, lastAction: fieldError ? `not written: ${fieldError}` : 'written' };
+    return { ok: true, account: all[sub].name, contactId: contact.id, created, tag: tag.name, lastAction: fieldError ? `not written: ${fieldError}` : 'written' };
   } catch (e) {
-    const hint = e && (e.status === 401 || e.status === 403) ? ` Check ${SYSTEME_ACCOUNTS[sub].vars[0]} is a key made inside the ${SYSTEME_ACCOUNTS[sub].name} sub-account.` : '';
+    const hint = e && (e.status === 401 || e.status === 403) ? ` Check ${all[sub].vars[0]} is a key made inside the ${all[sub].name} sub-account.` : '';
     return { ok: false, error: `${(e && e.message) || 'Systeme.io request failed'}${hint}` };
   }
 }

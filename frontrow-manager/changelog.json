@@ -1730,6 +1730,18 @@
       "announce": false,
       "title": "Icons on tabs, menus and section titles",
       "summary": "Tabs, the Work side panel, Settings and the parts of a task now have an icon in front of their name, so you can find them faster."
+    },
+    {
+      "id": "admin-setup",
+      "date": "2026-12-23",
+      "version": "3.77",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Set Up: add a domain or an account, step by step",
+      "summary": "Admin Console has a new Set Up tab. It walks you through adding a sending domain, a Resend account or a Systeme.io sub-account, and checks each step for you.",
+      "details": ["For a domain, Core gives you each DNS record to copy, then looks for it and marks it found.", "You choose who clients see, and send yourself a test.", "Keys are pasted in Vercel, never in Core. Set Up shows the exact name to use and checks that the key works.", "A new Systeme.io sub-account can take the brands you tick, so their contacts go there.", "Not Finished lists anything still waiting on a step."]
     }
   ]
 }

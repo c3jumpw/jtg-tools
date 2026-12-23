@@ -584,6 +584,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     if (href.startsWith('https://api.resend.com/')) {
       // Listing an account's domains (lib/senders.js): the test's resend() answers, else none.
       if ((init.method || 'GET') === 'GET') return resend ? resend(init, href) : new Response('{"data":[]}', { status: 200 });
+      // Adding or checking a domain (lib/setup.js) isn't an email.
+      if (href.startsWith('https://api.resend.com/domains')) return resend ? resend(init, href) : new Response('{}', { status: 404 });
       sent.emails.push(JSON.parse(init.body));
       (sent.emailKeys = sent.emailKeys || []).push(String((init.headers || {}).Authorization || '').replace(/^Bearer /, ''));
       return resend ? resend(init, href) : new Response('{"id":"x"}', { status: 200 });

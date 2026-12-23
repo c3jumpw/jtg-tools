@@ -356,6 +356,11 @@ export const GUIDE_STEPS = [
     body: 'How MKC Core’s and Frontrow’s apps, database and outside services connect. Below the map: the database, with how it’s protected, the scheduled jobs and every table and what it holds. Download it as HTML or save it as a PDF; copy the update prompt to have an AI refresh it from the code.'
   },
   {
+    id: 'admin-setup', deck: 'settings', min: 4, route: '#/admin/setup', since: '2026-12-23', covers: ['settings:setup', 'admin-setup'],
+    title: 'Set Up: add a domain or an account, step by step',
+    body: 'Set Up walks you through a new sending domain, a Resend account or a Systeme.io sub-account, one step at a time. For a domain, MKC Core adds it to the Resend account with the most room, gives you each DNS record to copy, looks for them in the domain’s own DNS, and marks each one found. Then you choose who clients see and send yourself a test. Keys are pasted in Vercel, never here; the page tells you the exact name and checks that the key works. Stop whenever you like: Not Finished lists what’s left, and each page picks up where things stand.'
+  },
+  {
     id: 'brand-senders', deck: 'settings', min: 4, route: '#/admin/keys', since: '2026-12-23', covers: ['keys-brands'],
     title: 'Who clients hear from, brand by brand',
     body: 'Keys and Domains starts with each brand’s own sender: the name and address clients see, and where their replies go. While a brand has no inbox, replies go to whoever sent or approved the email. Message picks the sender from the record’s brand, and so do the assistants. Can It Send? says whether one of MKC’s Resend accounts sends for that domain, and what’s missing if not; a brand that can’t send never goes out from another brand’s address. Marketing email also needs the brand’s mailing address, a recorded yes from the person, and carries an unsubscribe link.'

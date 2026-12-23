@@ -11,6 +11,7 @@ import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
 import { titleCase } from './text.js';
 import { icon, withIcon, TAB_ICONS } from './icons.js';
+import { viewSetup } from './setup.js';
 import { viewSales, SALES_KEYS, viewAccountRecord } from './sales.js';
 import { viewPerson, avatar } from './people.js';
 import { applyTheme, applyTimeZone, applyClock } from './look.js';
@@ -598,7 +599,7 @@ function renderApp() {
     add: () => viewAdd(main, seq, current.a),
     dashboard: () => viewDashboard(main, seq),
     changelog: () => viewChangelog(main, seq),
-    admin: () => viewAdmin(main, seq, current.a || 'roles'),
+    admin: () => viewAdmin(main, seq, current.a || 'roles', current.b, current.c),
     guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
     inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
@@ -2639,7 +2640,7 @@ function viewGuide(main, seq, deckId) {
 
 /* ---------- Admin Console (super admins) ---------- */
 
-async function viewAdmin(main, seq, section) {
+async function viewAdmin(main, seq, section, kind = '', id = '') {
   if (!isSuper()) { location.hash = '#/dashboard'; return; }
   document.title = 'Admin Console · MKC Core';
   const sections = [
@@ -2649,6 +2650,7 @@ async function viewAdmin(main, seq, section) {
     { id: 'ai', label: 'AI drafting' },
     { id: 'orgs', label: 'Organizations' },
     { id: 'core', label: 'MKC Core' },
+    { id: 'setup', label: 'Set up' },
     { id: 'map', label: 'System map' },
     { id: 'keys', label: 'Keys and domains' }
   ];
@@ -2667,6 +2669,7 @@ async function viewAdmin(main, seq, section) {
   if (section === 'notify') return settingsNotify(body, seq);
   if (section === 'orgs') return settingsOrgs(body, seq);
   if (section === 'core') return settingsCore(body, seq);
+  if (section === 'setup') return viewSetup(body, seq, WORK_KIT, kind, id);
   if (section === 'keys') return settingsKeys(body, seq);
   return settingsMap(body, seq);
 }
@@ -2789,7 +2792,7 @@ async function settingsKeys(body, seq) {
         ]) : null,
         d.senders.unmatched.length ? h('p', { class: 'wk-warn' }, ['Sending addresses no account covers yet: ', d.senders.unmatched.map((u) => `${u.name} (${u.email})`).join(', '), '.']) : null,
         h('div', { class: 'keys-test' }, [field('Test a sending address', tester), testBtn]), testOut,
-        h('details', { class: 'keys-how' }, [h('summary', {}, 'Adding a domain or an account'), h('ol', {}, [
+        h('details', { class: 'keys-how' }, [h('summary', {}, 'Adding a domain or an account'), h('p', {}, [h('a', { href: '#/admin/setup' }, 'Set Up'), ' walks you through it and checks each step. By hand:']), h('ol', {}, [
           h('li', {}, 'Verify the domain in a Resend account (Resend → Domains).'),
           h('li', {}, 'Here: Edit that account and add the domain, or Add an Account for a new one (the next letter).'),
           h('li', {}, 'New account: make a key in it (Full access lets MKC Core check its domains), then in Vercel → mkc-core → Settings → Environment Variables add RESEND_API_KEY_<letter>, mark it Sensitive, Production, and redeploy.'),
