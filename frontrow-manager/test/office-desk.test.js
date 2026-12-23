@@ -234,6 +234,19 @@ test('needs: open questions and approvals, then items still marked waiting on MK
   assert.deepEqual(ask.bullets, ['Expires Fri Dec 18']);
   assert.equal(ask.url, `https://manager.test/#/work/p/${PR.cos}/${IT.home}`);
   assert.equal(body.items.find((i) => i.id === IT.req).kind, 'waiting');
+  assert.ok(body.items.every((i) => Array.isArray(i.options)), 'every item says its choices, or none');
+});
+
+test('needs: a question brings its choices to tap, at most 6, and the feed says them too', async () => {
+  const w = feedWorld();
+  const row = w.db['core.work_comments'].find((c) => c.id === C.ask);
+  row.options = ['Renew it', ' Let it lapse ', '', 'c', 'd', 'e', 'f', 'g'];
+  H = await office();
+  const { body } = await post({ op: 'needs' });
+  assert.deepEqual(body.items.find((i) => i.id === C.ask).options, ['Renew it', 'Let it lapse', 'c', 'd', 'e', 'f']);
+  assert.deepEqual(body.items.find((i) => i.id === C.appr).options, []);
+  const item = (await post({ op: 'task', id: IT.home })).body.item;
+  assert.equal(item.feed.find((c) => c.id === C.ask).options[0], 'Renew it');
 });
 
 test('task: the activity feed, newest first, with each answer folded into its question', async () => {
