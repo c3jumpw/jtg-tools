@@ -21,6 +21,9 @@
     },
     "api/space-import.js": {
       "maxDuration": 300
+    },
+    "api/google.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

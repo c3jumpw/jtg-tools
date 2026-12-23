@@ -44,12 +44,17 @@ export function movedDue(item, key) {
 const MONTH = new Map();
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/** The month a calendar is on: { y, m }. */
+export const shownMonth = (scope) => MONTH.get(scope) || { y: new Date().getFullYear(), m: new Date().getMonth() };
+
 /** A month calendar. opts: scope (which calendar), items, chip(item) → element, onMove(item, dayKey or null to clear)
- *  when dragging is allowed, redraw() to draw it again after the month changes, and undated: true to show a No due date tray. */
+ *  when dragging is allowed, redraw() to draw it again after the month changes, and undated: true to show a No due date tray.
+ *  Also: canMove(item) when only some can be dragged, tally(items shown) → the words beside the month, onDay(dayKey) for a
+ *  + on each day, extra: more for its top line, foldPast: true to fold days gone by this month on a phone. */
 export function monthCalendar(x, opts) {
   const { h } = x;
   const now = new Date();
-  const at = MONTH.get(opts.scope) || { y: now.getFullYear(), m: now.getMonth() };
+  const at = shownMonth(opts.scope);
   const go = (y, m) => { const d = new Date(y, m, 1); MONTH.set(opts.scope, { y: d.getFullYear(), m: d.getMonth() }); opts.redraw(); };
   const today = dayKey(now);
   const byDay = new Map();
@@ -63,7 +68,7 @@ export function monthCalendar(x, opts) {
   const find = (id) => opts.items.find((i) => i.id === id);
   const card = (i) => {
     const el = opts.chip(i);
-    if (drag) {
+    if (drag && (!opts.canMove || opts.canMove(i))) {
       el.setAttribute('draggable', 'true');
       el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-work-item', i.id); e.dataTransfer.effectAllowed = 'move'; });
     }
@@ -84,25 +89,29 @@ export function monthCalendar(x, opts) {
   const title = new Date(at.y, at.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const weeks = monthWeeks(at.y, at.m);
   const shownKeys = new Set(weeks.flat().map((c) => c.key));
-  const inView = opts.items.filter((i) => shownKeys.has(dayKey(i.due_at))).length;
+  const inView = opts.items.filter((i) => shownKeys.has(dayKey(i.due_at)));
+  const thisMonth = at.y === now.getFullYear() && at.m === now.getMonth();
+  const past = opts.foldPast && thisMonth ? inView.filter((i) => dayKey(i.due_at) < today && Number(dayKey(i.due_at).slice(5, 7)) === at.m + 1).length : 0;
   const undated = opts.undated ? opts.items.filter((i) => !i.due_at) : [];
-  return h('div', { class: 'cal' }, [
+  const root = h('div', { class: `cal${past ? ' cal-folded' : ''}` }, [
     h('div', { class: 'cal-head' }, [
       h('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': 'Previous month', onclick: () => go(at.y, at.m - 1) }, '‹'),
-      h('h3', { 'aria-live': 'polite' }, [title, ' ', h('span', { class: 'muted' }, `${inView} due`)]),
+      h('h3', { 'aria-live': 'polite' }, [title, ' ', h('span', { class: 'muted' }, opts.tally ? opts.tally(inView) : `${inView.length} due`)]),
       h('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': 'Next month', onclick: () => go(at.y, at.m + 1) }, '›'),
-      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => go(now.getFullYear(), now.getMonth()) }, 'Today')
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => go(now.getFullYear(), now.getMonth()) }, 'Today'),
+      ...(opts.extra || [])
     ]),
+    past ? h('button', { type: 'button', class: 'btn btn-link cal-unfold', onclick: () => root.classList.remove('cal-folded') }, 'Show earlier this month') : null,
     h('div', { class: 'cal-wrap' }, h('table', { class: 'cal-grid' }, [
       h('thead', {}, h('tr', {}, WEEKDAYS.map((_, n) => h('th', { scope: 'col' }, WEEKDAYS[(n + WEEK_START) % 7])))),
       h('tbody', {}, weeks.map((w) => h('tr', {}, w.map((c) => {
         const list = byDay.get(c.key) || [];
         const label = new Date(`${c.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
         const td = h('td', {
-          class: `cal-day${c.inMonth ? '' : ' cal-out'}${c.key === today ? ' cal-today' : ''}${list.length ? '' : ' cal-empty'}`,
-          'aria-label': `${label}, ${list.length} due`
+          class: `cal-day${c.inMonth ? '' : ' cal-out'}${c.key === today ? ' cal-today' : ''}${c.key < today ? ' cal-past' : ''}${list.length ? '' : ' cal-empty'}`,
+          'aria-label': `${label}, ${opts.tally ? opts.tally(list) : `${list.length} due`}`
         }, [
-          h('div', { class: 'cal-num' }, [h('span', { class: 'cal-wd' }, `${WEEKDAYS[new Date(`${c.key}T12:00:00`).getDay()]} `), String(c.day)]),
+          h('div', { class: 'cal-num' }, [h('span', { class: 'cal-wd' }, `${WEEKDAYS[new Date(`${c.key}T12:00:00`).getDay()]} `), String(c.day), opts.onDay ? h('button', { type: 'button', class: 'cal-add', 'aria-label': `New event on ${label}`, onclick: () => opts.onDay(c.key) }, '+') : null]),
           ...list.map(card)
         ]);
         dropOn(td, c.key);
@@ -115,4 +124,5 @@ export function monthCalendar(x, opts) {
       drag ? h('p', { class: 'muted cal-hint' }, 'Drag an item onto a day to give it that due date, or back here to clear it.') : null
     ])) : null
   ]);
+  return root;
 }

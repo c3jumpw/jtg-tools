@@ -592,7 +592,7 @@ function renderApp() {
     edit: () => viewComposer(main, seq, { updateId: current.a }),
     prompts: () => viewPrompts(main, seq, current.a),
     team: () => (current.a ? viewPerson(main, seq, PEOPLE_KIT, current.a, current.b) : viewTeam(main, seq)),
-    profile: () => viewPerson(main, seq, PEOPLE_KIT, null, current.a),
+    profile: () => viewPerson(main, seq, PEOPLE_KIT, null, current.a, current.b, current.c),
     accounts: () => viewAccounts(main, seq),
     requests: () => viewRequests(main, seq),
     orgs: () => viewOrgs(main, seq),
@@ -719,7 +719,7 @@ function pageHead(title, sub, actions, crumbs) {
 
 /* ---------- modal ---------- */
 
-function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-primary', onSubmit, cancel = true }) {
+function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-primary', onSubmit, cancel = true, cancelLabel = 'Cancel' }) {
   const prevFocus = document.activeElement;
   const errBox = h('div', { class: 'form-err', role: 'alert' });
   const submitBtn = h('button', { class: `btn ${submitClass}`, type: 'submit' }, submitLabel);
@@ -750,7 +750,7 @@ function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-prim
     errBox,
     h('div', { class: 'modal-actions' }, [
       // A dialog that only shows something has one button: cancel false.
-      cancel ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: close }, 'Cancel') : null,
+      cancel ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: close }, cancelLabel) : null,
       submitBtn
     ])
   ]);

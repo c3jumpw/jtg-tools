@@ -161,6 +161,11 @@ const SHOTS = {
     as: 'boss', hash: '#/admin/core',
     then: async (page) => { const el = page.locator('[data-tour="core-refused"]'); await el.waitFor(); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
   },
+  'mywork-events': { as: 'boss', hash: '#/work/t/calendar', settle: 400, then: async (page) => { await page.waitForSelector('.cal-today .ev-chip'); await page.evaluate(() => document.querySelector('.cal-today').scrollIntoView({ block: 'center' })); } },
+  'mywork-schedule': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('[data-tour="mywork-schedule"] .ev-row'); } },
+  'google-calendar': { as: 'boss', hash: '#/profile/settings/calendars', settle: 700, then: async (page) => { await page.waitForSelector('.gc-row'); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('set-calendars').scrollIntoView({ block: 'start' })); } },
+  // As it looks before the two keys are in Vercel.
+  'setup-google': { as: 'boss', hash: '#/dashboard', then: async (page) => { const was = process.env.GOOGLE_CLIENT_ID; process.env.GOOGLE_CLIENT_ID = ''; await page.evaluate(() => { location.hash = '#/admin/setup/google'; }); await page.waitForSelector('.su-steps'); process.env.GOOGLE_CLIENT_ID = was; } },
   'mywork-calendar': {
     as: 'boss', hash: '#/work',
     then: async (page) => {

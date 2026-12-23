@@ -14,6 +14,9 @@ const sales = readFileSync(`${ROOT}js/sales.js`, 'utf8');
 const inbox = readFileSync(`${ROOT}js/inbox.js`, 'utf8');
 const mywork = readFileSync(`${ROOT}js/mywork.js`, 'utf8');
 const people = readFileSync(`${ROOT}js/people.js`, 'utf8');
+const events = readFileSync(`${ROOT}js/events.js`, 'utf8');
+const myCalendars = readFileSync(`${ROOT}js/my-calendars.js`, 'utf8');
+const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -58,6 +61,9 @@ const need = [
   ...(app.includes("'data-tour': 'core-import'") ? ['core-import'] : []),
   ...(app.includes("'data-tour': 'keys-brands'") ? ['keys-brands', 'ask-email'] : []),
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
+  ...['mywork-events', 'mywork-new-event', 'mywork-schedule'].filter((n) => events.includes(`'data-tour': '${n}'`)),
+  ...['settings-calendars', 'settings-routes'].filter((n) => myCalendars.includes(`'data-tour': '${n}'`)),
+  ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
   ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);

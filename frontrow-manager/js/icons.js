@@ -57,6 +57,7 @@ const PATHS = {
   phone: 'M7.5 3h9v18h-9zM11 18h2',
   devices: 'M3 5h13v9H3zM6.5 18H12M9.5 14v4M17 9.5h4.5v10H17z',
   key: 'M8 11.5a4 4 0 1 0 0 8a4 4 0 0 0 0-8M11 12.8L20 4M16.5 7.4l2.6 2.6M13.8 10l2 2',
+  pin: 'M12 21c-4-4.8-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6.2-6 11zM12 7.8a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 0 0 0-4.4',
   map: 'M10 4.5h4v4h-4zM4 15.5h4v4H4zM16 15.5h4v4h-4zM12 8.5V12M6 15.5V12h12v3.5',
   shield: 'M12 3l7.5 2.8v5.4c0 4.6-3 7.9-7.5 9.8c-4.5-1.9-7.5-5.2-7.5-9.8V5.8zM8.8 12l2.3 2.3l4.2-4.6',
   test: 'M9.5 3.5h5M10.5 3.5v6L5 19.5h14L13.5 9.5v-6M7.6 15h8.8',
@@ -101,7 +102,7 @@ export const TAB_ICONS = {
   account: { crm: 'crm-tasks', updates: 'updates', portfolio: 'portfolio', people: 'contacts', staff: 'team', settings: 'settings' },
   portfolio: { review: 'checks', published: 'done', client: 'eye', sources: 'link' },
   profile: { overview: 'profile', settings: 'settings', details: 'edit', access: 'orgs', personal: 'heart', hr: 'lock' },
-  settings: { notifications: 'bell', appearance: 'colors', time: 'clock', start: 'home', app: 'phone', devices: 'devices' },
+  settings: { notifications: 'bell', calendars: 'calendar', appearance: 'colors', time: 'clock', start: 'home', app: 'phone', devices: 'devices' },
   admin: { roles: 'shield', demo: 'test', notify: 'bell', ai: 'spark', orgs: 'orgs', core: 'work', setup: 'plus', map: 'map', keys: 'key' },
   guides: { start: 'home', clients: 'clients', admin: 'admin', settings: 'settings' }
 };

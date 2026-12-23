@@ -1742,6 +1742,32 @@
       "title": "Set Up: add a domain or an account, step by step",
       "summary": "Admin Console has a new Set Up tab. It walks you through adding a sending domain, a Resend account or a Systeme.io sub-account, and checks each step for you.",
       "details": ["For a domain, Core gives you each DNS record to copy, then looks for it and marks it found.", "You choose who clients see, and send yourself a test.", "Keys are pasted in Vercel, never in Core. Set Up shows the exact name to use and checks that the key works.", "A new Systeme.io sub-account can take the brands you tick, so their contacts go there.", "Not Finished lists anything still waiting on a step."]
+    },
+    {
+      "id": "my-work-events",
+      "date": "2026-12-23",
+      "version": "3.78",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Events in My Work",
+      "summary": "My Work’s Calendar now shows events and trips beside what’s due, and you can add your own. Today starts with your schedule, with a Join button for calls.",
+      "details": ["Tap an event for its place, guests and notes. Edit changes it; on a computer you can also drag it to another day.", "New Event sets a time or all day, a place or link, a reminder, and which space sees it.", "Events your assistants record for you show here too.", "On a phone, the calendar opens at today. Show Earlier This Month brings back the days before."],
+      "slides": ["mywork-events", "mywork-schedule"]
+    },
+    {
+      "id": "google-calendar",
+      "date": "2026-12-23",
+      "version": "3.78",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Google Calendar, both ways",
+      "summary": "Super admins can connect their Google Calendar in Settings, under Calendars. A change in one place shows in the other within five minutes, and what you save in MKC Core is on Google at once.",
+      "details": ["It needs a one-time setup first: Admin Console, Set Up, Google Calendar.", "You choose which calendars take part, who sees each, and where new things go. Nothing moves until you press Start.", "Personal things go to your personal calendar, client ones to the CRM one, and the rest to your professional one, if your calendars are named that way.", "Your tasks with a time show in Google as free. Ones with only a day don’t go out, and CRM tasks aren’t included yet.", "An event deleted in Google is cancelled here, never deleted. If both sides changed, MKC Core’s version stays and Google’s is kept in the log.", "Guests are never emailed unless you tick the box on an event.", "Someone else’s meeting is only changed in Google."],
+      "slides": ["google-calendar", "setup-google"]
     }
   ]
 }

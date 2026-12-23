@@ -154,7 +154,11 @@ const UNIQUE = {
   'frontrow.portfolio_recaps': [['company_id', 'month']],
   'frontrow.portfolio_sources': [['company_id', 'repo', 'path']],
   'frontrow.portfolio_items': [['company_id', 'source', 'source_ref']],
-  'core.space_import_items': [['item_id']]
+  'core.space_import_items': [['item_id']],
+  'core.events': [['came_from', 'came_ref']],
+  'core.calendar_links': [['google_calendar', 'google_event'], ['event_id'], ['item_id']],
+  'core.calendars': [['account_id', 'google_id']],
+  'core.calendar_routes': [['person_id', 'kind', 'key']]
 };
 
 function splitTop(s) {
