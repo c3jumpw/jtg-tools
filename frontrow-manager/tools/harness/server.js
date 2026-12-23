@@ -7,6 +7,7 @@
  * Nothing here reaches Supabase, ClickUp, Resend or Gemini: the fake answers
  * every outside call. */
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
@@ -29,7 +30,24 @@ export async function start({ port = 0 } = {}) {
   };
   // ClickUp (Bring a space in): two invented spaces; one is already in Work.
   const clickup = fakeClickUp({ spaces: [{ id: '90000001', name: 'Studio Projects', folders: [] }, { id: '90000002', name: 'Events Team', folders: [] }] });
-  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup });
+  // Answers (sql/037), as the database gives them.
+  const STATE = { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' };
+  const rpc = {
+    'core.hub_mk': () => PEOPLE.boss.id,
+    'core.ask_answer': (a, db) => {
+      let q = db['core.work_comments'].find((c) => c.id === a.p_id);
+      if (!q) {
+        const i = db['core.work_items'].find((x) => x.id === a.p_id);
+        q = { id: crypto.randomUUID(), item_id: i.id, author_name: 'DESIGN (AI assistant)', body: i.title, headline: i.title, kind: 'question', bot: 'design', bullets: [], state: 'open', created_at: i.created_at };
+        db['core.work_comments'].push(q); i.tags = i.tags.filter((t) => t !== 'waiting-on-mk');
+      }
+      if (q.state !== 'open') return { ok: false, already: true, id: q.id, state: q.state };
+      Object.assign(q, { state: STATE[a.p_action], answer: a.p_answer || 'Approved', answered_by: a.p_name, answered_at: new Date().toISOString(), answer_source: a.p_source, acted_at: null });
+      return { ok: true, id: q.id, state: q.state, answer: q.answer };
+    },
+    'core.ask_reopen': (a, db) => { Object.assign(db['core.work_comments'].find((c) => c.id === a.p_id), { state: 'open', answer: null, answered_by: null, answered_at: null }); return { ok: true }; }
+  };
+  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc });
   // Storage for pictures in descriptions: links come back as this server's own addresses (below).
   const kept = new Map();
   const rest = backend.fetch;

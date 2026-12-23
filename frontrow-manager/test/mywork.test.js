@@ -99,12 +99,13 @@ test('the office panel adds the Work desk to ClickUp’s copy, so it stays right
 test('an office item carried onto the desk (sql/016) counts once, as the desk’s', async () => {
   const b = world();
   let { body } = await get(await work(), 'boss', 'today');
-  const before = { open: body.team.find((t) => t.code === 'COS').open, waiting: body.waiting.count };
+  const before = { open: body.team.find((t) => t.code === 'COS').open };
   b.db['core.work_items'].push({ id: I(30), project_id: PR.desk, parent_id: null, title: 'Chase · Morning brief', body: 'Carried over from ClickUp.', status: 'in progress', status_type: 'active', closed: false, priority: null, due_at: dayAt(-3), due_has_time: false, start_at: null, tags: ['waiting-on-mk'], fields: { office_bot: 'cos' }, recurrence: null, sort: 0, source: 'clickup', clickup_id: 'home1', archived: false, created_by: null, completed_at: null, created_at: dayAt(-3) });
   ({ body } = await get(await work(), 'boss', 'today'));
   assert.equal(body.team.find((t) => t.code === 'COS').open, before.open, 'the copy and the desk item are one item');
-  assert.equal(body.waiting.count, before.waiting, 'and it waits on MK once');
-  assert.equal(body.waiting.items.filter((i) => i.name === 'Chase · Morning brief').length, 1);
+  assert.deepEqual(body.asks, { count: 1, first: ['Chase · Morning brief'] }, 'and it waits on MK once');
+  ({ body } = await get(await work(), 'mgr', 'today'));
+  assert.equal(body.asks.count, 0, 'what waits on MK isn’t in anyone else’s count');
 });
 
 test('slugs for new spaces', () => {
@@ -128,13 +129,12 @@ test('today: the feed with due days and kinds, and for super admins the decision
   assert.deepEqual([crm.source, crm.clickup_id, crm.change], ['crm', 'crm1', 'due']);
   assert.equal(byTitle('Chase · Morning brief').source, 'office');
   assert.ok(!body.items.some((i) => i.title === 'Shipped last week'), 'closed items stay out');
-  assert.equal(body.waiting.count, 1);
-  assert.equal(body.waiting.items[0].name, 'Chase · Morning brief');
+  assert.deepEqual(body.asks, { count: 0, first: [] });
   assert.deepEqual(body.team.map((t) => [t.name, t.code, t.open, t.overdue, Boolean(t.last_run)]), [['Rowan', 'COS', 2, 1, true]]);
   assert.deepEqual(body.daily.map((d) => d.name), ['Morning brief · today']);
 
   const mgr = await get(api, 'mgr', 'today');
-  assert.equal(mgr.body.waiting, undefined, 'decisions and the team are for super admins');
+  assert.equal(mgr.body.team, undefined, 'the digital team is for super admins');
   assert.equal(mgr.body.team, undefined);
   assert.deepEqual(mgr.body.items.map((i) => i.title), ['Brief the designer']);
 });

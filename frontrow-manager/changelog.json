@@ -1635,6 +1635,18 @@
       "title": "Task descriptions you can read at a glance",
       "summary": "Descriptions in Work now show formatted text: headings, bold, bullets, numbers, checklists you can tick, tables, and links with short names. Tap one to edit it; it still saves when you click away. Paste a screenshot or add a picture, and tap it to see it large.",
       "details": ["Comments on an item show the same formatting.", "Pictures and PDFs are kept privately: only people who can see the item can open them.", "Assistants write in the same format, and can add pictures to a task they may change."]
+    },
+    {
+      "id": "needs-input",
+      "date": "2026-12-22",
+      "version": "3.73",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Needs Input: every question in one place, answered in a tap",
+      "summary": "My Work has a Needs Input tab. It shows what is waiting on you one question at a time, with choices to tap. You can also ask for input from any task, or pass a question to someone outside with a private link. They answer without an account, and you decide whether to use what they say. Tasks are easier to read on a phone too.",
+      "details": ["A task now starts with what needs an answer. Its due date, owner and priority are at the top, and empty parts stay out of the way.", "The activity log keeps everything. Each note shows its point first, and repeated reminders fold behind the newest one.", "Answers are kept under the name of whoever gave them, and can be taken back until someone has acted on them.", "Someone outside sees only the words written for them, never the task or its log."]
     }
   ]
 }

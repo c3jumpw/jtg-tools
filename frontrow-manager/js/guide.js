@@ -116,6 +116,16 @@ export const GUIDE_STEPS = [
     body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it.'
   },
   {
+    id: 'needs-input', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-22', covers: ['mywork-input', 'work-ask'],
+    title: 'Needs Input: answer in a tap',
+    body: 'Everything waiting on you is under My Work → Needs Input, one question at a time: who asks, what to decide, and what helps you decide. Tap a choice, Yes or No, or write a reply; Later shows the next one, and Skip says you won’t be answering. Undo is under Answered Lately until someone has acted on it. The same card sits at the top of the task. Pass It On makes a private link for someone who isn’t in MKC Core: they see only the words you write for them, answer without an account, and you choose whether to use what they say.'
+  },
+  {
+    id: 'work-log', deck: 'admin', min: 3, route: '#/work', since: '2026-12-22', covers: ['work-log', 'work-add'],
+    title: 'Ask for Input, and the activity log',
+    body: 'On a task, Ask for Input asks one question of someone on the team or outside, with choices, a yes or no, or their own words. The other buttons beside it add a checklist, a sub-item or time; a part shows once it holds something. The Activity Log keeps everything that happened, newest first: each note says its point and its next step, Full Note opens the rest, and repeated reminders fold behind the newest one. On a phone, Details holds the priority, dates, people and tags.'
+  },
+  {
     id: 'work-description', deck: 'admin', min: 3, route: '#/work', since: '2026-12-22', covers: ['work-description'],
     title: 'Descriptions you can read at a glance',
     body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'

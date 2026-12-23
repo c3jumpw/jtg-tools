@@ -2,7 +2,8 @@ import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { selectIn, selectAll } from './paging.js';
 import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueDayOf } from './work.js';
 import { updateRecord } from './sales.js';
-import { waitingFromWork, places, itemUrl } from './office-desk.js';
+import { places, itemUrl } from './office-desk.js';
+import { openAsks } from './asks.js';
 
 /* MKC Core — My Work: one calm place to run the day (sql/014_core_my_work.sql).
  *
@@ -65,22 +66,15 @@ export async function today(session, db = REAL, now = Date.now()) {
   const ready = await readiness(db);
   const { items } = await myWork(session, db, { someday: ready.someday });
   const out = { day, ready, items, lineup: ready.lineup && session.personId ? await lineupFor(session, day, db) : [] };
+  // What needs their input (lib/asks.js): the count, and the first few to show.
+  try { const { asks } = await openAsks(session, { db, now }); out.asks = { count: asks.length, first: asks.slice(0, 3).map((a) => a.question) }; }
+  catch (e) { console.error('asks read failed', e && e.message); out.asks = { count: 0, first: [] }; }
   if (session.role === 'super_admin') {
     const desk = await deskItems(db);
-    const [waiting, team, daily] = await Promise.all([waitingSummary(db), digitalTeam(db, now, desk, day), dailySync(db, day, desk)]);
-    Object.assign(out, { waiting, team, daily });
+    const [team, daily] = await Promise.all([digitalTeam(db, now, desk, day), dailySync(db, day, desk)]);
+    Object.assign(out, { team, daily });
   }
   return out;
-}
-
-/** Items marked as waiting on MK (the office's tag), Work space first. */
-async function waitingSummary(db) {
-  let items = [];
-  try { items = await waitingFromWork(undefined, db); } catch (e) { console.error('waiting read failed', e && e.message); }
-  return {
-    count: items.length,
-    items: items.slice(0, 12).map((i) => ({ id: i.id, name: i.name, url: i.url || null, list: (i.list && i.list.name) || '', source: i.source || 'work' }))
-  };
 }
 
 const STAFF = /^staff\s*[·•.-]\s*(.+?)\s*\(([^)]+)\)\s*$/i;

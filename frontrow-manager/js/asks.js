@@ -1,0 +1,251 @@
+/* What needs someone's input, one question to a card (MK, Dec 22: "items
+ * requiring input need to be more easily fed to the external party (we have
+ * to be objective with this tool)"). The same card sits on the task and in My
+ * Work › Needs Input. It says who asks, who it waits on, and what to decide,
+ * with the choices to tap. A question can be passed to someone outside by a
+ * private link (ask.html); their reply comes back to the card, where the team
+ * uses it or not. The server is lib/asks.js. */
+
+import { parse, render } from './richtext.js';
+import { readAsk, needOf, plainTitle, waited, dueText, whenText } from './notes.js';
+import { avatarColor } from './people.js';
+
+const DONE_WORD = { answered: 'Answered', approved: 'Yes', denied: 'No', skipped: 'Skipped', resolved: 'Nothing needed' };
+
+/** A round initial: tinted for an assistant, coloured for a person, outlined for someone outside. */
+export function face(x, who, kind = 'person') {
+  const letter = String(who || '?').trim()[0]?.toUpperCase() || '?';
+  return x.h('span', { class: `nt-face nt-${kind}`, style: kind === 'person' ? `background:${avatarColor(who)}` : null, 'aria-hidden': 'true' }, letter);
+}
+
+/** Words that may hold links and bold, on one line's worth of elements. */
+export function words(x, text) { return x.h('div', { class: 'rt nt-words' }, render(x.h, parse(text))); }
+
+const post = (x, body) => x.api('/api/work', { method: 'POST', body });
+
+/**
+ * One question. opts: { onDone(result) after an answer, onTask: show which task
+ * it is on, canAnswer }.
+ */
+export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = true } = {}) {
+  const { h, toast } = x;
+  const older = a.kind === 'waiting';
+  const need = older ? needOf(a.notes) : null;
+  const read = older ? { ask: need || plainTitle(a.question), why: [] } : readAsk(a.question);
+  const why = [...read.why, ...(a.why || [])];
+  const due = dueText(a.deadline);
+  const age = waited(a.asked_at);
+  const you = canAnswer;
+  let busy = false;
+
+  const act = async (action, text, button) => {
+    if (busy) return;
+    busy = true;
+    card.classList.add('ask-busy');
+    if (button) button.setAttribute('aria-busy', 'true');
+    try {
+      const r = await post(x, { op: 'answer', id: a.id, action, text });
+      if (r.answer.already) toast('That was answered already.');
+      if (onDone) onDone({ id: r.answer.id || a.id, action, text });
+    } catch (e) {
+      busy = false;
+      card.classList.remove('ask-busy');
+      if (button) button.removeAttribute('aria-busy');
+      toast((e && e.message) || 'Your answer didn’t go through. Try again.', 'err');
+    }
+  };
+
+  const box = h('textarea', { rows: 2, class: 'ask-text', 'aria-label': 'Your answer', placeholder: 'Write your answer' });
+  box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight + 2, 240)}px`; });
+  const send = h('button', { class: 'btn btn-primary ask-send', type: 'button', onclick: () => { const t = box.value.trim(); if (!t) { box.focus(); return; } act('answer', t, send); } }, 'Send');
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send.click(); } });
+  const writing = h('div', { class: 'ask-write' }, [box, send]);
+  const choices = a.options && a.options.length ? a.options : null;
+  const yesNo = !choices && a.kind === 'approval';
+  if (choices || yesNo) writing.hidden = true;
+
+  const big = (label, go, cls = '') => { const b = h('button', { class: `ask-choice ${cls}`, type: 'button' }, label); b.addEventListener('click', () => go(b)); return b; };
+  const answers = !you ? null
+    : choices ? h('div', { class: 'ask-choices', role: 'group', 'aria-label': 'Choices' }, choices.map((o) => big(o, (b) => act('answer', o, b))))
+      : yesNo ? h('div', { class: 'ask-choices ask-yesno', role: 'group', 'aria-label': 'Yes or no' }, [big('Yes', (b) => act('approve', '', b)), big('No', (b) => act('deny', '', b))]) : null;
+
+  const small = (label, go) => h('button', { class: 'ask-small', type: 'button', onclick: go }, label);
+  const l = a.link;
+  const live = l && !l.over && !l.replied_at;
+  const more = !you ? null : h('div', { class: 'ask-more' }, [
+    choices || yesNo ? small('Write a reply', (e) => { writing.hidden = false; e.currentTarget.remove(); box.focus(); }) : null,
+    older ? null : small(l ? 'New link' : 'Pass it on', () => linkDialog(x, a, () => { if (onChange) onChange(); })),
+    small(older ? 'Nothing needed' : 'Skip', () => act(older ? 'resolve' : 'skip', ''))
+  ]);
+
+  const outside = !l ? null : l.replied_at ? h('div', { class: 'ask-reply' }, [
+    h('div', { class: 'ask-reply-head' }, [face(x, l.to, 'outside'), h('b', {}, l.to), ` replied ${whenText(l.replied_at)}`]),
+    words(x, l.reply),
+    you ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async (e) => {
+      if (busy) return;
+      busy = true; e.currentTarget.disabled = true;
+      try { await post(x, { op: 'ask_use', link: l.id }); if (onDone) onDone({ id: a.id, action: 'answer', text: l.reply }); }
+      catch (err) { busy = false; e.target.disabled = false; toast((err && err.message) || 'That didn’t go through. Try again.', 'err'); }
+    } }, 'Use This Answer') : null
+  ]) : h('p', { class: 'ask-sent' }, [
+    l.over ? `The link for ${l.to} has ended.` : l.opened_at ? `${l.to} opened the link ${whenText(l.opened_at)}. No reply yet.` : `Link made for ${l.to} ${whenText(l.sent_at)}. Not opened yet.`,
+    live && you ? [' ', h('button', { class: 'ask-small', type: 'button', onclick: async () => { try { await post(x, { op: 'ask_link_end', link: l.id }); toast('The link no longer opens.'); if (onChange) onChange(); } catch (err) { toast((err && err.message) || 'Try again.', 'err'); } } }, 'End it')] : null
+  ].flat());
+
+  const waitsOn = a.waits_on && (a.waits_on.outside || a.waits_on.id || !you) ? a.waits_on.name : null;
+  const card = h('section', { class: `ask-card${due && due.late ? ' ask-late' : ''}`, 'data-tour': 'work-ask', 'aria-label': `Needs input: ${read.ask}` }, [
+    h('div', { class: 'ask-top' }, [
+      face(x, a.by.name, a.by.ai ? 'ai' : 'person'),
+      h('span', { class: 'ask-who' }, [h('b', {}, a.by.name), waitsOn ? ` is waiting on ${waitsOn}` : older ? ' is waiting on you' : ' asks']),
+      h('span', { class: 'ask-age' }, [age === 'today' ? 'Asked today' : `Waiting ${age}`]),
+      due ? h('span', { class: `ask-due${due.late ? ' late' : due.soon ? ' soon' : ''}` }, due.text) : null
+    ]),
+    h('h2', { class: 'ask-q' }, read.ask),
+    a.about && !read.ask.includes(a.about) && a.about.length < 80 ? h('p', { class: 'ask-about' }, `About ${a.about}`) : null,
+    why.length ? h('ul', { class: 'ask-why' }, why.map((w) => h('li', {}, w))) : null,
+    outside, answers, you ? writing : null, more,
+    showTask && a.item ? h('a', { class: 'ask-task', href: `#/work/i/${a.item.id}` }, [h('span', {}, plainTitle(a.item.title)), h('span', { 'aria-hidden': 'true' }, '›')]) : null
+  ]);
+  return card;
+}
+
+/* ---------- asking ---------- */
+
+/** Ask for Input: a question on a task, for MK, someone on the team or someone outside. */
+export async function askDialog(x, item, after) {
+  const { h, field, modal } = x;
+  let people = [];
+  try { people = (await x.api('/api/work?view=people')).people.filter((p) => !p.ai); } catch { /* outside still works */ }
+  const me = x.me();
+  const q = h('input', { type: 'text', maxlength: 160, placeholder: 'Which cover should we print?' });
+  const who = h('select', {}, [...people.filter((p) => p.id !== me.personId).map((p) => h('option', { value: p.id }, p.name)), h('option', { value: 'outside' }, 'Someone outside the team…')]);
+  const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off', placeholder: 'Jane Doe' });
+  const nameField = field('Their name', name);
+  const kind = h('select', {}, [['choices', 'Choices to pick from'], ['yes', 'Yes or no'], ['open', 'Their own words']].map(([v, l]) => h('option', { value: v }, l)));
+  const opts = h('textarea', { rows: 3, placeholder: 'One choice per line' });
+  const optsField = field('Choices', opts, 'One per line, up to six.');
+  const why = h('textarea', { rows: 3, maxlength: 640 });
+  const by = h('input', { type: 'date' });
+  const sync = () => { nameField.hidden = who.value !== 'outside'; optsField.hidden = kind.value !== 'choices'; };
+  who.addEventListener('change', sync); kind.addEventListener('change', sync); sync();
+  modal({
+    title: 'Ask for input',
+    sub: 'One question at a time gets answered fastest.',
+    body: [field('What do you need to know?', q), h('div', { class: 'row' }, [field('From', who), field('Answer with', kind)]), nameField, optsField,
+      field('What helps them decide', why, 'Up to three short lines.', '(optional)'), field('Needed by', by, null, '(optional)')],
+    submitLabel: 'Ask',
+    onSubmit: async () => {
+      const outside = who.value === 'outside';
+      if (outside && !name.value.trim()) throw new Error('Write their name.');
+      const options = kind.value === 'choices' ? opts.value.split('\n').map((s) => s.trim()).filter(Boolean) : [];
+      if (kind.value === 'choices' && options.length < 2) throw new Error('Write at least two choices, one per line.');
+      const r = await post(x, { op: 'ask', item: item.id, question: q.value, kind: kind.value === 'yes' ? 'approval' : 'question', options, why: why.value, deadline: by.value || null, ...(outside ? { outside: name.value.trim() } : { person: who.value }) });
+      if (outside) setTimeout(() => linkDialog(x, { id: r.id, question: q.value, why: why.value.split('\n').map((s) => s.trim()).filter(Boolean), options, kind: kind.value === 'yes' ? 'approval' : 'question', waits_on: { name: name.value.trim(), outside: true } }, after), 0);
+      else { x.toast('Asked. They’ll see it under Needs Input.'); if (after) after(); }
+    }
+  });
+}
+
+/** Pass It On: a private link to one question, with the words they will see. Nothing is sent from here. */
+export function linkDialog(x, a, after) {
+  const { h, field, modal } = x;
+  const read = readAsk(a.question);
+  const me = x.me();
+  const to = h('input', { type: 'text', maxlength: 80, value: a.waits_on && a.waits_on.outside ? a.waits_on.name : '', placeholder: 'Jane Doe', autocomplete: 'off' });
+  const q = h('textarea', { rows: 2, maxlength: 300 }); q.value = read.ask;
+  const details = h('textarea', { rows: 3, maxlength: 4000 }); details.value = [...read.why, ...(a.why || [])].map((w) => `- ${w}`).join('\n');
+  const opts = h('textarea', { rows: 3 }); opts.value = (a.options && a.options.length ? a.options : a.kind === 'approval' ? ['Yes', 'No'] : []).join('\n');
+  const from = h('input', { type: 'text', maxlength: 80, value: me.fullName || me.name || '' });
+  modal({
+    title: 'Pass it on',
+    sub: 'Makes a private link they can answer without an account. They see only what’s written here, never the task or its log.',
+    body: [field('Who is it for?', to), field('The question they’ll see', q), field('Details they’ll see', details, null, '(optional)'), field('Choices', opts, 'One per line. Leave empty for a written answer.'), field('From', from)],
+    submitLabel: 'Make the Link',
+    onSubmit: async () => {
+      const r = await post(x, { op: 'ask_link', id: a.id, to: to.value, question: q.value, details: details.value, from: from.value, options: opts.value.split('\n').map((s) => s.trim()).filter(Boolean) });
+      setTimeout(() => shareDialog(x, { to: to.value.trim(), question: q.value.trim(), url: `${location.origin}/ask.html#${r.token}` }, after), 0);
+    }
+  });
+}
+
+function shareDialog(x, { to, question, url }, after) {
+  const { h, modal, toast } = x;
+  const text = `Hi ${to.split(' ')[0]}, quick question: ${question}`;
+  const said = `${text}\n${url}`;
+  const shown = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'The link', onfocus: (e) => e.target.select() });
+  const copy = async () => { try { await navigator.clipboard.writeText(said); toast('Copied, with a short message.'); } catch { shown.focus(); shown.select(); toast('Press and hold the link to copy it.', 'err'); } };
+  const row = [
+    navigator.share ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => navigator.share({ text, url }).catch(() => null) }, 'Share…') : null,
+    h('button', { class: `btn ${navigator.share ? 'btn-secondary' : 'btn-primary'}`, type: 'button', onclick: copy }, 'Copy'),
+    h('a', { class: 'btn btn-secondary', href: `sms:?&body=${encodeURIComponent(said)}` }, 'Text'),
+    h('a', { class: 'btn btn-secondary', href: `mailto:?subject=${encodeURIComponent('A quick question')}&body=${encodeURIComponent(said)}` }, 'Email')
+  ];
+  modal({
+    title: `The link for ${to} is ready`,
+    sub: 'You send it yourself. It opens for 14 days, takes one answer, and is shown only this once. Their reply comes back to the question.',
+    body: [shown, h('div', { class: 'ask-share' }, row)],
+    submitLabel: 'Done', cancel: false,
+    onSubmit: async () => { if (after) after(); }
+  });
+}
+
+/* ---------- My Work › Needs Input ---------- */
+
+/** One card at a time, then the whole list, what waits on others, and what was just answered. */
+export async function viewAsks(body, x, isStale) {
+  const { h, fill, toast } = x;
+  let d;
+  const load = async () => { d = await x.api('/api/work?view=asks'); };
+  try { await load(); } catch (e) { if (!isStale()) x.showError(body, e); return; }
+  if (isStale()) return;
+  let at = 0;
+
+  const again = async () => { try { await load(); } catch (e) { toast((e && e.message) || 'Couldn’t refresh.', 'err'); return; } if (!isStale()) draw(); };
+  const row = (a, n, fn) => {
+    const r = a.kind === 'waiting' ? { ask: needOf(a.notes) || plainTitle(a.question) } : readAsk(a.question);
+    const due = dueText(a.deadline);
+    return h('li', {}, h('button', { type: 'button', class: 'ask-row', 'aria-current': n === at ? 'true' : null, onclick: fn }, [
+      face(x, a.by.name, a.by.ai ? 'ai' : 'person'),
+      h('span', { class: 'ask-row-t' }, [h('span', { class: 'ask-row-q' }, r.ask), h('span', { class: 'ask-row-m' }, [a.by.name, a.link && a.link.replied_at ? `${a.link.to} replied` : waited(a.asked_at) === 'today' ? 'today' : `${waited(a.asked_at)}`].join(' · '))]),
+      due && (due.late || due.soon) ? h('span', { class: `ask-due${due.late ? ' late' : ' soon'}` }, due.text) : null
+    ]));
+  };
+
+  const draw = () => {
+    const list = d.asks;
+    at = Math.min(at, Math.max(0, list.length - 1));
+    const a = list[at];
+    const done = (r) => {
+      list.splice(at, 1);
+      d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' }[r.action], answer: r.text || '', answered_at: new Date().toISOString(), can_change: true });
+      draw();
+      const next = body.querySelector('.ask-card .ask-q');
+      if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
+      const top = body.getBoundingClientRect().top;
+      if (top < 0) window.scrollBy({ top: top - 70 });
+    };
+    const go = (n) => { at = (at + n + list.length) % list.length; draw(); };
+    const undo = async (r) => { try { await post(x, { op: 'reopen', id: r.id }); toast('Taken back. It’s open again.'); await again(); } catch (e) { toast((e && e.message) || 'It couldn’t be taken back.', 'err'); } };
+    fill(body, h('div', { class: 'ask-page' }, [
+      a ? h('div', { class: 'ask-now' }, [
+        h('div', { class: 'ask-nav' }, [
+          h('p', { 'aria-live': 'polite' }, [h('b', {}, `${at + 1} of ${list.length}`), list.length === 1 ? ' waiting on you' : ' waiting on you']),
+          list.length > 1 ? h('div', {}, [
+            h('button', { class: 'ask-step', type: 'button', 'aria-label': 'The one before', onclick: () => go(-1) }, x.icon('prev', 20)),
+            h('button', { class: 'ask-step', type: 'button', 'aria-label': 'Later: show the next one', onclick: () => go(1) }, ['Later', x.icon('next', 20)])
+          ]) : null
+        ]),
+        askCard(x, a, { showTask: true, onDone: done, onChange: again })
+      ]) : h('section', { class: 'card ask-none' }, [h('h2', {}, 'Nothing needs your input'), h('p', { class: 'muted' }, 'Questions from the team and the assistants show up here, one at a time.')]),
+      h('div', { class: 'ask-side' }, [
+        d.recent.length ? h('details', { class: 'card ask-fold', open: null }, [h('summary', {}, `Answered lately (${d.recent.length})`), h('ul', { class: 'ask-list' }, d.recent.map((r) => h('li', { class: 'ask-was' }, [
+          h('span', { class: 'ask-row-t' }, [h('span', { class: 'ask-row-q' }, readAsk(r.question).ask), h('span', { class: 'ask-row-m' }, `${r.state === 'answered' ? r.answer : DONE_WORD[r.state] || r.state} · ${whenText(r.answered_at)}`)]),
+          r.can_change ? h('button', { class: 'ask-small', type: 'button', onclick: () => undo(r) }, 'Undo') : h('span', { class: 'ask-row-m' }, 'In use')
+        ])))]) : null,
+        list.length > 1 ? h('details', { class: 'card ask-fold', open: window.matchMedia('(min-width: 901px)').matches ? true : null }, [h('summary', {}, `All ${list.length} waiting on you`), h('ol', { class: 'ask-list' }, list.map((q, n) => row(q, n, () => { at = n; draw(); window.scrollTo({ top: 0 }); })))]) : null,
+        d.others.length ? h('details', { class: 'card ask-fold' }, [h('summary', {}, `Waiting on others (${d.others.length})`), h('div', { class: 'ask-others' }, d.others.map((o) => askCard(x, o, { showTask: true, onDone: again, onChange: again })))]) : null
+      ])
+    ]));
+  };
+  draw();
+}

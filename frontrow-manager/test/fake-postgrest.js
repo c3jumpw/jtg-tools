@@ -36,7 +36,7 @@ const VIEWS = {
       const urgent = (c, d) => Date.parse(c) < now - 48 * 3600e3 || (d != null && Date.parse(d) < now + 72 * 3600e3);
       const age = (c) => Math.round((now - Date.parse(c)) / 360e3) / 10;
       const live = (i) => i && !i.archived && projects.get(i.project_id) && !projects.get(i.project_id).archived;
-      const asks = (db['core.work_comments'] || []).filter((c) => ['question', 'approval'].includes(c.kind) && c.state === 'open' && live(items.get(c.item_id)))
+      const asks = (db['core.work_comments'] || []).filter((c) => ['question', 'approval'].includes(c.kind) && c.state === 'open' && !c.ask_person_id && !c.ask_name && live(items.get(c.item_id)))
         .map((c) => { const i = items.get(c.item_id); return { id: c.id, kind: c.kind, bot: c.bot ?? null, item_id: i.id, item: i.title, project_id: i.project_id, project: projects.get(i.project_id).name, question: c.headline, about: c.about ?? null, bullets: c.bullets ?? null, created_at: c.created_at, deadline: c.deadline ?? null, age_hours: age(c.created_at), urgent: urgent(c.created_at, c.deadline), source: 'comment' }; });
       const marked = (db['core.work_items'] || []).filter((i) => (i.tags || []).includes('waiting-on-mk') && !i.closed && live(i))
         .map((i) => ({ id: i.id, kind: 'waiting', bot: (i.fields || {}).office_bot ?? null, item_id: i.id, item: i.title, project_id: i.project_id, project: projects.get(i.project_id).name, question: i.title, about: null, bullets: null, created_at: i.created_at, deadline: i.due_at ?? null, age_hours: age(i.created_at), urgent: urgent(i.created_at, i.due_at), source: 'item' }));
@@ -197,6 +197,7 @@ function test(value, op) {
   // PostgREST lets list values be double-quoted (needed for values holding , . : ( )).
   if (kind === 'in') return v !== null && arg.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/^"(.*)"$/, '$1')).includes(String(v));
   if (kind === 'ilike') return v !== null && likeToRegex(arg).test(String(v));
+  if (kind === 'cs') return Array.isArray(v) && arg.replace(/^\{|\}$/g, '').split(',').every((x) => v.map(String).includes(x));
   if (kind === 'gte') return v !== null && String(v) >= arg;
   if (kind === 'gt') return v !== null && String(v) > arg;
   if (kind === 'lte') return v !== null && String(v) <= arg;

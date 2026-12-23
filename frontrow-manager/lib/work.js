@@ -372,7 +372,17 @@ export async function itemDetail(session, itemId, db = REAL) {
   const checklist = await db.select('core', 'work_checklist', `select=id,body,done,done_at,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
   const time = await db.select('core', 'work_time_entries', `select=id,person_id,minutes,note,worked_on,created_at&item_id=eq.${item.id}&order=worked_on.desc&limit=200`) || [];
   const watchers = await db.select('core', 'work_watchers', `select=person_id&item_id=eq.${item.id}`) || [];
+  // Whoever sees every client gets their names, and the one the title talks about when none is linked.
+  const allClients = ['super_admin', 'manager'].includes(session.role);
+  const linked = links.map((l) => l.company_id).filter(Boolean);
+  let clients = [];
+  if (allClients && (linked.length || !links.length)) {
+    try { clients = await db.select('frontrow', 'companies', linked.length ? `select=id,name&id=in.(${linked.join(',')})` : 'select=id,name&demo=is.false&limit=500') || []; }
+    catch (e) { console.error('client names failed', e && e.message); }
+  }
+  const named = links.length ? null : clients.filter((c) => c.name && c.name.length > 3 && ` ${item.title.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ')} `.includes(` ${c.name.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ').trim()} `)).sort((a, b) => b.name.length - a.name.length)[0];
   return {
+    suggest_client: named ? { id: named.id, name: named.name } : null,
     item: { ...item, clickup_url: clickUpUrl(item.clickup_id), assignee_ids: who.get(item.id) || [], watcher_ids: watchers.map((w) => w.person_id) },
     project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project), fields: fieldsOf(project) },
     checklist,
@@ -383,7 +393,7 @@ export async function itemDetail(session, itemId, db = REAL) {
     links: links.map((l) => {
       const r = records.find((x) => x.id === l.core_task_id);
       const list = r && lists.find((x) => x.id === r.list_id);
-      return { ...l, record: r ? { clickup_id: r.clickup_id, name: r.name, status: r.status, url: r.url, list: list ? list.name : '', kind: list ? list.kind : '' } : null };
+      return { ...l, record: r ? { clickup_id: r.clickup_id, name: r.name, status: r.status, url: r.url, list: list ? list.name : '', kind: list ? list.kind : '' } : null, company: clients.find((c) => c.id === l.company_id) || null };
     })
   };
 }
@@ -827,7 +837,7 @@ async function repeatItem(session, item, project, db) {
 export async function teamPeople(session, db = REAL) {
   requireWork(session);
   const rows = await db.select('core', 'people', 'select=id,full_name,email,active&active=eq.true&order=full_name.asc&limit=500') || [];
-  return rows.map((r) => ({ id: r.id, name: r.full_name || r.email }));
+  return rows.map((r) => ({ id: r.id, name: r.full_name || r.email, ...(/@assistants\.mkc\.invalid$/i.test(r.email || '') ? { ai: true } : {}) }));
 }
 
 /** Checklist inside an item: { id, action: add | toggle | remove, text?, entry? }. */
@@ -927,31 +937,6 @@ export async function addComment(session, body, db = REAL) {
   const [row] = await db.insert('core', 'work_comments', { item_id: item.id, author_person_id: session.personId || null, author_name: clean(session.fullName || session.email, 120), body: text, is_log: /^\[LOG\]/.test(text) });
   await audit(db, session, 'comment', item.id, {});
   return row;
-}
-
-const ANSWERS = ['answer', 'approve', 'deny', 'skip', 'resolve'];
-/**
- * MK's answer to an assistant's question or approval on an item (sql/025):
- * core.office_answer records who, when, what, and that it came from MKC Core.
- */
-export async function answerComment(session, body, db = REAL) {
-  const { item } = await loadItem(session, body.id, db);
-  const qid = String(body.question || '');
-  if (!UUID_RE.test(qid)) throw bad('Which question?');
-  const [c] = await db.select('core', 'work_comments', `select=id,item_id,kind,state&id=eq.${qid}`) || [];
-  if (!c || c.item_id !== item.id || !['question', 'approval'].includes(c.kind)) throw bad('That isn’t a question on this item.');
-  const action = String(body.action || 'answer').toLowerCase();
-  if (!ANSWERS.includes(action)) throw bad(`An answer is ${ANSWERS.join(', ')}.`);
-  const text = cleanBlock(String(body.text || ''), 4000).trim();
-  if (action === 'answer' && !text) throw bad('Write the answer first.');
-  let out;
-  try {
-    out = await db.rpc('core', 'office_answer', { p_id: qid, p_answer: text || null, p_source: 'core', p_action: action });
-  } catch (e) {
-    const said = String((e && (e.body || e.message)) || '').match(/office: ([^"\\]+)/);
-    throw bad(said ? said[1].trim() : 'MKC Core did not take the answer.');
-  }
-  return { done: Boolean(out && out.ok), already: Boolean(out && out.already), state: (out && out.state) || null };
 }
 
 /** Links an item to a CRM record (core.tasks id), a Frontrow client or another item. */

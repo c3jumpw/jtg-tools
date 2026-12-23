@@ -6,7 +6,8 @@ import { searchAll } from '../lib/search.js';
 import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
 import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
 import { filesFor, startFile, finishFile } from '../lib/work-files.js';
-import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, answerComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
+import { openAsks, asksOnItem, answer, reopen, ask, makeLink, endLink, useReply } from '../lib/asks.js';
+import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
  * staff only; managers see every space that isn't private, super admins see
@@ -50,8 +51,13 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *                                                         address to PUT it to (lib/work-files.js, sql/034)
  *   POST { op: 'file_finish', id, file }                  it arrived: { file: { id, url, type, name } }
  *   POST { op: 'comment', id, text }
- *   POST { op: 'answer', id, question, action: answer|approve|deny|skip|resolve, text? }  MK's answer to
- *        an assistant's question on the item (sql/025's core.office_answer, source 'core')
+ *   GET ?view=asks              what waits on my input, what I asked of others, what was just answered
+ *   POST { op: 'answer', id | question, action: answer|approve|deny|skip|resolve, text? }  (lib/asks.js, sql/037)
+ *   POST { op: 'reopen', id }                             takes an answer back until it has been acted on
+ *   POST { op: 'ask', item, question, options?, why?, kind?, person | outside, deadline? }   asks someone for input
+ *   POST { op: 'ask_link', id, to, question, details?, options?, from?, days? }   a private link for someone outside:
+ *        { token } is shown once; ask.html#<token> opens it (api/ask-link.js)
+ *   POST { op: 'ask_link_end', link } · { op: 'ask_use', link }   ends it; takes their reply as the answer
  *   POST { op: 'link', id, record? | company? | item?, relation? }   record = a CRM record's MKC Core id
  *
  * Every write goes in core.audit_log (tool 'work'). */
@@ -67,8 +73,10 @@ export default route(async (request) => {
     if (view === 'project') return json(200, await projectItems(session, id));
     if (view === 'item') {
       const d = await itemDetail(session, id);
-      return json(200, { ...d, files: await filesFor(session, d.item, [d.item.body, ...d.comments.map((c) => c.body)]) });
+      const [files, input] = await Promise.all([filesFor(session, d.item, [d.item.body, ...d.comments.map((c) => c.body)]), asksOnItem(session, d.item, d.comments)]);
+      return json(200, { ...d, files, ...input });
     }
+    if (view === 'asks') return json(200, await openAsks(session));
     if (view === 'mine') return json(200, await myWork(session));
     if (view === 'people') return json(200, { people: await teamPeople(session) });
     if (view === 'members') return json(200, await spaceMembers(session, id));
@@ -99,7 +107,12 @@ export default route(async (request) => {
   if (op === 'file_start') return json(200, await startFile(session, body));
   if (op === 'file_finish') return json(200, await finishFile(session, body));
   if (op === 'comment') return json(200, { comment: await addComment(session, body) });
-  if (op === 'answer') return json(200, { answer: await answerComment(session, body) });
+  if (op === 'answer') return json(200, { answer: await answer(session, { ...body, id: body.question || body.id }) });
+  if (op === 'reopen') return json(200, await reopen(session, body));
+  if (op === 'ask') return json(200, await ask(session, body));
+  if (op === 'ask_link') return json(200, await makeLink(session, body));
+  if (op === 'ask_link_end') return json(200, await endLink(session, body));
+  if (op === 'ask_use') return json(200, await useReply(session, body));
   if (op === 'link') return json(200, { link: await addLink(session, body) });
   if (op === 'checklist') return json(200, { result: await checklist(session, body) });
   if (op === 'time') return json(200, { result: await trackTime(session, body) });
