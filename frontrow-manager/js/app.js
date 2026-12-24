@@ -8,6 +8,7 @@
  */
 import { viewNotebook, viewNotebooks, openNotebook } from './notebook.js';
 import { viewTrash } from './trash.js';
+import { viewMeeting } from './meeting.js';
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
@@ -532,7 +533,7 @@ function activeNav() {
 function renderApp() {
   const items = navItems();
   const inConsole = current.route === 'admin' && isSuper();
-  if (current.route !== 'add' && current.route !== 'profile' && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
+  if (!['add', 'profile', 'meeting'].includes(current.route) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
@@ -579,7 +580,7 @@ function renderApp() {
   // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
-    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : ((items.find((i) => i.id === active) || {}).label || ''))
+    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : current.route === 'meeting' ? 'Team Meeting' : ((items.find((i) => i.id === active) || {}).label || ''))
   ]);
   const tabs = tabBar(items, active, inConsole);
 
@@ -616,6 +617,7 @@ function renderApp() {
     notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
     trash: () => viewTrash(main, seq, WORK_KIT, current.a),
     assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
+    meeting: () => viewMeeting(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
   };

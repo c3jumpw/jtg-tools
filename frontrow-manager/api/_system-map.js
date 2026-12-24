@@ -162,7 +162,7 @@ export const DATA = {
       ['core.inbox_lines, core.inbox_line_people', 'MKC’s Quo lines, and who else sees each one.'],
       ['core.inbox_items', 'Texts, calls and voicemails from Quo, matched to records, with whether they were logged.'],
       ['core.inbox_settings', 'The Quo webhook MKC Core made, and its signing key.'],
-      ['core.notifications', 'What each person was told (questions waiting on them, Inbox, change requests, Work): their devices fetch these when a push arrives. An assistant’s question is written here by the database (ask_tell).'],
+      ['core.notifications', 'What each person was told (questions waiting on them, Inbox, change requests, Work): their devices fetch these when a push arrives. An assistant’s question is written here by the database (ask_tell), and its call to a team meeting by core.office_call: MK only, at most 3 a day each, linking only to mkp-office.mkcworkspace.com.'],
       ['core.brand_senders', 'Who clients see email from, brand by brand: sender name, sending address, where replies go, mailing address (Admin Console → Keys & Domains).'],
       ['core.email_consents', 'Marketing email: each address’s recorded yes and how it was given, or their no. A no always wins.'],
       ['core.push_subscriptions, core.push_keys', 'The browsers and phones each person turned push on for, and MKC Core’s push key pair.'],

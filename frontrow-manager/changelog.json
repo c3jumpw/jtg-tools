@@ -1846,6 +1846,19 @@
       "summary": "The assistants together can send you five questions or approvals a day, and two more only if they’re due that same day. MKC Core turns the rest away and tells the assistant to add them to the list on the task.",
       "details": ["The day starts at midnight, New York time. Questions you’ve already answered or skipped that day count too.", "Questions for other people, and ones your team asks you, aren’t limited.", "Emails that wait for your OK aren’t counted."],
       "slides": ["needs-input"]
+    },
+    {
+      "id": "team-meetings",
+      "date": "2026-12-24",
+      "version": "3.82",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "The digital team can call you to a meeting",
+      "summary": "Your phone says when Pia and Sloane are meeting, and a tap opens the office at that meeting.",
+      "details": ["On an iPhone or iPad, a tap opens a page in MKC Core with a Join button, because Apple doesn’t reliably open another site from a notification.", "Switch it off under Team Meetings in Settings, Notifications. Quiet hours and private previews work as they do for everything else.", "Only active assistants can call, at most three meetings a day each, and only to the office’s own address."],
+      "slides": ["profile-notifications"]
     }
   ]
 }
