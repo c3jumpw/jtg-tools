@@ -195,7 +195,7 @@
       <h2 id="exTitle">Export</h2>
       <button class="tbtn sm" id="exClose" data-icon="close" aria-label="Close"></button>
     </div>
-    <div class="modal-body">
+    <div class="modal-body" id="exMain">
       <div class="ex-formats" role="radiogroup" aria-label="Format">
         <button class="ex-format" data-format="html" role="radio"><i data-icon="code"></i><b>HTML</b><span>One self-contained .html deck with slide navigation and notes. Reopens here for editing.</span></button>
         <button class="ex-format" data-format="png" role="radio"><i data-icon="image"></i><b>PNG</b><span>One image per slide — zipped when there's more than one.</span></button>
@@ -208,6 +208,19 @@
         <div class="opt"><span>File type</span><div class="seg" id="exImgType"><button data-v="png">PNG</button><button data-v="jpeg">JPG</button></div></div>
         <div class="opt"><span>Size</span><div class="seg" id="exImgScale"><button data-v="1">1×</button><button data-v="2">2×</button></div><span class="dim" id="exImgDims"></span></div>
         <label class="check"><input type="checkbox" id="exImgNotes" checked> Add notes.txt</label>
+        <div class="ex-small" id="exSmall">
+          <div class="ex-level"><label for="exLevel">Compression</label><input type="range" id="exLevel" min="0" max="5" step="1" value="0"><b id="exLevelName">Off</b></div>
+          <div class="ex-level-note" id="exLevelNote"></div>
+          <div class="ex-saving" id="exSaving" hidden>
+            <div class="ex-bar"><i id="exSavingBar"></i></div>
+            <span id="exSavingText" aria-live="polite"></span>
+            <button class="link" id="exPreviewBtn" type="button" aria-expanded="false" aria-controls="exPreview">Preview quality</button>
+          </div>
+          <div class="ex-preview" id="exPreview" hidden>
+            <div class="ex-preview-pane" tabindex="0" aria-label="Preview, scroll to look around"><img id="exPreviewImg" alt="The slide as it will be exported"></div>
+            <div class="ex-preview-foot"><span>Showing: <b id="exPreviewTag"></b></span><button class="pill" id="exHold" type="button">Hold to see the original</button></div>
+          </div>
+        </div>
       </div>
       <div class="ex-opts" id="exOptsPdf" hidden>
         <div class="opt"><span>Pictures</span><div class="seg" id="exPdfQual"><button data-v="sharp" title="Lossless — crisp screenshots and text">Sharp</button><button data-v="small" title="JPEG — much smaller files for photos">Smaller</button></div></div>
@@ -229,7 +242,19 @@
       <div class="ex-grid" id="exGrid"></div>
       <div class="ex-progress" id="exProgress" hidden><div class="bar"><i></i></div><span></span></div>
     </div>
-    <div class="modal-foot">
+    <div class="modal-body" id="exReport" hidden>
+      <div class="exr-head" id="exReportHead"></div>
+      <div class="exr-bar"><i id="exReportBar"></i></div>
+      <div class="exr-sizes"><span>Before <b id="exReportBefore"></b></span><span>After <b id="exReportAfter"></b></span></div>
+      <p class="dim" id="exReportFile"></p>
+      <div class="exr-table"><table><thead><tr><th>Slide</th><th>Before</th><th>After</th><th>Saved</th></tr></thead><tbody id="exReportRows"></tbody></table></div>
+    </div>
+    <div class="modal-foot" id="exFootReport" hidden>
+      <button class="pill" id="exAgain">Try another setting</button>
+      <div class="spacer"></div>
+      <button class="pill primary" id="exDone">Done</button>
+    </div>
+    <div class="modal-foot" id="exFootMain">
       <span class="dim" id="exSummary"></span>
       <div class="spacer"></div>
       <button class="pill" id="exCancel">Cancel</button>
@@ -330,7 +355,7 @@
         <dl class="help-map">
           <dt>Open ▾</dt><dd>A PDF or photos as slides, or a saved HaloDeck project.</dd>
           <dt>Save project</dt><dd>Downloads an editable copy — your backup, and how you move a deck to another device.</dd>
-          <dt>Export ▾</dt><dd>HTML, PNG or PDF, with a slide picker (All, Current or a list like 1-3, 5).</dd>
+          <dt>Export ▾</dt><dd>HTML, PNG or PDF, with a slide picker (All, Current or a list like 1-3, 5). PNG has a Compression slider for smaller files.</dd>
           <dt>Right-click</dt><dd>On the slide (touch and hold on a phone): cut, copy, paste here, duplicate, arrange, lock, delete.</dd>
           <dt>Right panel</dt><dd><b>Style</b> for the selected item, <b>Layers</b> to reorder, hide or lock, <b>Slide</b> for page size, background and notes.</dd>
           <dt>Slides panel</dt><dd>Add, duplicate, delete and drag slides into order. <kbd class="mod">click</kbd> or Shift-click picks several to duplicate, delete or export together.</dd>

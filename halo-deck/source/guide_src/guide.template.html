@@ -597,9 +597,19 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding-block:26px 40px;
             <tr><td><b>Text stays text</b></td><td class="yes">Yes, plus the notes</td><td class="no">No (pictures; notes go in <code>notes.txt</code>)</td><td class="yes">Yes, selectable and searchable</td></tr>
             <tr><td><b>Notes</b></td><td>Under each slide</td><td>In <code>notes.txt</code></td><td>On a page after each slide</td></tr>
             <tr><td><b>Open again in HaloDeck</b></td><td class="yes">Yes, fully editable</td><td class="no">As pictures only</td><td class="no">As page pictures only</td></tr>
-            <tr><td><b>Options</b></td><td>Include notes</td><td>PNG or JPG, 1× or 2× size, notes.txt</td><td>Sharp or smaller pictures, 1× or 2×, notes pages</td></tr>
+            <tr><td><b>Options</b></td><td>Include notes</td><td>PNG or JPG, 1× or 2× size, compression, notes.txt</td><td>Sharp or smaller pictures, 1× or 2×, notes pages</td></tr>
           </tbody>
         </table></div>
+        <h4>Smaller PNG files</h4>
+        <div class="prose"><p>Under PNG, slide <b>Compression</b> to the right for smaller files. HaloDeck compresses your slides as you slide it and shows the size before and after. With more than three slides picked, it checks three of them and estimates the rest.</p></div>
+        {{fig:png_compress}}
+        <div class="prose"><ul>
+          <li><b>How it works:</b> it reduces the number of colors in each slide: 256 at Light, 128 at Medium, 64 at Strong, 32 at Very strong and 16 at Smallest. The picture's width and height don't change.</li>
+          <li><b>Which to pick:</b> Light for photos and gradients, Medium for most screenshots. Check the preview before going further.</li>
+          <li><b>Never bigger:</b> a slide that wouldn't get smaller is exported as it was.</li>
+          <li>It applies to PNG only, not JPG, PDF or HTML. Your setting is remembered in this browser.</li>
+        </ul></div>
+        {{fig:png_report}}
       </section>
 
       <section class="sec" id="viewer">

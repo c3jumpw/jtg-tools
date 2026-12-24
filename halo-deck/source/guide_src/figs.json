@@ -168,6 +168,26 @@
    "The button says exactly what you'll get."
   ]
  },
+ "png_compress": {
+  "layout": "dialog",
+  "alt": "PNG export options with the Compression slider on Medium, the size before and after, and a quality preview",
+  "caption": "Compressing a PNG export.",
+  "legend": [
+   "<b>Compression</b>. Off, Light, Medium, Strong, Very strong or Smallest.",
+   "The size before and after, and how much you save.",
+   "<b>Preview quality</b> opens the preview. Hold this button to compare with the original."
+  ]
+ },
+ "png_report": {
+  "layout": "dialog",
+  "alt": "Report after exporting: percent smaller, total size before and after, and a table with each slide",
+  "caption": "The report after a compressed export.",
+  "legend": [
+   "The total space saved.",
+   "Each slide's size before and after.",
+   "Go back and export again with a different setting."
+  ]
+ },
  "viewer": {
   "layout": "full",
   "alt": "An exported HTML deck open in a browser, showing slide 1 with its notes underneath",

@@ -191,6 +191,8 @@ the thumbnails stay in sync. Ctrl/⌘+E opens it with the format you used last.
   presenting, and your notes as text. You can open this file back in HaloDeck to keep editing.
 - **PNG** — one image per slide at 1× or 2× resolution (JPG also available), zipped together
   with `notes.txt` when there's more than one. A single slide downloads as just that image.
+  A **Compression** slider (Off to Smallest) makes PNGs smaller by reducing colors, with the size
+  before and after shown live, a quality preview, and a per-slide report of the space saved.
 - **PDF** — one page per slide at the slide's own shape (16:9 is 13.33 × 7.5 in, A4 is A4).
   Text you typed stays real text in the PDF — selectable, searchable and readable by tools
   and LLMs — and each slide's notes can follow it on a notes page. "Sharp" keeps screenshots

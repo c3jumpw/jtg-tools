@@ -2698,8 +2698,9 @@ function openExport(format, ids){
   if(["html", "png", "pdf"].includes(format)) ex.format = format;
   ex.sel = new Set(ids && ids.length ? ids : doc.slides.map(s => s.id));
   ex.last = null;
-  renderExportGrid(); renderExportOpts();
+  dropPngSamples(); setExportView("main");
   exModal.hidden = false;
+  renderExportGrid(); renderExportOpts();
   setTimeout(() => $("#exGo").focus(), 30);
 }
 $("#btnExport").addEventListener("click", () => toggleMenu($("#menuExport"), $("#btnExport")));
@@ -2707,7 +2708,7 @@ $("#menuExport").addEventListener("click", e => {
   const b = e.target.closest("[data-format]"); if(!b) return;
   closeMenu(); openExport(b.dataset.format);
 });
-function closeExport(){ if(ex.busy) return; exModal.hidden = true; }
+function closeExport(){ if(ex.busy) return; exModal.hidden = true; dropPngSamples(); }
 function renderExportGrid(){
   const g = $("#exGrid"); g.innerHTML = "";
   doc.slides.forEach((s, i) => {
@@ -2742,6 +2743,7 @@ function syncExportGrid(){
   go.disabled = !n || ex.busy;
   const what = {html:"HTML", png:ext.toUpperCase(), pdf:"PDF"}[ex.format];
   go.textContent = !n ? "Export" : "Export " + n + " slide" + (n > 1 ? "s" : "") + " as " + what;
+  syncPngSmall();
 }
 function selectedSlides(){ return doc.slides.filter(s => ex.sel.has(s.id)); }
 function slideNumbers(){ return selectedSlides().map(s => doc.slides.indexOf(s) + 1); }
@@ -2805,7 +2807,8 @@ async function runExport(){
   if(!slides.length || ex.busy) return;
   const nums = slideNumbers();
   ex.busy = true;
-  $("#exGo").disabled = true; $("#exCancel").disabled = true;
+  let report = null;
+  $("#exGo").disabled = true; $("#exCancel").disabled = true; $("#exLevel").disabled = true;
   try{ localStorage.setItem("halodeck_export_format", ex.format); }catch(_){}
   try{
     if(ex.format === "html"){
@@ -2815,18 +2818,19 @@ async function runExport(){
     } else if(ex.format === "pdf"){
       await exportPdf(slides, nums);
     } else {
-      await exportImages(slides, nums);
+      report = await exportImages(slides, nums);
     }
     ex.busy = false;
-    closeExport();
+    if(!report) closeExport();
   }catch(err){
     console.error(err);
     toast("Export failed: " + ((err && err.message) || err), {warn:true});
   }finally{
     ex.busy = false;
     $("#exProgress").hidden = true;
-    $("#exCancel").disabled = false;
-    syncExportGrid();
+    $("#exCancel").disabled = false; $("#exLevel").disabled = false;
+    if(report) showPngReport(report.rows, report.file, report.level);
+    else syncExportGrid();
   }
 }
 
@@ -3015,27 +3019,33 @@ function canvasBlob(cv, mime){
 async function exportImages(slides, nums){
   const mime = "image/" + ex.imgType, ext = ex.imgType === "jpeg" ? "jpg" : "png";
   const slug = slugify(doc.title), digits = Math.max(2, String(doc.slides.length).length);
+  const level = pngLevel(), rows = [];                // level 0 = the browser's own PNG, as before
   await prepareFonts(slides);
   const files = [];
   for(let i = 0; i < slides.length; i++){
     exportProgress(i, slides.length);
     await nextFrame();
     const cv = await renderSlideCanvas(slides[i], ex.scale);
-    files.push({name:slug + "-" + String(nums[i]).padStart(digits, "0") + "." + ext, blob:await canvasBlob(cv, mime)});
+    let blob = await canvasBlob(cv, mime);
+    if(level){ const before = blob.size; blob = await slidePng(cv, blob, level); rows.push({n:nums[i], before, after:blob.size}); }
+    files.push({name:slug + "-" + String(nums[i]).padStart(digits, "0") + "." + ext, blob});
   }
   exportProgress(slides.length, slides.length);
   const notesTxt = $("#exImgNotes").checked
     ? slides.map((s, i) => (s.notes || "").trim() ? "Slide " + nums[i] + "\n" + s.notes.trim() + "\n" : "").filter(Boolean).join("\n") : "";
   if(files.length === 1 && !notesTxt){
     downloadBlob(files[0].blob, files[0].name);
+    if(level) return {rows, file:files[0].name, level};
     toast("Exported " + files[0].name);
-    return;
+    return null;
   }
   const entries = [];
   for(const f of files) entries.push({name:f.name, data:new Uint8Array(await f.blob.arrayBuffer())});
   if(notesTxt) entries.push({name:"notes.txt", data:new TextEncoder().encode((doc.title || "") + "\n\n" + notesTxt)});
   downloadBlob(makeZip(entries), slug + "-slides.zip");
+  if(level) return {rows, file:slug + "-slides.zip", level};
   toast("Exported " + files.length + " " + ext.toUpperCase() + (files.length > 1 ? "s" : "") + " in a zip");
+  return null;
 }
 
 /* ---- minimal ZIP writer (stored entries; PNG/JPG are already compressed) */
@@ -3551,7 +3561,7 @@ document.addEventListener("keydown", e => {
   }
   if(!exModal.hidden){
     if(k === "Escape"){ e.preventDefault(); closeExport(); }
-    else if(k === "Enter" && !e.target.closest("button,input,select,textarea")){ e.preventDefault(); runExport(); }
+    else if(k === "Enter" && !e.target.closest("button,input,select,textarea")){ e.preventDefault(); if($("#exReport").hidden) runExport(); else closeExport(); }
     return;
   }
   if(ui.editing){
@@ -3639,7 +3649,7 @@ async function init(){
   document.documentElement.classList.add("ready");
   tourAutoStart();
 }
-window.HaloDeck = {doc, ui, assets, get history(){ return hist; }, makeZip, renderSlideCanvas, buildExportHtml, saveNow, buildPdf,
+window.HaloDeck = {doc, ui, assets, png:{compress:compressCanvas, levels:PNG_LEVELS}, get history(){ return hist; }, makeZip, renderSlideCanvas, buildExportHtml, saveNow, buildPdf,
   edit:{start:startEdit, end:endEdit, fmt:fmtCommand, runsOf:el => el.runs},
   select:{one:select, all:selectAllEls, group:setGroup, slides:selectAllSlides, setSlides:setSlideSel, align:alignGroup, current:() => selection().map(e => e.id)},
   layouts:{open:openLayouts, close:closeLayouts, list:LAYOUTS.map(l => l.id), elements:layoutElements, addSlide:id => addSlideWithPlaces(layoutElements(id)),

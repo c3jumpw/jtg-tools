@@ -87,3 +87,10 @@ _Dec 21, 2026 · build c2eb37e_
 - **New** · Paste into placeholder frames: Empty frames show where things go. Paste or drop a picture and it fills the selected frame, or the first empty one, at its size; pasted text fills an empty text box. Right-click a picture to replace it with what you copied.
 - **Changed** · _Admins_ · HaloDeck now lives at jtg-tools.mkcworkspace.com: The site moved from jtg-tools.jtgworkspace.com on Nov 20, 2026. At the new address, the welcome tells returning people how to reopen a deck they saved before the move.
 - **New** · _Admins_ · Templates are stored per browser: Saved templates sit alongside the autosaved deck in each person's browser, for this address only. They aren't shared between people or devices; Save project doesn't include them.
+
+## 1.10 · Smaller PNG exports
+
+_Dec 24, 2026 · build fe3a226_
+
+- **New** · Compress PNG exports with a slider: Export ▾ → PNG has a Compression slider, from Off (original quality) to Smallest. It shows the size before and after as you slide, and Preview quality lets you compare with the original. Your setting is remembered.
+- **New** · A report of the space you saved: After a compressed export you see the total saved, plus the size of each slide before and after. A slide that wouldn't get smaller is kept as it was.

@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SRC, DIST, GUIDE = ROOT / "src", ROOT / "dist", ROOT / "guide_src"
 SHOTS = GUIDE / "shots"
-FEATURE_FILES = ["richtext.js", "multiselect.js", "layouts.js"]   # spliced into app.js at /*@FEATURES_JS@*/
+FEATURE_FILES = ["richtext.js", "multiselect.js", "layouts.js", "pngsmall.js"]   # spliced into app.js at /*@FEATURES_JS@*/
 RELEASE_FILES = ["index.html", "guide.html", "changelog.json", "CHANGELOG.md"]   # what goes online, side by side
 
 FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E"

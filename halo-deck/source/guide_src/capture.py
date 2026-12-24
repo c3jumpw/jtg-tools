@@ -305,6 +305,17 @@ def phase_app(browser):
     save(page, "dialog_export", clip=around(page, ["#exportModal .modal"], pad=0), marks=[
         (1, *pt(page, ".ex-formats", 1.0, 0.12, -18)), (2, *pt(page, "#exOptsPdf", 1.0, 0.5, -16)), (3, *pt(page, "#exAll", 0.0, 0.5, -16)),
         (4, *pt(page, "#exRange", 0.82, 0.5)), (5, *pt(page, ".ex-card >> nth=2", 0.5, 0.5)), (6, *pt(page, "#exGo", 0.0, 0.5, -14))])
+    # PNG compression, and the report after exporting
+    page.click('.ex-format[data-format="png"]'); page.click("#exAll"); page.fill("#exLevel", "2")
+    page.wait_for_function("!document.getElementById('exSaving').classList.contains('wait')", timeout=60000)
+    page.click("#exPreviewBtn"); page.wait_for_timeout(500); page.evaluate("document.activeElement.blur()")
+    save(page, "png_compress", clip=around(page, ["#exOptsImg"], pad=9), marks=[
+        (1, *pt(page, "#exLevel", 0.75, 0.5)), (2, *pt(page, "#exSavingText", 0.5, 0.5)), (3, *pt(page, "#exHold", 0.0, 0.5, -18))])
+    with page.expect_download(): page.click("#exGo")
+    page.wait_for_selector("#exReport:not([hidden])", timeout=60000); page.wait_for_timeout(500); page.evaluate("document.activeElement.blur()")
+    save(page, "png_report", clip=around(page, ["#exportModal .modal"], pad=0), marks=[
+        (1, *pt(page, "#exReportHead span", 1.0, 0.5, 22)), (2, *pt(page, "#exReportRows tr >> nth=0", 0.25, 0.5)), (3, *pt(page, "#exAgain", 1.0, 0.5, 18))])
+    page.click("#exAgain"); page.fill("#exLevel", "0")
     page.click('.ex-format[data-format="html"]'); page.click("#exAll")
     with page.expect_download() as dl:
         page.click("#exGo")

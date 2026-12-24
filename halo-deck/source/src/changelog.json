@@ -326,6 +326,7 @@
    "version": "1.9",
    "date": "2026-12-21",
    "live": "2026-12-21",
+   "build": "c2eb37e",
    "title": "Rich text, links, select all, layouts and templates",
    "changes": [
     {
@@ -388,6 +389,32 @@
      "for": "admins",
      "title": "Templates are stored per browser",
      "text": "Saved templates sit alongside the autosaved deck in each person's browser, for this address only. They aren't shared between people or devices; Save project doesn't include them."
+    }
+   ]
+  },
+  {
+   "version": "1.10",
+   "date": "2026-12-24",
+   "live": "2026-12-24",
+   "title": "Smaller PNG exports",
+   "changes": [
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "Compress PNG exports with a slider",
+     "text": "Export ▾ → PNG has a Compression slider, from Off (original quality) to Smallest. It shows the size before and after as you slide, and Preview quality lets you compare with the original. Your setting is remembered.",
+     "shot": "png_compress",
+     "show": [
+      "#btnExport",
+      "#btnMore"
+     ]
+    },
+    {
+     "type": "new",
+     "for": "everyone",
+     "title": "A report of the space you saved",
+     "text": "After a compressed export you see the total saved, plus the size of each slide before and after. A slide that wouldn't get smaller is kept as it was.",
+     "shot": "png_report"
     }
    ]
   }

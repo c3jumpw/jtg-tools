@@ -636,6 +636,54 @@ with sync_playwright() as p:
     check("export: All selects everything again", page.input_value("#exRange") == "1-5" and page.locator(".ex-card.on").count() == 5)
     page.screenshot(path=f"{SHOTS}/i4_export_range.png")
     page.click("#exCancel")
+
+    # ------------------------------------------------------------ 1.10: PNG compression
+    settled = "!document.getElementById('exSaving').hidden && !document.getElementById('exSaving').classList.contains('wait')"
+    def png_export():
+        with page.expect_download(timeout=90000) as dl: page.click("#exGo")
+        return dl.value.suggested_filename, open(dl.value.path(), "rb").read()
+    page.click("#btnExport"); page.click('#menuExport [data-format="png"]'); page.click("#exAll")
+    check("compress: slider starts at Off, no size check", page.input_value("#exLevel") == "0" and page.inner_text("#exLevelName") == "Off" and page.locator("#exSaving").is_hidden())
+    _, z0 = png_export(); page.wait_for_selector("#exportModal", state="hidden")
+    check("compress: Off exports as before, no report", page.locator("#exportModal").is_hidden())
+    page.click("#btnExport"); page.click('#menuExport [data-format="png"]')
+    page.focus("#exLevel"); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight")
+    page.wait_for_function(settled, timeout=60000)
+    est = page.inner_text("#exSavingText")
+    check("compress: live size check, marked as an estimate for 5 slides", page.inner_text("#exLevelName") == "Medium" and "About" in est and "3 of 5" in est, est)
+    page.click("#exPreviewBtn"); page.wait_for_function("document.getElementById('exPreviewImg').naturalWidth === 2560")
+    s1 = page.get_attribute("#exPreviewImg", "src"); hb = page.locator("#exHold").bounding_box()
+    page.mouse.move(hb["x"] + 20, hb["y"] + 10); page.mouse.down(); s2 = page.get_attribute("#exPreviewImg", "src"); t2 = page.inner_text("#exPreviewTag"); page.mouse.up()
+    check("compress: holding the button shows the original", s1 != s2 and t2 == "Original" and page.get_attribute("#exPreviewImg", "src") == s1 and page.inner_text("#exPreviewTag") == "Medium", t2)
+    zn, z1 = png_export(); page.wait_for_selector("#exReport:not([hidden])")
+    a, b = zipfile.ZipFile(io.BytesIO(z0)), zipfile.ZipFile(io.BytesIO(z1)); pn = [n for n in b.namelist() if n.endswith(".png")]
+    ok = b.testzip() is None and len(pn) == 5
+    for n in pn:
+        im = Image.open(io.BytesIO(b.read(n))); im.verify(); im = Image.open(io.BytesIO(b.read(n))); im.load()
+        ok = ok and im.size == (2560, 1440) and len(b.read(n)) <= len(a.read(n))
+        if im.mode == "P": ok = ok and len(im.getcolors(256)) <= 128
+    check("compress: valid full-size PNGs, none bigger than before", ok, [(len(a.read(n)), len(b.read(n))) for n in pn])
+    ba, bb_ = sum(len(a.read(n)) for n in pn), sum(len(b.read(n)) for n in pn)
+    head = page.inner_text("#exReportHead"); pct = round((1 - bb_ / ba) * 100)
+    check("compress: report matches the real files", f"{pct}% smaller" in head and page.locator("#exReportRows tr").count() == 5 and zn in page.inner_text("#exReportFile"), (head, pct))
+    page.screenshot(path=f"{SHOTS}/r110_report.png")
+    page.click("#exAgain")
+    check("compress: Try another setting returns to the options", page.locator("#exMain").is_visible() and page.locator("#exReport").is_hidden() and page.input_value("#exLevel") == "2")
+    page.click('#exImgType [data-v="jpeg"]')
+    check("compress: slider is for PNG only", page.locator("#exSmall").is_hidden())
+    page.click('#exImgType [data-v="png"]'); page.click("#exCur"); page.wait_for_function(settled, timeout=60000)
+    check("compress: exact size, not an estimate, for one slide", "About" not in page.inner_text("#exSavingText"), page.inner_text("#exSavingText"))
+    page.uncheck("#exImgNotes"); n1, p1 = png_export(); page.wait_for_selector("#exReport:not([hidden])")
+    check("compress: a single slide downloads as one PNG with a report", n1.endswith(".png") and p1[:4] == b"\x89PNG" and page.locator("#exReportRows tr").count() == 1, n1)
+    page.keyboard.press("Escape"); check("compress: Esc closes the report", page.locator("#exportModal").is_hidden())
+    q = page.evaluate("""async () => { const c = document.createElement('canvas'); c.width = 301; c.height = 40; const x = c.getContext('2d'), out = {};
+      const rgba = async b => { const i = await createImageBitmap(b); const d = document.createElement('canvas'); d.width = i.width; d.height = i.height; const y = d.getContext('2d'); y.drawImage(i, 0, 0); return y.getImageData(0, 0, i.width, i.height).data; };
+      for(const n of [1, 2, 3, 4, 9, 200]){ for(let i = 0; i < 301; i++){ const k = i % n; x.fillStyle = 'rgb(' + (k * 37 % 256) + ',' + k + ',' + (255 - k) + ')'; x.fillRect(i, 0, 1, 40); }
+        const a = x.getImageData(0, 0, 301, 40).data, b = await rgba(await HaloDeck.png.compress(c, 256)); out[n] = a.length === b.length && a.every((v, i) => v === b[i]); }
+      x.clearRect(0, 0, 9, 9); out.clear = await HaloDeck.png.compress(c, 256) === null; return out; }""")
+    check("compress: pictures with few colors come back pixel for pixel; see-through ones are left alone", all(q.values()), q)
+    page.click("#btnExport"); page.click('#menuExport [data-format="png"]')
+    check("compress: the setting is remembered", page.input_value("#exLevel") == "2"); page.fill("#exLevel", "0"); page.click("#exCancel")
     check("open-as-slides session: no errors", not errors, errors[:5])
     ctx.close()
 
@@ -1152,7 +1200,7 @@ with sync_playwright() as p:
     fp.click('#logFor [data-for="admins"]'); fp.click('#logOrder [data-order="desc"]'); fp.wait_for_timeout(100)
     la = fp.evaluate("() => ({rows: document.querySelectorAll('#logBody .tl-changes li').length, admin: document.querySelectorAll('#logBody .tl-changes .chip.c-admin').length, first: document.querySelector('#logBody .tl-ver').textContent})")
     n_admin = sum(1 for v in log["versions"] for c in v["changes"] if c["for"] == "admins")
-    check("change log: filters to admin changes and flips to newest first", la["rows"] == n_admin == la["admin"] and la["first"] == info["version"], la)
+    check("change log: filters to admin changes and flips to newest first", la["rows"] == n_admin == la["admin"] and la["first"] == [v["version"] for v in log["versions"] if any(c["for"] == "admins" for c in v["changes"])][-1], la)
     with fp.expect_download() as dl:
         fp.click("#logJson")
     dj = json.loads(open(dl.value.path(), encoding="utf-8").read())
