@@ -360,3 +360,10 @@ test('Bring It In: into the record’s notebook, once, with its pictures; the ti
   assert.deepEqual(await tickImports(), { done: 0, empty: 0, failed: 0, waiting: 0 });
   assert.equal((await tab('deal2')).notebooks.length, 1);
 });
+
+test('The Anvil’s sign-ups have a brand of their own, in Mambay Co’s Systeme account', async () => {
+  const { ACTIONS, catalog, findBrand, systemeAccountOf, tagName } = await import('../lib/forms-catalog.js');
+  const brand = findBrand('anvil');
+  assert.deepEqual([brand.branch, brand.subBranch, systemeAccountOf(brand), tagName(brand, ACTIONS.updates_signup)], ['MCO', 'Anvil', 'MAMBAYCO', 'Anvil · Updates sign-up']);
+  assert.ok(catalog().some((t) => t.tag === 'Anvil · Updates sign-up'));
+});

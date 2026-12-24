@@ -7,9 +7,8 @@
  *
  * Tag names are "<BRAND> · <Action>", e.g. "BMS · Brand brief started". Brand
  * codes are the CRM's Sub-Branch codes. Each brand's contacts go to one
- * Systeme.io sub-account (lib/systeme.js): every brand here is Jump Tech
- * Group's for now; a Unywebs or Mambay Co brand adds systeme: 'UNYWEBS' or
- * 'MAMBAYCO'. Systeme.io tags have no description,
+ * Systeme.io sub-account (lib/systeme.js): Jump Tech Group's, unless the brand
+ * says systeme: 'UNYWEBS' or 'MAMBAYCO'. Systeme.io tags have no description,
  * so each tag's descriptor lives here, is written on the contact as its "Last
  * action", and is served by GET /api/lead-activity?catalog=1. */
 
@@ -26,7 +25,8 @@ export const BRANDS = {
   BC: { code: 'BC', name: 'BC Agency', branch: 'JTG', subBranch: 'BC', site: 'bc-agency.j-tgroup.com' },
   MBC: { code: 'MBC', name: 'Media BC', branch: 'JTG', subBranch: 'MBC', site: 'media-bc.j-tgroup.com' },
   JW: { code: 'JW', name: 'Jumpwebs', branch: 'JTG', subBranch: null, site: 'jumpwebs.j-tgroup.com' },
-  JTG: { code: 'JTG', name: 'Jump Tech Group', branch: 'JTG', subBranch: null, site: 'j-tgroup.com' }
+  JTG: { code: 'JTG', name: 'Jump Tech Group', branch: 'JTG', subBranch: null, site: 'j-tgroup.com' },
+  ANVIL: { code: 'Anvil', name: 'The Anvil', branch: 'MCO', subBranch: 'Anvil', site: 'mambaykanu.com', systeme: 'MAMBAYCO' }
 };
 
 export const ACTIONS = {
