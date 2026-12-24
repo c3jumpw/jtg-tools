@@ -7,11 +7,12 @@ import { newRecordForm, createRecord } from '../lib/sales-new.js';
 import { editForm, editRecord } from '../lib/sales-edit.js';
 import { moveForm, moveRecord, closeDeal } from '../lib/sales-move.js';
 import { salesExport } from '../lib/sales-export.js';
+import { onPortals, syncPortals } from '../lib/sync.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
  * and CRM tasks (lib/sales.js). Signed-in managers and super admins only.
- * Reads come from MKC Core's copy; writes go to ClickUp, are copied straight
- * back and read back, so the old CRM app shows the same thing.
+ * Everything is read from and saved in MKC Core; while a list still lives in
+ * ClickUp, changes are sent on there too (lib/outbox.js).
  *
  *   GET ?view=summary                 records and open records per list
  *   GET ?view=list&key=               leads | pipeline | contacts | companies | crm-tasks
@@ -61,11 +62,13 @@ export default route(async (request) => {
   const op = String(body.op || '');
   if (op === 'update') return json(200, await updateRecord(session, body));
   if (op === 'note') return json(200, await addNote(session, body));
-  if (op === 'create') return json(200, await createRecord(session, body));
-  if (op === 'edit') return json(200, await editRecord(session, body));
-  if (op === 'move') return json(200, await moveRecord(session, body));
+  // These can change who may use a client portal (an account's status, a contact's email or account), so it follows at once.
+  const change = { create: createRecord, edit: editRecord, move: moveRecord, link: linkRecords, unlink: unlinkRecords }[op];
+  if (change) {
+    const out = await change(session, body);
+    if (await onPortals(op === 'create' ? out.id : body.id) || (body.to && await onPortals(body.to))) await syncPortals();
+    return json(200, out);
+  }
   if (op === 'close') return json(200, await closeDeal(session, body));
-  if (op === 'link') return json(200, await linkRecords(session, body));
-  if (op === 'unlink') return json(200, await unlinkRecords(session, body));
   return json(400, { error: 'Unknown op.' });
 });

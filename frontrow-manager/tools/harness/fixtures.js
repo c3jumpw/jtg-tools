@@ -136,7 +136,8 @@ export function seed() {
       company(CO.realty, 'Maple Street Realty', O.uny, null), company(CO.studio, 'Orchid Studio', O.mkc, null),
       company(CO.coffee, 'Quarry Coffee', O.jtg, null, 'pre-deal')
     ],
-    'frontrow.contacts': K,
+    // Sam Rivers isn't tied to an account, so has no portal (Portal Users).
+    'frontrow.contacts': [...K, contact(9, 'sam@riverbend.example.com', 'Sam Rivers')],
     'frontrow.contact_companies': [
       [0, CO.bakery, 'owner'], [1, CO.bakery, 'member'], [2, CO.dental, 'owner'], [3, CO.fitness, 'owner'],
       [4, CO.logistics, 'owner'], [5, CO.realty, 'owner'], [6, CO.studio, 'owner'], [7, CO.coffee, 'owner']
@@ -304,6 +305,12 @@ export function seed() {
         clickup_created_at: day(2), clickup_updated_at: day(1), comments_stale: false, synced_at: day(0)
       })),
     ],
+    'core.trash': [
+      ...TRASHED.map(([n, cid, name, spam, why], i) => ({ id: `1f100000-0000-4000-8000-00000000000${i + 1}`, kind: 'record', entry_id: `ce000000-0000-4000-8000-${String(n).padStart(12, '0')}`, ref: cid, type: 'leads', name, place: 'Leads', space_id: null, reason: spam ? 'spam' : 'deleted', caught: spam, why, with_id: null, deleted_by: spam ? null : P.manager.id, deleted_at: day(1), restored_at: null, erased_at: null })),
+      { id: '1f100000-0000-4000-8000-000000000009', kind: 'item', entry_id: '32000000-0000-4000-8000-000000000999', ref: '32000000-0000-4000-8000-000000000999', type: 'item', name: 'Old idea: printed coupons', place: 'JTG › Admin Tasks & Projects', space_id: WK.jtg, reason: 'deleted', caught: false, why: '', with_id: null, deleted_by: P.boss.id, deleted_at: day(3), restored_at: null, erased_at: null }
+    ],
+    'core.blocked_senders': [{ id: '1f200000-0000-4000-8000-000000000001', kind: 'email', value: 'dealsdaily@example.com', shown: 'deals.daily@example.com', blocked_by: P.manager.id, blocked_at: day(6), hits: 3, last_hit_at: day(1) }],
+    'core.notebook_imports': [],
     'core.task_comments': salesActivity(),
     'core.task_links': salesLinks(),
     // One Sales change ClickUp refused (Admin Console → MKC Core), on a deal no other picture opens.
@@ -353,6 +360,8 @@ const ms = (n) => String(Date.UTC(2026, 11, 7) - n * 864e5 + 5 * 36e5); // midni
 const SL = CORE_LISTS.slice(0, 5).map(([id]) => id);
 // coreLead was made in MKC Core (never in ClickUp), so the tour can move it to Contacts without ClickUp.
 export const SALE = { lead: 'smpl-lead-0', deal: 'smpl-deal-0', account: 'smpl-acct-0', contact: 'smpl-cont-0', coreLead: 'core:5a3e1f0c9b7d4e2a8c6f1b0d3e5a7c9f' };
+// [number, id, name, spam, why]
+const TRASHED = [[22, 'smpl-trash-1', 'Duplicate of Lena Ortiz', false, ''], [23, 'smpl-trash-2', 'g.e.tri.ch.n.ow.5@gmail.com: Sign-up', true, 'A Gmail address broken up with dots, as sign-up bots write them']];
 const f = (name, type, value) => ({ id: `fld-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name, type, value });
 const rec = (list, n, clickup_id, name, status, type, fields, extra = {}) => ({
   id: `ce000000-0000-4000-8${String(list).padStart(3, '0')}-${String(n).padStart(12, '0')}`, clickup_id, list_id: SL[list], name, description: '', status, status_type: type, closed: type === 'closed',
@@ -375,6 +384,12 @@ function salesRecords() {
     ...(next === null ? [] : [f('Next Action Date', 'date', ms(next))]),
     f('Lead Source Notes', 'text', n ? '' : 'Asked about a new booking page after seeing the spring promotion.')
   ].filter((x) => x.value !== ''), n === 6 ? { url: '' } : {}));
+  // Two that look like spam (js/trash.js), and what is in the Trash already: one deleted, one caught as it came in.
+  leads.push(
+    rec(0, 20, 'smpl-spam-1', 'w.in.pr.iz.e.77@gmail.com: Sign-up', 'pre-engagement', 'open', [], { assignees: [] }),
+    rec(0, 21, 'smpl-spam-2', 'https://free-prizes.example', 'pre-engagement', 'open', [f('Primary Contact Email', 'email', 'promo@free-prizes.example')], { assignees: [] }),
+    ...TRASHED.map(([n, cid, name]) => rec(0, n, cid, name, 'pre-engagement', 'open', [], { gone: true, trashed_at: day(1), assignees: [] }))
+  );
   const deals = [
     ['Sunrise Bakery: website refresh', 'proposal sent', 'custom', 'Sunrise Bakery', 4800, 'Growth', 'Send proposal', -1],
     ['Harbor Fitness: lead follow-up system', 'discovery', 'custom', 'Harbor Fitness', 2400, 'Starter', 'Discovery call', 2],
@@ -386,7 +401,9 @@ function salesRecords() {
   ].map(([name, status, type, co, amt, plan, next, when], n) => rec(1, n, n ? `smpl-deal-${n}` : SALE.deal, name, status, type, [
     f('Company/Account Name', 'short_text', co), f('Opportunity', 'currency', String(amt)), f('Plan', 'labels', [plan]),
     ...(next ? [f('Next Action', 'drop_down', next)] : []), ...(when === null ? [] : [f('Next Action Date', 'date', ms(when))]),
-    ...(n ? [] : [f('Main Contact', 'list_relationship', [SALE.contact]), f('Associated Account', 'list_relationship', [SALE.account])])
+    ...(n ? [] : [f('Main Contact', 'list_relationship', [SALE.contact]), f('Associated Account', 'list_relationship', [SALE.account])]),
+    // Its notebook from before MKC Core (lib/notebook-import.js).
+    ...(n === 1 ? [f('Notebook Link', 'url', 'https://app.clickup.com/1/docs/sampl-1')] : [])
   ]));
   const contacts = [['Jamie Brooks', 'jamie@brightside.example.com', 'Client'], ['Elena Ortiz', 'dr.ortiz@cedarlane.example.com', 'Client'], ['Dana Whitfield', 'ops@northwind.example.com', 'Prospect'], ['Lee Kim', 'lee@maplestreet.example.com', 'Partner'], ['Ava Chen', 'hello@orchid.example.com', 'Prospect']]
     .map(([name, email, kind], n) => rec(2, n, n ? `smpl-cont-${n}` : SALE.contact, name, 'listed', 'open', [f('Primary Contact Email', 'email', email), f('Phone', 'phone', `+1 (678) 555-02${10 + n}`), f('Lead/Contact Type', 'labels', [kind]), f('Branch', 'labels', ['JTG'])]));

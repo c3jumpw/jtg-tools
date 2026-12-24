@@ -17,6 +17,7 @@ import { withIcon } from './icons.js';
 import { withNotebook } from './notebook.js';
 import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
+import { deleteEntries } from './trash.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -207,7 +208,7 @@ function sidebar(x, spaces, a, b) {
       ]),
       h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, withIcon('work', 'My Work')),
       h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, withIcon('ask', 'Needs Input')),
-      h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, withIcon('inbox', 'Inbox')),
+      h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, withIcon('clock', 'Unscheduled')),
       ...spaces.map(spaceBlock),
       isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
         h('summary', { class: 'btn btn-link wk-nav-new' }, '+ New'),
@@ -228,7 +229,7 @@ function projectCard(x, p) {
   return h('a', { class: 'card wk-proj', href: `#/work/p/${p.id}` }, [
     h('div', { class: 'wk-proj-name' }, [p.name, p.desk ? [' ', x.badge('Office desk', 'archived')] : null].flat()),
     h('div', { class: 'wk-strip', 'aria-hidden': 'true' }, (p.statuses || []).map((st) => h('span', dot(st.color)))),
-    h('div', { class: 'muted' }, p.open ? `${p.open} open` : p.desk ? 'Empty until the assistants leave ClickUp' : 'Nothing open'),
+    h('div', { class: 'muted' }, p.open ? `${p.open} open` : p.desk ? 'Empty' : 'Nothing open'),
     p.open ? h('ul', { class: 'wk-proj-counts' }, (p.statuses || []).filter((st) => by[st.name]).map((st) => h('li', {}, [h('span', dot(st.color)), ` ${st.name} `, h('b', {}, String(by[st.name]))]))) : null
   ]);
 }
@@ -430,7 +431,7 @@ function newFolder(x, spaces, chosenId) {
   const name = h('input', { type: 'text', maxlength: 120 });
   modal({
     title: 'New folder',
-    sub: 'Folders group lists inside a space, as in ClickUp: Space › Folder › List.',
+    sub: 'Folders group lists inside a space: Space › Folder › List.',
     body: [field('Space', space), field('Name', name)],
     submitLabel: 'Create',
     onSubmit: async () => {
@@ -853,6 +854,7 @@ async function viewProject(main, seq, x, id, openId) {
         x.renderApp();
       }),
       h('label', { class: 'wk-bulk-due' }, ['Due ', h('input', { type: 'date', 'aria-label': 'Set the due date of the selected items', onchange: (e) => apply('due', e.target.value, e.target.value ? 'Due date set' : 'Due date cleared') })]),
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => deleteEntries(x, { kind: 'item', refs: [...ids], one: 'task', name: ids.length === 1 ? d.items.find((i) => i.id === ids[0]).title : '' }, () => { picked.clear(); x.renderApp(); }) }, 'Delete'),
       h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
     );
   }
@@ -1186,7 +1188,7 @@ async function viewItem(main, seq, x, id, panel = null) {
         h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Watchers'), h('div', {}, (i.watcher_ids || []).map(nameOf).join(', ') || 'Nobody')]),
         field('Tags', tags),
         ...(d.project.fields || []).map((f) => field(f.name, fieldInput(f))),
-        h('p', { class: 'muted' }, [i.source === 'clickup' ? 'Imported from ClickUp. ' : '', `Added ${fmtDate(i.created_at)}.`])
+        h('p', { class: 'muted' }, `Added ${fmtDate(i.created_at)}.`)
     ])
   ]);
 
@@ -1200,9 +1202,8 @@ async function viewItem(main, seq, x, id, panel = null) {
         { label: 'Duplicate', onClick: async () => { const r = await send(x, { op: 'duplicate', id: i.id }, 'Copy made.'); if (r && r.item) location.hash = `#/work/p/${d.project.id}/${r.item.id}`; } },
         i.parent_id ? null : { label: 'Move to Another List…', onClick: () => moveItemDialog(x, i, d) },
         { label: 'Rename', onClick: editTitle },
-        i.clickup_url ? { label: 'Open in ClickUp ↗', href: i.clickup_url, external: true } : null,
         panel ? { label: 'Open Full Page', href: `#/work/i/${i.id}` } : null,
-        { label: 'Archive', danger: true, onClick: async () => { if (!confirm(`Archive “${i.title}”? It leaves the lists but isn’t deleted.`)) return; if (await send(x, { op: 'update', id: i.id, change: 'archived', value: true }, 'Archived.')) location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; } }
+        { label: 'Delete', danger: true, tour: 'work-delete', onClick: () => deleteEntries(x, { kind: 'item', refs: [i.id], one: 'task', name: i.title }, () => { location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; }) }
       ], 'work-item-more'),
         panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', {
           'data-tour': 'work-item-expand', 'aria-pressed': String(windowed),

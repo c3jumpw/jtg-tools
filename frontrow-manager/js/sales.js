@@ -14,6 +14,7 @@ import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
+import { deleteEntries, spamNote } from './trash.js';
 import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
@@ -242,9 +243,13 @@ async function viewList(main, seq, x, key, openId = null) {
         type: 'date', 'aria-label': `Set the ${dateCol} of the selected ${d.one}s`,
         onchange: (e) => apply(key === 'crm-tasks' ? 'due' : 'next_action', e.target.value, e.target.value ? `${dateCol} set` : `${dateCol} cleared`)
       })]) : null,
+      h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => remove(ids) }, 'Delete'),
+      key === 'leads' ? h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => remove(ids, true) }, 'Spam') : null,
       h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { picked.clear(); draw(); } }, 'Clear')
     );
   }
+  /** The ticked records to the Trash (js/trash.js); spam: their senders are kept out too. */
+  const remove = (ids, spam = false) => deleteEntries(x, { kind: 'record', key, refs: [...ids], one: d.one, spam, name: ids.length === 1 ? (d.records.find((r) => r.clickup_id === ids[0]) || {}).name : '' }, () => { picked.clear(); x.renderApp(); });
 
   function shown() {
     const q = search.value.trim().toLowerCase();
@@ -384,15 +389,18 @@ async function viewList(main, seq, x, key, openId = null) {
       x.toast(`Downloaded ${res.count} ${res.count === 1 ? 'record' : 'records'}.`);
     } catch (err) { x.fail(err); } finally { btn.disabled = false; }
   } }, 'Download CSV');
+  const suspects = h('div', {});
   fill(main,
     pageHead(d.label, d.copied
-      ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}. ${d.home === 'core' ? 'This list lives in MKC Core: changes stay here, and ClickUp keeps its old copy as an archive' : `The same records as the CRM; ${d.core_first ? 'changes save here and go on to ClickUp' : 'changes save to ClickUp'}`}.`
+      ? `${totalOpen} open of ${d.records.length}${pipelineSum ? ` · ${money(pipelineSum)} open` : ''}.`
       : `MKC Core hasn’t copied this list yet. A super admin can run the copy from the Admin Console.`, newBtn ? [exportBtn, newBtn] : null),
     h('div', { class: 'toolbar' }, [search, status, people.length ? who : null, dateCol ? when : null, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
+    suspects,
     bulk,
     body
   );
   draw();
+  if (key === 'leads' && can) spamNote(x, suspects, () => x.renderApp());
 }
 
 /* ---------- one record ---------- */
@@ -402,10 +410,10 @@ async function send(x, body, msg) {
     const r = await x.api('/api/sales', { method: 'POST', body });
     if (r && r.saved === 'core') {
       // Saved in MKC Core first; say where it stands with ClickUp.
-      if (r.state === 'failed') x.toast(`Saved in MKC Core, but ClickUp refused it: ${r.error || 'no reason given'}`, 'err');
-      else if (msg) x.toast(r.state === 'sent' || r.state === 'kept' ? msg : `${msg} ClickUp gets it as soon as it answers.`);
+      if (r.state === 'failed') x.toast(`Saved here, but the old CRM refused it: ${r.error || 'no reason given'}`, 'err');
+      else if (msg) x.toast(msg);
     } else if (msg) {
-      x.toast(r && r.verified === false ? `${msg} ClickUp took it, but MKC Core’s copy hasn’t caught up yet.` : msg);
+      x.toast(msg);
     }
     return r;
   } catch (e) { x.fail(e); return null; }
@@ -456,14 +464,13 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     }
   }, [h('div', { class: 'wk-inline' }, [tag, day]), note, reply,
     h('label', { class: 'wk-inline sl-follow' }, [`${followWord} `, follow, h('span', { class: 'muted' }, '(optional)')]),
-    h('div', {}, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Log activity'))]) : h('p', { class: 'muted' }, 'MKC Core can’t reach ClickUp right now, so activity can’t be logged.');
+    h('div', {}, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Log activity'))]) : h('p', { class: 'muted' }, 'Activity can’t be logged right now. Try again in a minute.');
 
   // Changes saved here that ClickUp hasn't had yet, or refused.
   const ob = d.outbox || { waiting: 0, failed: [] };
   const CHANGE_WORDS = { status: 'Status', priority: 'Priority', due: 'Due date', next_action: 'Next action date', note: 'Note' };
   const queueNote = d.core_first && (ob.waiting || ob.failed.length) ? h('div', { class: `note${ob.failed.length ? ' warn' : ''}`, role: 'status' }, [
-    ob.waiting ? h('p', {}, `${ob.waiting} ${ob.waiting === 1 ? 'change is' : 'changes are'} saved here and waiting to reach ClickUp. The CRM shows ${ob.waiting === 1 ? 'it' : 'them'} once ClickUp answers.`) : null,
-    ...ob.failed.map((f) => h('p', {}, `${CHANGE_WORDS[f.change] || f.change} from ${fmtDate(f.at)} didn’t reach ClickUp: ${f.error}`))
+    ...ob.failed.map((f) => h('p', {}, `${CHANGE_WORDS[f.change] || f.change} from ${fmtDate(f.at)} didn’t reach the old CRM: ${f.error}`))
   ]) : null;
 
   const activity = h('section', { class: 'card', 'aria-labelledby': 'sl-act' }, [
@@ -474,7 +481,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     ]),
     logForm,
     d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
-      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, a.waiting ? badge(d.home === 'core' ? 'Saved in MKC Core' : 'Not in ClickUp yet', d.home === 'core' ? 'archived' : 'draft') : null, ` · ${fmtDate(a.at)}`]),
+      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, ` · ${fmtDate(a.at)}`]),
       h('div', { class: 'sl-text' }, a.log ? a.what : a.text)
     ]))) : h('p', { class: 'muted' }, 'No activity yet.')
   ]);
@@ -506,7 +513,6 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   ]);
 
   const statusLine = [statusPill(x, r.status, colorOf(d.statuses, r.status)), h('span', {}, titleCase(d.one)), r.assignees.length ? h('span', {}, `· ${r.assignees.join(', ')}`) : null];
-  const openIn = r.url ? h('a', { class: 'btn btn-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, d.home === 'core' ? 'Old copy in ClickUp ↗' : 'Open in ClickUp ↗') : null;
   // Previous and Next, in the order the list was last shown (filtered and sorted), to work through follow-ups one by one.
   let order = [];
   try { order = JSON.parse(sessionStorage.getItem(`sales.order.${key}`) || '[]'); } catch { order = []; }
@@ -520,6 +526,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   ]) : null;
   const windowed = x.readPref('work.panel') === 'window';
   const crumbs = [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : titleCase(d.label)), ' › ', r.name];
+  const remove = (spam = false) => deleteEntries(x, { kind: 'record', key, refs: [r.clickup_id], one: d.one, name: r.name, spam }, () => { location.hash = key === 'companies' ? '#/clients' : `#/${key}`; });
   // Tools in the top right corner, all one size: previous/next, Edit, ⋯ for the rest, expand, close.
   const tools = [
     nav,
@@ -529,8 +536,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       key === 'leads' ? { label: 'Move to Contacts', tour: 'sales-move', onClick: () => moveDialog(x, r) } : null,
       key === 'pipeline' && !r.closed ? { label: 'Closed Won', tour: 'sales-close', onClick: () => closeDialog(x, r, 'won') } : null,
       key === 'pipeline' && !r.closed ? { label: 'Closed Lost', onClick: () => closeDialog(x, r, 'lost') } : null,
-      r.url ? { label: d.home === 'core' ? 'Old Copy in ClickUp ↗' : 'Open in ClickUp ↗', href: r.url, external: true } : null,
-      panel ? { label: 'Open Full Page', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` } : null
+      panel ? { label: 'Open Full Page', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` } : null,
+      key === 'leads' ? { label: 'Mark as Spam', danger: true, tour: 'sales-spam', onClick: () => remove(true) } : null,
+      { label: 'Delete', danger: true, tour: 'sales-delete', onClick: () => remove() }
     ], 'sales-more'),
     panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null,
     panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
@@ -539,18 +547,18 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
     h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
       h('section', { class: 'card' }, [
-        field('Status', status, d.home === 'core' ? 'Saved here and logged, as the CRM does.' : d.core_first ? 'Saved here, logged as the CRM does, and sent to ClickUp.' : 'Saved in ClickUp and logged, as the CRM does.'),
+        field('Status', status, 'Saved and logged in the activity.'),
         key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
         field('Priority', pri),
         r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
-        h('p', { class: 'muted' }, `Changed in ClickUp ${fmtDate(r.updated_at)}.`)
+        h('p', { class: 'muted' }, `Last changed ${fmtDate(r.updated_at)}.`)
       ]),
       convos, related, work
     ])
   ]);
   fill(main,
     embedded
-      ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), openIn])
+      ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), h('div', { class: 'wk-head-tools' }, tools.filter(Boolean))])
       : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
     embedded ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
   );
@@ -745,7 +753,6 @@ async function editRecordDialog(x, key, r) {
   const control = (fd) => fieldControl(x, fd, inputs, f.values[fd.id]);
   modal({
     title: `Edit ${f.record.name}`,
-    sub: f.home === 'core' ? `${f.list} lives in MKC Core, so changes stay here.` : 'Saved here first and sent on to ClickUp, so the CRM shows the same.',
     body: [
       field('Name', name),
       ...f.fields.map(control),
@@ -762,8 +769,8 @@ async function editRecordDialog(x, key, r) {
       }
       const res = await x.api('/api/sales', { method: 'POST', body: { op: 'edit', id: r.clickup_id, name: name.value, description: desc.value, fields } });
       if (!res.changed.length) x.toast('Nothing changed.');
-      else if (res.state === 'failed') x.toast(`Saved here, but ClickUp refused it: ${res.error || 'no reason given'}`, 'err');
-      else x.toast(res.state === 'sent' || res.state === 'kept' ? `Saved: ${res.changed.join(', ')}.` : `Saved: ${res.changed.join(', ')}. ClickUp gets it as soon as it answers.`);
+      else if (res.state === 'failed') x.toast(`Saved here, but the old CRM refused it: ${res.error || 'no reason given'}`, 'err');
+      else x.toast(`Saved: ${res.changed.join(', ')}.`);
       x.renderApp();
     }
   });
@@ -798,7 +805,7 @@ async function moveDialog(x, r) {
   });
   modal({
     title: `Move ${f.name} to ${f.to}`,
-    sub: f.where === 'core' ? 'The record moves with its history, fields and links.' : `ClickUp moves it first, with its history, fields and links; MKC Core follows. Nothing changes if ClickUp says no.`,
+    sub: 'The record moves with its history, fields and links.',
     body: [outcomes, typesBox, blocked],
     submitLabel: 'Save',
     onSubmit: async () => {
@@ -807,7 +814,7 @@ async function moveDialog(x, r) {
       if (!junk && !picked.length) throw new Error('Pick what the person is: at least one type.');
       if (!junk && f.missing.length) throw new Error(`This lead needs ${f.missing.join(' and ')} first.`);
       const res = await x.api('/api/sales', { method: 'POST', body: { op: 'move', id: r.clickup_id, outcome: junk ? 'not_fit' : 'contact', types: picked } });
-      const tail = res.state === 'failed' ? ` ClickUp refused part of it: ${res.error || 'no reason given'}` : '';
+      const tail = res.state === 'failed' ? ` The old CRM refused part of it: ${res.error || 'no reason given'}` : '';
       x.toast(junk ? `Marked as not a fit: ${res.status}.${tail}` : `Moved to ${f.to} as ${picked.join(', ')}.${tail}`, res.state === 'failed' ? 'err' : undefined);
       if (junk) x.renderApp();
       else location.hash = `#/contacts/${encodeURIComponent(r.clickup_id)}`;
@@ -852,7 +859,7 @@ function closeDialog(x, r, outcome) {
       const res = await x.api('/api/sales', { method: 'POST', body: won
         ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, service_date: service.value, invoice: invoice.value, notes: notes.value, archive: archive.checked }
         : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
-      x.toast(res.state === 'failed' ? `Saved here, but ClickUp refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
+      x.toast(res.state === 'failed' ? `Saved here, but the old CRM refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
       x.renderApp();
     }
   });
@@ -921,12 +928,9 @@ async function newRecord(x, key, { link = null, onDone = null } = {}) {
   const desc = h('textarea', { rows: 3, maxlength: 10000 });
   const inputs = new Map();
   const control = (fd) => fieldControl(x, fd, inputs);
-  const where = f.home === 'core'
-    ? `${f.list} lives in MKC Core, so it’s made here only.`
-    : `It’s made in ClickUp’s ${f.list} too, so the CRM shows it straight away.`;
   modal({
     title: link ? `New CRM task for ${link.name}` : `New ${f.one}`,
-    sub: link ? `It’s linked to this record, as the CRM links them. ${where}` : where,
+    sub: link ? 'It’s linked to this record.' : null,
     body: [
       field('Name', name),
       status ? field('Status', status) : null,

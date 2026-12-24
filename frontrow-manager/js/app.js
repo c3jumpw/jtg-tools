@@ -7,6 +7,7 @@
  * through /api/view in a sandboxed iframe.
  */
 import { viewNotebook, viewNotebooks, openNotebook } from './notebook.js';
+import { viewTrash } from './trash.js';
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
 import { viewWork, openSearch } from './work.js';
@@ -101,9 +102,10 @@ function announce(msg) {
   setTimeout(() => { live.textContent = msg; }, 30);
 }
 
-function toast(msg, kind = 'ok', ms = 4500) {
+/** action: { label, run } puts a button in it (Undo). */
+function toast(msg, kind = 'ok', ms = 4500, action = null) {
   document.querySelectorAll('.toast').forEach((t) => t.remove());
-  const t = h('div', { class: `toast ${kind}`, role: kind === 'err' ? 'alert' : 'status' }, msg);
+  const t = h('div', { class: `toast ${kind}`, role: kind === 'err' ? 'alert' : 'status' }, action ? [h('span', {}, msg), h('button', { type: 'button', class: 'toast-act', onclick: () => { t.remove(); action.run(); } }, action.label)] : msg);
   document.body.appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
@@ -510,7 +512,9 @@ function navItems() {
     // The Digital Team assistants' files: what they saved, and pictures and PDFs uploaded for them (js/assistants.js).
     can('seeAll') ? { id: 'assistants', label: 'Assistants', group: 'team' } : null,
     rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', group: 'team' } : null,
-    { id: 'guide', label: 'Guides', group: 'team' }
+    { id: 'guide', label: 'Guides', group: 'team' },
+    // What's been deleted, and the leads kept out as spam (js/trash.js).
+    rank() >= RANK.supervisor ? { id: 'trash', label: 'Trash', group: 'team' } : null
   ].filter(Boolean);
 }
 
@@ -610,6 +614,7 @@ function renderApp() {
     inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
     notebooks: () => viewNotebooks(main, seq, WORK_KIT),
     notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
+    trash: () => viewTrash(main, seq, WORK_KIT, current.a),
     assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
     companies: () => openCrmAccount(main, seq, current.a)
@@ -702,9 +707,9 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; } };
+const WORK_KIT = { h, fill, api, toast, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
 // What the profile pages (js/people.js) borrow on top of that.
-const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, canOpen: (id) => navItems().some((i) => i.id === id), orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
+const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
 function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
@@ -809,24 +814,23 @@ function showLinkModal(title, url, sub) {
 
 function syncLine(info) {
   if (!info) return null;
-  if (!info.connected) return h('div', { class: 'note warn', style: 'margin:-8px 0 16px' }, 'ClickUp isn’t connected yet, so clients and contacts won’t sync. Add CLICKUP_API_TOKEN in Vercel and redeploy.');
   const last = (info.runs || [])[0];
-  if (!last) return h('div', { class: 'note', style: 'margin:-8px 0 16px' }, 'Not synced with ClickUp yet. Run a sync to bring in your accounts and contacts.');
+  if (!last) return h('div', { class: 'note', style: 'margin:-8px 0 16px' }, 'The portals haven’t been set up from your accounts and contacts yet. Update Portals does it.');
   const c = last.counts || {};
   const text = last.status === 'ok'
-    ? `Synced with ClickUp ${fmtDate(last.finished_at)} · ${c.activeCompanies || 0} active of ${c.companies || 0} accounts · ${c.contacts || 0} contacts${c.contactsWithoutEmail ? ` (${c.contactsWithoutEmail} without an email)` : ''}${c.accountsWithoutOrganization ? ` · ${c.accountsWithoutOrganization} accounts with no Branch` : ''}`
-    : last.status === 'running' ? 'A ClickUp sync is running…' : `Last ClickUp sync failed ${fmtDate(last.started_at)}: ${last.error || 'unknown error'}`;
+    ? `Portals updated ${fmtDate(last.finished_at)} · ${c.activeCompanies || 0} active of ${c.companies || 0} accounts · ${c.contacts || 0} contacts${c.contactsWithoutEmail ? ` (${c.contactsWithoutEmail} without an email)` : ''}${c.accountsWithoutOrganization ? ` · ${c.accountsWithoutOrganization} accounts with no Branch` : ''}`
+    : last.status === 'running' ? 'The portals are being updated…' : `The last portal update failed ${fmtDate(last.started_at)}: ${last.error || 'unknown error'}`;
   return h('div', { class: `note${last.status === 'failed' ? ' warn' : ''}`, style: 'margin:-8px 0 16px' }, text);
 }
 
 async function runSyncNow(btn) {
-  btn.disabled = true; btn.textContent = 'Syncing…';
+  btn.disabled = true; btn.textContent = 'Updating…';
   try {
     const r = await api('/api/sync', { method: 'POST', body: {} });
-    toast(`Synced: ${r.counts.companies} accounts, ${r.counts.contacts} contacts.`);
+    toast(`Portals updated: ${r.counts.companies} accounts, ${r.counts.contacts} contacts.`);
     await loadOrgs();
     renderApp();
-  } catch (err) { btn.disabled = false; btn.textContent = 'Sync from ClickUp'; fail(err); }
+  } catch (err) { btn.disabled = false; btn.textContent = 'Update Portals'; fail(err); }
 }
 
 /* ---------- Clients ---------- */
@@ -849,13 +853,13 @@ async function viewClients(main, seq) {
 
   const actions = [];
   if (can('manageClients') && sync && sync.connected) {
-    const b = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => runSyncNow(b) }, 'Sync from ClickUp');
+    const b = h('button', { class: 'btn btn-secondary', type: 'button', title: 'Brings every client portal in step with your accounts and contacts. It also happens every night, and as you change them.', onclick: () => runSyncNow(b) }, 'Update Portals');
     actions.push(b);
   }
   if (can('manageClients')) actions.push(h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openClientModal() }, '+ Add account'));
   const head = pageHead('Accounts', can('seeAll') ? 'Every account: its CRM record and its client portal, by organization and branch.' : 'The accounts assigned to you.', actions);
   const crmSection = crmOnly.length ? h('section', { class: 'card group', style: 'padding:6px 8px' }, [
-    h('div', { class: 'group-head' }, [h('h2', {}, 'In the CRM only'), h('span', { class: 'muted group-count' }, `${crmOnly.length} account${crmOnly.length === 1 ? '' : 's'} with no client portal: their Branch in ClickUp matches no organization`)]),
+    h('div', { class: 'group-head' }, [h('h2', {}, 'In the CRM only'), h('span', { class: 'muted group-count' }, `${crmOnly.length} account${crmOnly.length === 1 ? '' : 's'} with no client portal yet: Update Portals gives them one`)]),
     h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
       h('thead', {}, h('tr', {}, ['Account', 'Status', 'Assigned'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, crmOnly.map((r) => h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a')) return; location.hash = `#/companies/${encodeURIComponent(r.clickup_id)}`; } }, [
@@ -868,7 +872,7 @@ async function viewClients(main, seq) {
 
   if (companies.length === 0) {
     fill(main, head, syncLine(sync), crmSection || h('div', { class: 'empty' }, can('manageClients')
-      ? ['No accounts yet. Sync from ClickUp, or add one by hand.']
+      ? ['No accounts yet. Add one, or press Update Portals.']
       : 'No accounts are assigned to you yet. Ask a manager to assign you.'));
     return;
   }
@@ -997,17 +1001,15 @@ function orgAndBranchFields(orgId, branchId, { disabled = false } = {}) {
 function openClientModal() {
   const name = h('input', { type: 'text', maxlength: 200, autocomplete: 'off' });
   const { org, branch } = orgAndBranchFields(ORGS.list.length === 1 ? ORGS.list[0].id : '', '');
-  const clickup = h('input', { type: 'text', maxlength: 64, autocomplete: 'off', spellcheck: 'false' });
   modal({
     title: 'Add client',
-    sub: 'Most clients arrive from ClickUp on their own. Add one by hand only if it isn’t in ClickUp.',
-    body: [field('Client name', name), field('Organization', org, 'Decides which sign-in page their people use.'), field('Branch', branch, null, '(optional)'),
-      field('ClickUp account ID', clickup, 'If they do exist in ClickUp, the next sync takes over this client.', '(optional)')],
+    sub: 'For a client portal with no account record. For everyone else, make a new account in the CRM; its portal is made with it.',
+    body: [field('Client name', name), field('Organization', org, 'Decides which sign-in page their people use.'), field('Branch', branch, null, '(optional)')],
     submitLabel: 'Add client',
     onSubmit: async () => {
       if (!name.value.trim()) { name.focus(); throw new Error('Enter the client’s name.'); }
       if (!org.value) { org.focus(); throw new Error('Choose an organization.'); }
-      const d = await api('/api/companies', { method: 'POST', body: { name: name.value, organizationId: org.value, branchId: branch.value || null, clickupAccountId: clickup.value } });
+      const d = await api('/api/companies', { method: 'POST', body: { name: name.value, organizationId: org.value, branchId: branch.value || null } });
       toast('Client added. Next: add the people who should see their portal.');
       location.hash = `#/clients/${d.id}/people`;
     }
@@ -1045,11 +1047,11 @@ async function viewClient(main, seq, companyId, tab) {
   head.querySelector('h1').append(' ', orgBadge(org), c.demo ? badge('Demo', 'gem') : '', c.active === false ? badge(c.clickupStatus || 'Inactive', 'off') : '', dueBadge(c.cadence, c.lastPublishedAt) || '');
   const meta = h('div', { class: 'client-meta' }, [
     br ? h('span', {}, `Branch: ${br.name}`) : null,
-    c.demo ? h('span', {}, 'Sample client for testing: invented data, never emailed, not in ClickUp') : c.source === 'clickup' ? h('span', {}, ['From ClickUp', c.syncedAt ? ` · synced ${fmtDate(c.syncedAt)}` : '', ' · ', h('a', { href: `https://app.clickup.com/t/${encodeURIComponent(c.clickupAccountId)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗')]) : h('span', {}, 'Added by hand'),
+    c.demo ? h('span', {}, 'Sample client for testing: invented data, never emailed, not in the CRM') : c.source === 'clickup' ? null : h('span', {}, 'Added by hand'),
     c.portalUrl ? h('span', { class: 'group-link' }, ['Portal: ', h('span', { class: 'muted' }, c.portalUrl.replace(/^https:\/\//, '')), copyButton(c.portalUrl, 'Copy portal link')]) : null
   ]);
-  const inactiveNote = c.active === false ? h('div', { class: 'note warn', style: 'margin-bottom:14px' },
-    `This client isn’t active${c.source === 'clickup' ? ` in ClickUp (Account Status: ${c.clickupStatus || 'not set'})` : ''}, so its people can’t sign in. ${c.source === 'clickup' ? 'Set the Account Status to Active in ClickUp, then sync.' : 'Switch it on in Settings.'}`) : null;
+  const inactiveNote = c.active === false ? h('div', { class: 'note warn acct-off', style: 'margin-bottom:14px' }, [
+    h('span', {}, `This account is ${statusWord(c.clickupStatus)}, so its people can’t sign in to their portal.`), activateButton({ id: c.id, name: c.name, crm: c.source === 'clickup' })]) : null;
 
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   fill(main, head, meta, inactiveNote,
@@ -1062,7 +1064,7 @@ async function viewClient(main, seq, companyId, tab) {
   if (tab === 'portfolio') return tabPortfolio(body, seq, c, WORK_KIT);
   if (tab === 'people') return tabPeople(body, seq, c);
   if (tab === 'staff') return tabStaff(body, c, detail.staff);
-  if (tab === 'settings') return tabSettings(body, c);
+  if (tab === 'settings') return tabSettings(body, c, detail.statuses);
 }
 
 async function tabUpdates(body, seq, c) {
@@ -1121,10 +1123,10 @@ async function tabUpdates(body, seq, c) {
 async function tabStaff(body, c, staff) {
   const manage = can('manageClients');
   const list = staff.length === 0
-    ? h('div', { class: 'empty' }, 'No staff assigned. Managers and super admins can still see this client. People assigned to the account in ClickUp are added here by the sync.')
+    ? h('div', { class: 'empty' }, 'No staff assigned. Managers and super admins can still see this client. People assigned to the account’s CRM record are added here too.')
     : h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, [
       h('tbody', {}, staff.map((s) => h('tr', {}, [
-        h('td', { class: 'primary-cell' }, [s.name, s.isPrimary ? [' ', badge('Primary', 'published')] : null, s.fromClickUp ? [' ', h('span', { class: 'muted', title: 'Assigned to this account in ClickUp. Unassign them there.' }, '· from ClickUp')] : null].flat()),
+        h('td', { class: 'primary-cell' }, [s.name, s.isPrimary ? [' ', badge('Primary', 'published')] : null, s.fromCrm ? [' ', h('span', { class: 'muted', title: 'Assigned on the account’s CRM record' }, '· from the CRM')] : null].flat()),
         manage ? h('td', { class: 'row-actions' }, [
           s.isPrimary ? null : h('button', {
             class: 'btn btn-link', type: 'button',
@@ -1136,7 +1138,7 @@ async function tabStaff(body, c, staff) {
           h('button', {
             class: 'btn btn-danger btn-sm', type: 'button',
             onclick: async () => {
-              if (!confirm(s.fromClickUp ? `${s.name} is assigned to ${c.name} in ClickUp, so the next sync will add them back. Unassign them in ClickUp to remove them for good. Unassign here anyway?` : `Unassign ${s.name} from ${c.name}?`)) return;
+              if (!confirm(s.fromCrm ? `${s.name} is assigned on ${c.name}’s CRM record, so they come back here tonight unless that changes too. Unassign here anyway?` : `Unassign ${s.name} from ${c.name}?`)) return;
               try { await api(`/api/assignments?companyId=${c.id}&personId=${s.personId}`, { method: 'DELETE' }); toast('Unassigned.'); renderApp(); }
               catch (err) { fail(err); }
             }
@@ -1185,7 +1187,7 @@ async function tabStaff(body, c, staff) {
 
 function accountBadge(p) {
   const a = p.account;
-  if (!p.eligible && !(a && a.hasPassword)) return badge('Not eligible', 'off');
+  if (!p.eligible) return badge('Can’t sign in yet', 'off');
   if (!a || !a.hasPassword) return badge('Not set up', 'draft');
   if (a.status === 'disabled') return badge('Switched off', 'off');
   return badge('Active', 'published');
@@ -1194,7 +1196,29 @@ function accountBadge(p) {
 function accountLine(p) {
   const a = p.account;
   if (a && a.hasPassword) return a.lastSignInAt ? `Last signed in ${fmtDate(a.lastSignInAt)}` : `Set up ${fmtDate(a.activatedAt)}`;
-  return p.eligible ? 'Hasn’t set a password yet' : 'Needs an active account in ClickUp';
+  return 'Hasn’t set a password yet';
+}
+
+const statusWord = (s) => (s ? titleCase(String(s)) : 'not active');
+/** What keeps someone from signing in, in plain words: '' when nothing does. */
+function signInBlock(p) {
+  if (p.eligible) return '';
+  if (p.active === false) return 'Their contact is switched off';
+  const off = (p.companies || [])[0];
+  return off ? `Waits on ${off.name}, which is ${statusWord(off.status)}` : 'Not linked to an account yet';
+}
+/** Makes an account Active from here, so its people can sign in: on its CRM record when it has one. */
+function activateButton(co, done = renderApp) {
+  if (!can('manageClients')) return null;
+  return h('button', {
+    class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'portal-activate',
+    onclick: () => modal({
+      title: `Make ${co.name} active?`,
+      body: [h('p', {}, 'Its people can sign in to their portal once they have a password. Nobody is emailed.')],
+      submitLabel: 'Make Active',
+      onSubmit: async () => { await api(`/api/companies?id=${co.id}`, { method: 'PATCH', body: co.crm ? { status: 'Active' } : { active: true } }); toast(`${co.name} is active.`); done(); }
+    })
+  }, 'Make Active');
 }
 
 /** "Email link" / "Copy link" for one person. */
@@ -1208,7 +1232,7 @@ function linkButtons(p, companyId) {
       send.disabled = true;
       try {
         await api('/api/accounts?action=invite', { method: 'POST', body: { contactId: p.contactId || p.id, companyId, send: true } });
-        toast(`${reset ? 'Reset' : 'Setup'} link emailed to ${p.email}. Noted in ClickUp.`);
+        toast(`${reset ? 'Reset' : 'Setup'} link emailed to ${p.email}.`);
       } catch (err) {
         if (err.data && err.data.url) showLinkModal('The email didn’t send', err.data.url, 'Copy the link and send it yourself.');
         else fail(err);
@@ -1231,11 +1255,11 @@ async function tabPeople(body, seq, c) {
   let data;
   try { data = await api(`/api/contacts?companyId=${c.id}`); } catch (e) { if (!stale(seq)) showError(body, e); return; }
   if (stale(seq)) return;
-  const people = (data.contacts || []).map((p) => ({ ...p, contactId: p.id, eligible: c.active && p.active !== false }));
+  const people = (data.contacts || []).map((p) => ({ ...p, contactId: p.id, eligible: c.active && p.active !== false, companies: [{ id: c.id, name: c.name, active: c.active, status: c.clickupStatus }] }));
   const editable = can('edit');
 
   const list = people.length === 0
-    ? h('div', { class: 'empty' }, 'No one is linked to this client yet. Link contacts to this account in ClickUp and sync, or add someone below.')
+    ? h('div', { class: 'empty' }, 'No one is linked to this client yet. Add someone below, or link a contact on the account’s CRM record.')
     : h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
       h('thead', {}, h('tr', {}, ['Person', 'Account', 'Role', ''].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, people.map((p) => {
@@ -1247,10 +1271,10 @@ async function tabPeople(body, seq, c) {
           }
         }, Object.entries(CONTACT_ROLES).map(([v, l]) => h('option', { value: v }, l)));
         role.value = p.role;
-        const remove = editable && p.source === 'manual' ? h('button', {
+        const remove = editable && (p.source === 'manual' || can('manageClients')) ? h('button', {
           class: 'btn btn-link', type: 'button',
           onclick: async () => {
-            if (!confirm(`Remove ${p.email} from ${c.name}? They will no longer see this client’s portal.`)) return;
+            if (!confirm(`Remove ${p.email} from ${c.name}? They will no longer see this client’s portal.${p.source === 'clickup' ? ' Their link to the account in the CRM goes too.' : ''}`)) return;
             try { await api(`/api/contacts?contactId=${p.id}&companyId=${c.id}`, { method: 'DELETE' }); toast('Removed.'); renderApp(); }
             catch (err) { fail(err); }
           }
@@ -1259,9 +1283,9 @@ async function tabPeople(body, seq, c) {
           h('td', { class: 'primary-cell' }, [
             h('div', {}, p.fullName || p.email),
             p.fullName ? h('div', { class: 'muted', style: 'overflow-wrap:anywhere' }, p.email) : null,
-            h('div', { class: 'muted' }, p.source === 'clickup' ? 'Linked in ClickUp' : 'Added in Frontrow')
+            h('div', { class: 'muted' }, p.source === 'clickup' ? 'Linked in the CRM' : 'Added by hand')
           ]),
-          h('td', { 'data-label': 'Account' }, [accountBadge(p), h('div', { class: 'muted' }, accountLine(p))]),
+          h('td', { 'data-label': 'Account' }, [accountBadge(p), h('div', { class: 'muted' }, signInBlock(p) || accountLine(p))]),
           h('td', { 'data-label': 'Role' }, role),
           h('td', { class: 'row-actions' }, h('div', { class: 'btn-row' }, [...linkButtons(p, c.id), remove]))
         ]);
@@ -1284,13 +1308,13 @@ async function tabPeople(body, seq, c) {
         btn.disabled = true;
         try {
           const r = await api('/api/contacts', { method: 'POST', body: { companyId: c.id, email: email.value, fullName: name.value, role: role.value } });
-          toast(r.createdInClickUp ? 'Added, and created as a contact in ClickUp.' : r.clickupConnected ? 'Added. Noted on their ClickUp contact.' : 'Added. (ClickUp isn’t connected, so nothing was written there.)', 'ok', 6000);
+          toast(r.created ? 'Added, with a new record in Contacts.' : 'Added.');
           renderApp();
         } catch (err) { btn.disabled = false; fail(err); }
       }
     }, [
       h('h2', {}, 'Add someone'),
-      h('p', { class: 'sub' }, 'If they aren’t in ClickUp yet, they’re created there as a contact with a note, so ClickUp stays the one list of your clients.'),
+      h('p', { class: 'sub' }, 'If they aren’t in Contacts yet, a contact is made for them.'),
       h('div', { class: 'stack' }, [
         h('div', { class: 'row' }, [field('Email', email), field('Name', name, null, '(optional)')]),
         h('div', { class: 'row' }, [field('Role', role), h('div', { style: 'align-self:end' }, btn)])
@@ -1307,14 +1331,18 @@ async function tabPeople(body, seq, c) {
     addForm);
 }
 
-function tabSettings(body, c) {
-  const fromClickUp = c.source === 'clickup';
-  const name = h('input', { type: 'text', maxlength: 200, value: c.name, disabled: fromClickUp });
+function tabSettings(body, c, statuses = []) {
+  const fromCrm = c.source === 'clickup';
+  // The account's own status, on its CRM record.
+  const now = statuses.find((s) => s.toLowerCase() === String(c.clickupStatus || '').toLowerCase()) || '';
+  const status = statuses.length ? h('select', {}, [now ? null : h('option', { value: '' }, 'Not set'), ...statuses.map((s) => h('option', { value: s }, s))]) : null;
+  if (status) status.value = now;
+  const name = h('input', { type: 'text', maxlength: 200, value: c.name, disabled: fromCrm });
   name.value = c.name;
-  const { org, branch } = orgAndBranchFields(c.organizationId, c.branchId, { disabled: fromClickUp });
+  const { org, branch } = orgAndBranchFields(c.organizationId, c.branchId, { disabled: fromCrm });
   const accentText = h('input', { type: 'text', maxlength: 7, placeholder: 'Organization colour', spellcheck: 'false', style: 'max-width:180px' });
   accentText.value = c.accent || '';
-  const active = h('input', { type: 'checkbox', id: 'set-active', disabled: fromClickUp });
+  const active = h('input', { type: 'checkbox', id: 'set-active', disabled: fromCrm });
   active.checked = c.active !== false;
   const cadence = h('select', {}, CADENCES.map(([v, l]) => h('option', { value: v }, l)));
   cadence.value = c.cadence || 'none';
@@ -1330,22 +1358,28 @@ function tabSettings(body, c) {
       if (btn.disabled) return;
       btn.disabled = true;
       const payload = { accent: accentText.value.trim(), cadence: cadence.value, requiresReview: review.checked, monthlyReport: report.checked };
-      if (!fromClickUp) Object.assign(payload, { name: name.value, organizationId: org.value, branchId: branch.value || null, active: active.checked });
-      try { await api(`/api/companies?id=${c.id}`, { method: 'PATCH', body: payload }); toast('Settings saved.'); renderApp(); }
+      if (!fromCrm) Object.assign(payload, { name: name.value, organizationId: org.value, branchId: branch.value || null, active: active.checked });
+      try {
+        await api(`/api/companies?id=${c.id}`, { method: 'PATCH', body: payload });
+        if (fromCrm && status && status.value && status.value !== now) await api(`/api/companies?id=${c.id}`, { method: 'PATCH', body: { status: status.value } });
+        toast('Settings saved.'); renderApp();
+      }
       catch (err) { btn.disabled = false; fail(err); }
     }
   }, [
     h('h2', {}, 'Client settings'),
-    fromClickUp ? h('p', { class: 'note' }, 'This client comes from ClickUp, so its name, organization, branch and active state follow ClickUp on every sync. Change them there.') : null,
+    fromCrm ? h('p', { class: 'note' }, ['Name, organization and branch come from the account’s record. ', h('a', { href: `#/clients/${c.id}/crm` }, 'Change them on the Account tab'), '.']) : null,
     h('div', { class: 'stack', style: 'margin-top:12px' }, [
       field('Client name', name),
       h('div', { class: 'row' }, [field('Organization', org), field('Branch', branch)]),
       field('Accent colour', accentText, 'Used in prompts for this client. Leave empty to use the organization’s colour.', '(optional)'),
-      h('label', { for: 'set-active', class: 'check' }, [active, ' Active — its people can sign in and see published updates']),
+      fromCrm && status
+        ? field('Account status', status, 'Its people can sign in and see published updates while it’s Active.')
+        : h('label', { for: 'set-active', class: 'check' }, [active, ' Active — its people can sign in and see published updates']),
       h('h3', { class: 'mini-h', style: 'margin-top:8px' }, 'Update rhythm and review'),
       field('How often this client hears from us', cadence, 'Sets when the next update is due. The Dashboard shows who’s due, and the team gets an email reminder.'),
       h('label', { for: 'set-review', class: 'check' }, [review, ' Account managers’ updates need a manager’s approval before they’re published']),
-      h('label', { for: 'set-report', class: 'check' }, [report, ' Start a monthly report draft, with last month’s ClickUp activity in its notes']),
+      h('label', { for: 'set-report', class: 'check' }, [report, ' Start a monthly report draft, with last month’s CRM activity in its notes']),
       h('div', {}, btn)
     ])
   ]));
@@ -1372,7 +1406,8 @@ async function viewAccounts(main, seq) {
     try { data = await api(`/api/accounts?q=${encodeURIComponent(search.value.trim())}`); } catch (e) { if (!stale(seq)) showError(results, e); return; }
     if (stale(seq)) return;
     const people = data.accounts || [];
-    if (!people.length) { fill(results, h('div', { class: 'empty' }, search.value ? 'No one matches that search.' : 'No people yet. Sync from ClickUp, or add people on a client’s People tab.')); return; }
+    const loose = data.unlinked || [];
+    if (!people.length && !loose.length) { fill(results, h('div', { class: 'empty' }, search.value ? 'No one matches that search.' : 'No people yet. Add people on a client’s People tab.')); return; }
     const active = people.filter((p) => p.account && p.account.hasPassword && p.account.status === 'active').length;
     const waiting = people.filter((p) => p.eligible && !(p.account && p.account.hasPassword)).length;
     fill(results,
@@ -1382,9 +1417,10 @@ async function viewAccounts(main, seq) {
         h('tbody', {}, people.map((p) => h('tr', {}, [
           h('td', { class: 'primary-cell' }, [h('div', {}, p.fullName || p.email), p.fullName ? h('div', { class: 'muted', style: 'overflow-wrap:anywhere' }, p.email) : null]),
           h('td', { 'data-label': 'Clients' }, h('div', { class: 'chips' }, p.companies.map((co) => h('a', { class: `chip-link${co.active ? '' : ' off'}`, href: `#/clients/${co.id}/people`, title: co.active ? 'Active' : 'Not active' }, co.name)))),
-          h('td', { 'data-label': 'Account' }, [accountBadge(p), h('div', { class: 'muted' }, accountLine(p))]),
+          h('td', { 'data-label': 'Account' }, [accountBadge(p), h('div', { class: 'muted' }, signInBlock(p) || accountLine(p))]),
           h('td', { class: 'row-actions' }, h('div', { class: 'btn-row' }, [
             ...linkButtons(p, null),
+            !p.eligible && p.active !== false && p.companies[0] ? activateButton(p.companies[0], load) : null,
             can('edit') ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => linkToClient(p, companies) }, 'Link to client') : null,
             can('manageClients') && p.account && p.account.hasPassword ? h('button', {
               class: 'btn btn-link', type: 'button',
@@ -1397,7 +1433,15 @@ async function viewAccounts(main, seq) {
             }, p.account.status === 'active' ? 'Switch off' : 'Switch on') : null
           ]))
         ])))
-      ]))));
+      ]))),
+      loose.length ? h('details', { class: 'card', style: 'margin-top:16px', 'data-tour': 'portal-unlinked' }, [
+        h('summary', { style: 'cursor:pointer;font-weight:700' }, `Contacts Not Linked to an Account (${loose.length})`),
+        h('p', { class: 'sub', style: 'margin-top:8px' }, 'They have no portal until you link them to their account. Most need nothing: they’re contacts, not clients.'),
+        h('ul', { class: 'tr-list' }, loose.map((p) => h('li', {}, [
+          h('div', { class: 'tr-main' }, [h('b', {}, p.fullName || p.email), p.fullName ? h('span', { class: 'muted' }, p.email) : null]),
+          h('div', { class: 'tr-acts' }, h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => linkToClient(p, companies) }, 'Link to an Account'))
+        ])))
+      ]) : null);
   }
 }
 
@@ -1406,13 +1450,13 @@ function linkToClient(p, companies) {
   const sel = h('select', {}, [h('option', { value: '' }, 'Choose a client…'), ...options.map((co) => h('option', { value: co.id }, `${co.name}${co.active ? '' : ' (not active)'} — ${(orgOf(co.organizationId) || {}).clickupLabel || ''}`))]);
   modal({
     title: `Link ${p.fullName || p.email} to a client`,
-    sub: 'They’ll see that client’s published updates. The link is also added to ClickUp so the next sync agrees.',
+    sub: 'They’ll see that client’s published updates. The link goes on their CRM record too.',
     body: [field('Client', sel)],
     submitLabel: 'Link',
     onSubmit: async () => {
       if (!sel.value) throw new Error('Choose a client.');
-      const r = await api('/api/accounts?action=link', { method: 'POST', body: { contactId: p.contactId, companyId: sel.value } });
-      toast(r.clickupRelated ? 'Linked, here and in ClickUp.' : 'Linked. Add the relationship in ClickUp too, so the CRM shows it.', 'ok', 6000);
+      await api('/api/accounts?action=link', { method: 'POST', body: { contactId: p.contactId, companyId: sel.value } });
+      toast('Linked.');
       renderApp();
     }
   });
@@ -1441,7 +1485,7 @@ async function viewRequests(main, seq) {
           try { await api(`/api/requests?action=dismiss&id=${r.id}`, { method: 'POST', body: {} }); toast('Dismissed.'); renderApp(); } catch (err) { fail(err); }
         }
       }, 'Dismiss') : null,
-      r.clickupUrl ? h('a', { class: 'btn btn-link', href: r.clickupUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open in ClickUp ↗') : null
+      r.contactRecord && rank() >= RANK.manager ? h('a', { class: 'btn btn-link', href: `#/contacts/${encodeURIComponent(r.contactRecord)}` }, 'Open Contact') : null
     ])
   ]);
   function approve(r) {
@@ -1449,8 +1493,8 @@ async function viewRequests(main, seq) {
     const sel = h('select', {}, [h('option', { value: '' }, 'Choose their client…'), ...pool.sort((a, b) => a.name.localeCompare(b.name)).map((co) => h('option', { value: co.id }, co.name))]);
     modal({
       title: `Approve ${r.fullName || r.email}`,
-      sub: 'They’re linked to the client you choose (here and in ClickUp) and emailed a setup link.',
-      body: [field('Client', sel, pool.length ? null : 'No active clients in this organization. Activate the account in ClickUp first.')],
+      sub: 'They’re linked to the client you choose and emailed a setup link.',
+      body: [field('Client', sel, pool.length ? null : 'No active clients in this organization. Open the account and make it Active first.')],
       submitLabel: 'Approve and email link',
       onSubmit: async () => {
         if (!sel.value) throw new Error('Choose a client.');
@@ -1461,7 +1505,7 @@ async function viewRequests(main, seq) {
     });
   }
   fill(main,
-    pageHead('Access requests', 'People who asked for a portal from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'),
+    pageHead('Access requests', 'People who asked for a portal from a sign-in page and confirmed their email. Each one has a contact record with a note.'),
     waiting.length ? h('div', { class: 'stack' }, waiting.map(card)) : h('div', { class: 'empty' }, 'No requests waiting.'),
     handled.length ? h('details', { class: 'card', style: 'margin-top:16px' }, [h('summary', { style: 'cursor:pointer;font-weight:700' }, `Handled (${handled.length})`), h('div', { class: 'stack', style: 'margin-top:12px' }, handled.map(card))]) : null);
 }
@@ -1500,7 +1544,7 @@ function orgCard(o, manage) {
   return h('section', { class: 'card org-card' }, [
     h('div', { class: 'org-top' }, [
       b.logo ? h('img', { class: 'org-logo', src: frontrowAsset(b.logo), alt: '' }) : h('span', { class: 'org-mono', style: `background:${b.ink || '#15161D'}` }, (o.clickupLabel || o.name).slice(0, 3)),
-      h('div', { class: 'org-titles' }, [h('h2', {}, o.name), h('div', { class: 'muted' }, `${o.activeCompanies} active of ${o.companies} clients${manage ? ` · ClickUp Branch: ${o.clickupLabel || '—'}` : ''}${o.active ? '' : ' · switched off'}`)]),
+      h('div', { class: 'org-titles' }, [h('h2', {}, o.name), h('div', { class: 'muted' }, `${o.activeCompanies} active of ${o.companies} clients${manage ? ` · Branch: ${o.clickupLabel || '—'}` : ''}${o.active ? '' : ' · switched off'}`)]),
       manage ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => editOrg(o) }, 'Edit') : null
     ]),
     h('div', { class: 'org-link' }, [
@@ -1512,7 +1556,7 @@ function orgCard(o, manage) {
     h('h3', { class: 'branches-title' }, ['Branches ', h('span', { class: 'muted' }, `(${(manage ? o.branches : o.branches.filter((br) => br.active)).length})`)]),
     o.branches.length ? h('ul', { class: 'branch-list' }, (manage ? o.branches : o.branches.filter((br) => br.active)).map((br) => h('li', { class: br.active ? '' : 'off' }, [
       br.logo ? h('span', { class: `btile btile-${br.tile}` }, h('img', { src: frontrowAsset(br.logo), alt: '' })) : h('span', { class: 'btile btile-text' }, br.name.slice(0, 2)),
-      h('span', { class: 'branch-name' }, [br.name, manage ? h('span', { class: 'muted' }, br.clickupValue ? ` · ClickUp: ${br.clickupValue}` : ' · not linked to ClickUp') : null]),
+      h('span', { class: 'branch-name' }, [br.name, manage ? h('span', { class: 'muted' }, br.clickupValue ? ` · Sub-Branch: ${br.clickupValue}` : ' · no Sub-Branch set') : null]),
       manage ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, br) }, 'Edit') : null
     ]))) : h('p', { class: 'muted' }, 'No branches.'),
     manage ? h('button', { class: 'btn btn-link', type: 'button', onclick: () => editBranch(o, null) }, '+ Add branch') : null
@@ -1545,7 +1589,7 @@ function editOrg(o) {
     sub: o ? 'Changes show on its sign-in page straight away.' : 'Its sign-in page will be at /<link name>.',
     body: [
       field('Name', name),
-      o ? null : h('div', { class: 'row' }, [field('Link name', slug, 'Lower-case letters, numbers, dashes.'), field('ClickUp Branch label', label, 'Accounts with this Branch label belong here.')]),
+      o ? null : h('div', { class: 'row' }, [field('Link name', slug, 'Lower-case letters, numbers, dashes.'), field('Branch label on accounts', label, 'Accounts with this Branch label belong here.')]),
       field('Own domain', domain, 'Only once its DNS points at Frontrow. Setup links will use it.', '(optional)'),
       h('div', { class: 'row3' }, [field('Dark colour', ink), field('Button colour', accent), field('Highlight', hi)]),
       field('Logo (on white)', logo, null, '(optional)'),
@@ -1573,7 +1617,7 @@ function editBranch(o, br) {
   const active = h('input', { type: 'checkbox', id: 'br-active' }); active.checked = !br || br.active;
   modal({
     title: br ? `Edit ${br.name}` : `Add a branch to ${o.name}`,
-    body: [field('Name', name), field('ClickUp Sub-Branch value', value, 'Accounts with this Sub-Branch land in this branch on sync.'), h('div', { class: 'row' }, [field('Logo', logo, null, '(optional)'), field('Tile', tile)]),
+    body: [field('Name', name), field('Sub-Branch on accounts', value, 'Accounts with this Sub-Branch belong to this branch.'), h('div', { class: 'row' }, [field('Logo', logo, null, '(optional)'), field('Tile', tile)]),
       br ? h('label', { for: 'br-active', class: 'check' }, [active, ' Show on the sign-in page']) : null],
     submitLabel: br ? 'Save' : 'Add branch',
     onSubmit: async () => {
@@ -1590,7 +1634,7 @@ function editBranch(o, br) {
 
 async function viewAdd(main, seq, clickupId) {
   document.title = 'Add to Frontrow · MKC Core';
-  fill(main, pageHead('Add to Frontrow', 'Bringing this ClickUp entry in…'), h('div', { class: 'loading' }, 'Checking ClickUp…'));
+  fill(main, pageHead('Add to Frontrow', 'Bringing this record in…'), h('div', { class: 'loading' }, 'One moment…'));
   let r;
   try { r = await api('/api/sync', { method: 'POST', body: { clickupId } }); }
   catch (e) { if (!stale(seq)) { fill(main, pageHead('Add to Frontrow'), h('div', { class: 'err-box', role: 'alert' }, e.message)); } return; }
@@ -1607,11 +1651,11 @@ async function viewAdd(main, seq, clickupId) {
       p.eligible
         ? h('div', { class: 'btn-row' }, linkButtons(p, null))
         : h('div', { class: 'note warn' }, p.companies.length
-          ? 'Not eligible yet: none of their accounts is Active in ClickUp. Set the account’s Account Status to Active, then come back.'
-          : 'Not eligible yet: this contact isn’t linked to an account in ClickUp. Link them to their company’s account, then come back.')
-    ]))) : h('div', { class: 'empty' }, r.kind === 'account' ? 'This account has no linked contacts with an email in ClickUp.' : 'This contact has no email in ClickUp. Add a Primary Email there, then try again.'),
-    (skipped.contactsWithoutEmail || []).length ? h('div', { class: 'note warn', style: 'margin-top:14px' }, `No email in ClickUp, so not added: ${skipped.contactsWithoutEmail.join(', ')}. Add a Primary Email there.`) : null,
-    (skipped.accountsWithoutOrganization || []).length ? h('div', { class: 'note warn', style: 'margin-top:14px' }, `These accounts have no Branch (JTG, MCO, UNY, MKC SA) in ClickUp, so they weren’t added: ${skipped.accountsWithoutOrganization.join(', ')}.`) : null);
+          ? `They can’t sign in yet: ${p.companies[0].name} is ${statusWord(p.companies[0].clickupStatus)}. Open it and make it Active.`
+          : 'They can’t sign in yet: link them to their account first, under Portal Users.')
+    ]))) : h('div', { class: 'empty' }, r.kind === 'account' ? 'This account has no linked contacts with an email.' : 'This contact has no email. Add one on their record, then try again.'),
+    (skipped.contactsWithoutEmail || []).length ? h('div', { class: 'note warn', style: 'margin-top:14px' }, `No email, so not added: ${skipped.contactsWithoutEmail.join(', ')}. Add one on their record.`) : null,
+    (skipped.accountsWithoutOrganization || []).length ? h('div', { class: 'note warn', style: 'margin-top:14px' }, `These accounts have no Branch (JTG, MCO, UNY, MKC SA), so they weren’t added: ${skipped.accountsWithoutOrganization.join(', ')}.`) : null);
 }
 
 /* ---------- Composer ---------- */
@@ -1752,18 +1796,18 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     if (d && d.text) { summary.value = d.text; markDirty(); }
   } }, '✦ Write it');
 
-  // ----- Pull from ClickUp: recent CRM activity and tasks into the notes -----
-  function pullFromClickUp() {
+  // ----- Pull From the CRM: recent activity and tasks into the notes -----
+  function pullFromCrm() {
     let closeModal = null;
     const days = h('select', { 'aria-label': 'Period' }, [[7, 'Last 7 days'], [30, 'Last 30 days'], [60, 'Last 60 days'], [90, 'Last 90 days']].map(([v, l]) => h('option', { value: v }, l)));
     days.value = type.value === 'report' ? '30' : '30';
     const box = h('div', { class: 'pull-box' }, h('p', { class: 'muted' }, 'Loading…'));
     let found = null;
     const load = async () => {
-      fill(box, h('p', { class: 'muted' }, 'Reading ClickUp…'));
+      fill(box, h('p', { class: 'muted' }, 'Reading the CRM…'));
       try {
         found = await api(`/api/activity?companyId=${company.id}&days=${days.value}`);
-        if (!found.notes) { fill(box, h('p', { class: 'muted' }, found.message || 'Nothing happened in ClickUp in this period.')); return; }
+        if (!found.notes) { fill(box, h('p', { class: 'muted' }, found.message || 'Nothing was logged in the CRM in this period.')); return; }
         fill(box, [
           h('p', { class: 'hint' }, `${found.done.length} task${found.done.length === 1 ? '' : 's'} done, ${found.activity.length} conversation${found.activity.length === 1 ? '' : 's'} and note${found.activity.length === 1 ? '' : 's'}, ${found.open.length} coming up.${(found.errors || []).length ? ` ${found.errors.join(' ')}` : ''}`),
           h('pre', { class: 'pull-preview' }, found.notes)
@@ -1778,8 +1822,8 @@ async function viewComposer(main, seq, { companyId, updateId }) {
       if (d && d.text) { add(d.text); toast('Tidied notes added. Check them before you copy the prompt.'); if (closeModal) closeModal(); }
     } }, '✦ Tidy with Gemini, then add') : null;
     closeModal = modal({
-      title: 'Pull from ClickUp',
-      sub: `Calls, texts, emails and notes on ${company.name}’s ClickUp records, and its CRM tasks. Nothing changes in ClickUp.`,
+      title: 'Pull From the CRM',
+      sub: `Calls, texts, emails and notes on ${company.name}’s records, and its CRM tasks. Nothing changes there.`,
       body: [field('Period', days), box, tidyBtn ? h('div', { style: 'margin-top:10px' }, tidyBtn) : null],
       submitLabel: 'Add to notes',
       onSubmit: async () => {
@@ -1790,7 +1834,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     });
     load();
   }
-  const pullBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', hidden: readOnly || !company.clickupAccountId, onclick: pullFromClickUp }, 'Pull from ClickUp');
+  const pullBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', hidden: readOnly || !company.clickupAccountId, onclick: pullFromCrm }, 'Pull From the CRM');
 
   const peek = h('details', { class: 'prompt-peek', ontoggle: () => { if (peek.open) refreshPeek(); } }, [h('summary', {}, 'See the full prompt'), promptPre]);
 
@@ -2070,7 +2114,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
   const reviewNote = doc.status === 'in_review'
     ? h('div', { class: 'note info', style: 'margin-bottom:14px' }, can('manageClients') ? `Waiting for your review (submitted ${fmtDate(doc.submittedAt)}). Approve it to publish, or send it back with a note.` : `Waiting for a manager’s review (submitted ${fmtDate(doc.submittedAt)}).`)
     : doc.status === 'draft' && doc.reviewNote ? h('div', { class: 'note warn', style: 'margin-bottom:14px' }, [h('strong', {}, 'Sent back: '), doc.reviewNote]) : null;
-  const autoNote = doc.autoCreated && doc.status === 'draft' ? h('div', { class: 'note info', style: 'margin-bottom:14px' }, 'Started automatically with last month’s ClickUp activity in the notes. Check them, copy the prompt to build the page, then publish.') : null;
+  const autoNote = doc.autoCreated && doc.status === 'draft' ? h('div', { class: 'note info', style: 'margin-bottom:14px' }, 'Started automatically with last month’s CRM activity in the notes. Check them, copy the prompt to build the page, then publish.') : null;
   const roNote = !can('edit') ? h('div', { class: 'note', style: 'margin-bottom:14px' }, 'Your role can read updates but not change them.') : null;
 
   fill(main, 
@@ -2897,7 +2941,7 @@ async function settingsDemo(body, seq) {
   fill(body,
     h('section', { class: 'card' }, [
       h('h2', {}, 'Demo client'),
-      h('p', { class: 'sub' }, 'A sample client with four published updates, for seeing what clients see. Everything in it is invented. It isn’t in ClickUp (the sync never touches it), and its contact’s address can’t receive email, so nothing is sent to anyone.'),
+      h('p', { class: 'sub' }, 'A sample client with four published updates, for seeing what clients see. Everything in it is invented. It isn’t in the CRM, and its contact’s address can’t receive email, so nothing is sent to anyone.'),
       d.demo ? h('p', {}, [badge('Ready', 'published'), ' ', h('a', { href: `#/clients/${d.demo.companyId}` }, d.demo.name), ` · ${d.demo.updates} published updates · contact ${d.demo.contactName || 'Sam Sample'} (${d.email})`])
         : h('p', { class: 'muted' }, 'Not set up yet.'),
       h('div', { class: 'btn-row start' }, [h('label', { class: 'inline-field' }, ['Show it in ', orgSel]), setupBtn]),
@@ -2953,7 +2997,7 @@ async function settingsAi(body, seq) {
     h('section', { class: 'card' }, [
       h('h2', {}, 'Gemini writing help'),
       h('p', { class: 'sub' }, g.available
-        ? 'On. Gemini helps with short pieces only: title ideas, summaries, the note in client emails, reply drafts, and tidying ClickUp activity into notes. Update pages are built outside the Manager from Copy prompt.'
+        ? 'On. Gemini helps with short pieces only: title ideas, summaries, the note in client emails, reply drafts, and tidying CRM activity into notes. Update pages are built outside the Manager from Copy prompt.'
         : g.reason === 'switched_off' ? 'Switched off (GEMINI_PAUSED is set on Vercel).' : 'Off: GEMINI_API_KEY isn’t set on the Manager’s Vercel project. Copy prompt still works.'),
       levelPick,
       tableBox,
@@ -3003,7 +3047,7 @@ async function settingsNotify(body, seq) {
       check('work_reminders', 'Email each person their Work items that are overdue or due today', 'One email each morning (New York time) to everyone with Work items assigned to them that are overdue or due that day. Nobody with nothing due gets one.'),
       h('div', { class: 'set-row' }, h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: previewWorkEmails }, 'Preview today’s Work emails')),
       h('div', { class: 'field', style: 'max-width:280px' }, [h('label', {}, 'Monthly report drafts start on day'), reportDay]),
-      h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s ClickUp activity in its notes, and an email to their team.')
+      h('p', { class: 'hint' }, 'For clients with “Start a monthly report draft” ticked: a draft with last month’s CRM activity in its notes, and an email to their team.')
     ]));
 }
 
@@ -3060,6 +3104,30 @@ function coreCutoverCard(c) {
   ]);
 }
 
+/** The CRM's lists, off ClickUp in one press (lib/leave-clickup.js leaveCrm). */
+function coreLeaveCrmBox(left) {
+  return h('div', { class: 'note core-leave-crm', 'data-tour': 'core-leave-crm' }, [
+    h('div', {}, [h('b', {}, 'Take the CRM off ClickUp'), h('p', {}, `${left.map((l) => (CORE_KINDS[l.kind] || l.name).replace(/^CRM · /, '')).join(', ')} still ${left.length === 1 ? 'lives' : 'live'} in ClickUp, so new entries are made there too.`)]),
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => modal({
+      title: 'Take the CRM off ClickUp?',
+      sub: `${plural(left.reduce((n, l) => n + l.records, 0), 'record')} in ${plural(left.length, 'list')}. It takes a minute or two.`,
+      body: [h('ul', { class: 'core-move-list' }, [
+        h('li', {}, 'New leads, contacts, deals and tasks are made in MKC Core only. The site forms and bookings keep working.'),
+        h('li', {}, 'The old MKC CRM app stops being up to date. Everyone works in MKC Core from now on.'),
+        h('li', {}, 'ClickUp keeps its copy as it is today, as the archive.'),
+        h('li', {}, 'You can move a list back at any time, from the table below.')
+      ])],
+      submitLabel: 'Take It Off ClickUp',
+      onSubmit: async () => {
+        const r = await api('/api/core-sync', { method: 'POST', body: { op: 'leave_crm' } });
+        coreRefresh();
+        if (!r.done) throw new Error(`${r.moved.length ? `${r.moved.join(', ')} moved. ` : ''}${r.why} Press the button again to carry on.`);
+        toast('The CRM lives in MKC Core now.');
+      }
+    }) }, 'Take It Off ClickUp…')
+  ]);
+}
+
 function coreHomesCard(d) {
   const ready = Boolean(d.homes_ready);
   const changes = (l) => {
@@ -3110,7 +3178,7 @@ function coreImportCard() {
   const box = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
   const card = h('section', { class: 'card', 'data-tour': 'core-import' }, [
     h('h2', {}, 'Bring a ClickUp space into Work'),
-    h('p', { class: 'sub' }, 'Copies a whole ClickUp space into a private Work space: its folders, lists, tasks and sub-tasks with their statuses, dates, assignees, custom fields, checklists and comments. It only reads ClickUp, and runs on MKC Core’s server in the background, so you can close this page. Files and Docs stay in ClickUp; every item keeps its Open in ClickUp link.'),
+    h('p', { class: 'sub' }, 'Copies a whole ClickUp space into a private Work space: its folders, lists, tasks and sub-tasks with their statuses, dates, assignees, custom fields, checklists and comments. It only reads ClickUp, and runs on MKC Core’s server in the background, so you can close this page. Files and Docs stay in ClickUp.'),
     box
   ]);
   const n = (v) => Number(v || 0).toLocaleString('en-US');
@@ -3448,7 +3516,9 @@ async function settingsCore(body, seq) {
     const made = r.hooks.filter((x) => x.status !== 'kept').length;
     toast(made ? `ClickUp now sends changes for ${r.hooks.length} lists and folders (${made} set up just now).` : 'All webhooks are healthy.');
   });
+  const crmLeft = d.homes_ready ? d.lists.filter((l) => /^crm_/.test(l.kind) && l.active && l.home !== 'core') : [];
   fill(body,
+    crmLeft.length ? coreLeaveCrmBox(crmLeft) : null,
     h('section', { class: 'card' }, [
       h('h2', {}, 'Copy of ClickUp work'),
       h('p', { class: 'sub' }, d.outbox && d.outbox.ready

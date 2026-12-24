@@ -3,8 +3,10 @@ import { requireSession } from '../lib/auth.js';
 import { requirePower, loadVisibleCompany, visibleCompanyIds } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
 import { contactByEmail, orgsByIds } from '../lib/directory.js';
-import { clickupAvailable, createContact, relateContactToAccount, comment } from '../lib/clickup.js';
+import { crmAvailable, createContact, relateContactToAccount, comment } from '../lib/crm-records.js';
 import { accountFor } from '../lib/invites.js';
+import { canUseSales } from '../lib/sales.js';
+import { unlinkRecords } from '../lib/sales-link.js';
 import { withDevices } from '../lib/client-push.js';
 
 /* The people on one client company.
@@ -14,9 +16,10 @@ import { withDevices } from '../lib/client-push.js';
  *   PATCH  ?contactId=&companyId=  { role }      change role
  *   DELETE ?contactId=&companyId=                 remove from this company
  *
- * ClickUp stays the source of truth. Adding someone who isn't in ClickUp
- * creates their contact entry there (with a note); links that come from
- * ClickUp can only be removed in ClickUp, or the next sync would restore them.
+ * The CRM's Contacts and Accounts lists are the source of truth, wherever they
+ * live (lib/crm-records.js). Adding someone who isn't a contact yet makes their
+ * record there, with a note. Taking someone off who is tied to the account in
+ * the CRM takes that tie off too, so the next sync doesn't put them back.
  */
 
 const ROLES = ['owner', 'member', 'viewer'];
@@ -75,18 +78,18 @@ export default route(async (request) => {
         }
       }
     }
-    let createdInClickUp = false;
+    let created = false;
     if (!contact || !contact.clickup_contact_id) {
-      // Not in ClickUp yet: create their contact entry there first, so
-      // ClickUp keeps being the one list of who our clients are.
+      // Not in the CRM yet: make their contact record first, so Contacts
+      // keeps being the one list of who our clients are.
       let clickupId = null;
-      if (clickupAvailable()) {
+      if (await crmAvailable()) {
         const [org] = await orgsByIds([company.organization_id]);
         try {
           clickupId = await createContact({ name: fullName || (contact && contact.full_name) || email, email, orgLabel: org && org.clickup_label });
-          createdInClickUp = true;
+          created = true;
         } catch (e) {
-          console.error('clickup create contact failed', e.message);
+          console.error('create contact failed', e.message);
         }
       }
       if (contact) {
@@ -102,9 +105,9 @@ export default route(async (request) => {
     let related = false;
     if (contact.clickup_contact_id && company.clickup_account_id) related = await relateContactToAccount(contact.clickup_contact_id, company.clickup_account_id);
     await comment(contact.clickup_contact_id,
-      `Frontrow: ${createdInClickUp ? 'contact created and ' : ''}added to ${company.name} by ${session.fullName || session.email}.${related || !company.clickup_account_id ? '' : ' (Link this contact to the account in ClickUp too.)'}`);
-    await audit(session, 'contact.link', contact.id, { company_id: company.id, email, role, created_in_clickup: createdInClickUp });
-    return json(201, { id: contact.id, createdInClickUp, clickupRelated: related, clickupConnected: clickupAvailable() });
+      `Frontrow: ${created ? 'contact created and ' : ''}added to ${company.name} by ${session.fullName || session.email}.${related || !company.clickup_account_id ? '' : ' (Link this contact to the account record too.)'}`);
+    await audit(session, 'contact.link', contact.id, { company_id: company.id, email, role, created_contact: created });
+    return json(201, { id: contact.id, created, related, recorded: Boolean(contact.clickup_contact_id) });
   }
 
   const contactId = url.searchParams.get('contactId');
@@ -125,10 +128,18 @@ export default route(async (request) => {
 
   if (request.method === 'DELETE') {
     if (link.source === 'clickup') {
-      return json(409, { error: 'This link comes from ClickUp. Remove the relationship there; the next sync will update Frontrow.', code: 'clickup_link' });
+      // Tied to the account on their CRM record: that tie goes too, which is a change to the CRM.
+      if (!canUseSales(session)) return json(403, { error: 'They’re tied to this account in the CRM. Ask a manager to remove them.', code: 'crm_link' });
+      const [person] = await select('frontrow', 'contacts', `select=clickup_contact_id&id=eq.${contactId}`) || [];
+      if (person && person.clickup_contact_id && company.clickup_account_id) {
+        try { await unlinkRecords(session, { id: company.clickup_account_id, to: person.clickup_contact_id }); } catch (e) {
+          // Not tied any more (or not in MKC Core's copy): there's nothing to take off.
+          if (!(e instanceof Response) || ![400, 404].includes(e.status)) throw e;
+        }
+      }
     }
-    await remove('frontrow', 'contact_companies', `contact_id=eq.${contactId}&company_id=eq.${company.id}&source=eq.manual`);
-    await audit(session, 'contact.unlink', contactId, { company_id: company.id });
+    await remove('frontrow', 'contact_companies', `contact_id=eq.${contactId}&company_id=eq.${company.id}`);
+    await audit(session, 'contact.unlink', contactId, { company_id: company.id, source: link.source });
     return json(200, { ok: true });
   }
 

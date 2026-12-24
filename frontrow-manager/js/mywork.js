@@ -4,7 +4,7 @@
  *              one line with Review and Move all, what's due today, the next
  *              14 days as a chart you can drag and spread, and this week
  *   Upcoming   what's due, day by day, then later by month
- *   Inbox      what has no date: give it a day, put it away for Someday, or
+ *   Unscheduled  (route t/inbox) what has no date: give it a day, put it away for Someday, or
  *              sort them one at a time by keyboard
  *   Delegated  open items you made that someone else is doing
  *   Done       what you closed in the last 14 days
@@ -20,7 +20,7 @@ import { readAsk } from './notes.js';
 import { withIcon, TAB_ICONS } from './icons.js';
 import { viewCalendar, scheduleCard } from './events.js';
 
-const TABS = [['today', 'Today'], ['input', 'Needs Input'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
+const TABS = [['today', 'Today'], ['input', 'Needs Input'], ['upcoming', 'Upcoming'], ['inbox', 'Unscheduled'], ['delegated', 'Delegated'], ['done', 'Done'], ['calendar', 'Calendar']];
 const PRI_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HEAVY = 5;
@@ -226,7 +226,7 @@ function todayView(ctx, mine, office, lineup) {
     dueToday.length ? section(ctx, 'Due today', dueToday) : null,
     chartCard(ctx, mine),
     week.length ? section(ctx, 'This week', week.slice(0, 8), week.length > 8 ? h('a', { class: 'mw-more', href: '#/work/t/upcoming' }, `Show all ${week.length} in Upcoming`) : null) : null,
-    !overdue.length && !dueToday.length && !week.length && !lineup.length ? h('div', { class: 'empty' }, 'Nothing due this week. Pick a few things from the Inbox for today.') : null
+    !overdue.length && !dueToday.length && !week.length && !lineup.length ? h('div', { class: 'empty' }, 'Nothing due this week. Pick a few things from Unscheduled for today.') : null
   ]);
   return h('div', { class: 'mw-grid' }, [main, rail(ctx, mine, office)]);
 }
@@ -251,7 +251,7 @@ function lineupCard(ctx, mine, lineup) {
     ]),
     !ready.lineup ? h('p', { class: 'muted' }, 'Your lineup switches on once the database change (migration 014) is applied.')
       : rows.length ? h('div', {}, rows)
-        : h('p', { class: 'muted mw-hint' }, 'Pick what you’ll do today: press ☆ on any item below, in Upcoming or in the Inbox. Up to five.')
+        : h('p', { class: 'muted mw-hint' }, 'Pick what you’ll do today: press ☆ on any item below, in Upcoming or in Unscheduled. Up to five.')
   ]);
 }
 
@@ -371,7 +371,7 @@ function upcomingView(ctx, mine) {
   const { x, today } = ctx;
   const { h } = x;
   const ahead = mine.filter((i) => i.due_day && i.due_day > today).sort((a, b) => a.due_day.localeCompare(b.due_day) || (PRI_RANK[a.priority] ?? 4) - (PRI_RANK[b.priority] ?? 4));
-  if (!ahead.length) return h('div', { class: 'empty' }, 'Nothing due after today. Give Inbox items a day to plan ahead.');
+  if (!ahead.length) return h('div', { class: 'empty' }, 'Nothing due after today. Give Unscheduled items a day to plan ahead.');
   const soon = addDays(today, 14);
   const groups = new Map();
   for (const i of ahead) {
@@ -388,10 +388,10 @@ function inboxView(ctx, inbox, someday) {
   return h('div', { class: 'mw-main mw-wide' }, [
     h('div', { class: 'mw-intro' }, [
       h('p', {}, 'Anything with no date waits here instead of in your lists. Give it a day and it moves to Today or Upcoming; Someday keeps it on file without nagging you.'),
-      inbox.length ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => stepper(ctx, 'Sort the Inbox', inbox) }, 'Sort them one at a time') : null
+      inbox.length ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => stepper(ctx, 'Schedule These', inbox) }, 'Sort them one at a time') : null
     ]),
     inbox.length ? h('section', { class: 'card mw-card', 'aria-label': 'No date' }, inbox.map((i) => row(ctx, i, { quick: true })))
-      : h('div', { class: 'empty' }, 'Inbox zero. Everything has a day.'),
+      : h('div', { class: 'empty' }, 'Everything has a day.'),
     ready.someday ? h('details', { class: 'card mw-card mw-someday' }, [
       h('summary', {}, [h('b', {}, 'Someday'), ` · ${someday.length}`]),
       someday.length ? h('div', {}, someday.map((i) => h('div', { class: 'mw-row' }, [
@@ -502,7 +502,7 @@ function whenMenu(ctx, i) {
       h('button', { type: 'button', onclick: pick(thisWeek(today)) }, `This week (${dayLabel(thisWeek(today), today, true)})`),
       h('button', { type: 'button', onclick: pick(nextMonday(today)) }, `Next week (${dayLabel(nextMonday(today), today, true)})`),
       h('div', { class: 'mw-when-pick' }, [date, h('button', { type: 'button', onclick: (e) => { if (date.value) pick(date.value)(e); } }, 'Set')]),
-      i.due_day ? h('button', { type: 'button', onclick: pick('') }, 'No date (to the Inbox)') : null,
+      i.due_day ? h('button', { type: 'button', onclick: pick('') }, 'No date (to Unscheduled)') : null,
       i.source === 'work' && ready.someday && !i.due_day ? h('button', { type: 'button', onclick: () => setSomeday(ctx, i, true) }, 'Someday') : null
     ])
   ]);
@@ -519,7 +519,7 @@ async function move(ctx, items, due) {
   try {
     const r = await x.api('/api/work', { method: 'POST', body: { op: 'reschedule', moves: usable.map((i) => moveOf(i, due)) } });
     const failed = r.results.filter((m) => !m.ok);
-    const where = due ? dayLabel(due, today, true) : 'the Inbox';
+    const where = due ? dayLabel(due, today, true) : 'Unscheduled';
     x.toast(failed.length ? `Moved ${r.moved} to ${where}; ${failed.length} didn’t: ${failed[0].error}` : `Moved ${r.moved === 1 ? '' : `${r.moved} `}to ${where}.`, failed.length ? 'err' : undefined);
   } catch (e) { x.fail(e); return; }
   x.renderApp();
@@ -534,7 +534,7 @@ async function complete(ctx, i) {
 }
 
 async function setSomeday(ctx, i, on) {
-  try { await ctx.x.api('/api/work', { method: 'POST', body: { op: 'someday', id: i.id, on } }); ctx.x.toast(on ? 'Put away for Someday.' : 'Back in the Inbox.'); }
+  try { await ctx.x.api('/api/work', { method: 'POST', body: { op: 'someday', id: i.id, on } }); ctx.x.toast(on ? 'Put away for Someday.' : 'Back in Unscheduled.'); }
   catch (e) { ctx.x.fail(e); return; }
   ctx.x.renderApp();
 }
@@ -561,7 +561,7 @@ function moveAll(ctx, items, title) {
   const quick = h('div', { class: 'btn-row start' }, [['Today', today], ['Tomorrow', addDays(today, 1)], ['This week', thisWeek(today)], ['Next week', nextMonday(today)]].map(([l, v]) => h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => { date.value = v; } }, l)));
   modal({
     title, sub: `${items.length} item${items.length === 1 ? '' : 's'}`,
-    body: [quick, field('Due on', date), h('p', { class: 'muted' }, 'CRM tasks and follow-ups move through Sales, so their activity log and ClickUp stay in step.')],
+    body: [quick, field('Due on', date), h('p', { class: 'muted' }, 'CRM tasks and follow-ups are changed on their record, so its activity shows it.')],
     submitLabel: 'Move them',
     onSubmit: async () => { if (!date.value) throw new Error('Pick a day.'); await move(ctx, items, date.value); }
   });

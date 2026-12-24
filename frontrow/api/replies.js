@@ -2,7 +2,7 @@ import { select, insert, patch, json, readJson, cleanBlock, originAllowed, rateL
 import { requireClient } from '../lib/client-auth.js';
 import { activeCompaniesFor } from '../lib/directory.js';
 import { auditClient } from '../lib/audit.js';
-import { emailStaff, noteInClickUp } from '../lib/notify.js';
+import { emailStaff, noteOnRecord } from '../lib/notify.js';
 
 /* A client's conversation with the team about one update.
  *
@@ -61,7 +61,7 @@ export default route(async (request) => {
     await auditClient(client, 'task.done', u.id, { company_id: company.id });
     await emailStaff(company, { title: `Done: ${u.title}`, intro: `${who} (${company.name}) marked this task as done in their portal.`, path: `#/edit/${u.id}` });
     const [me] = await select('frontrow', 'contacts', `select=clickup_contact_id&id=eq.${client.contactId}`) || [];
-    await noteInClickUp(company, `${who} marked the task “${u.title}” as done in the client portal.`, { contactClickupId: me && me.clickup_contact_id });
+    await noteOnRecord(company, `${who} marked the task “${u.title}” as done in the client portal.`, { contactClickupId: me && me.clickup_contact_id });
     return json(200, { taskDoneAt: now });
   }
 
@@ -72,6 +72,6 @@ export default route(async (request) => {
   await auditClient(client, 'reply.client', u.id, { company_id: company.id, chars: text.length });
   await emailStaff(company, { title: `${who} replied: ${u.title}`, intro: `${who} (${company.name}) wrote on “${u.title}”:`, lines: [text.slice(0, 1500)], path: `#/edit/${u.id}` });
   const [me] = await select('frontrow', 'contacts', `select=clickup_contact_id&id=eq.${client.contactId}`) || [];
-  await noteInClickUp(company, `${who} replied on “${u.title}” in the client portal: ${text.slice(0, 500)}`, { contactClickupId: me && me.clickup_contact_id });
+  await noteOnRecord(company, `${who} replied on “${u.title}” in the client portal: ${text.slice(0, 500)}`, { contactClickupId: me && me.clickup_contact_id });
   return json(201, { thread: await thread(u.id) });
 });

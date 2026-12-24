@@ -163,7 +163,7 @@ test('in a list that lives in MKC Core a record is made here only, and stays her
   try {
     let res = await send(r.sales, '/api/sales?view=new&key=leads', { cookie: as('boss') });
     assert.deepEqual([res.body.can_create, res.body.home], [true, 'core'], 'no ClickUp needed');
-    assert.deepEqual(res.body.fields.find((f) => f.name === 'Lead Source').options, ['Referral'], 'choices come from the records here');
+    assert.deepEqual(res.body.fields.find((f) => f.name === 'Lead Source').options, ['Website', 'Referral'], 'every choice the list has, kept from before it moved, not only the ones in use');
     res = await send(r.sales, '/api/sales', post('boss', { op: 'create', key: 'leads', name: 'Pine Studio', fields: { 'f-src': 'Referral', 'f-email': 'hi@pine.test' } }));
     assert.equal(res.status, 200, JSON.stringify(res.body));
     id = res.body.id;

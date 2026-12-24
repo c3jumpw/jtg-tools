@@ -28,7 +28,7 @@ async function world() {
     'core.sessions': Object.keys(people).map((k) => ({ token_hash: sha(`${k}-token`), email: `${k}@mkc.test`, person_id: P[k], expires_at: new Date(Date.now() + 864e5).toISOString() })),
     'core.lists': [[L.leads, 'crm_leads'], [L.contacts, 'crm_contacts'], [L.deals, 'crm_pipeline'], [L.accounts, 'crm_accounts']].map(([lid, kind], n) => ({ id: lid, clickup_list_id: `9${n}`, name: kind, kind, active: true, statuses: [] })),
     'core.tasks': [
-      task(T.lead, L.leads, 'Avery Sample', 'lead1', { custom_fields: [{ name: 'Notebook Link', type: 'url', value: 'https://app.clickup.com/1/v/dc/abc' }] }),
+      task(T.lead, L.leads, 'Avery Sample', 'lead1', { custom_fields: [{ name: 'Notebook Link', type: 'url', value: 'https://app.clickup.com/1/v/dc/ab1cd-203' }] }),
       task(T.deal, L.deals, 'Corner Café: menu', 'core:0123456789abcdef0123456789abcdef'), task(T.account, L.accounts, 'Corner Café', 'acct1'), task(T.gone, L.leads, 'Old one', 'lead9', { gone: true })
     ],
     'core.task_links': [{ from_task_id: T.deal, to_clickup_id: 'acct1', field_name: 'Account' }],
@@ -75,7 +75,7 @@ test('starting pages: every kind has its own, none has a placeholder, and none c
 test('+ makes the entry’s notebook with that kind’s pages, once, and nothing goes in the activity', async () => {
   const w = await world();
   const none = await tab(w, 'mgr');
-  assert.deepEqual([none.notebooks.length, none.starts, none.entry.one, none.old_link], [0, ['Background', 'Meetings', 'Files'], 'Lead', 'https://app.clickup.com/1/v/dc/abc']);
+  assert.deepEqual([none.notebooks.length, none.starts, none.entry.one, none.old], [0, ['Background', 'Meetings', 'Files'], 'Lead', { waiting: false }]);
   await w.start();
   const t = await tab(w, 'boss');
   assert.deepEqual([t.notebooks[0].name, t.notebooks[0].main, t.notebooks[0].private], ['Lead Notebook', true, false]);

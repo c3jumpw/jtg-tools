@@ -173,6 +173,17 @@ async function linkedEntries(entry, db) {
   return out;
 }
 
+/** The record's old ClickUp notebook, while it hasn't been brought in (lib/notebook-import.js): { waiting } or null. */
+async function oldNotebook(entry, db) {
+  const f = entry.row && (entry.row.custom_fields || []).find((x) => /notebook/i.test((x && x.name) || '') && /^https:\/\/app\.clickup\.com\/\d+\/(docs|v\/dc)\//i.test(String(x.value || '')));
+  if (!f) return null;
+  try {
+    const jobs = await db.select('core', 'notebook_imports', `select=status&task_id=eq.${entry.id}`) || [];
+    if (jobs.some((j) => j.status === 'done' || j.status === 'empty')) return null;
+    return { waiting: jobs.some((j) => j.status === 'queued' || j.status === 'running') };
+  } catch (e) { console.error('old notebook check failed', e && e.message); return null; }
+}
+
 /** What the Notebook tab shows: this entry's notebooks with their pages, notebooks on linked entries, and pages shown here from elsewhere. */
 export async function entryNotebooks(session, kind, ref, db = DB) {
   const entry = await loadEntry(session, kind, ref, db);
@@ -199,7 +210,7 @@ export async function entryNotebooks(session, kind, ref, db = DB) {
 
   const names = await namesOf([...books.map((n) => n.owner_person_id), ...pages.map((p) => p.updated_by), ...shownPages.map((p) => p.updated_by)], db);
   const template = await templateFor(entry.type, db);
-  const old = entry.row && (entry.row.custom_fields || []).find((f) => /notebook/i.test(f.name || '') && /^https:\/\/[^\s<>"]+$/i.test(String(f.value || '')));
+  const old = await oldNotebook(entry, db);
   const { row, ...plain } = entry;
   return {
     entry: plain,
@@ -216,7 +227,7 @@ export async function entryNotebooks(session, kind, ref, db = DB) {
     linked: kept.filter((n) => count.get(n.id)).map((n) => ({ id: n.id, name: bookName(n, canOther.get(n.id)), entry: canOther.get(n.id), pages: count.get(n.id) })).sort((a, b) => a.entry.one.localeCompare(b.entry.one) || a.entry.name.localeCompare(b.entry.name)),
     shown: shownPages.filter((p) => canHome.has(p.notebook_id)).map((p) => ({ ...lightPage(p, names), notebook_id: p.notebook_id, entry: canHome.get(p.notebook_id) })).sort((a, b) => String(b.met_on || b.updated_at).localeCompare(String(a.met_on || a.updated_at))),
     starts: template.pages.map((p) => p.title), own_template: template.own,
-    old_link: old ? String(old.value) : null,
+    old,
     can_template: session.role === 'super_admin'
   };
 }

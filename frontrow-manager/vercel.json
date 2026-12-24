@@ -24,6 +24,12 @@
     },
     "api/google.js": {
       "maxDuration": 60
+    },
+    "api/notebooks.js": {
+      "maxDuration": 300
+    },
+    "api/trash.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

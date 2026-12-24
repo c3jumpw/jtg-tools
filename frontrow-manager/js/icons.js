@@ -34,6 +34,7 @@ const PATHS = {
   fold: 'M11 7l-5 5l5 5M18 7l-5 5l5 5',
   unfold: 'M13 7l5 5l-5 5M6 7l5 5l-5 5',
   plus: 'M12 5v14M5 12h14',
+  trash: 'M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6',
   download: 'M12 4v11M7.5 11l4.5 4.5l4.5-4.5M5 19.5h14',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
@@ -111,7 +112,7 @@ export const withIcon = (name, label, size = 16) => [hasIcon(name) ? icon(name, 
 
 /** Which icon each tab carries, page by page. */
 export const TAB_ICONS = {
-  mywork: { today: 'today', input: 'ask', upcoming: 'upcoming', inbox: 'inbox', delegated: 'handoff', done: 'done', calendar: 'calendar' },
+  mywork: { today: 'today', input: 'ask', upcoming: 'upcoming', inbox: 'clock', delegated: 'handoff', done: 'done', calendar: 'calendar' },
   inbox: { new: 'bell', all: 'inbox', archived: 'archive' },
   account: { crm: 'crm-tasks', notebook: 'notebook', updates: 'updates', portfolio: 'portfolio', people: 'contacts', staff: 'team', settings: 'settings' },
   portfolio: { review: 'checks', published: 'done', client: 'eye', sources: 'link' },

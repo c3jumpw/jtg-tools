@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
-import { mirrorTask, logStamp, parseLog } from './mirror.js';
+import { mirrorTask, logStamp, parseLog, readFieldDefs } from './mirror.js';
 import { canUseWork } from './work.js';
 import { dueInstant } from './local-change.js';
 import { localCommentId } from './outbox.js';
 import { SALES, KEY_OF } from './sales.js';
-import { isCoreRecord } from './list-home.js';
+import { isCoreRecord, notApplied } from './list-home.js';
 
 export { isCoreRecord };
 
@@ -73,28 +73,31 @@ async function listFor(key, db) {
 
 /** The list's fields from ClickUp, with their choices: [{ id, name, type, options:[{ id, name }], links_to }]. */
 export async function fieldsFromClickUp(l) {
-  const data = await cu(`/list/${encodeURIComponent(l.clickup_list_id)}/field`);
-  return (data.fields || []).map((f) => {
-    const cfg = f.type_config || {};
-    const options = (cfg.options || []).map((o) => ({ id: String(o.id), name: clean(o.name || o.label || '', 120) })).filter((o) => o.name);
-    return { id: String(f.id), name: clean(f.name, 120), type: String(f.type || ''), options, links_to: cfg.subcategory_id ? String(cfg.subcategory_id) : null };
-  });
+  return readFieldDefs(await cu(`/list/${encodeURIComponent(l.clickup_list_id)}/field`));
 }
 
-/** The list's fields as its records in MKC Core use them, with every value seen as a choice. */
+/** The list's fields as MKC Core has them: the ones saved from ClickUp with every choice (sql/044), then any its
+ *  records use besides, with every value seen as a choice. */
 export async function fieldsFromCopy(l, db) {
+  let saved = Array.isArray(l.fields) ? l.fields : null;
+  if (!saved) {
+    try { const [row] = await db.select('core', 'lists', `select=fields&id=eq.${l.id}`) || []; saved = (row && Array.isArray(row.fields) && row.fields) || []; } catch (e) { if (!notApplied(e)) throw e; saved = []; }
+  }
   const rows = await db.select('core', 'tasks', `select=custom_fields&list_id=eq.${l.id}&gone=eq.false&limit=2000`) || [];
-  const byId = new Map();
+  const byId = new Map(saved.filter((f) => f && f.id).map((f) => [String(f.id), { id: String(f.id), name: clean(f.name, 120), type: String(f.type || ''), seen: new Set(), options: Array.isArray(f.options) ? f.options : [], links_to: f.links_to || null }]));
   for (const r of rows) {
     for (const f of r.custom_fields || []) {
       if (!f || !f.id) continue;
-      if (!byId.has(f.id)) byId.set(f.id, { id: String(f.id), name: clean(f.name, 120), type: String(f.type || ''), seen: new Set(), links_to: null });
+      if (!byId.has(f.id)) byId.set(f.id, { id: String(f.id), name: clean(f.name, 120), type: String(f.type || ''), seen: new Set(), options: [], links_to: null });
       const seen = byId.get(f.id).seen;
       if (f.type === 'drop_down' && f.value) seen.add(String(f.value));
       if (f.type === 'labels' && Array.isArray(f.value)) f.value.forEach((v) => v && seen.add(String(v)));
     }
   }
-  return [...byId.values()].map(({ seen, ...f }) => ({ ...f, options: [...seen].sort((a, b) => a.localeCompare(b)).slice(0, 60).map((name) => ({ id: name, name })) }));
+  return [...byId.values()].map(({ seen, options, ...f }) => {
+    const known = new Set(options.map((o) => String(o.name).toLowerCase()));
+    return { ...f, options: [...options, ...[...seen].filter((v) => !known.has(v.toLowerCase())).sort((a, b) => a.localeCompare(b)).slice(0, 60).map((name) => ({ id: name, name }))] };
+  });
 }
 
 export const formField = (f) => ({ id: f.id, name: f.name, type: f.type, ...(f.type === 'drop_down' || f.type === 'labels' ? { options: f.options.map((o) => o.name) } : {}) });

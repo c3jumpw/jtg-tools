@@ -3,7 +3,7 @@ import { requireSession } from '../lib/auth.js';
 import { requirePower, loadVisibleCompany } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
 import { contactByEmail } from '../lib/directory.js';
-import { comment, relateContactToAccount, taskUrl } from '../lib/clickup.js';
+import { comment, relateContactToAccount } from '../lib/crm-records.js';
 import { inviteContact } from '../lib/invites.js';
 
 /* Access requests: people who asked for a portal from a sign-in page but
@@ -29,7 +29,7 @@ export default route(async (request) => {
       requests: rows.map((r) => ({
         id: r.id, email: r.email, fullName: r.full_name, companyName: r.company_name, message: r.message,
         status: r.status, organization: orgName.get(r.organization_id) || null, organizationId: r.organization_id,
-        clickupUrl: r.clickup_task_id ? taskUrl(r.clickup_task_id) : null,
+        contactRecord: r.clickup_task_id || null,
         createdAt: r.created_at, confirmedAt: r.confirmed_at, handledAt: r.handled_at
       }))
     });
@@ -56,7 +56,7 @@ export default route(async (request) => {
 
   if (url.searchParams.get('action') === 'approve') {
     const company = await loadVisibleCompany(session, body.companyId);
-    if (!company.active) return json(409, { error: 'That company isn’t active, so the person still couldn’t sign in. Pick an active one or activate it in ClickUp.' });
+    if (!company.active) return json(409, { error: 'That company isn’t active, so the person still couldn’t sign in. Pick an active one, or open the account and make it Active.' });
     // Claim the request first, so two people approving at once (or a double
     // click) can't link the person twice and send two setup emails.
     const claimed = await patch('frontrow', 'access_requests', `id=eq.${req.id}&status=eq.confirmed`, { status: 'approved', handled_by: session.personId || null, handled_at: now });

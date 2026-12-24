@@ -1,6 +1,7 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { clickupAvailable } from './clickup.js';
-import { mirrorTask, commentPass } from './mirror.js';
+import { mirrorTask, commentPass, saveListFields } from './mirror.js';
+import { flush } from './outbox.js';
 import { homeReady, notApplied, isCoreRecord } from './list-home.js';
 
 /* MKC Core — moving copied lists off ClickUp, one at a time (sql/015).
@@ -13,6 +14,9 @@ import { homeReady, notApplied, isCoreRecord } from './list-home.js';
  *                so ClickUp's copy is complete at the moment it stops being
  *                current. From then on the copy leaves the list alone and
  *                changes made here are kept (lib/list-home.js, lib/outbox.js).
+ *   leaveCrm     the CRM's five lists together, in one press: what waits is sent
+ *                first, then each leaves, Accounts and Contacts one after the
+ *                other so the client portals never see one without the other.
  *   rejoinList   the way back: kept changes become pending, so ClickUp catches
  *                up, and the list is copied from ClickUp again.
  *   strays       ClickUp edits to a list after it left (the old MKC CRM, a
@@ -122,10 +126,45 @@ export async function leaveList(session, { list: id }, db = DB, env = process.en
       throw json(409, { error: `Comments on ${comments.commentTasksLeft} of ${l.name}’s records haven’t been copied yet${comments.rateLimited ? ' (ClickUp was busy)' : ''}. Try again in a minute; the list stays in ClickUp until then.`, code: 'comments', left: comments.commentTasksLeft });
     }
   }
+  // The list's own fields and choices (sql/044): once it lives here, ClickUp isn't asked for them again.
+  let fields = null;
+  if (clickupAvailable(env) && /^crm_/.test(l.kind)) {
+    try { fields = await saveListFields(l, { db, env, wait: 30 }); } catch (e) {
+      console.error('leave: fields not saved', l.kind, e && e.message);
+      // The nightly pass saved them before, or ClickUp has none to give: only a busy ClickUp and nothing saved is a reason to wait.
+      if ((e.status === 429 || e.status >= 500) && !(Array.isArray(l.fields) && l.fields.length)) throw json(409, { error: `${l.name}’s fields couldn’t be read from ClickUp just now, so the list stays there. Try again in a minute.`, code: 'fields' });
+    }
+  }
   const at = new Date().toISOString();
   const [saved] = await db.patch('core', 'lists', `id=eq.${l.id}`, { home: 'core', left_clickup_at: at, left_clickup_by: session.personId || null }) || [];
-  await audit(db, session, 'core.list_leave', l.id, { name: l.name, kind: l.kind, records: ids.length, failed: q.failed, comments_copied: comments ? comments.commentTasks : null });
+  await audit(db, session, 'core.list_leave', l.id, { name: l.name, kind: l.kind, records: ids.length, failed: q.failed, comments_copied: comments ? comments.commentTasks : null, fields });
   return { done: true, list: { id: l.id, name: l.name, home: 'core', left_clickup_at: (saved && saved.left_clickup_at) || at }, records: ids.length };
+}
+
+const CRM_ORDER = ['crm_leads', 'crm_pipeline', 'crm_tasks', 'crm_contacts', 'crm_accounts'];
+
+/**
+ * Moves whatever is left of the CRM's five lists off ClickUp. Sends what waits
+ * first; stops at the first list that can't move yet, saying why, with the ones
+ * before it moved. Pressing it again carries on from there.
+ */
+export async function leaveCrm(session, db = DB, env = process.env) {
+  if (!(await homeReady(db))) throw notReady();
+  const lists = (await db.select('core', 'lists', 'select=*&active=eq.true') || []).filter((l) => CRM_ORDER.includes(l.kind));
+  const left = lists.filter((l) => l.home !== 'core').sort((a, b) => CRM_ORDER.indexOf(a.kind) - CRM_ORDER.indexOf(b.kind));
+  if (!left.length) return { done: true, moved: [], left: [] };
+  if (clickupAvailable(env)) {
+    try { await flush({ db, env, limit: 200, deadline: Date.now() + 45_000 }); } catch (e) { console.error('leave: queue not sent', e && e.message); }
+  }
+  const moved = [];
+  for (const l of left) {
+    try { await leaveList(session, { list: l.id }, db, env); moved.push(l.name); } catch (e) {
+      if (!(e instanceof Response)) throw e;
+      const said = await e.json().catch(() => ({}));
+      return { done: false, moved, left: left.filter((x) => !moved.includes(x.name)).map((x) => x.name), why: said.error || `${l.name} couldn’t move just now.`, code: said.code || null };
+    }
+  }
+  return { done: true, moved, left: [] };
 }
 
 /** Moves a list back to ClickUp: its kept changes are sent, and it is copied again. */

@@ -41,7 +41,7 @@ export async function cutoverReport({ keys = [], lists = [] } = {}, env = proces
     { id: 'intake', title: 'The CRM’s intake asks MKC Core first', state: intake ? 'done' : 'todo',
       detail: intake ? `The crm-intake key is live${intake.last_used_at ? `, last used ${when(intake.last_used_at)}` : ', not used yet'}.` : 'Make a CRM intake key under Connections and paste it into the CRM’s project (MKC_CORE_INTAKE_KEY).' },
     { id: 'lists', title: 'The five CRM lists live in MKC Core', state: crm.length && moved.length === crm.length ? 'done' : 'todo',
-      detail: crm.length ? `${moved.length} of ${crm.length} moved${moved.length < crm.length ? `; still in ClickUp: ${crm.filter((l) => l.home !== 'core').map((l) => CRM_KINDS[l.kind]).join(', ')}` : ''}. Move each with Move off ClickUp… above, on the day.` : 'The CRM lists aren’t copied here yet.' },
+      detail: crm.length ? `${moved.length} of ${crm.length} moved${moved.length < crm.length ? `; still in ClickUp: ${crm.filter((l) => l.home !== 'core').map((l) => CRM_KINDS[l.kind]).join(', ')}. Take It Off ClickUp, at the top of this page, moves them together` : ''}.` : 'The CRM lists aren’t copied here yet.' },
     { id: 'forms', title: 'MKC Core can take the sites’ forms and bookings', state: (secret || forms) && systeme ? 'done' : 'todo',
       detail: [
         secret || forms ? `Callers can sign in with ${[secret ? 'the CRM’s form secret' : '', forms ? `a forms key${forms.last_used_at ? ` (last used ${when(forms.last_used_at)})` : ''}` : ''].filter(Boolean).join(' or ')}.` : 'Paste FORM_SECRET (and INTAKE_SECRET) into MKC Core’s Vercel settings, or make a forms key under Connections.',

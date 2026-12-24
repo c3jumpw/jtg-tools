@@ -33,7 +33,7 @@ export const GUIDE_STEPS = [
   {
     id: 'clients', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: ['nav:clients'],
     title: 'Your accounts',
-    body: 'Accounts come from ClickUp, grouped by organization and branch. Each one is the CRM account and its client portal in one place. Managers and super admins see every account; account managers and advisors see the accounts assigned to them. Search, then open an account.'
+    body: 'Accounts, grouped by organization and branch. Each one is the CRM account and its client portal in one place. Managers and super admins see every account; account managers and advisors see the accounts assigned to them. Search, then open an account.'
   },
   {
     id: 'client-portfolio', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-22', covers: ['tab:portfolio', 'client-portfolio'],
@@ -53,7 +53,7 @@ export const GUIDE_STEPS = [
   {
     id: 'composer', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['view:compose'],
     title: 'Write an update',
-    body: 'Paste your notes, or Pull from ClickUp to start from the client’s recent calls, emails and tasks. Choose how visual and detailed the page should be, Copy prompt into Gemini, Claude or ChatGPT, and paste the page it writes. Gemini can suggest a title and write the summary.'
+    body: 'Paste your notes, or Pull From the CRM to start from the client’s recent calls, emails and tasks. Choose how visual and detailed the page should be, Copy prompt into Gemini, Claude or ChatGPT, and paste the page it writes. Gemini can suggest a title and write the summary.'
   },
   {
     id: 'publish', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-07', covers: ['publish-dialog'],
@@ -78,7 +78,7 @@ export const GUIDE_STEPS = [
   {
     id: 'client-staff', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-08', covers: ['tab:staff'],
     title: 'Staff',
-    body: 'Who at MKC works on this client, which decides the clients account managers and advisors see. People assigned to the account in ClickUp are added by the sync; managers can add others here.'
+    body: 'Who at MKC works on this client, which decides the clients account managers and advisors see. People assigned on the account’s CRM record are added by themselves; managers can add others here.'
   },
   {
     id: 'client-settings', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-07', covers: ['tab:settings'],
@@ -98,7 +98,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-11', covers: ['nav:work'],
     title: 'Work: tasks and projects',
-    body: 'Your tasks and lists in MKC Core, arranged like ClickUp: Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s ⋯ menu moves it into a folder. « at the top of the sidebar hides it for more room. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose who works in a space with Team Members in the space’s ⋯ menu: in a shared space, which account managers and supervisors (managers see every shared space); in a private space, exactly who, of any role (assistants too), since only its members and super admins see it. Tick Members only there and super admins who aren’t on it stop seeing it as well, everywhere in MKC Core; such a space is marked Members only, and keeps at least one super admin to manage it. The Super Admin space stays super admins only.'
+    body: 'Your tasks and lists in MKC Core, arranged as Space › Folder › List. The sidebar shows the spaces you can see, their folders (open one to see its lists) and how many items are open in each list; Lightbulb lists fold away at the bottom of each space, since ideas get their own tool. + New makes a list, a folder or (for super admins) a space; a list’s ⋯ menu moves it into a folder. « at the top of the sidebar hides it for more room. Search, at the top of the sidebar or with Ctrl K (⌘K on a Mac), finds Work items and Sales records. Open a list as a list, a board or a calendar: rename items and change assignees, priority, due date and status right in the list, group and sort, tick several items to change them together, save the filters you use most as a view, drag cards across the board or to another day. Click an item and it opens in a panel beside the list, with its checklist, time, sub-items, custom fields, repeats, linked CRM records and comments. Super admins choose who works in a space with Team Members in the space’s ⋯ menu: in a shared space, which account managers and supervisors (managers see every shared space); in a private space, exactly who, of any role (assistants too), since only its members and super admins see it. Tick Members only there and super admins who aren’t on it stop seeing it as well, everywhere in MKC Core; such a space is marked Members only, and keeps at least one super admin to manage it. The Super Admin space stays super admins only.'
   },
   {
     id: 'my-work', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: [],
@@ -107,13 +107,13 @@ export const GUIDE_STEPS = [
   },
   {
     id: 'my-work-inbox', deck: 'admin', min: 3, route: '#/work/t/inbox', since: '2026-12-14', covers: [],
-    title: 'The Inbox: give everything a day',
-    body: 'Anything assigned to you with no due date waits in the Inbox, out of Today and Upcoming. Give it a day with Today, This week or Next week, or put it away for Someday, which keeps it on file without nagging you. Sort them one at a time goes through the lot with the keyboard: T today, W this week, N next week, S someday, L lineup, K skip.'
+    title: 'Unscheduled: give everything a day',
+    body: 'Anything assigned to you with no due date waits in Unscheduled, out of Today and Upcoming. (It used to be called Inbox; the one Inbox now is for messages.) Give it a day with Today, This week or Next week, or put it away for Someday, which keeps it on file without nagging you. Sort them one at a time goes through the lot with the keyboard: T today, W this week, N next week, S someday, L lineup, K skip.'
   },
   {
     id: 'work-item-tools', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-item-more', 'work-item-expand', 'work-item-status'],
     title: 'An item, with fewer buttons',
-    body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List, Open in ClickUp and Archive; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it.'
+    body: 'An item’s tools sit in its top right corner: ⋯ holds Watch, Duplicate, Move to Another List and Delete, which puts it in the Trash; the arrows turn the side panel into a window in the middle of the page and back (MKC Core remembers which you like); × closes it, and so does Esc or a click on the page beside it. Its status is under the title, in its color; click the title to rename it.'
   },
   {
     id: 'email-ok', deck: 'admin', min: 4, route: '#/work/t/input', since: '2026-12-23', covers: ['ask-email'],
@@ -141,9 +141,9 @@ export const GUIDE_STEPS = [
     body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'
   },
   {
-    id: 'notebook', deck: 'admin', min: 1, route: '#/work', since: '2026-12-23', covers: ['tab:notebook', 'notebook-tab', 'notebook-start', 'notebook-add'],
+    id: 'notebook', deck: 'admin', min: 1, route: '#/work', since: '2026-12-23', covers: ['tab:notebook', 'notebook-tab', 'notebook-start', 'notebook-add', 'notebook-old'],
     title: 'Notebooks: the things worth keeping',
-    body: 'Leads, contacts, deals, accounts, CRM tasks and Work items each have a Notebook tab. Tap + and it opens with the pages that kind of entry needs. Activity tells the story; the notebook keeps the meeting notes, plans, prompts and files, and nothing in it sends a notification or adds to the activity. Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours. When a lead becomes a contact, its notebook goes along, and a deal’s notebook shows on its account.'
+    body: 'Leads, contacts, deals, accounts, CRM tasks and Work items each have a Notebook tab. Tap + and it opens with the pages that kind of entry needs. Activity tells the story; the notebook keeps the meeting notes, plans, prompts and files, and nothing in it sends a notification or adds to the activity. Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours. When a lead becomes a contact, its notebook goes along, and a deal’s notebook shows on its account. A record with a notebook from before MKC Core offers to bring it in.'
   },
   {
     id: 'notebook-write', deck: 'admin', min: 1, route: '#/notebooks', since: '2026-12-23', covers: ['notebook-page', 'notebook-page-more', 'notebook-versions', 'notebook-copy'],
@@ -183,7 +183,7 @@ export const GUIDE_STEPS = [
   {
     id: 'work-archived', deck: 'admin', min: 3, route: '#/work', since: '2026-12-14', covers: ['work-archived'],
     title: 'Archiving a project',
-    body: 'When a project is finished, a manager or super admin opens it and chooses Archive project. Only a project with nothing open can be archived; it leaves Work with its items, and nothing is deleted. The space’s Archived button lists its archived projects, each with Restore. Projects marked Office desk stay even while they’re empty: the office’s assistants file their work there once they leave ClickUp.'
+    body: 'When a project is finished, a manager or super admin opens it and chooses Archive project. Only a project with nothing open can be archived; it leaves Work with its items, and nothing is deleted. The space’s Archived button lists its archived projects, each with Restore. Projects marked Office desk stay even while they’re empty: the office’s assistants file their work there.'
   },
   {
     id: 'sales', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['nav:leads', 'nav:contacts', 'nav:crm-tasks'],
@@ -213,7 +213,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-edit', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-15', covers: ['sales-edit'],
     title: 'Edit a record',
-    body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. It’s saved here first and logged as “Profile updated”; while the list lives in ClickUp it goes on to ClickUp too, so the CRM shows the same. Emptying a field clears it.'
+    body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. It’s logged as “Profile updated”. Emptying a field clears it.'
   },
   {
     id: 'sales-message', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-message'],
@@ -248,7 +248,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-move', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-move'],
     title: 'Move a lead to Contacts',
-    body: 'Move to Contacts, in a lead’s ⋯ menu, asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. While the lists live in ClickUp it’s moved there first and nothing changes if ClickUp says no. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
+    body: 'Move to Contacts, in a lead’s ⋯ menu, asks what the person is (client, supporter, partner…) and moves the same record, with its history, fields and links, as the CRM does. A lead that isn’t a fit stays in Leads as Churned/Disqualified. It needs an email or phone first.'
   },
   {
     id: 'sales-close', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-close'],
@@ -263,7 +263,7 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-new', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-14', covers: ['sales-new'],
     title: 'New leads, deals, contacts, accounts and tasks',
-    body: 'New lead (or deal, contact, account, CRM task) at the top of each Sales list makes a record: a name, a status and the list’s own fields, with their choices. While the list lives in ClickUp it’s made there too and logged as the CRM does, so the CRM shows it straight away; once the list lives in MKC Core it’s made here only. New CRM task on a record makes a task linked to it, as the CRM links them.'
+    body: 'New lead (or deal, contact, account, CRM task) at the top of each Sales list makes a record: a name, a status and the list’s own fields, with their choices. New CRM task on a record makes a task linked to it, as the CRM links them.'
   },
   {
     id: 'pipeline', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-12', covers: ['nav:pipeline'],
@@ -286,9 +286,19 @@ export const GUIDE_STEPS = [
     body: 'Conversations, beside a lead, contact, deal or account, lists its texts, calls and voicemails from the Inbox, newest first, with how many are new or not logged yet. Click one to open it in the Inbox, to log it or reply. You see the ones your Inbox shows you.'
   },
   {
+    id: 'leads-spam', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-24', covers: ['leads-spam', 'sales-spam'],
+    title: 'Keeping spam out of Leads',
+    body: 'When leads in the list look like spam, a line above it says how many. Review shows each one with the reason, ticked; untick the real ones and move the rest. Mark as Spam, in a lead’s ⋯ menu, also keeps its sender out from then on. A new lead that is plainly spam goes to Trash, under Spam, by itself, and Not Spam brings it back.'
+  },
+  {
+    id: 'portal-signin', deck: 'admin', min: 3, route: '#/accounts', since: '2026-12-24', covers: ['portal-activate', 'portal-unlinked'],
+    title: 'Why someone can’t sign in to their portal',
+    body: 'Portal Users says it in words: not linked to an account yet, or waiting on an account that is Pre-Deal or Inactive. Make Active, right there, turns the account on; Link to Client ties the person to one. People can sign in while their account is Active, and a change to an account or a contact reaches its portal at once.'
+  },
+  {
     id: 'requests', deck: 'admin', min: 3, route: '#/requests', since: '2026-12-07', covers: ['nav:requests'],
     title: 'Access Requests',
-    body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one is also noted in ClickUp.'
+    body: 'People who asked for portal access from a sign-in page and confirmed their email. Each one gets a contact record with a note.'
   },
   {
     id: 'orgs', deck: 'admin', min: 1, route: '#/orgs', since: '2026-12-07', covers: ['nav:orgs'],
@@ -371,14 +381,14 @@ export const GUIDE_STEPS = [
     body: 'When ClickUp says no to a change made in Sales (a status its list doesn’t have, say), it’s listed under Copy of ClickUp work with its record and ClickUp’s reason. MKC Core shows ClickUp’s version meanwhile. Try again sends it once more; Drop lets ClickUp’s version stand. A change a later one has replaced can only be dropped.'
   },
   {
-    id: 'core-homes', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-14', covers: ['core-homes', 'core-leave', 'core-strays'],
+    id: 'core-homes', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-14', covers: ['core-homes', 'core-leave', 'core-strays', 'core-leave-crm'],
     title: 'Moving lists off ClickUp',
-    body: 'Where each list lives shows every copied list, and whether it lives in ClickUp or in MKC Core. Move off ClickUp moves one list here: MKC Core stops copying it, changes made here stay here, and ClickUp keeps its copy as the archive. An edit someone still makes in ClickUp is listed as a ClickUp edit, to bring in or dismiss. Back to ClickUp undoes the move and sends the changes made here.'
+    body: 'Take It Off ClickUp, at the top of Admin Console → MKC Core, moves the CRM’s lists here in one press: from then on new leads, contacts, deals and tasks are made in MKC Core only, and the old CRM app is no longer up to date. Where each list lives shows every copied list, and whether it lives in ClickUp or in MKC Core. Move off ClickUp moves one list here: MKC Core stops copying it, changes made here stay here, and ClickUp keeps its copy as the archive. An edit someone still makes in ClickUp is listed as a ClickUp edit, to bring in or dismiss. Back to ClickUp undoes the move and sends the changes made here.'
   },
   {
     id: 'core-import', deck: 'settings', min: 4, route: '#/admin/core', since: '2026-12-17', covers: ['core-import', 'core-import-start'],
     title: 'Bringing a ClickUp space into Work',
-    body: 'Bring a ClickUp space into Work, in Admin Console → MKC Core, copies a whole ClickUp space into a private Work space: its folders, lists, tasks and sub-tasks with their statuses, dates, assignees (matched by email), custom fields, checklists and comments. Bring a Space In asks which space, who is on it, and whether it is members-only. It only reads ClickUp and runs on MKC Core’s server in the background; the card shows how far it is, with counts only. Bring In Changes (or the nightly tick box) adds what is new and updates what changed in ClickUp, and keeps anything edited in MKC Core. Files and Docs stay in ClickUp; every item keeps its Open in ClickUp link.'
+    body: 'Bring a ClickUp space into Work, in Admin Console → MKC Core, copies a whole ClickUp space into a private Work space: its folders, lists, tasks and sub-tasks with their statuses, dates, assignees (matched by email), custom fields, checklists and comments. Bring a Space In asks which space, who is on it, and whether it is members-only. It only reads ClickUp and runs on MKC Core’s server in the background; the card shows how far it is, with counts only. Bring In Changes (or the nightly tick box) adds what is new and updates what changed in ClickUp, and keeps anything edited in MKC Core. Files and Docs stay in ClickUp.'
   },
   {
     id: 'settings-map', deck: 'settings', min: 4, route: '#/admin/map', since: '2026-12-07', covers: ['settings:map'],
@@ -431,6 +441,11 @@ export const GUIDE_STEPS = [
     body: 'Settings has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal). Match My Device uses Sky by day and Midnight when your phone or computer goes dark. Make the text larger there too, for the device you’re on.'
   },
   {
+    id: 'trash', deck: 'start', min: 1, route: '#/trash', since: '2026-12-24', covers: ['nav:trash', 'trash', 'sales-delete', 'work-delete'],
+    title: 'The Trash',
+    body: 'Delete, in the ⋯ menu of a record or a task, or on several you tick in a list, moves it to the Trash with its notes, notebook and sub-items. Undo is right there, and Restore in the Trash puts it back exactly as it was, whenever. Nothing is erased by itself; only a super admin can delete something forever.'
+  },
+  {
     id: 'guide', deck: 'start', min: 1, route: '#/guide', since: '2026-12-07', covers: ['nav:guide', 'whats-new', 'tour'],
     title: 'Guides and What’s New',
     body: 'Guides, in the menu, has this tour and a picture of every screen, in tabs (Getting Started, Working With Clients…) with a box to find one. When something changes that affects you, What’s new tells you once, the next time you sign in.'
@@ -442,7 +457,7 @@ export const POWERS = [
   { id: 'seeAll', label: 'See every client', help: 'Without it, only the clients you are assigned to.' },
   { id: 'edit', label: 'Write drafts and manage people', help: 'Write and edit updates, add client contacts, send set-up links, switch portal access.' },
   { id: 'publish', label: 'Publish to clients', help: 'Publish, take down and archive what clients see.' },
-  { id: 'assist', label: 'Writing help from Gemini', help: 'Titles, summaries, email notes, reply drafts and tidied ClickUp notes (when the key is set). Pages come from Copy prompt.' },
-  { id: 'manageClients', label: 'Manage clients', help: 'Add clients, assign staff, client settings (rhythm and review), approve updates in review, organizations and branches, access requests, ClickUp sync. Also opens the Change log and the team on the Dashboard.' },
+  { id: 'assist', label: 'Writing help from Gemini', help: 'Titles, summaries, email notes, reply drafts and tidied CRM notes (when the key is set). Pages come from Copy prompt.' },
+  { id: 'manageClients', label: 'Manage clients', help: 'Add clients, assign staff, client settings (rhythm and review), approve updates in review, organizations and branches, access requests, updating the portals. Also opens the Change log and the team on the Dashboard.' },
   { id: 'manageTeam', label: 'Manage the team', help: 'Add team members and change roles, add organizations, and Settings (roles, demo and testing, system map).' }
 ];

@@ -1,6 +1,8 @@
 import { select, insert, patch, json, clean, cleanBlock } from './core.js';
 import { fieldsFromCopy, newCoreId } from './sales-new.js';
 import { localCommentId } from './outbox.js';
+import { screenLead } from './spam.js';
+import { trashRecord } from './trash-put.js';
 
 /* MKC Core — the CRM's web-form intake, once the CRM lists live in MKC Core.
  *
@@ -254,6 +256,18 @@ export async function intakeActivity(body, db = DB) {
 
   let entry = await resolveEntry(here, person.email, person.phone, db);
   let outcome = entry ? 'matched' : 'created';
+  // Someone new: spam goes to the Trash with everything it said, where a person can bring it back (lib/spam.js).
+  // A booking is never taken for spam: someone chose a time.
+  const spam = entry || booking ? null : await screenLead({
+    name: [person.firstName, person.lastName].filter(Boolean).join(' ') || person.email, first: person.firstName, last: person.lastName,
+    emails: person.email ? [person.email] : [], phones: person.phone ? [person.phone] : [], form: ctx.optin.replace(/\s*\([^)]*\)\s*$/, ''), at: when
+  }, leads.id, db);
+  if (spam) {
+    // A retry of one that is in the Trash already: answered the same, made once.
+    const like = encodeURIComponent(`*[${tag}:${ref.replace(/[*%_\\]/g, '')}|*`);
+    const [before] = await db.select('core', 'task_comments', `select=task_id&body=ilike.${like}&limit=1`) || [];
+    if (before) return { status: 200, body: { ok: true, replay: true, action: 'created', spam: true, entryType: 'Lead', via: 'mkc-core' } };
+  }
   if (entry) {
     const said = await db.select('core', 'task_comments', `select=body&task_id=eq.${entry.row.id}&order=posted_at.desc&limit=500`) || [];
     const prior = said.filter((x) => String(x.body || '').includes(`[${tag}:${ref}|`));
@@ -284,6 +298,15 @@ export async function intakeActivity(body, db = DB) {
     clickup_comment_id: localCommentId(), task_id: entry.row.id, author_clickup_id: null, author_name: 'CRM intake', author_email: null,
     body: text, posted_at: at, is_log: false, log_what: null, log_who: null, log_ai: false, log_when: null, synced_at: at
   }]);
+  if (spam) {
+    const [now] = await db.select('core', 'tasks', `select=*&id=eq.${entry.row.id}`) || [];
+    await trashRecord(null, now || entry.row, entry.list, { reason: 'spam', caught: true, why: spam.why }, db);
+    try {
+      await db.insert('core', 'audit_log', [{ actor_person_id: null, tool: 'sales', action: 'sales.spam', entity: 'task', entity_id: entry.row.clickup_id, detail: { ref, why: spam.why, blocked: spam.blocked } }]);
+    } catch (e) { console.error('intake audit failed', e && e.message); }
+    // Answered like any other lead, so whoever sent it learns nothing; spam: true tells MKC's own servers to stop there.
+    return { status: 200, body: { ok: true, action: 'created', spam: true, entryId: entry.row.clickup_id, entryType: 'Lead', entryName: entry.row.name, via: 'mkc-core' } };
+  }
   const warnings = [];
   let taskId = null;
   if (booking && body.rep_task && typeof body.rep_task === 'object') {
