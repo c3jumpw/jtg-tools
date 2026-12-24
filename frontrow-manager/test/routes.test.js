@@ -184,7 +184,7 @@ test('Gemini writing help: paused answers 503; titles and summaries come back as
   process.env.GEMINI_API_KEY = '';
 });
 
-test('people: added lower-cased and linked once; supervisors can’t; ClickUp links can’t be removed here', async () => {
+test('people: added lower-cased and linked once; supervisors can’t; only managers take off someone tied in the CRM', async () => {
   const b = world();
   const r = await load();
   const add = (cookie, email) => call(r.contacts, '/api/contacts', { method: 'POST', cookie, body: { companyId: C.acme, email, fullName: 'New Person', role: 'member' } });
@@ -196,7 +196,9 @@ test('people: added lower-cased and linked once; supervisors can’t; ClickUp li
   assert.equal((await add(as('sup'), 'x@client.com')).status, 403);
   const list = await (await call(r.contacts, `/api/contacts?companyId=${C.acme}`, { cookie: as('sup') })).json();
   assert.deepEqual(list.contacts.map((c) => c.email).sort(), ['new@client.com', 'pat@acme.test']);
-  assert.equal((await call(r.contacts, `/api/contacts?contactId=${K.pat}&companyId=${C.acme}`, { method: 'DELETE', cookie: as('am') })).status, 409, 'ClickUp-sourced link');
+  assert.equal((await call(r.contacts, `/api/contacts?contactId=${K.pat}&companyId=${C.acme}`, { method: 'DELETE', cookie: as('am') })).status, 403, 'tied in the CRM');
+  assert.equal((await call(r.contacts, `/api/contacts?contactId=${K.pat}&companyId=${C.acme}`, { method: 'DELETE', cookie: as('boss') })).status, 200);
+  assert.ok(!b.db['frontrow.contact_companies'].some((l) => l.contact_id === K.pat && l.company_id === C.acme));
   assert.equal((await call(r.contacts, `/api/contacts?contactId=${fresh[0].id}&companyId=${C.acme}`, { method: 'DELETE', cookie: as('am') })).status, 200);
 });
 
@@ -487,7 +489,7 @@ test('people: someone new to ClickUp gets a ClickUp contact first', async () => 
   const res = await call(r.contacts, '/api/contacts', { method: 'POST', cookie: as('am'), body: { companyId: C.acme, email: 'Newbie@Acme.test', fullName: 'Nora Newbie' } });
   assert.equal(res.status, 201);
   const out = await res.json();
-  assert.equal(out.createdInClickUp, true);
+  assert.equal(out.created, true);
   assert.equal(cu.created.length, 1);
   assert.equal(cu.created[0].list.id, CU.contactsList);
   assert.ok(cu.created[0].custom_fields.some((f) => f.id === CU.f.email && f.value === 'newbie@acme.test'));
@@ -741,31 +743,33 @@ test('conversations: the team reads and answers client messages; supervisors onl
   assert.equal((await call(r.replies, '/api/replies', { method: 'POST', cookie: as('am'), body: { updateId: '00000000-0000-4000-8000-00000000dead', body: 'x' } })).status, 404);
 });
 
-test('Pull from ClickUp: recent conversations and CRM tasks, without status noise or Frontrow’s own notes', async () => {
-  const REL = '80a6aefc-e9d9-488f-926b-6dcb780f3736';
-  const ms = (days) => String(Date.now() - days * DAY_MS);
-  const cu = fakeClickUp({ tasks: [
-    { ...CU.account('acc1', 'Acme', { status: 'active', branch: 'JTG', sub: 'F5', contacts: ['con1'] }), _comments: [
-      { id: 'c1', comment_text: '[LOG] Status → Active — Avery | Nov 30', date: ms(2), user: { username: 'Avery' } },
-      { id: 'c2', comment_text: 'Called Pat about holiday hours.', date: ms(3), user: { username: 'Avery' } },
-      { id: 'c3', comment_text: '[FRONTROW] Published to the client portal: “October”.', date: ms(3), user: { username: 'Frontrow' } },
-      { id: 'c4', comment_text: 'Ancient history', date: ms(60), user: { username: 'Avery' } }
-    ] },
-    { ...CU.contact('con1', 'Pat Client', 'pat@acme.test', { accounts: ['acc1'] }), _comments: [
-      { id: 'c5', comment_text: '[LOG] Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', date: ms(1), user: { username: 'Avery' } }
-    ] },
-    { id: 't1', name: 'Set up holiday hours', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc1' }], status: { type: 'closed', status: 'complete' }, date_done: ms(4) },
-    { id: 't2', name: 'Send December photos', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc1' }], status: { type: 'open', status: 'to do' }, due_date: String(Date.now() + 5 * DAY_MS) },
-    { id: 't3', name: 'Someone else’s task', list: { id: '901714539764' }, custom_fields: [{ id: REL, value: 'acc2' }], status: { type: 'open', status: 'to do' } }
-  ] });
-  world({}, { clickup: cu });
+test('Pull from the CRM: recent conversations and CRM tasks, without status noise or the portal’s own notes', async () => {
+  const ms = (days) => new Date(Date.now() - days * DAY_MS).toISOString();
+  const L1 = { acc: 'a1000000-0000-4000-8000-000000000001', con: 'a1000000-0000-4000-8000-000000000002', task: 'a1000000-0000-4000-8000-000000000003' };
+  const T = (id, clickup_id, list_id, name, more = {}) => ({ id, clickup_id, list_id, name, gone: false, archived: false, closed: false, custom_fields: [], ...more });
+  const T1 = (n) => `b1000000-0000-4000-8000-00000000000${n}`;
+  const said = (n, task_id, body, days, author_name = 'Avery') => ({ id: `c1000000-0000-4000-8000-00000000000${n}`, clickup_comment_id: `c${n}`, task_id, author_name, body, posted_at: ms(days) });
+  const rel = (v) => [{ id: '80a6aefc-e9d9-488f-926b-6dcb780f3736', name: 'Related Account ID', type: 'short_text', value: v }];
+  world({
+    'core.lists': [{ id: L1.acc, kind: 'crm_accounts', active: true }, { id: L1.con, kind: 'crm_contacts', active: true }, { id: L1.task, kind: 'crm_tasks', active: true }],
+    'core.tasks': [
+      T(T1(1), 'acc1', L1.acc, 'Acme'), T(T1(2), 'con1', L1.con, 'Pat Client'),
+      T(T1(3), 't1', L1.task, 'Set up holiday hours', { custom_fields: rel('acc1'), closed: true, clickup_closed_at: ms(4) }),
+      T(T1(4), 't2', L1.task, 'Send December photos', { custom_fields: [{ id: 'x', name: 'Related Account', type: 'list_relationship', value: ['acc1'] }], due_at: new Date(Date.now() + 5 * DAY_MS).toISOString() }),
+      T(T1(5), 't3', L1.task, 'Someone else’s task', { custom_fields: rel('acc2') }), T(T1(6), 't4', L1.task, 'In the Trash', { custom_fields: rel('acc1'), gone: true })
+    ],
+    'core.task_comments': [
+      said(1, T1(1), '[LOG] Status → Active — Avery | Nov 30', 2), said(2, T1(1), 'Called Pat about holiday hours.', 3), said(3, T1(1), '[FRONTROW] Published to the client portal: “October”.', 3),
+      said(4, T1(1), 'Ancient history', 60), said(5, T1(2), '[LOG] Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', 1), said(6, T1(5), 'Not this client', 1)
+    ]
+  });
   const r = await load16();
   const res = await call(r.activity, `/api/activity?companyId=${C.acme}&days=30`, { cookie: as('am') });
   assert.equal(res.status, 200);
   const a = await res.json();
   assert.deepEqual(a.activity.map((x) => x.text), ['Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', 'Called Pat about holiday hours.']);
   assert.equal(a.activity[0].source, 'Pat Client');
-  assert.deepEqual(a.done.map((t) => t.name), ['Set up holiday hours']);
+  assert.deepEqual(a.done.map((t) => [t.name, t.url]), [['Set up holiday hours', '#/crm-tasks/t1']]);
   assert.deepEqual(a.open.map((t) => t.name), ['Send December photos']);
   assert.match(a.notes, /Work completed:\n- Set up holiday hours/);
   assert.match(a.notes, /Coming up:\n- Send December photos \(due /);
@@ -773,12 +777,13 @@ test('Pull from ClickUp: recent conversations and CRM tasks, without status nois
   assert.equal((await call(r.activity, `/api/activity?companyId=${C.globex}`, { cookie: as('am') })).status, 404, 'not their client');
 });
 
-test('Pull from ClickUp without ClickUp connected says so', async () => {
-  world();
+test('Pull from the CRM: a client with no account record says so', async () => {
+  const b = world();
+  b.db['frontrow.companies'].find((c) => c.id === C.acme).clickup_account_id = null;
   const r = await load16();
   const a = await (await call(r.activity, `/api/activity?companyId=${C.acme}`, { cookie: as('am') })).json();
-  assert.equal(a.available, false);
-  assert.match(a.message, /isn’t connected/);
+  assert.equal(a.notes, '');
+  assert.match(a.message, /no account record/);
 });
 
 test('dashboard: due clients, the review queue, unread messages and waiting tasks; the team table for managers', async () => {
@@ -932,7 +937,7 @@ test('sync: ClickUp assignees become the client’s staff; hand-made assignments
   const mine = await (await call(r.companies, '/api/companies', { cookie: as('am') })).json();
   assert.deepEqual(mine.companies.map((c) => c.name).sort(), ['Acme', 'Initech']);
   const detail = await (await call(r.companies, `/api/companies?id=${initech}`, { cookie: as('boss') })).json();
-  assert.deepEqual(detail.staff.map((s) => [s.name, s.fromClickUp]).sort(), [['Avery Manager', true], ['Sam Supervisor', true]]);
+  assert.deepEqual(detail.staff.map((s) => [s.name, s.fromCrm]).sort(), [['Avery Manager', true], ['Sam Supervisor', true]]);
 
   // A second sync changes nothing.
   const again = await (await call(r.sync, '/api/sync', { method: 'POST', cookie: as('boss') })).json();

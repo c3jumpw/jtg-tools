@@ -2115,3 +2115,34 @@ summary.su-head::-webkit-details-marker { display: none; }
 .ed-touch .ed { padding-bottom: 140px; }
 .ed-touch .ed-bar .ed-menu { top: auto; bottom: calc(100% + 6px); right: 8px; }
 .app-shell:has(.ed-touch) .tabbar { display: none; }
+
+/* The Trash, and leads that look like spam (js/trash.js). */
+.toast:has(.toast-act) { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.toast-act { flex: none; min-height: 36px; padding: 6px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: 700 14px var(--font-body); cursor: pointer; }
+.tr-card { padding: 4px 18px; }
+.tr-list { list-style: none; margin: 0; padding: 0; }
+.tr-list > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tr-list > li:first-child { border-top: 0; }
+.tr-list input[type="checkbox"], .tr-suspects input[type="checkbox"], .tr-all input { width: 20px; height: 20px; flex: none; margin: 0; }
+.tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; }
+.tr-main b, .tr-who b { overflow-wrap: anywhere; font-weight: 600; }
+.tr-main .muted, .tr-who .muted { font-size: 13px; overflow-wrap: anywhere; }
+.tr-why { font-size: 13px; color: var(--steel); }
+.tr-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.tr-blocked { margin-top: 16px; }
+.tr-blocked summary { cursor: pointer; font-weight: 700; }
+.tr-note, .nb-old.note, .acct-off, .core-leave-crm { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tr-note { margin: 0 0 14px; }
+.core-leave-crm { margin-bottom: 18px; }
+.core-leave-crm p { margin: 4px 0 0; }
+.core-leave-crm > div { flex: 1 1 260px; }
+.tr-all { display: flex; align-items: center; gap: 12px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+.tr-suspects { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 520px); overflow: auto; }
+.tr-suspects label { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-weight: 400; }
+.tr-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 14.5px; }
+.tab-count { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--blue-tint); color: var(--blue-deep); font-size: 12px; font-weight: 700; }
+@media (max-width: 560px) {
+  .tr-list > li { flex-wrap: wrap; }
+  .tr-main { flex: 1 1 calc(100% - 40px); }
+  .tr-list > li > input + .tr-main + .tr-acts { margin-left: 32px; }
+}

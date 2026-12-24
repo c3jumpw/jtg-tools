@@ -1,75 +1,60 @@
 import { select } from './core.js';
-import { cu, clickupConfig, clickupAvailable, taskUrl } from './clickup.js';
+import { selectIn } from './paging.js';
+import { clickupConfig } from './clickup.js';
 
-/* What happened with a client recently, from ClickUp, to start an update's
- * notes ("Pull from ClickUp" in the composer, and monthly report drafts):
+/* What happened with a client recently, from the CRM's records in MKC Core, to
+ * start an update's notes ("Pull From the CRM" in the composer, and monthly
+ * report drafts):
  *
- *   activity  comments on the client's account and its people's contact
- *             records: the calls, texts, emails and notes the CRM logs
+ *   activity  notes on the client's account and its people's contact records:
+ *             the calls, texts, emails and notes logged there
  *   done      CRM tasks for the account finished in the period
  *   open      CRM tasks for the account still open, with due dates
  *
- * Read only. The CRM's status-change and task-created lines and Frontrow's
- * own [FRONTROW] notes are left out; CRM messages and actions logged as
- * [LOG] lines stay, without the tag. A client without ClickUp ids (manual or
- * demo) has nothing. */
+ * Read only, and the same whether the lists live in MKC Core or still in
+ * ClickUp: its copy here has both. Status-change and task-created lines and
+ * the portal's own [FRONTROW] notes are left out; messages and actions logged
+ * as [LOG] lines stay, without the tag. A client with no account record
+ * (manual or demo) has nothing. */
 
 const NOISE = /^\[FRONTROW\]|^\[LOG\]\s*(Status\s*→|Task created)/i;
-
 const MAX_CONTACTS = 8;
 const MAX_ITEMS = 60;
+const quoted = (ids) => ids.map((id) => encodeURIComponent(`"${id}"`)).join(',');
 
-const toIso = (ms) => (ms && !Number.isNaN(Number(ms)) ? new Date(Number(ms)).toISOString() : null);
-
-async function comments(taskId, since, source, opts) {
-  try {
-    const res = await cu(`/task/${encodeURIComponent(taskId)}/comment`, opts);
-    return ((res && res.comments) || [])
-      .map((c) => ({ at: toIso(c.date), who: (c.user && (c.user.username || c.user.email)) || '', text: String(c.comment_text || '').trim(), source }))
-      .filter((c) => c.at && c.at >= since && c.text && !NOISE.test(c.text))
-      .map((c) => ({ ...c, text: c.text.replace(/^\[LOG\]\s*/i, '') }));
-  } catch (e) {
-    console.error('activity comments failed', taskId, e.message);
-    return [];
-  }
-}
-
-async function accountTasks(accountId, opts) {
-  const cfg = clickupConfig(opts.env);
-  const filter = encodeURIComponent(JSON.stringify([{ field_id: cfg.fields.relatedAccount, operator: '=', value: accountId }]));
-  const out = [];
-  for (let page = 0; page < 5; page++) {
-    const res = await cu(`/list/${cfg.lists.tasks}/task?include_closed=true&subtasks=true&page=${page}&custom_fields=${filter}`, opts);
-    out.push(...((res && res.tasks) || []));
-    if (!res || res.last_page !== false) break;
-  }
-  return out;
+/** The account's CRM tasks: tied to it, or naming it in Related Account ID. */
+async function accountTasks(account, db) {
+  const lists = await db.select('core', 'lists', 'select=id&active=eq.true&kind=eq.crm_tasks') || [];
+  if (!lists.length) return [];
+  const rows = await db.select('core', 'tasks', `select=clickup_id,name,status,closed,due_at,clickup_closed_at,clickup_updated_at,custom_fields&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&limit=5000`) || [];
+  const cid = String(account.clickup_id);
+  const idField = clickupConfig().fields.relatedAccount;
+  return rows.filter((r) => (r.custom_fields || []).some((f) => f && (Array.isArray(f.value) ? f.value.some((v) => String(v && typeof v === 'object' ? v.id : v) === cid) : (f.id === idField || /^related (account|acct) id$/i.test(String(f.name || ''))) && String(f.value || '').trim() === cid)));
 }
 
 /** @returns {Promise<{available:boolean, since:string, activity:Array, done:Array, open:Array, errors:string[]}>} */
-export async function companyActivity(company, { days = 30, env = process.env, fetchImpl = fetch, db = { select }, now = Date.now() } = {}) {
+export async function companyActivity(company, { days = 30, db = { select }, now = Date.now() } = {}) {
   const since = new Date(now - days * 86400000).toISOString();
-  const result = { available: clickupAvailable(env), since, activity: [], done: [], open: [], errors: [] };
-  if (!result.available || !company.clickup_account_id) return result;
-  const opts = { env, fetchImpl };
-
+  const result = { available: true, since, activity: [], done: [], open: [], errors: [] };
+  if (!company.clickup_account_id) return result;
   const links = await db.select('frontrow', 'contact_companies', `select=contacts(full_name,clickup_contact_id)&company_id=eq.${company.id}`) || [];
   const people = links.map((l) => l.contacts).filter((c) => c && c.clickup_contact_id).slice(0, MAX_CONTACTS);
-  const batches = await Promise.all([
-    comments(company.clickup_account_id, since, 'Account', opts),
-    ...people.map((p) => comments(p.clickup_contact_id, since, p.full_name || 'Contact', opts))
-  ]);
-  result.activity = batches.flat().sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, MAX_ITEMS);
-
-  try {
-    for (const t of await accountTasks(company.clickup_account_id, opts)) {
-      const closed = t.status && ['closed', 'done'].includes(t.status.type);
-      const doneAt = toIso(t.date_done || t.date_closed);
-      if (closed) { if (doneAt && doneAt >= since) result.done.push({ name: t.name, at: doneAt, url: taskUrl(t.id) }); }
-      else result.open.push({ name: t.name, due: toIso(t.due_date), status: (t.status && t.status.status) || '', url: taskUrl(t.id) });
+  const rows = await db.select('core', 'tasks', `select=id,clickup_id,name&gone=eq.false&clickup_id=in.(${quoted([company.clickup_account_id, ...people.map((p) => p.clickup_contact_id)])})`) || [];
+  const account = rows.find((r) => r.clickup_id === company.clickup_account_id);
+  if (rows.length) {
+    const from = new Map(rows.map((r) => [r.id, r === account ? 'Account' : (people.find((p) => p.clickup_contact_id === r.clickup_id) || {}).full_name || r.name || 'Contact']));
+    const said = await selectIn(db, 'core', 'task_comments', `select=id,task_id,author_name,body,posted_at&posted_at=gte.${encodeURIComponent(since)}`, 'task_id', rows.map((r) => r.id), { order: 'id.asc' });
+    result.activity = said.map((c) => ({ at: c.posted_at, who: c.author_name || '', text: String(c.body || '').trim(), source: from.get(c.task_id) }))
+      .filter((c) => c.text && !NOISE.test(c.text)).map((c) => ({ ...c, text: c.text.replace(/^\[LOG\]\s*/i, '') }))
+      .sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, MAX_ITEMS);
+  }
+  if (account) {
+    const link = (t) => `#/crm-tasks/${encodeURIComponent(t.clickup_id)}`;
+    for (const t of await accountTasks(account, db)) {
+      if (!t.closed) { result.open.push({ name: t.name, due: t.due_at || null, status: t.status || '', url: link(t) }); continue; }
+      const at = t.clickup_closed_at || t.clickup_updated_at;
+      if (at && Date.parse(at) >= Date.parse(since)) result.done.push({ name: t.name, at, url: link(t) });
     }
-  } catch (e) {
-    result.errors.push(`Couldn’t read the CRM tasks: ${e.message}`);
   }
   result.done.sort((a, b) => (a.at < b.at ? 1 : -1));
   result.open.sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));

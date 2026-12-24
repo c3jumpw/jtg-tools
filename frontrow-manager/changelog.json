@@ -1781,6 +1781,58 @@
       "summary": "Leads, contacts, deals, accounts and tasks have a Notebook tab for the things worth keeping: meeting notes, plans, prompts, files. Tap + and it opens with the right pages. Nothing in it shows in the activity or sends a notification.",
       "details": ["Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours.", "A page saves as you type. It takes headings, checklists, tables, code, pictures, recordings and any file up to 50 MB, and keeps the formatting of what you paste.", "Pages can be blank, or a meeting, a plan, a process, a prompt with a Copy button, or media and copy.", "Export a page, a section or the pages you tick as a PDF, a web page or Markdown.", "A lead’s notebook goes with it when it becomes a contact, and a deal’s shows on its account.", "Past Versions keeps what a page said before. Pages and notebooks you put away can be brought back.", "Notebooks in the menu, and Search, find any word in any page you may open.", "Super admins can make a notebook’s pages the starting pages for new ones."],
       "slides": ["notebook", "notebook-write", "notebook-export", "notebooks"]
+    },
+    {
+      "id": "trash",
+      "date": "2026-12-24",
+      "version": "3.80",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Delete, with a Trash to undo it",
+      "summary": "Records and tasks can be deleted, one at a time or several at once. They wait in the Trash, whole, until someone puts them back. Nothing is erased by itself.",
+      "details": ["Delete is in the ⋯ menu of a record or a task, and in the bar that shows when you tick several in a list. It takes the place of Archive on tasks.", "Undo shows right after, and Restore in the Trash (in the menu) brings back the notes, notebook and sub-items too.", "You see what you may delete: Work items you can edit, and CRM records if you’re a manager or super admin.", "Only a super admin can delete something forever."],
+      "slides": ["trash"]
+    },
+    {
+      "id": "spam-leads",
+      "date": "2026-12-24",
+      "version": "3.80",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Spam stays out of Leads",
+      "summary": "A new lead that is plainly spam goes to the Trash, under Spam, by itself. If ones already in Leads look like spam, a line above the list offers to review them.",
+      "details": ["Mark as Spam, in a lead’s ⋯ menu, also keeps that sender out from then on.", "Not Spam, in the Trash, brings a lead back and lets its sender in again.", "Spam from a form isn’t added to Systeme and tells nobody.", "Sign-ups for The Anvil can now come in through MKC Core, checked like every other form."],
+      "slides": ["leads-spam"]
+    },
+    {
+      "id": "core-without-clickup",
+      "date": "2026-12-24",
+      "version": "3.80",
+      "app": "both",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "MKC Core stands on its own",
+      "summary": "Records and tasks no longer point to ClickUp. The client portals follow MKC Core’s own accounts and contacts, and Portal Users says in plain words why someone can’t sign in, with a button to fix it.",
+      "details": ["Someone waiting on an account that is Pre-Deal or Inactive has a Make Active button. Contacts not linked to an account have a list of their own.", "An account’s status can be changed in its Settings. The portal follows at once, not the next morning.", "In My Work, tasks with no date are now under Unscheduled, so the only Inbox is the one for texts, calls and voicemails.", "A record with an older notebook offers to bring it in.", "Notes from the client portal are written on the record in MKC Core."],
+      "slides": ["portal-signin", "my-work-inbox", "notebook"]
+    },
+    {
+      "id": "leave-crm",
+      "date": "2026-12-24",
+      "version": "3.80",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Take the CRM off ClickUp in one press",
+      "summary": "Admin Console, MKC Core has a Take It Off ClickUp button that moves the CRM’s lists here together. From then on new leads, contacts, deals and tasks are made in MKC Core only.",
+      "details": ["Changes still waiting for ClickUp are sent first, and each list’s dropdown choices are kept.", "ClickUp keeps its copy as it is that day. A list can be moved back from the table below.", "A lead that a form still makes in ClickUp comes in by itself."],
+      "slides": ["core-homes"]
     }
   ]
 }

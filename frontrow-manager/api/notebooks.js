@@ -1,5 +1,7 @@
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
+import { checkKey } from '../lib/api-keys.js';
+import { bringOld, tickImports } from '../lib/notebook-import.js';
 import {
   entryNotebooks, notebookView, pageView, recentPages, searchPages, pageVersions, exportPages, putAway,
   createNotebook, updateNotebook, addMissing, keepAsIs, saveTemplate, createPage, savePage, movePage, archivePage, copyPage, showOn,
@@ -29,6 +31,8 @@ import {
  *   POST { op: 'move', id, parent, after? }   { op: 'archive', id, archived }   { op: 'copy', id }
  *   POST { op: 'show', page, kind, ref, on }  show a page on another entry too
  *   POST { op: 'draft', id }        meeting notes drafted from the transcript; saved only if the person adds them
+ *   POST { op: 'bring_old', ref }    the record's old ClickUp notebook, brought in (lib/notebook-import.js)
+ *   POST ?op=tick                   the database's timer (sql/044), with its key: the old notebooks waiting to come in
  *   POST { op: 'file_start', notebook, name, type, size }   { op: 'file_finish', notebook, file } */
 
 const OPS = {
@@ -44,11 +48,16 @@ const OPS = {
   copy: (s, b) => copyPage(s, b.id),
   show: (s, b) => showOn(s, b),
   draft: (s, b) => draftNotes(s, b.id),
+  bring_old: (s, b) => bringOld(s, b),
   file_start: (s, b) => pageFileStart(s, b),
   file_finish: (s, b) => pageFileFinish(s, b)
 };
 
 export default route(async (request) => {
+  if (request.method === 'POST' && new URL(request.url).searchParams.get('op') === 'tick') {
+    if (!(await checkKey(request, 'core-tick'))) return json(401, { error: 'Unauthorized.' });
+    return json(200, await tickImports({ deadline: Date.now() + 200_000 }));
+  }
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
   const session = await requireSession(request);
   if (request.method === 'GET') {

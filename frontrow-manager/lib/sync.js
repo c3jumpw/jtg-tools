@@ -1,26 +1,32 @@
 import { select, insert, patch, remove } from './core.js';
+import { selectAll } from './paging.js';
+import { notApplied } from './list-home.js';
 import { clickupConfig, listTasks, getTask, readAccount, readContact } from './clickup.js';
 
-/* ClickUp → Frontrow.
+/* The CRM → the client portals.
  *
- * ClickUp decides who may use Frontrow, so this copies it in:
- *   Accounts list  → companies (organization from the Branch label, branch
+ * The CRM's Accounts and Contacts decide who may use a portal. They are read
+ * from MKC Core's own records (core.tasks), wherever the lists live: while one
+ * lives in ClickUp its copy here is kept fresh by webhooks and every night
+ * (lib/mirror.js), and once it has moved, MKC Core's is the only one. (Only a
+ * database without that copy is read from ClickUp itself.)
+ *
+ *   Accounts       → companies (organization from the Branch label, branch
  *                    from Sub-Branch, active from Account Status)
- *   Contacts list  → contacts (sign-in email from Primary Email)
- *   relationships  → contact_companies with source 'clickup'
+ *   Contacts       → contacts (sign-in email from Primary Email)
+ *   relationships  → contact_companies with source 'clickup' (tied in the CRM)
  *
  *   assignees      → staff_company_assignments with source 'clickup': the
- *                    people assigned to an account in ClickUp work on that
+ *                    people assigned to an account in the CRM work on that
  *                    client here (matched by email to the Frontrow team)
  *
  * Every account gets a company (MK, Dec 21: "ensure every account has a front
  * row page even if it's not yet assigned to a client account"): one whose
  * Branch matches no organization goes under MKC (slug 'mkc') until it has
- * one. ensureCompanies does the same from MKC Core's own copy of the Accounts
- * list (core.tasks), so it keeps working once that list lives in MKC Core.
+ * one. ensureCompanies makes any that are missing between syncs.
  *
  * Links and assignments made by hand in Frontrow Manager (source 'manual')
- * are never removed by a sync. Companies that disappear from ClickUp are switched off,
+ * are never removed by a sync. Companies whose account is gone (or in the Trash) are switched off,
  * not deleted, so their published updates are kept.
  */
 
@@ -184,15 +190,69 @@ async function syncStaff(accounts, companyIdByAccount, db, { prune = true } = {}
   return { added: fresh.length, removed };
 }
 
-/** Full sync. Records a frontrow.sync_runs row either way. */
-export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
-  const run = (await db.insert('frontrow', 'sync_runs', { started_by: startedBy }))[0];
+/* ---------- the CRM's records, as MKC Core keeps them ---------- */
+
+const REL = ['list_relationship', 'relationship', 'tasks'];
+const named = (row, id, test) => (row.custom_fields || []).find((f) => f && f.id === id) || (row.custom_fields || []).find((f) => f && test.test(String(f.name || '').trim()));
+const words = (f) => (f && typeof f.value === 'string' ? f.value.trim() : '');
+const tied = (row, ids) => [...new Set((row.custom_fields || []).filter((f) => f && REL.includes(f.type) && Array.isArray(f.value)).flatMap((f) => f.value.map((v) => String(v && typeof v === 'object' ? v.id : v))))].filter((id) => ids.has(id));
+
+/** An account record as a sync reads it; contactIds are the ones in Contacts. */
+export function accountOf(row, cfg, contactIds = new Set()) {
+  const status = words(named(row, cfg.fields.accountStatus, /^account status$/i)).toLowerCase();
+  const branch = named(row, cfg.fields.branch, /^branch$/i);
+  const sub = cfg.fields.subBranches.map((id) => words((row.custom_fields || []).find((f) => f && f.id === id))).find(Boolean) || words((row.custom_fields || []).find((f) => /^sub-branch/i.test(String((f && f.name) || ''))));
+  return {
+    clickupId: String(row.clickup_id), name: String(row.name || '').trim().slice(0, 200) || 'Unnamed account', status, active: cfg.activeStatuses.includes(status),
+    orgLabels: [].concat((branch && branch.value) || []).map((v) => String((v && (v.label || v.name)) || v)), subBranch: sub, contactIds: tied(row, contactIds),
+    assigneeEmails: (row.assignees || []).map((a) => String((a && a.email) || '').trim().toLowerCase()).filter(Boolean)
+  };
+}
+/** A contact record as a sync reads it; accountIds are the ones in Accounts. */
+export function contactOf(row, cfg, accountIds = new Set()) {
+  const email = (words(named(row, cfg.fields.primaryEmail, /^primary (contact )?email$/i)) || words(named(row, cfg.fields.email2, /^email 2$/i))).toLowerCase();
+  const name = [words(named(row, cfg.fields.firstName, /^first name$/i)), words(named(row, cfg.fields.lastName, /^last name$/i))].filter(Boolean).join(' ') || String(row.name || '');
+  return { clickupId: String(row.clickup_id), name: name.trim().slice(0, 120), email: /^[^\s@,()"]+@[^\s@,()"]+\.[^\s@,()"]{2,}$/.test(email) ? email : '', accountIds: tied(row, accountIds) };
+}
+
+/** Every account and contact MKC Core has: { accounts, contacts }, or null when it keeps no copy of both lists. */
+async function fromCore(db, cfg) {
+  let lists;
+  try { lists = await db.select('core', 'lists', 'select=id,kind&active=eq.true&kind=in.(crm_accounts,crm_contacts)') || []; } catch (e) { if (notApplied(e)) return null; throw e; }
+  const of = (kind) => lists.filter((l) => l.kind === kind).map((l) => l.id);
+  if (!of('crm_accounts').length || !of('crm_contacts').length) return null;
+  const rows = async (ids) => selectAll(db, 'core', 'tasks', `select=clickup_id,name,custom_fields,assignees&list_id=in.(${ids.join(',')})&gone=eq.false&archived=eq.false&parent_clickup_id=is.null&order=id.asc`);
+  const a = await rows(of('crm_accounts'));
+  const c = await rows(of('crm_contacts'));
+  const aIds = new Set(a.map((r) => r.clickup_id));
+  const cIds = new Set(c.map((r) => r.clickup_id));
+  return { accounts: a.map((r) => accountOf(r, cfg, cIds)), contacts: c.map((r) => contactOf(r, cfg, aIds)) };
+}
+
+/** Whether a record is an account or a contact, so changing it can change who may use a portal. */
+export async function onPortals(id, db = DB) {
+  const [row] = await db.select('core', 'tasks', `select=list_id&clickup_id=eq.${encodeURIComponent(String(id || ''))}`) || [];
+  const [l] = row ? await db.select('core', 'lists', `select=kind&id=eq.${row.list_id}`) || [] : [];
+  return Boolean(l && (l.kind === 'crm_accounts' || l.kind === 'crm_contacts'));
+}
+
+/** Brings the portals in step after a change to an account or a contact. Best effort: the nightly sync does it too. */
+export async function syncPortals(db = DB) {
+  try { await runSync({ db, quiet: true }); return true; } catch (e) { console.error('portals not in step yet', e && e.message); return false; }
+}
+
+/** Full sync. Records a frontrow.sync_runs row either way (quiet: only when it fails). */
+export async function runSync({ startedBy = null, db = DB, opts = {}, quiet = false } = {}) {
+  const record = (row) => db.insert('frontrow', 'sync_runs', { started_by: startedBy, ...row });
+  const run = quiet ? null : (await record({}))[0];
   const now = new Date().toISOString();
   try {
     const cfg = clickupConfig(opts.env);
     const maps = await loadMaps(db);
-    const accounts = (await listTasks(cfg.lists.accounts, opts)).map((t) => readAccount(t, cfg));
-    const contacts = (await listTasks(cfg.lists.contacts, opts)).map((t) => readContact(t, cfg));
+    const { accounts, contacts } = await fromCore(db, cfg) || {
+      accounts: (await listTasks(cfg.lists.accounts, opts)).map((t) => readAccount(t, cfg)),
+      contacts: (await listTasks(cfg.lists.contacts, opts)).map((t) => readContact(t, cfg))
+    };
 
     const companyRows = [];
     let noOrg = 0;
@@ -203,8 +263,9 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
     const companies = await upsertCompanies(companyRows, db);
     const companyIdByAccount = new Map(companies.map((c) => [c.clickup_account_id, c.id]));
 
-    // Companies that came from ClickUp but are gone from it: switch off.
+    // Companies whose account is gone from the CRM: switch off. No accounts at all is a fault, not a decision.
     const known = await db.select('frontrow', 'companies', 'select=id,clickup_account_id&source=eq.clickup&active=eq.true') || [];
+    if (!accounts.length && known.length) throw new Error('No accounts were found in the CRM, so the portals were left as they are.');
     const vanished = known.filter((c) => c.clickup_account_id && !companyIdByAccount.has(c.clickup_account_id));
     for (const c of vanished) await db.patch('frontrow', 'companies', `id=eq.${c.id}`, { active: false, synced_at: now });
 
@@ -216,10 +277,10 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
     const pairs = linkPairs(accounts, contacts, companyIdByAccount, contactIdByClickup);
     const links = await replaceLinks(saved.map((c) => c.id), pairs, db);
 
-    // Contacts that came from ClickUp but weren't in this fetch (deleted or
-    // archived there) or lost their email: their ClickUp links go, so they
-    // lose access. Links staff made by hand stay. Skipped if the fetch looks
-    // partial, so a ClickUp hiccup can't lock everyone out.
+    // Contacts that weren't in this read (deleted, or in the Trash) or lost
+    // their email: the ties from their record go, so they lose access. Links
+    // staff made by hand stay. Skipped if the read looks partial, so a hiccup
+    // can't lock everyone out.
     const fetched = new Set(saved.map((c) => c.clickup_contact_id));
     const fromClickUp = (await db.select('frontrow', 'contacts', 'select=id,clickup_contact_id&limit=50000') || []).filter((c) => c.clickup_contact_id);
     const gone = fromClickUp.filter((c) => !fetched.has(c.clickup_contact_id));
@@ -249,15 +310,15 @@ export async function runSync({ startedBy = null, db = DB, opts = {} } = {}) {
       staffRemoved: staff.removed,
       ...(partial ? { goneCheckSkipped: true } : {})
     };
-    await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, { status: 'ok', finished_at: new Date().toISOString(), counts });
-    return { ok: true, runId: run.id, counts };
+    if (run) await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, { status: 'ok', finished_at: new Date().toISOString(), counts });
+    return { ok: true, runId: run ? run.id : null, counts };
   } catch (e) {
-    await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, { status: 'failed', finished_at: new Date().toISOString(), error: String(e.message).slice(0, 500) });
+    const failed = { status: 'failed', finished_at: new Date().toISOString(), error: String(e.message).slice(0, 500) };
+    if (run) await db.patch('frontrow', 'sync_runs', `id=eq.${run.id}`, failed);
+    else await record(failed).catch(() => null);
     throw e;
   }
 }
-
-const fieldValue = (task, name) => ((task.custom_fields || []).find((f) => f && f.name === name) || {}).value;
 
 /** Makes sure every account in MKC Core's copy of the Accounts list has a company, so every account
  *  has a page. Only adds: names, organizations and status stay with the sync. */
@@ -281,20 +342,32 @@ export async function ensureCompanies({ db = DB, env = process.env } = {}) {
   const cfg = clickupConfig(env);
   const now = new Date().toISOString();
   const rows = missing.map((t) => {
-    const labels = [].concat(fieldValue(t, 'Branch') || []).map((v) => String((v && (v.label || v.name)) || v));
-    const status = String(fieldValue(t, 'Account Status') || '').toLowerCase();
-    return companyRow({ clickupId: String(t.clickup_id), name: String(t.name || '').trim().slice(0, 200) || 'Unnamed account', status, active: cfg.activeStatuses.includes(status), orgLabels: labels, subBranch: '' }, maps, now);
+    return companyRow(accountOf(t, cfg), maps, now);
   }).filter(Boolean);
   if (rows.length) out.added = (await upsertCompanies(rows, db)).length;
   return out;
 }
 
-/** Imports one ClickUp task — a contact or an account — with what it links
- *  to, for the CRM's "Add to Frontrow" button. Returns the contacts and
+/** What a contact or an account and those it's tied to look like now, from MKC Core's records: { kind, accounts, contacts }; null when it isn't one here. */
+async function oneFromCore(id, db, cfg) {
+  const all = await fromCore(db, cfg);
+  if (!all) return null;
+  const acc = all.accounts.find((a) => a.clickupId === id);
+  if (acc) return { kind: 'account', accounts: [acc], contacts: all.contacts.filter((c) => acc.contactIds.includes(c.clickupId) || c.accountIds.includes(id)) };
+  const person = all.contacts.find((c) => c.clickupId === id);
+  return person ? { kind: 'contact', contacts: [person], accounts: all.accounts.filter((a) => person.accountIds.includes(a.clickupId) || a.contactIds.includes(id)) } : null;
+}
+
+/** Brings in one record — a contact or an account — with what it's tied to,
+ *  for the CRM's "Add to Frontrow" button. Returns the contacts and
  *  companies touched. */
-export async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) {
+export async function importRecord(id, { db = DB, opts = {} } = {}) {
+  const here = await oneFromCore(String(id), db, clickupConfig(opts.env));
+  return here ? takeIn(here, db, await loadMaps(db)) : importFromClickUp(id, { db, opts });
+}
+
+async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) {
   const cfg = clickupConfig(opts.env);
-  const now = new Date().toISOString();
   const maps = await loadMaps(db);
   const task = await getTask(clickupId, opts);
   const listId = task.list && task.list.id ? String(task.list.id) : '';
@@ -312,11 +385,15 @@ export async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) 
     const accs = await Promise.all(person.accountIds.slice(0, 40).map((id) => getTask(id, opts).catch(() => null)));
     accounts = accs.filter((t) => t && String((t.list || {}).id) === cfg.lists.accounts).map((t) => readAccount(t, cfg));
   } else {
-    const e = new Error('That ClickUp entry is not in the Contacts or Accounts list. Open the contact (or account) and try again.');
+    const e = new Error('That isn’t a contact or an account. Open the contact (or account) and try again.');
     e.status = 400;
     throw e;
   }
+  return takeIn({ kind: listId === cfg.lists.accounts ? 'account' : 'contact', accounts, contacts }, db, maps);
+}
 
+async function takeIn({ kind, accounts, contacts }, db, maps) {
+  const now = new Date().toISOString();
   const rows = accounts.map((a) => companyRow(a, maps, now)).filter(Boolean);
   const companies = rows.length ? await upsertCompanies(rows, db) : [];
   const companyIdByAccount = new Map(companies.map((c) => [c.clickup_account_id, c.id]));
@@ -335,7 +412,7 @@ export async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) 
   }
 
   return {
-    kind: listId === cfg.lists.accounts ? 'account' : 'contact',
+    kind,
     contactIds: saved.map((c) => c.id),
     companyIds: companies.map((c) => c.id),
     skipped: {

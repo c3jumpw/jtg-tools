@@ -161,13 +161,16 @@ export async function leadActivity(body, { env = process.env, fetchImpl = fetch,
     ...details.map(([k, v]) => `${k}: ${v}`),
     page ? `Page: ${page}` : '', `Systeme.io tag: ${tag}`
   ].filter(Boolean);
-  const [crm, systeme] = await Promise.all([
-    crmPart({
+  // The CRM first: spam it keeps out doesn't go on a mailing list either.
+  const crm = await crmPart({
       op: 'activity', ref, person, comment: lines.join('\n'), lead_note: `First came in through ${tag} on ${date}.`,
       ctx: { branch: brand.branch, sub_branch: brand.subBranch || '', contact_type: action.contactType, lead_source: action.leadSource, notes: `${brand.name} · ${action.label} on ${date}${page ? ` via ${page}` : ''}`, optin: `${tag} (${date})`, when: when.toISOString() }
-    }, db),
-    runSysteme({ person, tag, lastAction: `${tag} (${date}): ${description}` }, { env, fetchImpl, ...(await systemeFor(brand, db)) })
-  ]);
+    }, db);
+  if (crm.spam) {
+    const { spam, ...said } = crm;
+    return answer(200, { ok: true, tag, crm: said, systeme: { ok: true, skipped: true } });
+  }
+  const systeme = await runSysteme({ person, tag, lastAction: `${tag} (${date}): ${description}` }, { env, fetchImpl, ...(await systemeFor(brand, db)) });
   return answer(crm.ok || systeme.ok ? 200 : 502, { ok: Boolean(crm.ok && systeme.ok), tag, crm, systeme });
 }
 

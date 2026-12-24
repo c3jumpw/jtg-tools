@@ -3,7 +3,7 @@ import { select, insert, json, clean, readJson, originAllowed, rateLimited, clie
 import { contactByEmail, activeCompaniesFor, orgBySlug, orgsByIds, pickOrgId } from '../lib/directory.js';
 import { issueAccountToken, accountLink, hashToken, TTL } from '../lib/tokens.js';
 import { setupEmail, resetEmail, signinEmail, requestEmail, sendEmail } from '../lib/mail.js';
-import { comment } from '../lib/clickup.js';
+import { comment } from '../lib/crm-records.js';
 
 /* POST { email, org, mode } — "Set up your account", "Forgot password" and
  * (mode: 'signin') "Email me a sign-in link".

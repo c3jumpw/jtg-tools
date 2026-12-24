@@ -5,7 +5,7 @@ import { startSession } from '../lib/client-auth.js';
 import { auditClient } from '../lib/audit.js';
 import { hashToken, TOKEN_RE } from '../lib/tokens.js';
 import { welcomeEmail, sendEmail } from '../lib/mail.js';
-import { comment } from '../lib/clickup.js';
+import { comment } from '../lib/crm-records.js';
 
 /* POST { email, password, org } — password sign-in.
  * POST { t } — one-click sign-in from an emailed link (see signInWithLink).

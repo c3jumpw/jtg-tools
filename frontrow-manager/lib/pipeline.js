@@ -1,7 +1,7 @@
 import { select, insert, patch, json, clean, cleanBlock, UUID_RE } from './core.js';
 import { requirePower, loadVisibleCompany, can } from './access.js';
 import { sanitizeHtml } from './sanitize.js';
-import { emailClientsAboutUpdate, noteInClickUp, managerUrl } from './notify.js';
+import { emailClientsAboutUpdate, noteOnRecord, managerUrl } from './notify.js';
 import { tellCompany } from './client-push.js';
 import { sendEmail, staffEmail } from './mail.js';
 
@@ -227,7 +227,7 @@ export async function transition(session, id, action, db = DEFAULT_DB, opts = {}
       const p = await tellCompany(company, { kind: 'updates', title: updated.type === 'task' ? `To do: ${updated.title}` : updated.title, body: updated.summary || 'Tap to read it in your portal.', path: `#/u/${updated.id}` }, { db, env });
       updated._notify.pushed = p.told;
     }
-    await noteInClickUp(company, `Published to the client portal: “${current.title}”${opts.notify && updated._notify && updated._notify.sent ? ` (emailed ${updated._notify.sent})` : ''}.`, { env });
+    await noteOnRecord(company, `Published to the client portal: “${current.title}”${opts.notify && updated._notify && updated._notify.sent ? ` (emailed ${updated._notify.sent})` : ''}.`, { env });
     if (action === 'approve') {
       const to = await personEmail(current.submitted_by, db);
       if (to) await emailPeople([to], staffEmail({ title: `Approved and published: ${current.title}`, intro: `${sender || 'A manager'} approved your update for ${company.name}. It’s now in the client’s portal.`, url: `${managerUrl(env)}/${path}` }, env), env);

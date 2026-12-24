@@ -7,7 +7,8 @@ import { audit } from '../lib/pipeline.js';
 import { clickupAvailable } from '../lib/clickup.js';
 import { runMirror, registerWebhooks, getState, hookEndpoint } from '../lib/mirror.js';
 import { flush, queueSummary, refusedList, retryRefused, dropRefused } from '../lib/outbox.js';
-import { listsReport, leaveList, rejoinList, straysOf, resolveStray } from '../lib/leave-clickup.js';
+import { listsReport, leaveList, leaveCrm, rejoinList, straysOf, resolveStray } from '../lib/leave-clickup.js';
+import { syncPortals } from '../lib/sync.js';
 import { keysList, createKey, revokeKey } from '../lib/api-keys.js';
 
 /* MKC Core: the copy of ClickUp work (lib/mirror.js). Super admins only.
@@ -19,6 +20,7 @@ import { keysList, createKey, revokeKey } from '../lib/api-keys.js';
  *   POST { op: 'run' }           send waiting Sales changes, then a full pass now
  *   POST { op: 'webhooks' }      make sure ClickUp sends changes here
  *   POST { op: 'leave', list }   move a list off ClickUp: it lives in MKC Core (sql/015)
+ *   POST { op: 'leave_crm' }     the CRM's lists, all of them, in one press
  *   POST { op: 'rejoin', list }  move it back: its kept changes go to ClickUp
  *   POST { op: 'stray', id, action: 'bring' | 'dismiss' }   one ClickUp edit
  *   POST { op: 'key_create', purpose }   a key another MKC service uses (shown once, sql/017)
@@ -84,6 +86,11 @@ export default route(async (request) => {
 
   // Where a list lives: these work without ClickUp (bringing an edit in checks for it itself).
   if (body.op === 'leave') return json(200, await leaveList(session, body));
+  if (body.op === 'leave_crm') {
+    const r = await leaveCrm(session);
+    await syncPortals();
+    return json(200, r);
+  }
   if (body.op === 'rejoin') return json(200, await rejoinList(session, body));
   if (body.op === 'stray') return json(200, await resolveStray(session, body));
   if (body.op === 'key_create') return json(200, await createKey(session, body));

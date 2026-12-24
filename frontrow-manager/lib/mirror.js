@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { select, insert, patch, remove } from './core.js';
 import { cu, dropdownName, labelNames } from './clickup.js';
 import { overlayPending } from './local-change.js';
-import { coreHomeLists, coreKeeps, recordStray, isCoreRecord } from './list-home.js';
+import { coreHomeLists, coreKeeps, recordStray, isCoreRecord, notApplied } from './list-home.js';
+import { erasedRefs, decided, trashRecord } from './trash-put.js';
+import { leadFacts, screenLead } from './spam.js';
 
 /* MKC Core, phase 1: the copy of ClickUp work (sql/007_core_work_mirror.sql).
  *
@@ -36,6 +38,10 @@ import { coreHomeLists, coreKeeps, recordStray, isCoreRecord } from './list-home
  * alone: the pass skips it, and a webhook for one of its tasks is logged as a
  * stray (lib/list-home.js) instead of copied, unless a super admin brings
  * that task in (mirrorTask with force).
+ *
+ * The Trash (sql/044): a record deleted in MKC Core stays deleted here though
+ * ClickUp still has it, and one deleted forever isn't made again. A lead that
+ * has just come in and is spam goes to the Trash by itself (lib/spam.js).
  */
 
 const DB = { select, insert, patch, remove };
@@ -293,25 +299,74 @@ async function upsertListRows(rows, db) {
   return new Map(saved.map((r) => [String(r.clickup_list_id), r]));
 }
 
+/** A list's own fields with their choices, from ClickUp's answer: [{ id, name, type, options: [{ id, name }], links_to }]. */
+export function readFieldDefs(data) {
+  return ((data && data.fields) || []).filter((f) => f && f.id).map((f) => {
+    const cfg = f.type_config || {};
+    const options = (cfg.options || []).map((o) => ({ id: String(o.id), name: text(String(o.name || o.label || '').trim(), 120) })).filter((o) => o.name);
+    return { id: String(f.id), name: text(String(f.name || '').trim(), 120), type: String(f.type || ''), options, links_to: cfg.subcategory_id ? String(cfg.subcategory_id) : null };
+  });
+}
+
+/**
+ * Saves a list's fields and choices in core.lists (sql/044), so the forms keep
+ * them all once the list lives in MKC Core. An empty answer never replaces what
+ * is saved. Returns how many fields.
+ */
+export async function saveListFields(listRow, { db = DB, env = process.env, wait } = {}) {
+  const defs = readFieldDefs(await cu(`/list/${encodeURIComponent(listRow.clickup_list_id)}/field`, { env, ...(wait ? { wait } : {}) }));
+  if (defs.length) {
+    try { await db.patch('core', 'lists', `id=eq.${listRow.id}`, { fields: defs }); } catch (e) { if (!notApplied(e)) throw e; return 0; }
+  }
+  return defs.length;
+}
+
+const HOUR = 3600e3;
+/** Leads that have just come in and are spam go to the Trash. One a person has brought back is left alone. */
+async function screenNew(rows, existing, listRow, db) {
+  if (listRow.kind !== 'crm_leads') return rows;
+  const fresh = rows.filter((r) => !r.trashed_at && !r.parent_clickup_id && Date.now() - Date.parse(r.clickup_created_at || 0) < (existing.has(r.clickup_id) ? HOUR : 48 * HOUR));
+  if (!fresh.length) return rows;
+  const seen = await decided(fresh.map((r) => r.id), db);
+  const out = new Set();
+  for (const r of fresh.filter((x) => !seen.has(x.id))) {
+    const spam = await screenLead(leadFacts(r), listRow.id, db);
+    if (!spam) continue;
+    await trashRecord(null, r, listRow, { reason: 'spam', caught: true, why: spam.why }, db);
+    out.add(r.id);
+  }
+  return rows.map((r) => (out.has(r.id) ? { ...r, gone: true } : r));
+}
+
 /** Upserts tasks of one list. Returns the saved rows. */
-async function upsertTasks(tasks, listRow, people, db) {
-  if (!tasks.length) return [];
+async function upsertTasks(allTasks, listRow, people, db) {
+  if (!allTasks.length) return [];
+  const erased = await erasedRefs(allTasks.map((t) => String(t.id)), db);
+  const tasks = allTasks.filter((t) => !erased.has(String(t.id)));
   const ids = tasks.map((t) => String(t.id));
   const existing = new Map();
+  const cols = 'select=id,clickup_id,clickup_updated_at,comments_stale';
   for (const part of chunk(ids, 100)) {
-    for (const r of await db.select('core', 'tasks', `select=id,clickup_id,clickup_updated_at,comments_stale&clickup_id=${inList(part)}`) || []) existing.set(r.clickup_id, r);
+    let have;
+    try { have = await db.select('core', 'tasks', `${cols},trashed_at&clickup_id=${inList(part)}`); } catch (e) {
+      if (!notApplied(e)) throw e;
+      have = await db.select('core', 'tasks', `${cols}&clickup_id=${inList(part)}`);
+    }
+    for (const r of have || []) existing.set(r.clickup_id, r);
   }
   const now = new Date().toISOString();
   const rows = tasks.map((t) => {
     const row = taskRow(t, listRow.id, people, now);
     const old = existing.get(row.clickup_id);
     row.comments_stale = !old || old.comments_stale === true || old.clickup_updated_at !== row.clickup_updated_at;
+    // In the Trash here: it stays there, whatever ClickUp shows.
+    if (old && old.trashed_at) row.gone = true;
     return row;
   });
   const saved = [];
   for (const part of chunk(rows, 100)) saved.push(...(await db.insert('core', 'tasks', part, { onConflict: 'clickup_id' }) || []));
   // Changes made in MKC Core that ClickUp doesn't have yet stay on top (sql/010).
-  return await overlayPending(saved, db);
+  return await screenNew(await overlayPending(saved, db), existing, listRow, db);
 }
 
 /** Replaces the links of the given tasks. */
@@ -409,6 +464,9 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
     }
     const people = await peopleByEmail(db);
     for (const listRow of lists.values()) {
+      if (/^crm_/.test(listRow.kind)) {
+        try { await saveListFields(listRow, { db, env, wait: 65 }); } catch (e) { if (e.status === 429) throw e; console.error('MKC Core: list fields not saved', listRow.kind, e && e.message); }
+      }
       const tasks = await listAllTasks(listRow.clickup_list_id, opts);
       const saved = await upsertTasks(tasks, listRow, people, db);
       counts.tasks += saved.length;
@@ -448,6 +506,16 @@ export async function markGone(clickupId, db = DB) {
   return rows.length;
 }
 
+/** A lead that came in from ClickUp minutes ago, though Leads lives here: a form fills its fields in after making it.
+ *  Not once someone has changed it here. */
+async function stillArriving(clickupId, db) {
+  const [row] = await db.select('core', 'tasks', `select=id,list_id,clickup_created_at&clickup_id=eq.${encodeURIComponent(clickupId)}`) || [];
+  if (!row || Date.now() - Date.parse(row.clickup_created_at || 0) > 15 * 60000) return false;
+  const [l] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
+  if (!l || l.kind !== 'crm_leads' || l.home !== 'core') return false;
+  return !(await db.select('core', 'outbox', `select=id&task_id=eq.${row.id}&limit=1`) || []).length;
+}
+
 /**
  * Copies one task from ClickUp now (and, with withComments, its comments).
  * A task in a new list of the office folder brings that list in too.
@@ -458,7 +526,8 @@ export async function markGone(clickupId, db = DB) {
  */
 export async function mirrorTask(clickupId, { db = DB, env = process.env, withComments = false, force = false, event = '' } = {}) {
   if (!okClickUpId(clickupId)) return { gone: true };
-  if (!force && await coreKeeps(clickupId, event || 'taskUpdated', db)) return { kept: true };
+  const arriving = !force && await stillArriving(clickupId, db);
+  if (!force && !arriving && await coreKeeps(clickupId, event || 'taskUpdated', db)) return { kept: true };
   const cfg = mirrorConfig(env);
   const opts = { env };
   let t;
@@ -474,7 +543,8 @@ export async function mirrorTask(clickupId, { db = DB, env = process.env, withCo
   const listId = String((t && t.list && t.list.id) || '');
   // select=* so the list's home comes along once sql/015 is applied.
   let [listRow] = listId ? await db.select('core', 'lists', `select=*&clickup_list_id=eq.${encodeURIComponent(listId)}&active=eq.true`) || [] : [];
-  if (listRow && listRow.home === 'core' && !force) {
+  // A lead a form still makes in ClickUp comes in like any other, so none is lost while the last forms are moved over.
+  if (listRow && listRow.home === 'core' && !force && !(listRow.kind === 'crm_leads' && (arriving || !(await db.select('core', 'tasks', `select=id&clickup_id=eq.${encodeURIComponent(clickupId)}`) || []).length))) {
     // Made or moved into a list that lives in MKC Core: logged, not copied.
     await recordStray({ listId: listRow.id, clickupId, event: event || 'taskCreated' }, db);
     return { kept: true };
@@ -489,6 +559,7 @@ export async function mirrorTask(clickupId, { db = DB, env = process.env, withCo
     return { gone: true };
   }
   const [saved] = await upsertTasks([t], listRow, await peopleByEmail(db), db);
+  if (!saved) return { gone: true }; // deleted forever in MKC Core
   await replaceLinks([{ row: saved, task: t }], db);
   if (withComments) await refreshComments(saved, { db, env });
   return { row: saved, list: listRow };

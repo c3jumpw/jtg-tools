@@ -18,6 +18,8 @@ const events = readFileSync(`${ROOT}js/events.js`, 'utf8');
 const myCalendars = readFileSync(`${ROOT}js/my-calendars.js`, 'utf8');
 const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
 const notebook = readFileSync(`${ROOT}js/notebook.js`, 'utf8');
+const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
+const work = readFileSync(`${ROOT}js/work.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -64,7 +66,11 @@ const need = [
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
   ...['mywork-events', 'mywork-new-event', 'mywork-schedule'].filter((n) => events.includes(`'data-tour': '${n}'`)),
   ...['settings-calendars', 'settings-routes'].filter((n) => myCalendars.includes(`'data-tour': '${n}'`)),
-  ...['notebook-start', 'notebook-add', 'notebook-page', 'notebook-more', 'notebook-export', 'notebook-versions', 'notebook-copy', 'notebook-page-more'].filter((n) => notebook.includes(`'${n}'`)),
+  ...['notebook-start', 'notebook-add', 'notebook-page', 'notebook-more', 'notebook-export', 'notebook-versions', 'notebook-copy', 'notebook-page-more', 'notebook-old'].filter((n) => notebook.includes(`'${n}'`)),
+  ...['trash', 'leads-spam'].filter((n) => trash.includes(`'data-tour': '${n}'`)),
+  ...['sales-spam', 'sales-delete'].filter((n) => sales.includes(`tour: '${n}'`)),
+  ...(work.includes("tour: 'work-delete'") ? ['work-delete'] : []),
+  ...['core-leave-crm', 'portal-activate', 'portal-unlinked'].filter((n) => app.includes(`'data-tour': '${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
   ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];

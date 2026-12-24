@@ -22,7 +22,7 @@ import { ensureCompanies } from './sync.js';
  *              get one listing the week's new updates
  *   reports    on the chosen day of the month, clients marked "monthly
  *              report" get a report draft whose notes are pulled from
- *              ClickUp, and their team is told it's ready
+ *              the CRM, and their team is told it's ready
  *   work       each person gets one email of their Work items overdue or
  *              due today (lib/work-reminders.js); off until switched on
  *   accounts   every CRM account has a Frontrow account, so every account
@@ -116,18 +116,18 @@ export async function startReportDrafts({ db = DB, env = process.env, now = Date
     if (exists.length) continue;
     let notes = '';
     try {
-      const a = await companyActivity(c, { days: 31, env, fetchImpl, db, now });
-      notes = activityToNotes(a, { title: `Pulled from ClickUp for ${monthName}:` });
+      const a = await companyActivity(c, { days: 31, db, now });
+      notes = activityToNotes(a, { title: `From the CRM for ${monthName}:` });
     } catch (e) { console.error('report activity failed', c.id, e.message); }
     const rows = await db.insert('frontrow', 'updates', {
       company_id: c.id, type: 'report', title: `${monthName} report`, summary: '', status: 'draft',
-      notes: notes || `No ClickUp activity was found for ${monthName}. Add the month's results and next steps here.`,
+      notes: notes || `Nothing was logged in the CRM for ${monthName}. Add the month's results and next steps here.`,
       auto_created: tag
     });
     if (!rows || !rows[0]) continue;
     out.drafts++;
     for (const p of await companyStaff(c, db)) {
-      const mail = staffEmail({ title: `${monthName} report draft ready: ${c.name}`, intro: 'A report draft has been started with last month’s ClickUp activity in its notes. Check the notes, copy the prompt to build the page, then publish.', url: `${managerUrl(env)}/#/edit/${rows[0].id}`, label: 'Open the draft' }, env);
+      const mail = staffEmail({ title: `${monthName} report draft ready: ${c.name}`, intro: 'A report draft has been started with last month’s CRM activity in its notes. Check the notes, copy the prompt to build the page, then publish.', url: `${managerUrl(env)}/#/edit/${rows[0].id}`, label: 'Open the draft' }, env);
       if (!(await sendEmail({ to: p.email, ...mail, from: env.STAFF_FROM_EMAIL || env.FROM_EMAIL }, env))) out.emails++;
     }
   }

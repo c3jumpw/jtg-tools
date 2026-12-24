@@ -4,16 +4,18 @@ import { requireSession } from '../lib/auth.js';
 import { requirePower, visibleCompanyIds, loadVisibleCompany, companyFilter } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
 import { orgsByIds, portalBase } from '../lib/directory.js';
+import { canUseSales } from '../lib/sales.js';
+import { accountStatuses, setAccountStatus } from '../lib/account-status.js';
 
 /* Client companies.
  *
  *   GET            every company you can see, with organization, branch and counts
- *   GET ?id=       one company, with its staff and portal link
- *   POST           add a company by hand (most come from the ClickUp sync)
- *   PATCH ?id=     change settings
+ *   GET ?id=       one company, with its staff, portal link and the statuses its account can have
+ *   POST           add a company by hand (most come from the CRM's Accounts)
+ *   PATCH ?id=     change settings; { status } changes the account's own status on its CRM record
  *
- * For companies that come from ClickUp, the name, organization, branch and
- * active state follow ClickUp on every sync; edit them there.
+ * For companies that come from the CRM, the name, organization, branch and
+ * whether the portal is on follow the account's record (lib/sync.js).
  */
 
 async function readCompany(body, { partial }) {
@@ -35,7 +37,7 @@ async function readCompany(body, { partial }) {
   }
   if ('clickupAccountId' in body) {
     const id = clean(body.clickupAccountId, 64);
-    if (id && !/^[a-z0-9]+$/i.test(id)) errors.push('The ClickUp account ID should be letters and numbers only.');
+    if (id && !/^(core:)?[a-z0-9]+$/i.test(id)) errors.push('That account record isn’t valid.');
     else out.clickup_account_id = id || null;
   }
   if ('primaryOwnerPersonId' in body) {
@@ -115,7 +117,7 @@ async function companyDetail(session, id) {
       portalUrl: org ? portalBase(org) : null
     },
     staff: assignments.map((a) => ({
-      personId: a.person_id, isPrimary: a.is_primary, fromClickUp: a.source === 'clickup',
+      personId: a.person_id, isPrimary: a.is_primary, fromCrm: a.source === 'clickup',
       name: (byId[a.person_id] && (byId[a.person_id].full_name || byId[a.person_id].email)) || 'Unknown'
     }))
   };
@@ -128,7 +130,10 @@ export default route(async (request) => {
   const id = url.searchParams.get('id');
 
   if (request.method === 'GET') {
-    if (id) return json(200, await companyDetail(session, id));
+    if (id) {
+      const d = await companyDetail(session, id);
+      return json(200, { ...d, statuses: d.company.source === 'clickup' && canUseSales(session) ? await accountStatuses() : [] });
+    }
     return json(200, { companies: await listCompanies(session) });
   }
 
@@ -144,7 +149,7 @@ export default route(async (request) => {
     try {
       created = (await insert('frontrow', 'companies', row))[0];
     } catch (e) {
-      if (e.status === 409) return json(409, { error: 'Another client already uses that ClickUp account ID.' });
+      if (e.status === 409) return json(409, { error: 'Another client already uses that account record.' });
       throw e;
     }
     await audit(session, 'company.create', created.id, { name: created.name, organization_id: created.organization_id });
@@ -156,6 +161,11 @@ export default route(async (request) => {
     const current = await loadVisibleCompany(session, id);
     const { body, error } = await readJson(request, 8000);
     if (error) return error;
+    if (body.status !== undefined) {
+      const r = await setAccountStatus(session, current, body.status);
+      await audit(session, 'company.status', current.id, { status: r.status });
+      return json(200, { ok: true, ...r });
+    }
     const fields = await readCompany({ ...body, _currentOrgId: current.organization_id }, { partial: true });
     const { accent, ...changes } = fields;
     if ('accent' in fields) changes.branding = { ...(current.branding || {}), accent: accent || undefined };
@@ -163,11 +173,11 @@ export default route(async (request) => {
     try {
       await patch('frontrow', 'companies', `id=eq.${current.id}`, changes);
     } catch (e) {
-      if (e.status === 409) return json(409, { error: 'Another client already uses that ClickUp account ID.' });
+      if (e.status === 409) return json(409, { error: 'Another client already uses that account record.' });
       throw e;
     }
     await audit(session, 'company.edit', current.id, { fields: Object.keys(changes) });
-    return json(200, { ok: true, followsClickUp: current.source === 'clickup' });
+    return json(200, { ok: true });
   }
 
   return json(405, { error: 'Method not allowed.' });

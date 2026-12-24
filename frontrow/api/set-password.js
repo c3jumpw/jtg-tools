@@ -4,7 +4,7 @@ import { activeCompaniesFor, orgsByIds, pickOrgId, portalBase } from '../lib/dir
 import { hashPassword, passwordProblem } from '../lib/passwords.js';
 import { startSession, endSessions } from '../lib/client-auth.js';
 import { welcomeEmail, sendEmail } from '../lib/mail.js';
-import { comment } from '../lib/clickup.js';
+import { comment } from '../lib/crm-records.js';
 import { auditClient } from '../lib/audit.js';
 
 /* POST { t, password } — set a password from a setup or reset link.

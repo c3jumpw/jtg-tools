@@ -1,6 +1,6 @@
 import { select, patch, UUID_RE } from './core.js';
 import { sendEmail, updateEmail, staffEmail, undeliverable } from './mail.js';
-import { comment, clickupAvailable } from './clickup.js';
+import { comment } from './crm-records.js';
 import { orgsByIds, portalBase } from './directory.js';
 
 /* Who hears about what, in one place. Shared by Frontrow and Frontrow
@@ -10,10 +10,10 @@ import { orgsByIds, portalBase } from './directory.js';
  *                            chose an email for every update
  *   emailStaff               the team on a client (assigned staff and the
  *                            primary owner): replies, tasks done, reviews
- *   noteInClickUp            a line on the client's ClickUp records, so the
- *                            CRM timeline shows what happened in Frontrow
+ *   noteOnRecord             a line on the client's CRM records, so their
+ *                            activity shows what happened in Frontrow
  *
- * Every function is best effort: a failed email or ClickUp note is logged
+ * Every function is best effort: a failed email or note is logged
  * and counted, never thrown, so the action that caused it still succeeds. */
 
 const DB = { select, patch };
@@ -79,10 +79,10 @@ export async function emailStaff(company, { title, intro, lines, path = '' }, { 
   return sent;
 }
 
-/** Adds a line to the client's ClickUp account (and the person's contact
- *  record, if given), tagged [FRONTROW] so the CRM shows it in the timeline. */
-export async function noteInClickUp(company, text, { contactClickupId = null, env = process.env, fetchImpl = fetch } = {}) {
-  if (!clickupAvailable(env)) return 0;
+/** Adds a line to the client's account record (and the person's contact
+ *  record, if given), tagged [FRONTROW], in MKC Core or, until the CRM lists
+ *  move, in ClickUp (lib/crm-records.js). */
+export async function noteOnRecord(company, text, { contactClickupId = null, env = process.env, fetchImpl = fetch } = {}) {
   let n = 0;
   for (const id of [company.clickup_account_id, contactClickupId].filter(Boolean)) {
     if (await comment(id, `[FRONTROW] ${text}`, { env, fetchImpl })) n++;

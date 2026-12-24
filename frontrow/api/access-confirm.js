@@ -1,7 +1,7 @@
 import { select, patch, json, clean, readJson, originAllowed, rateLimited, clientIp, route } from '../lib/core.js';
 import { hashToken, TOKEN_RE } from '../lib/tokens.js';
 import { contactByEmail, orgsByIds } from '../lib/directory.js';
-import { clickupAvailable, createContact, comment } from '../lib/clickup.js';
+import { crmAvailable, createContact, comment } from '../lib/crm-records.js';
 
 /* POST { t, fullName, companyName, message } — confirm an access request.
  *
@@ -40,17 +40,17 @@ export default route(async (request) => {
 
   const [org] = req.organization_id ? await orgsByIds([req.organization_id]) : [null];
   const note = `Frontrow access request${org ? ` (${org.name} portal)` : ''}: ${fullName}${companyName ? `, ${companyName}` : ''} <${req.email}>.` +
-    `${message ? ` Message: "${message}"` : ''} Not linked to an active account yet — approve it in MKC Core → Requests, or link them to an active account in ClickUp.`;
+    `${message ? ` Message: "${message}"` : ''} Not linked to an active account yet — approve it in MKC Core, under Access Requests.`;
 
   let taskId = null;
-  if (clickupAvailable()) {
+  if (await crmAvailable()) {
     const existing = await contactByEmail(req.email);
     try {
       taskId = existing && existing.clickup_contact_id
         ? existing.clickup_contact_id
         : await createContact({ name: fullName, email: req.email, orgLabel: org && org.clickup_label });
     } catch (e) {
-      console.error('clickup create contact failed', e.message);
+      console.error('create contact failed', e.message);
     }
     if (taskId) {
       await comment(taskId, note);

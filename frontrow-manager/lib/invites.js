@@ -3,7 +3,7 @@ import { visibleCompanyIds } from './access.js';
 import { activeCompaniesFor, orgsByIds, pickOrgId, portalBase } from './directory.js';
 import { issueAccountToken, accountLink, TTL } from './tokens.js';
 import { setupEmail, resetEmail, sendEmail } from './mail.js';
-import { comment } from './clickup.js';
+import { comment } from './crm-records.js';
 import { audit } from './pipeline.js';
 
 /* Staff-side account links: "Copy setup link" and "Email setup link".
@@ -52,7 +52,7 @@ export async function inviteContact(session, contactId, { companyId = null, send
   if (contact.active === false) throw json(409, { error: 'This contact is switched off.' });
   const companies = await activeCompaniesFor(contact.id);
   if (!companies.length) {
-    throw json(409, { error: 'Not eligible yet: this contact isn’t linked to an active account. In ClickUp, link them to an account whose Account Status is Active, then sync.', code: 'not_eligible' });
+    throw json(409, { error: 'They can’t sign in yet: link them to an account that is Active first.', code: 'not_eligible' });
   }
   const preferred = companyId && companies.find((c) => c.id === companyId) ? companies.find((c) => c.id === companyId).organizationId : null;
   const [org] = await orgsByIds([pickOrgId(companies, preferred)]);

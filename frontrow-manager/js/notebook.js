@@ -249,10 +249,24 @@ function notebookView(x, box, d, at) {
       h('p', { class: 'muted' }, 'Notes, meetings, files and plans worth keeping. Nothing here goes into the activity or sends a notification.'),
       h('div', { class: 'nb-starts' }, d.starts.map((t) => h('span', {}, t))),
       h('button', { class: 'btn btn-link', type: 'button', onclick: () => newBook(true) }, 'Start a Private One Instead'),
-      oldLink(), linked()
+      oldNote(), linked()
     ]);
   }
-  const oldLink = () => (d.old_link ? h('p', { class: 'nb-old' }, h('a', { href: d.old_link, target: '_blank', rel: 'noopener noreferrer' }, ['Old ClickUp Notebook ', icon('external', 14)])) : null);
+  // The record's old notebook from before MKC Core, brought in with one tap (lib/notebook-import.js).
+  const oldNote = () => {
+    if (!d.old) return null;
+    if (d.old.waiting) return h('p', { class: 'nb-old muted' }, 'This record’s old notebook is on its way here. Look again in a few minutes.');
+    const btn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => { btn.disabled = true; btn.textContent = 'Bringing it in…'; if (!(await bringOld())) { btn.disabled = false; btn.textContent = 'Bring It In'; } } }, 'Bring It In');
+    return h('div', { class: 'note nb-old', 'data-tour': 'notebook-old' }, [h('span', {}, 'This record has an older notebook.'), btn]);
+  };
+  const bringOld = async () => {
+    try {
+      const r = await x.api('/api/notebooks', { method: 'POST', body: { op: 'bring_old', ref: d.entry.ref } });
+      x.toast(r.status === 'running' ? 'It’s on its way. Look again in a minute.' : r.status === 'empty' ? 'Nobody had written in the old notebook, so there was nothing to bring.' : `Brought in ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}${r.files_left ? `. ${r.files_left} ${r.files_left === 1 ? 'file' : 'files'} couldn’t be copied` : ''}.`);
+      x.renderApp();
+      return true;
+    } catch (e) { x.fail(e); return false; }
+  };
 
   /* ----- the notebooks at the top ----- */
 
@@ -268,10 +282,10 @@ function notebookView(x, box, d, at) {
         { label: 'Rename…', onClick: () => renameBook(n) },
         n.main ? null : n.private ? { label: 'Share It…', onClick: () => shareBook(n) } : n.mine ? { label: 'Make It Private', onClick: async () => { if (await run({ op: 'notebook', id: n.id, private: true }, 'Only you can open it now.')) refresh(); } } : null,
         { label: 'Pages Put Away…', onClick: () => awayDialog(n) },
+        n.main && d.old && !d.old.waiting ? { label: 'Bring In the Old Notebook', onClick: async () => { await shut(); x.toast('Bringing it in…'); await bringOld(); } } : null,
         d.can_template ? { label: `Use as the ${d.entry.one} Template…`, onClick: () => templateDialog(n) } : null,
         d.can_template && d.own_template ? { label: `Back to the Built-In ${d.entry.one} Pages`, onClick: async () => { if (confirm(`New ${d.entry.one.toLowerCase()} notebooks will start with Core’s own pages again. Notebooks already made don’t change.`) && await run({ op: 'template', type: d.entry.type, reset: true }, 'Done.')) refresh(); } } : null,
         at.full ? { label: 'Copy Link', onClick: () => copyLink(null) } : { label: 'Open Full Page', href: `#/notebook/${n.id}${pageId ? `/${pageId}` : ''}` },
-        d.old_link ? { label: 'Old ClickUp Notebook ↗', href: d.old_link, external: true } : null,
         { label: 'Put This Notebook Away', danger: true, onClick: async () => { if (!confirm(`Put away “${n.name}” and its ${n.pages.length} pages? Nothing is deleted.`)) return; await shut(); if (await run({ op: 'notebook', id: n.id, archived: true }, 'Put away.')) { undoAway(n); await refresh({ page: null }); } } }
       ], 'notebook-more') : null);
   }
