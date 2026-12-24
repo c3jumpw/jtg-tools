@@ -1837,13 +1837,13 @@
     {
       "id": "five-questions-a-day",
       "date": "2026-12-24",
-      "version": "3.82",
+      "version": "3.81",
       "app": "manager",
       "type": "improved",
       "audience": "super",
       "announce": true,
       "title": "At most five questions a day from the assistants",
-      "summary": "The assistants together can send you five questions or approvals a day. After that MKC Core turns the next one away and tells the assistant to add it to the list on the task.",
+      "summary": "The assistants together can send you five questions or approvals a day, and two more only if they’re due that same day. MKC Core turns the rest away and tells the assistant to add them to the list on the task.",
       "details": ["The day starts at midnight, New York time. Questions you’ve already answered or skipped that day count too.", "Questions for other people, and ones your team asks you, aren’t limited.", "Emails that wait for your OK aren’t counted."],
       "slides": ["needs-input"]
     }
