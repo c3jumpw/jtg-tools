@@ -46,6 +46,16 @@ export const GUIDE_STEPS = [
     body: 'Client View is the account’s Portfolio page in their portal: the year in numbers, then each month grouped by value: Strategy & planning, Creative, Campaigns & content, Systems & setup, Reports & meetings, and the tasks done. Work without a picture (a strategy, a setup, a report) gets a designed cover with what it did, so it shows its value next to the flyers. A piece opens in a viewer with its pictures, email or file.'
   },
   {
+    id: 'client-statement', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-26', covers: ['tab:statement', 'client-statement'],
+    title: 'A project’s statement',
+    body: 'Statement is an optional page for a client: one project’s finished work, item by item, with what was agreed, billed and paid. Start a project from its deal and choose how the money works: a lump sum, as you go, monthly or courtesy. Add items as they’re finished (one at a time, a pasted list, or from the Portfolio), check them in To Review and publish. Agreed Money holds the price, deposit, months, extras and credits. Only an agreed amount ever counts as owed, and an amount the client has seen stays as it was. Share the project and turn statements on for the account, then send its link with your updates: it never changes. It isn’t an invoice; a line can carry the number and link of the real one.'
+  },
+  {
+    id: 'client-statement-view', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-26', covers: ['deal-statement'],
+    title: 'What the client sees on a statement',
+    body: 'Client View is the statement as the client sees it: the balance first, then what was agreed, then every finished item, latest first or by section, with new ones marked. It never shows drafts, the deal or its stage, or your own estimate on included work. In the Pipeline, a deal’s page shows the project it became with what’s agreed, paid and due, or a button to start one.'
+  },
+  {
     id: 'client-updates', deck: 'clients', min: 1, route: '#/clients', since: '2026-12-07', covers: ['tab:updates'],
     title: 'A client’s updates',
     body: 'Everything published to the client, plus drafts and updates in review. “With the client” shows how many people opened each one, whether a task is done, and new messages.'

@@ -1859,6 +1859,25 @@
       "summary": "Your phone says when Pia and Sloane are meeting, and a tap opens the office at that meeting.",
       "details": ["On an iPhone or iPad, a tap opens a page in MKC Core with a Join button, because Apple doesn’t reliably open another site from a notification.", "Switch it off under Team Meetings in Settings, Notifications. Quiet hours and private previews work as they do for everything else.", "Only active assistants can call, at most three meetings a day each, and only to the office’s own address."],
       "slides": ["profile-notifications"]
+    },
+    {
+      "id": "project-statements",
+      "date": "2026-12-25",
+      "version": "3.83",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Project statements: finished work and what’s been paid, on one page",
+      "summary": "An optional page for a client: one project’s finished work, item by item, with what was agreed, billed and paid. The link never changes, so it can go out with every update.",
+      "details": [
+        "It’s off for every account until a manager turns it on, and each project shows only once it’s shared. In Frontrow it’s a Statement tab.",
+        "A project can come from its deal in the Pipeline and work as a lump sum, as you go, monthly or courtesy. Extra work, credits, deposits and milestones each get their own line.",
+        "The account’s team adds finished items, pastes a list or brings them in from the Portfolio. Managers and super admins publish them and handle the money.",
+        "Only an agreed amount ever counts as owed, and an amount the client has seen stays as it was. Finished work with no price says so and counts for nothing.",
+        "It isn’t an invoice and takes no payments: a line can carry the number and link of the real one. Clients never see the deal, drafts or the team’s own estimates."
+      ],
+      "slides": ["client-statement", "client-statement-view"]
     }
   ]
 }

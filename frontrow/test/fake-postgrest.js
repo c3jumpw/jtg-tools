@@ -118,6 +118,8 @@ const UNIQUE = {
   'frontrow.accounts': [['contact_id']],
   'frontrow.account_tokens': [['token_hash']],
   'frontrow.client_sessions': [['token_hash']],
+  'frontrow.statement_items': [['project_id', 'portfolio_item_id']],
+  'frontrow.statement_charges': [['project_id', 'month']],
   'frontrow.access_requests': [['confirm_token_hash']],
   'frontrow.staff_company_assignments': [['person_id', 'company_id']],
   'frontrow.staff_seen': [['person_id']],
@@ -467,6 +469,9 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     if (table === 'core.magic_links') { d.expires_at = new Date(Date.now() + 15 * 60_000).toISOString(); d.used_at = null; }
     if (table === 'frontrow.updates') Object.assign(d, { status: 'draft', summary: '', notes: '', body_html: '', published_at: null, published_by: null, review_note: '', client_message: '', notified_at: null, notified_count: 0, task_done_at: null, task_done_by: null, submitted_at: null, submitted_by: null, reviewed_at: null, reviewed_by: null, auto_created: '' });
     if (table === 'frontrow.companies') Object.assign(d, { branding: {}, clickup_account_id: null, primary_owner_person_id: null, branch_id: null, source: 'manual', clickup_status: null, demo: false, cadence: 'none', requires_review: false, monthly_report: false, reminded_at: null });
+    if (table === 'frontrow.statement_projects') Object.assign(d, { deal_id: null, intro: null, started_on: null, closed_on: null, published_at: null, published_by: null });
+    if (table === 'frontrow.statement_items') Object.assign(d, { section: '', detail: null, billing: 'unpriced', amount_cents: null, agreed_on: null, billed_on: null, paid_on: null, invoice_ref: null, invoice_url: null, status: 'draft', portfolio_item_id: null, sort: 0, published_at: null });
+    if (table === 'frontrow.statement_charges') Object.assign(d, { note: null, month: null, agreed_on: null, due_on: null, state: 'agreed', billed_on: null, paid_on: null, invoice_ref: null, invoice_url: null, status: 'draft', sort: 0, published_at: null });
     if (table === 'frontrow.update_reads') Object.assign(d, { first_viewed_at: now, last_viewed_at: now, views: 1 });
     if (table === 'frontrow.update_replies') Object.assign(d, { read_at: null, contact_id: null, person_id: null });
     if (table === 'frontrow.notification_prefs') Object.assign(d, { push_enabled: true, email_enabled: true, email_mode: 'each', last_digest_at: null });

@@ -6,6 +6,7 @@ import { canUseWork, canSeeSpace } from './work.js';
 import { nyMidnight, localPatch, statusOn } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
+import { dealProjects, dealCompanies } from './statements.js';
 
 export { nyMidnight };
 
@@ -225,6 +226,12 @@ export async function salesRecord(session, clickupId, db = REAL) {
   }
 
   const key = KEY_OF[list.kind];
+  // A deal's project statements (lib/statements.js), and the accounts it could start one for.
+  let statements = null;
+  if (key === 'pipeline') {
+    const found = await dealProjects(row.id, db);
+    statements = { ...found, can: true, companies: found.ready ? await dealCompanies([...related.values()].filter((r) => r.key === 'companies').map((r) => r.id), db) : [] };
+  }
   const outbox = await recordQueue(row.id, db);
   return {
     key, label: SALES[key].label, one: SALES[key].one,
@@ -246,6 +253,7 @@ export async function salesRecord(session, clickupId, db = REAL) {
       text: String(c.body || '').slice(0, 4000)
     })),
     work,
+    statements,
     notebook: await notebookCount(session, 'record', row.id, db),
     tags: NOTE_TAGS,
     // Saved in Core first once sql/010 is applied, so ClickUp being down doesn't stop a change.

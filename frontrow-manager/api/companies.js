@@ -6,6 +6,7 @@ import { audit } from '../lib/pipeline.js';
 import { orgsByIds, portalBase } from '../lib/directory.js';
 import { canUseSales } from '../lib/sales.js';
 import { accountStatuses, setAccountStatus } from '../lib/account-status.js';
+import { hasStatements } from '../lib/statements.js';
 
 /* Client companies.
  *
@@ -104,6 +105,7 @@ async function companyDetail(session, id) {
   const people = staffIds.length ? await select('core', 'people', `select=id,full_name,email&id=in.(${staffIds.join(',')})`) : [];
   const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
   const ov = await select('frontrow', 'company_overview', `select=last_published_at&company_id=eq.${c.id}`) || [];
+  const statements = await hasStatements(c.id);
   return {
     company: {
       id: c.id, name: c.name, organizationId: c.organization_id, branchId: c.branch_id,
@@ -111,7 +113,7 @@ async function companyDetail(session, id) {
       clickupAccountId: c.clickup_account_id, clickupStatus: c.clickup_status, source: c.source, syncedAt: c.synced_at,
       primaryOwnerPersonId: c.primary_owner_person_id, active: c.active, demo: Boolean(c.demo),
       cadence: c.cadence || 'none', requiresReview: Boolean(c.requires_review), monthlyReport: Boolean(c.monthly_report),
-      lastPublishedAt: (ov[0] && ov[0].last_published_at) || null,
+      lastPublishedAt: (ov[0] && ov[0].last_published_at) || null, statements,
       accent: (c.branding && c.branding.accent) || null,
       orgAccent: org && org.branding && /^#[0-9a-f]{6}$/i.test(org.branding.accent || '') ? org.branding.accent : null,
       portalUrl: org ? portalBase(org) : null

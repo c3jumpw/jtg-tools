@@ -2151,3 +2151,52 @@ summary.su-head::-webkit-details-marker { display: none; }
 .meet h1 { font-size: 24px; line-height: 1.25; margin: 12px 0 6px; overflow-wrap: anywhere; }
 .meet-icon { display: inline-flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: var(--blue-tint); color: var(--blue); }
 .meet-join { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: 18px; margin: 20px 0 16px; }
+
+/* ---------- An account's Statement tab (js/statements.js; the statement itself is css/statement.css) ---------- */
+.stm-lede { max-width: 68ch; }
+.stm-projects { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.stm-project { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.stm-project span { display: block; font-size: 12.5px; color: var(--steel); }
+.stm-project[aria-pressed="true"] { border-color: var(--blue-deep); background: var(--blue-tint); }
+.stm-card { margin-top: 16px; }
+.stm-name { font-size: 19px !important; overflow-wrap: anywhere; }
+.stm-name .badge { vertical-align: 2px; }
+.stm-deal { margin: 4px 0 2px; font-size: 14px; }
+.stm-card .note p { margin: 0; }
+.stm-card .note p + p { margin-top: 4px; }
+.stm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+.stm-tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px; background: var(--paper); }
+.stm-tile span { display: block; font-size: 13px; color: var(--steel); }
+.stm-tile b { display: block; font-size: 20px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.stm-pane { margin-top: 16px; }
+.stm-tools { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.stm-tools .stm-lede { margin: 0; flex: 1 1 320px; }
+.stm-rows { list-style: none; margin: 0; padding: 0; }
+.stm-rows li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--line-soft); }
+.stm-rows li:first-child { border-top: 0; }
+.stm-rows input[type=checkbox] { margin-top: 4px; width: 17px; height: 17px; flex: none; }
+.stm-what { flex: 1; min-width: 0; }
+.stm-what p { margin: 2px 0; font-size: 14px; color: var(--steel); }
+.stm-what .muted { display: block; font-size: 13px; }
+.stm-of-deal { list-style: none; margin: 8px 0; padding: 0; }
+.stm-of-deal li { padding: 6px 0; }
+.stm-of-deal a { font-weight: 600; margin-right: 6px; }
+.stm-of-deal .muted { display: block; margin-top: 2px; font-size: 14px; }
+.stm-open { background: none; border: 0; padding: 0; font: 600 15px/1.4 var(--font-body); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.stm-open:hover { text-decoration: underline; color: var(--blue-deep); }
+.stm-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; font-size: 13px; max-width: 45%; }
+.stm-side b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.stm-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.stm-types { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.stm-types legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
+.stm-types label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-weight: 400; }
+.stm-types label:has(input:checked) { border-color: var(--blue-deep); background: var(--blue-tint); }
+.stm-types label:has(input:disabled) { opacity: .5; cursor: default; }
+.stm-types input { width: auto; margin-top: 3px; }
+.stm-types strong, .stm-types .muted { display: block; }
+.stm-types .muted { font-size: 13px; }
+.stm-pick { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+@media (max-width: 720px) {
+  .stm-rows li { flex-wrap: wrap; }
+  .stm-acts { width: 100%; justify-content: flex-end; }
+}
