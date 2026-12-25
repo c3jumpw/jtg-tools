@@ -4,13 +4,17 @@
  *
  * A push carries no text. When one arrives, this asks the app what to show
  * (POST /api/push { op: 'next' }, with the person's own sign-in) and shows
- * it. Tapping a notification opens the app at the right page. It caches
- * nothing and never touches other requests. */
+ * it. Tapping a notification opens the app at the right page. The only other
+ * site a tap may open is OFFICE, for a team meeting in MKC Core; everything
+ * else is ignored. It caches nothing and never touches other requests. */
 
 const named = new URL(self.location.href).searchParams;
 const APP = named.get('name') || 'MKC';
 const own = (v) => (/^\/assets\/[a-z0-9/._-]+$/i.test(v || '') ? v : '/assets/brand/icon-192.png');
 const ICON = own(named.get('icon'));
+const OFFICE = 'https://mkp-office.mkcworkspace.com';
+/** Apple's browsers and Home Screen apps: they can open the app's front page in place of another site. */
+const APPLE = /AppleWebKit\//.test(self.navigator.userAgent) && !/Chrom(e|ium)\/|Edg/.test(self.navigator.userAgent);
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -31,7 +35,7 @@ self.addEventListener('push', (event) => {
       tag: String(n.id),
       icon: own(n.icon || ICON),
       badge: '/assets/brand/badge-96.png',
-      data: { url: n.url || '/' }
+      data: { url: n.url || '/', page: n.page || '' }
     })));
     if (typeof d.badge === 'number' && self.navigator.setAppBadge) await (d.badge ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => null);
   })());
@@ -45,21 +49,29 @@ const askPage = (win, url) => new Promise((done) => {
   win.postMessage({ type: 'open', url }, [line.port2]);
 });
 
+/** Goes to a page of this app: in a window that's open, or a new one. */
+async function openHere(target) {
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const open = wins.find((w) => w.focused) || wins.find((w) => new URL(w.url).pathname === target.pathname) || wins[0];
+  if (open) {
+    await open.focus().catch(() => null);
+    if (await askPage(open, target.pathname + target.search + target.hash)) return;
+    if (await open.navigate(target.href).catch(() => null)) return;
+  }
+  await self.clients.openWindow(target.href);
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const raw = (event.notification.data && event.notification.data.url) || '/';
-  const target = new URL(raw.startsWith('#') ? `/${raw}` : raw, self.location.origin);
-  if (target.origin !== self.location.origin) return;
-  event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = wins.find((w) => w.focused) || wins.find((w) => new URL(w.url).pathname === target.pathname) || wins[0];
-    if (open) {
-      await open.focus().catch(() => null);
-      if (await askPage(open, target.pathname + target.search + target.hash)) return;
-      if (await open.navigate(target.href).catch(() => null)) return;
-    }
-    await self.clients.openWindow(target.href);
-  })());
+  const d = event.notification.data || {};
+  const link = (raw) => new URL(raw.startsWith('#') ? `/${raw}` : raw, self.location.origin);
+  const target = link(d.url || '/');
+  if (target.origin === self.location.origin) { event.waitUntil(openHere(target)); return; }
+  if (target.origin !== OFFICE) return;
+  // The office: straight there, or by this app's own page with a Join button where that can't be counted on.
+  const page = link(d.page || '/');
+  const join = page.origin === self.location.origin ? page : link('/');
+  event.waitUntil(APPLE ? openHere(join) : self.clients.openWindow(target.href).catch(() => openHere(join)));
 });
 
 // The browser renewed this device's address: tell the app, so nothing is missed.

@@ -1,4 +1,4 @@
-import { select, insert, patch, remove, json } from './core.js';
+import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { pushFor, publicKey, vapidHeader } from './web-push.js';
 
 /* MKC Core — push notifications for the team (MK, Dec 15, 2026: "enable push
@@ -10,6 +10,7 @@ import { pushFor, publicKey, vapidHeader } from './web-push.js';
  *   saveChoices(session, b)               kinds, quiet hours, details, the icon's number
  *   notify(personIds, { kind, … })        tell people, best effort: never throws
  *   nextFor(session, endpoint)            what a woken device should show
+ *   meetingCall(session, id)              a team meeting they were called to, for its Join page
  *   release(opts)                         the timer: quiet hours that are over */
 
 const DB = { select, insert, patch, remove };
@@ -17,16 +18,22 @@ export const KINDS = {
   input: 'Questions waiting on you',
   work: 'Work assigned to you',
   due: 'Reminders, and what’s due each morning at 8',
+  meeting: 'Team meetings',
   inbox: 'Texts and calls in your Inbox',
   requests: 'Profile change requests',
   test: 'Tests'
 };
 const team = pushFor({
   schema: 'core', owner: 'person_id', kinds: KINDS,
-  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', due: 'Something is due', inbox: 'Something new in your Inbox', requests: 'A profile request' },
+  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', due: 'Something is due', meeting: 'A team meeting is starting', inbox: 'Something new in your Inbox', requests: 'A profile request' },
   prefs: { schema: 'core', table: 'person_profiles', col: 'notify' }
 });
 export { publicKey, vapidHeader };
+
+/** MK's office, the one other site a notification may open (core.office_call, sql/045; sw.js checks it again). */
+const OFFICE_LINK = /^https:\/\/mkp-office\.mkcworkspace\.com\/[^\s<>"\\]*$/;
+/** A meeting's own page in MKC Core, with its Join button (js/meeting.js). */
+const meetingPage = (r) => `/#/meeting/${r.id}`;
 
 const me = (session) => { if (!session.personId) throw json(400, { error: 'Your profile isn’t set up yet. Sign out and back in.' }); return session.personId; };
 
@@ -39,7 +46,7 @@ export const release = (opts = {}) => team.release(opts);
 
 export async function devices(session, db = DB) {
   const d = await team.devices(me(session), db);
-  return { ...d, recent: (await team.recent(me(session), db)).map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.url || '/', at: r.created_at })) };
+  return { ...d, recent: (await team.recent(me(session), db)).map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'meeting' ? meetingPage(r) : r.url || '/', at: r.created_at })) };
 }
 
 /** What a woken device shows, and the number for the app's icon: questions waiting on this person. */
@@ -49,13 +56,20 @@ export async function nextFor(session, endpoint = '', db = DB, now = Date.now())
   // Several questions at once are one notification: "4 questions are waiting on you".
   const asked = notifications.filter((r) => r.kind === 'input');
   if (asked.length > 2) notifications.splice(0, notifications.length, ...notifications.filter((r) => r.kind !== 'input'), { id: asked[asked.length - 1].id, kind: 'input', title: `${asked.length} questions are waiting on you`, body: asked.map((r) => r.body).filter(Boolean).slice(0, 2).join(' · '), url: '/#/work/t/input' });
-  const out = { notifications: notifications.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'more' ? '/#/profile/settings' : r.url || '/' })) };
+  const out = { notifications: notifications.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'more' ? '/#/profile/settings' : r.kind === 'meeting' && !OFFICE_LINK.test(r.url) ? meetingPage(r) : r.url || '/', ...(r.kind === 'meeting' ? { page: meetingPage(r) } : {}) })) };
   const [p] = await db.select('core', 'person_profiles', `select=notify&person_id=eq.${id}`) || [];
   if (!p || (p.notify || {}).badge !== false) {
     // Asked for here, not at the top: lib/asks.js itself uses this file.
     try { const { openAsks } = await import('./asks.js'); out.badge = (await openAsks(session, { db, now })).asks.length; } catch (e) { console.error('badge count failed', e && e.message); }
   }
   return out;
+}
+
+/** One of this person's own team meetings: { title, body, url, at }. */
+export async function meetingCall(session, id, db = DB) {
+  const [r] = UUID_RE.test(String(id || '')) ? await db.select('core', 'notifications', `select=title,body,url,called_for,created_at&id=eq.${id}&person_id=eq.${me(session)}&kind=eq.meeting`) || [] : [];
+  if (!r) throw json(404, { error: 'That meeting isn’t here any more.' });
+  return { title: r.title, body: r.body, url: OFFICE_LINK.test(r.url) ? r.url : '', at: r.called_for || r.created_at };
 }
 
 /** Super admins, for change requests: by their access, and the built-in ones by email. */

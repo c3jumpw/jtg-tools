@@ -433,7 +433,7 @@ export const GUIDE_STEPS = [
   {
     id: 'profile-notifications', deck: 'start', min: 1, route: '#/profile/settings', since: '2026-12-23', covers: ['profile-notifications'],
     title: 'Notifications on your phone and computer',
-    body: 'Turn on the switch in Settings on each phone or computer you want to hear from. You hear about questions waiting on you, Work assigned to you, texts and calls in your Inbox, and profile changes; switch off any you don’t want. Quiet hours hold everything until morning, and you can keep names and messages off the lock screen. On an iPhone, add MKC Core to your Home Screen first, open it from its icon, and sign in with the code from the email: a link would open Safari instead.'
+    body: 'Turn on the switch in Settings on each phone or computer you want to hear from. You hear about questions waiting on you, Work assigned to you, texts and calls in your Inbox, and profile changes; switch off any you don’t want. Team meetings is MK’s call from the digital team: tap it and the office opens at that meeting, or, on an iPhone, a page with a Join button. Quiet hours hold everything until morning, and you can keep names and messages off the lock screen. On an iPhone, add MKC Core to your Home Screen first, open it from its icon, and sign in with the code from the email: a link would open Safari instead.'
   },
   {
     id: 'themes', deck: 'start', min: 1, route: '#/profile/appearance', since: '2026-12-15', covers: ['themes'],
