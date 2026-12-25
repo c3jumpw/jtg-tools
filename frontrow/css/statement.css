@@ -1,0 +1,89 @@
+/* Frontrow — project statements (js/statement-page.js). Shared by the client portal and
+ * MKC Core; copied, and a test keeps the copies identical. Uses only its own --sm-* variables
+ * and inherits the page's font and text color. */
+
+.sm { --sm-line: rgba(15, 23, 42, .12); --sm-soft: rgba(15, 23, 42, .045); --sm-muted: #56607A; --sm-ok: #116B3A; --sm-blue: #1D4ED8; --sm-amber: #92400E; color: #15161D; }
+.sm h2, .sm h3, .sm p, .sm dl, .sm dd, .sm ul { margin: 0; }
+.sm ul { list-style: none; padding: 0; }
+.sm-head { margin: 0 0 16px; }
+.sm-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.sm-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; line-height: 1.5; font-weight: 600; background: var(--sm-soft); color: #334155; white-space: nowrap; }
+.sm-open, .sm-paid { background: #E3F4EA; color: var(--sm-ok); }
+.sm-billed { background: #FDF0DC; color: var(--sm-amber); }
+.sm-agreed { background: #E4ECFD; color: var(--sm-blue); }
+.sm-title { font-size: clamp(22px, 1.2rem + 1vw, 28px); line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sm-intro { margin-top: 6px !important; color: #334155; max-width: 62ch; }
+.sm-meta { margin-top: 8px !important; font-size: 14px; color: var(--sm-muted); }
+
+.sm-card { display: block; background: #fff; border: 1px solid var(--sm-line); border-radius: 16px; padding: 20px 22px; margin: 0 0 14px; }
+.sm-card > h2, .sm-work-head h2 { font-size: 18px; line-height: 1.3; }
+.sm-card > h2 { margin-bottom: 8px; }
+
+/* Summary: the count on the left, the ledger on the right. */
+.sm-summary { display: grid; grid-template-columns: minmax(130px, auto) minmax(0, 1fr); gap: 18px 32px; align-items: center; }
+.sm-count b { display: block; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sm-count span { display: block; margin-top: 6px; font-size: 14px; color: var(--sm-muted); }
+.sm-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 6px 0; }
+.sm-row dt { color: #334155; }
+.sm-row dd { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sm-row-note { display: block; font-size: 13px; line-height: 1.4; color: var(--sm-muted); font-weight: 400; }
+.sm-due { border-top: 1.5px dashed var(--sm-line); margin-top: 6px; padding-top: 12px; }
+.sm-due dt { font-weight: 700; color: inherit; }
+.sm-due dd { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.sm-bar { display: flex; gap: 2px; height: 8px; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+.sm-bar i { display: block; min-width: 4px; flex-basis: 0; }
+.sm-bar-paid { background: #1B8A4C; }
+.sm-bar-billed { background: #E09A2B; }
+.sm-bar-agreed { background: #C7D2E5; }
+
+/* Lines: what on the left, money on the right, like a receipt. */
+.sm-lines li { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 12px 0; border-top: 1px solid var(--sm-line); }
+.sm-lines li:first-child { border-top: 0; }
+.sm-what { min-width: 0; }
+.sm-what strong { font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.sm-what p { margin-top: 2px !important; font-size: 15px; line-height: 1.5; color: #475069; }
+.sm-trail { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--sm-muted); }
+.sm-trail a { color: inherit; text-underline-offset: 2px; }
+.sm-money { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
+.sm-money b { font-variant-numeric: tabular-nums; }
+.sm-new { display: inline-block; margin-left: 8px; border-radius: 6px; padding: 0 7px; font-size: 12px; line-height: 1.6; font-weight: 700; background: #15161D; color: #fff; vertical-align: 1px; }
+.sm-work-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.sm-seg { display: inline-flex; border: 1px solid var(--sm-line); border-radius: 999px; padding: 3px; }
+.sm-seg button { border: 0; background: none; border-radius: 999px; padding: 6px 14px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; color: var(--sm-muted); cursor: pointer; }
+.sm-seg button[aria-pressed="true"] { background: #15161D; color: #fff; }
+.sm-group { padding-top: 12px; }
+.sm-group h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.4; font-weight: 700; padding: 6px 12px; background: var(--sm-soft); border-radius: 8px; }
+.sm-group-side { font-weight: 500; color: var(--sm-muted); text-align: right; }
+.sm-more { display: block; width: 100%; min-height: 46px; margin-top: 10px; border: 1.5px solid var(--sm-line); border-radius: 999px; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.sm-more:hover, .sm-print:hover { border-color: currentColor; }
+.sm-none { color: var(--sm-muted); }
+.sm-foot { padding: 4px 4px 0; font-size: 14px; line-height: 1.55; color: var(--sm-muted); }
+.sm-foot p + p { margin-top: 4px; }
+.sm-print { margin-top: 12px; min-height: 44px; padding: 8px 18px; border: 1.5px solid var(--sm-line); border-radius: 999px; background: #fff; font: inherit; font-weight: 600; color: #15161D; cursor: pointer; }
+.sm :is(button, a):focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; border-radius: 8px; }
+.sm-list a { color: inherit; text-decoration: none; }
+.sm-list a:hover { border-color: #64748B; }
+.sm-list-name { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+
+@media (max-width: 620px) {
+  .sm-card { padding: 16px; border-radius: 14px; }
+  .sm-summary { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .sm-count { display: flex; align-items: baseline; gap: 8px; }
+  .sm-count b { font-size: 32px; }
+  .sm-count span { margin: 0; }
+  .sm-lines li { gap: 12px; }
+  .sm-money { max-width: 46%; }
+  .sm-money .sm-chip { white-space: normal; text-align: center; }
+  .sm-seg { width: 100%; }
+  .sm-seg button { flex: 1; min-height: 42px; }
+}
+
+@media print {
+  .topbar, .portal-foot, .views, .bar, .orgs, .back, .install, .sm-seg, .sm-more, .sm-print, .sm-new { display: none !important; }
+  .portal, body { background: #fff !important; }
+  .wrap { max-width: none !important; padding: 0 !important; }
+  .sm-card { border-color: #CBD5E1; padding: 12px 14px; }
+  .sm-lines li, .sm-group h3 { break-inside: avoid; }
+  .sm-group h3 { break-after: avoid; }
+  .sm * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -20,6 +20,7 @@ const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
 const notebook = readFileSync(`${ROOT}js/notebook.js`, 'utf8');
 const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
 const work = readFileSync(`${ROOT}js/work.js`, 'utf8');
+const statements = readFileSync(`${ROOT}js/statements.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -72,6 +73,8 @@ const need = [
   ...(work.includes("tour: 'work-delete'") ? ['work-delete'] : []),
   ...['core-leave-crm', 'portal-activate', 'portal-unlinked'].filter((n) => app.includes(`'data-tour': '${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
+  ...(statements.includes("'data-tour': 'client-statement'") ? ['client-statement'] : []),
+  ...(statements.includes("'data-tour': 'deal-statement'") ? ['deal-statement'] : []),
   ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);

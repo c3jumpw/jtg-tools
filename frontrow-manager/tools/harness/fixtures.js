@@ -72,7 +72,7 @@ export const UP = {
 };
 
 const company = (id, name, org, branch, status = 'active', extra = {}) => ({
-  id, name, organization_id: org, branch_id: branch, active: status === 'active', branding: {}, source: 'clickup',
+  id, name, organization_id: org, branch_id: branch, active: status === 'active', branding: {}, source: 'clickup', statements_on: id === CO.logistics,
   clickup_account_id: `86b${id.slice(-3)}`, clickup_status: status, demo: false, synced_at: day(0),
   cadence: 'none', requires_review: false, monthly_report: false, reminded_at: null, ...extra
 });
@@ -251,6 +251,7 @@ export function seed() {
     })(),
     'frontrow.portfolio_sources': [{ id: '39000000-0000-4000-8000-000000000001', company_id: CO.bakery, kind: 'github', repo: 'sample-owner/client-brightside-bakery', branch: 'main', path: '', skip: [], private: true, managed: true, last_run_at: day(0), last_sha: 'a'.repeat(40), last_counts: { files: 14, added: 3, parts: 1, copied: 3 }, last_error: null, created_by: P.am.id, created_at: day(20), updated_at: day(0) }],
     'frontrow.portfolio_recaps': [],
+    ...statements(),
     'frontrow.updates': [
       { company_id: CO.bakery, type: 'report', title: 'November results', summary: 'Orders up 18% after the new menu page.', status: 'published', published_at: day(2), body_html: page('November results', 'Online orders rose 18% after the new menu page went live.') },
       { company_id: CO.bakery, type: 'task', title: 'Approve the holiday hours post', summary: 'One click to approve before Friday.', status: 'published', published_at: day(5), body_html: page('Approve the holiday hours post', 'We drafted the post for your holiday hours.') },
@@ -399,7 +400,8 @@ function salesRecords() {
     ['Maple Street Realty: listings site', 'opportunity', 'open', 'Maple Street Realty', 3600, 'Growth', 'First meeting', -5],
     ['Orchid Studio: brand kit', 'opportunity', 'open', 'Orchid Studio', 1200, 'Starter', 'First meeting', -8],
     ['Northwind Logistics: client portal', 'discovery', 'custom', 'Northwind Logistics', 7200, 'Premium', 'Send questions', 1],
-    ['Quarry Coffee: menu pages', 'closed / won', 'closed', 'Quarry Coffee', 1800, 'Starter', null, null]
+    ['Quarry Coffee: menu pages', 'closed / won', 'closed', 'Quarry Coffee', 1800, 'Starter', null, null],
+    ['Northwind Logistics: tracking pages', 'closed / won', 'closed', 'Northwind Logistics', 1800, 'Growth', null, null]
   ].map(([name, status, type, co, amt, plan, next, when], n) => rec(1, n, n ? `smpl-deal-${n}` : SALE.deal, name, status, type, [
     f('Company/Account Name', 'short_text', co), f('Opportunity', 'currency', String(amt)), f('Plan', 'labels', [plan]),
     ...(next ? [f('Next Action', 'drop_down', next)] : []), ...(when === null ? [] : [f('Next Action Date', 'date', ms(when))]),
@@ -429,6 +431,40 @@ function salesActivity() {
     c(4, lead, '[LOG] Lead created from the website form — Nova (AI assistant) | 12/03/2026 | 8:00 AM', 'MKC Admin', day(4), ['Lead created from the website form', 'Nova', true]),
     c(5, deal, '#meeting Walked through the three page designs. — Morgan Lee | 12/05/2026 | 1:00 PM', 'Morgan Lee', day(2))
   ];
+}
+/** Project statements (sql/047): Northwind Logistics' fixed-price tracking pages, from its won deal, and some courtesy help. Invented. */
+function statements() {
+  const P = PEOPLE, co = CO.logistics;
+  const id = (kind, n) => `7${kind}000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const base = (ago) => ({ created_by: P.manager.id, published_by: P.manager.id, created_at: day(ago), updated_at: day(ago), published_at: day(ago) });
+  const project = (n, over) => ({ id: id(1, n), company_id: co, deal_id: null, name: '', intro: null, deal_type: 'lump_sum', started_on: null, closed_on: null, ...base(24), ...over });
+  const item = (n, project_n, section, title, detail, ago, over = {}) => ({ id: id(2, n), project_id: id(1, project_n), company_id: co, section, title, detail, done_on: day(ago).slice(0, 10), billing: 'included', amount_cents: null, agreed_on: null, billed_on: null, paid_on: null, invoice_ref: null, invoice_url: null, status: 'published', portfolio_item_id: null, sort: n, submitted_at: null, submitted_by: null, ...base(ago), ...over });
+  const charge = (n, kind, label, amount_cents, state, over = {}) => ({ id: id(3, n), project_id: id(1, 1), company_id: co, kind, label, note: null, month: null, amount_cents, agreed_on: day(24).slice(0, 10), due_on: null, state, billed_on: null, paid_on: null, invoice_ref: null, invoice_url: null, status: 'published', sort: n, ...base(24), ...over });
+  const draft = { status: 'draft', published_at: null, published_by: null };
+  return {
+    'frontrow.statement_projects': [
+      project(1, { deal_id: salesRecords().find((r) => r.clickup_id === 'smpl-deal-7').id, name: 'Tracking pages', intro: 'Pages where customers follow a shipment themselves, with a way for the office to post delays.', started_on: day(24).slice(0, 10) }),
+      project(2, { name: 'Moving week help', deal_type: 'courtesy', closed_on: day(30).slice(0, 10), started_on: day(36).slice(0, 10), ...base(36) })
+    ],
+    'frontrow.statement_items': [
+      item(1, 1, 'Planning', 'Kick-off and page plan', 'Agreed on the four pages and what each one needs', 23),
+      item(2, 1, 'Design', 'Tracking page design', 'Laid out for phones first, with the delivery day on top', 17),
+      item(3, 1, 'Design', 'Pickup request design', 'Sizes, times and addresses on one page', 14),
+      item(4, 1, 'Website', 'Tracking page', 'Live on the site, with every stop and its time', 9),
+      item(5, 1, 'Website', 'Pickup page with a request form', 'Requests go to the dispatch inbox with the date and size', 6),
+      item(6, 1, 'Website', 'Search listing for each page', 'Titles and descriptions, so the pages show up in search', 5, { billing: 'courtesy', amount_cents: 12000 }),
+      item(7, 1, 'Extras', 'Printable driver sheet', 'The day’s stops on one page', 3, { billing: 'agreed', amount_cents: 25000, agreed_on: day(7).slice(0, 10) }),
+      item(8, 1, 'Training', 'How to post a delay', 'A two-minute recording for the office', 1),
+      item(9, 1, 'Website', 'Delay notice on the home page', null, 0, draft),
+      item(10, 2, 'Setup', 'Holiday hours on the map listing', null, 34, { billing: 'courtesy', amount_cents: 6000 }),
+      item(11, 2, 'Setup', 'New warehouse sign-up sheet', null, 32, { billing: 'courtesy', amount_cents: 9000 })
+    ],
+    'frontrow.statement_charges': [
+      charge(1, 'deposit', 'Deposit', 60000, 'paid', { due_on: day(22).slice(0, 10), billed_on: day(24).slice(0, 10), paid_on: day(21).slice(0, 10), invoice_ref: 'S-101' }),
+      charge(2, 'milestone', 'Designs approved', 60000, 'billed', { due_on: day(-3).slice(0, 10), billed_on: day(12).slice(0, 10), invoice_ref: 'S-108' }),
+      charge(3, 'final', 'Final payment', 60000, 'agreed', { note: 'When all four pages are live', due_on: day(-14).slice(0, 10) })
+    ]
+  };
 }
 /** Notebooks (sql/043): one on the bakery's deal, Bea's private one beside it, one on its contact, one on a task. Invented. */
 function notebooks(task) {

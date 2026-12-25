@@ -4,9 +4,11 @@ import { hashToken } from '../lib/tokens.js';
 import { activeCompaniesFor, orgsByIds, branchesFor, publicOrg } from '../lib/directory.js';
 import { auditClient } from '../lib/audit.js';
 import { clientPush } from '../lib/client-push.js';
+import { companiesWithStatements } from '../lib/statement-view.js';
 
-/*  GET                  who is signed in, their companies, the public face
- *                       of each organization, and how they want emails
+/*  GET                  who is signed in, their companies (and whether each has a
+ *                       project statement to open), the public face of each
+ *                       organization, and how they want emails
  *  PATCH { emailMode }  each | weekly | off: an email for every update, a
  *                       weekly summary, or none
  *  GET ?view=sessions   where they're signed in
@@ -67,6 +69,7 @@ export default route(async (request) => {
   const organizations = [];
   for (const o of orgs) organizations.push(publicOrg(o, await branchesFor(o.id)));
   const slugById = new Map(orgs.map((o) => [o.id, o.slug]));
+  const statements = await companiesWithStatements(companies.map((c) => c.id));
   const prefs = await select('frontrow', 'notification_prefs', `select=email_mode,email_enabled&contact_id=eq.${client.contactId}`) || [];
   const emailMode = prefs[0] ? (prefs[0].email_enabled === false ? 'off' : prefs[0].email_mode || 'each') : 'each';
   return json(200, {
@@ -74,7 +77,7 @@ export default route(async (request) => {
     email: client.email,
     fullName: client.fullName,
     emailMode,
-    companies: companies.map((c) => ({ id: c.id, name: c.name, org: slugById.get(c.organizationId) || null, accent: c.accent })),
+    companies: companies.map((c) => ({ id: c.id, name: c.name, org: slugById.get(c.organizationId) || null, accent: c.accent, statement: statements.has(c.id) })),
     organizations
   });
 });

@@ -12,6 +12,7 @@ import { withNotebook } from './notebook.js';
 import { zonedToIso } from './people.js';
 import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
+import { dealStatement } from './statements.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
@@ -553,7 +554,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
         r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
         h('p', { class: 'muted' }, `Last changed ${fmtDate(r.updated_at)}.`)
       ]),
-      convos, related, work
+      convos, key === 'pipeline' ? dealStatement(x, r, d.statements) : null, related, work
     ])
   ]);
   fill(main,

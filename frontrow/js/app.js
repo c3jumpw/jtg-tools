@@ -15,12 +15,18 @@
  * Each company also has a Portfolio (#/portfolio): the work done for it,
  * month by month, drawn by js/portfolio-gallery.js (shared with MKC Core).
  *
+ * A company with project statements switched on also has a Statement
+ * (#/statement, #/statement/<id>): one project's finished work and what was
+ * agreed, billed and paid, drawn by js/statement-page.js (shared too). Its
+ * link is steady, so a team can send the same one after every update.
+ *
  * Settings (#/settings): notifications on this phone or computer
  * (js/notify-settings.js, shared with MKC Core), emails, text size, the app,
  * and where they're signed in.
  */
 
 import { renderPortfolio } from './portfolio-gallery.js';
+import { renderStatement, renderStatementList } from './statement-page.js';
 import { settingsKit, notifySettings, notifyNudge, installCard as appCard, deviceName } from './notify-settings.js';
 import { keepOn, turnOff, onTap, pushState, askInstall, canInstall, isIos, isStandalone } from './push-client.js';
 
@@ -72,8 +78,22 @@ async function api(path, opts = {}) {
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  drop(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } }
 };
+
+/* Someone who opens a statement's link signed out goes on to it once they're
+ * in, also by way of a sign-in email (which opens the portal afresh). Kept an
+ * hour, on this device. */
+const STATEMENT = /^#\/statement(?:\/([0-9a-f-]{36}))?$/i;
+const NEXT = 'fr_next';
+const keepPlace = () => { if (STATEMENT.test(location.hash)) store.set(NEXT, JSON.stringify({ hash: location.hash, at: Date.now() })); };
+function backToPlace() {
+  let next = null;
+  try { next = JSON.parse(store.get(NEXT) || 'null'); } catch { next = null; }
+  store.drop(NEXT);
+  if (next && !location.hash && STATEMENT.test(next.hash) && Date.now() - next.at < 3600000) history.replaceState(null, '', location.pathname + next.hash);
+}
 
 function fmtDate(iso) {
   const d = new Date(iso);
@@ -498,7 +518,7 @@ function myCompanies() {
   return (state.me.companies || []).filter((c) => !ORG || c.org === ORG.slug);
 }
 
-/* The company being looked at, its switcher (for people with more than one), and the Updates | Portfolio tabs. */
+/* The company being looked at, its switcher (for people with more than one), and the Updates | Portfolio | Statement tabs. */
 function companyHead(view) {
   const companies = myCompanies();
   const company = companies.find((c) => c.id === state.companyId) || companies[0];
@@ -510,7 +530,8 @@ function companyHead(view) {
   })() : null;
   const tabs = h('nav', { class: 'views', 'aria-label': 'Sections' }, [
     h('a', { href: '#/', 'aria-current': view === 'updates' ? 'page' : null }, 'Updates'),
-    h('a', { href: '#/portfolio', 'aria-current': view === 'portfolio' ? 'page' : null }, 'Portfolio')
+    h('a', { href: '#/portfolio', 'aria-current': view === 'portfolio' ? 'page' : null }, 'Portfolio'),
+    company.statement ? h('a', { href: '#/statement', 'aria-current': view === 'statement' ? 'page' : null }, 'Statement') : null
   ]);
   return { company, switcher, tabs };
 }
@@ -534,6 +555,56 @@ async function portfolioView() {
     if (err.status === 401) return signInView('Your session has ended. Sign in again to continue.');
     put(box, h('p', { class: 'error', role: 'alert' }, err.message));
   }
+}
+
+/* Project statements: one opens straight away; with several, the list comes first. */
+async function statementView(id) {
+  const failed = (err, box) => {
+    if (err.status === 401) { keepPlace(); return signInView('Your session has ended. Sign in again to continue.'); }
+    return put(box, h('p', { class: 'error', role: 'alert' }, err.message));
+  };
+  let doc = null, problemWith = null;
+  if (id) {
+    const at = location.hash;
+    try { doc = await api(`/api/statement?id=${encodeURIComponent(id)}`); } catch (err) { problemWith = err; }
+    if (location.hash !== at) return; // moved on while it loaded
+    if (doc) {
+      const own = (state.me.companies || []).find((c) => c.id === doc.company.id);
+      // Another organization's portal has this company: open it there.
+      if (own && ORG && own.org !== ORG.slug) { location.replace(`${orgPath(own.org)}#/statement/${id}`); return; }
+      if (state.companyId !== doc.company.id) { state.companyId = doc.company.id; state.updates = null; }
+    }
+  }
+  const { company, switcher, tabs } = companyHead('statement');
+  document.title = `Statement · ${company.name} · ${ORG ? ORG.name : 'Client portal'}`;
+  const box = h('div', {}, h('p', { class: 'boot', role: 'status' }, 'Loading your statement…'));
+  const many = h('div', {});
+  shell([
+    h('h1', { class: 'page-title' }, company.name),
+    h('p', { class: 'page-sub' }, 'Finished work and what was agreed, project by project.'),
+    switcher,
+    tabs,
+    many,
+    box
+  ]);
+  if (problemWith) return failed(problemWith, box);
+  const show = (d) => {
+    const key = `fr_st_${d.project.id}`;
+    put(box, renderStatement(d, { since: store.get(key) }));
+    store.set(key, new Date().toISOString());
+  };
+  try {
+    if (doc) {
+      show(doc);
+      const all = (await api(`/api/statement?companyId=${encodeURIComponent(company.id)}`)).statements;
+      if (all.length > 1) put(many, h('a', { class: 'back', href: '#/statement' }, '← All projects'));
+      return;
+    }
+    const { statements } = await api(`/api/statement?companyId=${encodeURIComponent(company.id)}`);
+    if (state.companyId !== company.id) return;
+    if (statements.length === 1) return show(await api(`/api/statement?id=${encodeURIComponent(statements[0].id)}`));
+    put(box, statements.length ? renderStatementList(statements, (x) => `#/statement/${x}`) : h('div', { class: 'empty' }, [h('strong', {}, 'No statement yet'), 'Your team will share one here when there is something to show.']));
+  } catch (err) { failed(err, box); }
 }
 
 async function listView() {
@@ -709,7 +780,7 @@ function settingsView() {
 function route() {
   if (!state.me) return;
   const m = location.hash.match(/^#\/u\/([0-9a-f-]{36})$/i);
-  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else if (location.hash === '#/settings') settingsView(); else listView();
+  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else if (STATEMENT.test(location.hash)) statementView((location.hash.match(STATEMENT) || [])[1]); else if (location.hash === '#/settings') settingsView(); else listView();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => { if (state.me && !/^#(setup|reset|request)=/.test(location.hash)) route(); });
@@ -728,11 +799,12 @@ async function start() {
   }
   let me;
   try { me = await api('/api/me'); } catch (err) { return signInView(err.message); }
-  if (!me || !me.authenticated) return signInView();
+  if (!me || !me.authenticated) { keepPlace(); return signInView(); }
   state.me = me;
   const companies = me.companies || [];
   if (!companies.length) return signInView('Your account isn’t linked to an active client right now. Contact your account manager.');
-  if (!ORG || !companies.some((c) => c.org === ORG.slug)) { location.replace(orgPath(companies[0].org)); return; }
+  if (!ORG || !companies.some((c) => c.org === ORG.slug)) { location.replace(orgPath(companies[0].org) + (STATEMENT.test(location.hash) ? location.hash : '')); return; }
+  backToPlace();
   route();
   keepOn(api, pushKit().app);
 }

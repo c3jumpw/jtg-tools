@@ -25,6 +25,7 @@ import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
 import { viewAssistants } from './assistants.js';
 import { tabPortfolio } from './portfolio.js';
+import { tabStatement } from './statements.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -709,7 +710,7 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
+const WORK_KIT = { h, fill, api, toast, copyButton, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
 // What the profile pages (js/people.js) borrow on top of that.
 const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
@@ -1037,6 +1038,8 @@ async function viewClient(main, seq, companyId, tab) {
     { id: 'updates', label: 'Updates' },
     // Every account has one, with or without clients in the portal yet (lib/portfolio.js).
     { id: 'portfolio', label: 'Portfolio' },
+    // Optional for each account (lib/statements.js): managers always have the tab; the rest of the team once it's in use.
+    c.statements || can('manageClients') ? { id: 'statement', label: 'Statement' } : null,
     { id: 'people', label: 'People' },
     { id: 'staff', label: 'Staff' },
     can('manageClients') ? { id: 'settings', label: 'Settings' } : null
@@ -1064,6 +1067,7 @@ async function viewClient(main, seq, companyId, tab) {
   if (tab === 'notebook') return openNotebook(WORK_KIT, body, { kind: 'record', ref: c.clickupAccountId, key: `record:${c.clickupAccountId}` });
   if (tab === 'updates') return tabUpdates(body, seq, c);
   if (tab === 'portfolio') return tabPortfolio(body, seq, c, WORK_KIT);
+  if (tab === 'statement') return tabStatement(body, seq, c, WORK_KIT);
   if (tab === 'people') return tabPeople(body, seq, c);
   if (tab === 'staff') return tabStaff(body, c, detail.staff);
   if (tab === 'settings') return tabSettings(body, c, detail.statuses);

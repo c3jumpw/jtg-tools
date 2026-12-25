@@ -66,6 +66,8 @@ const SHOTS = {
   },
   'client-portfolio': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400 },
   'client-portfolio-view': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400, then: async (page) => { await page.click('.pf-views a:has-text("Client View")'); await page.waitForSelector('.pf-client .pf-month'); await page.evaluate(() => { const el = document.querySelector('.pf-client .pf-stats'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); }); await page.waitForTimeout(400); } },
+  'client-statement': { as: 'manager', hash: `#/clients/${CO.logistics}/statement`, settle: 400, then: async (page) => { await page.waitForSelector('.stm-rows li'); await page.getByRole('button', { name: /^Published/ }).click(); await page.waitForTimeout(250); } },
+  'client-statement-view': { as: 'manager', hash: `#/clients/${CO.logistics}/statement`, settle: 400, then: async (page) => { await page.click('.pf-views a:has-text("Client View")'); await page.waitForSelector('.sm .sm-lines li'); await page.evaluate(() => { const el = document.querySelector('.sm'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(300); } },
   'client-people': { as: 'am', hash: `#/clients/${CO.bakery}/people` },
   'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
   'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },

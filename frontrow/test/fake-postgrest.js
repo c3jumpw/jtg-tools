@@ -118,6 +118,8 @@ const UNIQUE = {
   'frontrow.accounts': [['contact_id']],
   'frontrow.account_tokens': [['token_hash']],
   'frontrow.client_sessions': [['token_hash']],
+  'frontrow.statement_items': [['project_id', 'portfolio_item_id']],
+  'frontrow.statement_charges': [['project_id', 'month']],
   'frontrow.access_requests': [['confirm_token_hash']],
   'frontrow.staff_company_assignments': [['person_id', 'company_id']],
   'frontrow.staff_seen': [['person_id']],

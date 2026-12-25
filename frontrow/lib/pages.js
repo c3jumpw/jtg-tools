@@ -70,6 +70,7 @@ export function appShell({ org = null, siteUrl = '' } = {}) {
   ${fontPreloads(fonts)}
   <link rel="stylesheet" href="/css/app.css">
   <link rel="stylesheet" href="/css/portfolio.css">
+  <link rel="stylesheet" href="/css/statement.css">
   <link rel="stylesheet" href="/css/settings.css">
   <style>:root{--ink:${ink};--accent:${accent};--hi:${hi};--display:${fonts.display};--body:${fonts.body}}</style>
   <script src="/js/text-size.js"></script>
