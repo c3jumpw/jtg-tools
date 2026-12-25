@@ -331,7 +331,7 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
+  for (const step of GUIDE_STEPS.filter((x) => x.id.startsWith('client-'))) {
     const shot = SHOTS[step.id];
     const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
@@ -361,3 +361,5 @@ try {
 }
 if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
+
+await import('./portal-extra.mjs');
