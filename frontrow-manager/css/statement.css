@@ -28,6 +28,7 @@
 .sm-row dd { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sm-row-note { display: block; font-size: 13px; line-height: 1.4; color: var(--sm-muted); font-weight: 400; }
 .sm-due { border-top: 1.5px dashed var(--sm-line); margin-top: 6px; padding-top: 12px; }
+.sm-due:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 .sm-due dt { font-weight: 700; color: inherit; }
 .sm-gift { margin-top: 8px !important; }
 .sm-due dd { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
