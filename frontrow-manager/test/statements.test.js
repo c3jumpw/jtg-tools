@@ -42,14 +42,6 @@ function world() {
     }
   });
   install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', SITE_URL: 'https://manager.test', FRONTROW_URL: 'https://portal.test' });
-  // The database's own defaults for the new tables (sql/047).
-  const start = { statement_projects: { published_at: null, closed_on: null, deal_id: null }, statement_items: { status: 'draft', section: '', sort: 0, published_at: null, amount_cents: null }, statement_charges: { status: 'draft', state: 'agreed', sort: 0, month: null, due_on: null, agreed_on: null } };
-  const real = globalThis.fetch;
-  globalThis.fetch = async (href, init = {}) => {
-    const t = /\/rest\/v1\/(statement_\w+)/.exec(String(href));
-    if (t && init.method === 'POST') { const v = JSON.parse(init.body); init = { ...init, body: JSON.stringify(Array.isArray(v) ? v.map((r) => ({ ...start[t[1]], ...r })) : { ...start[t[1]], ...v }) }; }
-    return real(href, init);
-  };
   return b;
 }
 const as = (who) => `__Host-frontrow_mgr_sid=${who}-token`;

@@ -2177,7 +2177,11 @@ summary.su-head::-webkit-details-marker { display: none; }
 .stm-rows input[type=checkbox] { margin-top: 4px; width: 17px; height: 17px; flex: none; }
 .stm-what { flex: 1; min-width: 0; }
 .stm-what p { margin: 2px 0; font-size: 14px; color: var(--steel); }
-.stm-what .muted { font-size: 13px; }
+.stm-what .muted { display: block; font-size: 13px; }
+.stm-of-deal { list-style: none; margin: 8px 0; padding: 0; }
+.stm-of-deal li { padding: 6px 0; }
+.stm-of-deal a { font-weight: 600; margin-right: 6px; }
+.stm-of-deal .muted { display: block; margin-top: 2px; font-size: 14px; }
 .stm-open { background: none; border: 0; padding: 0; font: 600 15px/1.4 var(--font-body); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .stm-open:hover { text-decoration: underline; color: var(--blue-deep); }
 .stm-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; font-size: 13px; max-width: 45%; }

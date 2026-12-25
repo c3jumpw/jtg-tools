@@ -48,8 +48,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
     try { await post({ op: 'switch', projectId: undefined, on }); toast(on ? `Statements are on for ${c.name}. Each project shows once you share it.` : `Statements are off. ${c.name} can’t open any of them now.`); reload(); }
     catch (err) { e.target.checked = !on; fail(err); }
   } });
-  const people = d.clients ? `${many(d.clients, 'person', 'people')} at ${c.name}` : `Nobody at ${c.name}`;
-  const head = h('section', { class: 'card', 'data-tour': 'client-statement' }, [
+    const head = h('section', { class: 'card', 'data-tour': 'client-statement' }, [
     h('div', { class: 'pf-head-row' }, [
       h('div', {}, [
         h('h2', {}, 'Project statements'),
@@ -58,7 +57,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
       may.money ? h('div', { class: 'btn-row' }, [h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => projectDialog(null) }, 'New Project')]) : null
     ]),
     h('label', { class: 'check-row' }, [flip, ` ${c.name} can see shared statements in their portal`]),
-    h('p', { class: 'muted' }, !d.company.on ? 'Off: only the team sees this page.' : d.clients ? `${people} can sign in to the portal and open them.` : `${people} is a contact yet, so nobody can open them. Add people on the People tab.`),
+    h('p', { class: 'muted' }, !d.company.on ? 'Off: only the team sees this page.' : d.clients ? `${many(d.clients, 'contact')} at ${c.name} can open them once they’ve set up their portal sign-in (People tab).` : `Nobody at ${c.name} is a contact yet, so nobody can open them. Add people on the People tab.`),
     d.projects.length > 1 ? h('div', { class: 'stm-projects', role: 'group', 'aria-label': 'Projects' }, d.projects.map((y) => h('button', { type: 'button', class: 'stm-project', 'aria-pressed': String(p && y.id === p.id), onclick: () => reload({ project: y.id, view: 'work', show: undefined }) }, [h('strong', {}, y.name), h('span', {}, `${y.typeLabel}${y.closedOn ? ' · closed' : ''}`)]))) : null
   ]);
   const main = h('div', {});
@@ -446,13 +445,12 @@ export function dealStatement(x, r, s) {
   const won = /won/i.test(r.status || '');
   return h('section', { class: 'card', 'aria-labelledby': 'sl-stm', 'data-tour': 'deal-statement' }, [
     h('h2', { id: 'sl-stm' }, 'Project statement'),
-    s.projects.length ? h('ul', { class: 'wk-list' }, s.projects.map((p) => h('li', {}, [
-      h('a', { href: `#/clients/${p.companyId}/statement/${p.id}` }, p.name),
-      h('span', { class: 'muted' }, p.type === 'courtesy' ? `Courtesy · ${many(p.totals.items, 'item')}` : `${money(p.totals.agreed)} agreed · ${money(p.totals.paid)} paid · ${money(p.totals.due)} due`),
-      p.closed ? badge('Closed', 'archived') : null
+    s.projects.length ? h('ul', { class: 'stm-of-deal' }, s.projects.map((p) => h('li', {}, [
+      h('a', { href: `#/clients/${p.companyId}/statement/${p.id}` }, p.name), p.closed ? badge('Closed', 'archived') : null,
+      h('span', { class: 'muted' }, p.type === 'courtesy' ? `Courtesy · ${many(p.totals.items, 'item')}` : `${money(p.totals.agreed)} agreed · ${money(p.totals.paid)} paid · ${money(p.totals.due)} due`)
     ]))) : h('p', { class: 'muted' }, won ? 'This deal hasn’t started a project yet.' : 'Once it’s won, start its project here to track the work and what’s owed.'),
     s.can && s.companies.length
       ? h('div', { class: 'btn-row start' }, s.companies.map((c) => h('a', { class: 'btn btn-secondary btn-sm', href: `#/clients/${c.id}/statement/deal-${r.id}` }, s.companies.length > 1 ? `Start a Project for ${c.name}` : s.projects.length ? 'Start Another Project' : 'Start Its Project')))
-      : s.can ? h('p', { class: 'muted' }, 'Link its account first (Related › Link a Record).') : null
+      : s.can && !s.projects.length ? h('p', { class: 'muted' }, 'Link its account first (Related › Link a Record).') : null
   ]);
 }
