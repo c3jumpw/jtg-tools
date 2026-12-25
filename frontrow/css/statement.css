@@ -11,7 +11,7 @@
 .sm-open, .sm-paid { background: #E3F4EA; color: var(--sm-ok); }
 .sm-billed { background: #FDF0DC; color: var(--sm-amber); }
 .sm-agreed { background: #E4ECFD; color: var(--sm-blue); }
-.sm-title { font-size: clamp(22px, 1.2rem + 1vw, 28px); line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sm .sm-title { font-weight: 800; font-size: clamp(22px, 1.2rem + 1vw, 28px); line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .sm-intro { margin-top: 6px !important; color: #334155; max-width: 62ch; }
 .sm-meta { margin-top: 8px !important; font-size: 14px; color: var(--sm-muted); }
 
@@ -29,6 +29,7 @@
 .sm-row-note { display: block; font-size: 13px; line-height: 1.4; color: var(--sm-muted); font-weight: 400; }
 .sm-due { border-top: 1.5px dashed var(--sm-line); margin-top: 6px; padding-top: 12px; }
 .sm-due dt { font-weight: 700; color: inherit; }
+.sm-gift { margin-top: 8px !important; }
 .sm-due dd { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 .sm-bar { display: flex; gap: 2px; height: 8px; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
 .sm-bar i { display: block; min-width: 4px; flex-basis: 0; }

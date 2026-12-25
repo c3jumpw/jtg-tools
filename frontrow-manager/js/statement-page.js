@@ -58,9 +58,10 @@ function summary(d) {
   const row = (label, value, cls, note) => el('div', { class: `sm-row${cls ? ` ${cls}` : ''}` }, [el('dt', {}, [label, note ? el('span', { class: 'sm-row-note' }, note) : null]), el('dd', {}, value)]);
   const rows = [];
   const hasMoney = t.agreed !== 0 || t.billed !== 0 || t.paid !== 0;
-  if (t.worth) {
+  // On a courtesy project the value is the point; anywhere else it's a line under the balance.
+  if (t.worth && p.type === 'courtesy') {
     const some = t.priced < t.courtesy ? `Set on ${t.priced} of ${t.courtesy} courtesy items` : null;
-    rows.push(row(p.type === 'courtesy' ? 'Value of the work' : 'Value of courtesy work', money(t.worth), '', some), row('Courtesy credit', money(t.credit)));
+    rows.push(row('Value of the work', money(t.worth), '', some), row('Courtesy credit', money(t.credit)));
   }
   if (hasMoney) {
     rows.push(row('Agreed so far', money(t.agreed)));
@@ -72,7 +73,7 @@ function summary(d) {
   ].map(([s, v]) => (v > 0 ? el('i', { class: `sm-bar-${s}`, style: `flex-grow:${v}` }) : null))) : null;
   return el('section', { class: 'sm-card sm-summary', 'aria-label': 'Summary' }, [
     el('div', { class: 'sm-count' }, [el('b', {}, t.items.toLocaleString('en-US')), el('span', {}, t.items === 1 ? 'item finished' : 'items finished')]),
-    el('div', { class: 'sm-ledger' }, [bar, el('dl', {}, [...rows, due])])
+    el('div', { class: 'sm-ledger' }, [bar, el('dl', {}, [...rows, due]), t.worth && p.type !== 'courtesy' ? el('p', { class: 'sm-trail sm-gift' }, `Courtesy work worth ${money(t.worth)} is also on this statement, at no charge.`) : null])
   ]);
 }
 
