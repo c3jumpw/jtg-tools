@@ -30,10 +30,13 @@ import { DEAL_TYPES, BILLING, MONEY, typeOf, totalsOf, clientStatement, statemen
  * core.office_statement_draft). Their notes, such as an agreed price they
  * found, show beside the draft; a person sets the price and publishes.
  *
- * What a client has been shown stays true: a published amount that was agreed
- * doesn't change (a dated extra or credit is added), work shown as courtesy or
- * included is never charged for later, and billed or paid lines stay. The
- * database holds the same line (frontrow.statement_guard).
+ * What a client has been shown stays true, also once it's taken back: published_at
+ * is the test, never the status (wasShown). An agreed amount that was published
+ * doesn't change: a mistake is corrected in the open, with a credit or an extra
+ * line. Work shown as courtesy or included is never charged for later, billed or
+ * paid lines stay, and nothing that was shown is deleted: it's taken back or
+ * hidden, and Core keeps it. The database holds the same line
+ * (frontrow.statement_guard, sql/049).
  *
  * Every function takes optional deps ({ db, env, now }) so tests can pass fakes. */
 
@@ -51,6 +54,10 @@ const role = (s) => (s || {}).role;
 const canMoney = (s) => can(role(s), 'manageClients');
 function requireEdit(s) { if (!can(role(s), 'edit')) throw bad('Only the account’s team can change its statements.', 403); }
 function requireMoney(s, what = 'set prices, publish or change a statement') { if (!canMoney(s)) throw bad(`Only managers and super admins ${what}.`, 403); }
+
+/** Has the client been shown this line, even if it was taken back since? */
+const wasShown = (row) => Boolean(row && (row.published_at || row.status === 'published'));
+const FIX = 'Correct it under Agreed Money: a credit if it was too high, an extra if it was too low. The client sees the correction.';
 
 const needs047 = () => bad('Statements switch on once migration 047 is applied.', 409);
 /** Runs fn; a database without sql/047, or its guard saying no, becomes a plain answer. */
@@ -261,7 +268,7 @@ export async function staffStatements(session, companyId, { db = DB, env = proce
         totals, heads: may.money ? heads(p, deal, mine, lines, totals) : [],
         counts: { draft: mine.filter((i) => i.status === 'draft').length, in_review: mine.filter((i) => i.status === 'in_review').length, published: mine.filter((i) => i.status === 'published').length, hidden: mine.filter((i) => i.status === 'hidden').length },
         // The type is settled once the client has seen lines under it.
-        typeLocked: mine.some((i) => i.status === 'published') || lines.some((c) => c.status === 'published'),
+        typeLocked: mine.some(wasShown) || lines.some(wasShown),
         items: mine.sort((a, b) => String(b.done_on).localeCompare(String(a.done_on)) || a.sort - b.sort || String(a.id).localeCompare(String(b.id))).map((i) => staffItem(i, names, may.money)), charges: lines.map(staffCharge)
       };
     }),
@@ -343,8 +350,8 @@ export async function projectState(session, b, { db = DB, now = Date.now() } = {
   else if (did === 'close') await set({ closed_on: readDay(b.on, 'it closed') || today(now) });
   else if (did === 'reopen') await set({ closed_on: null });
   else if (did === 'delete') {
-    const kept = (await Promise.all(['statement_items', 'statement_charges'].map((t) => db.select('frontrow', t, `select=id&project_id=eq.${project.id}&status=eq.published&limit=1`)))).flat().filter(Boolean);
-    if (project.published_at || kept.length) throw bad('Only a project with nothing published can be deleted. Close it, or stop sharing it, instead.', 409);
+    const kept = (await Promise.all(['statement_items', 'statement_charges'].map((t) => db.select('frontrow', t, `select=id&project_id=eq.${project.id}&published_at=not.is.null&limit=1`)))).flat().filter(Boolean);
+    if (project.published_at || kept.length) throw bad('Only a project that never had anything published can be deleted. Close it, or stop sharing it, instead.', 409);
     await saving(() => db.remove('frontrow', 'statement_projects', `id=eq.${project.id}`));
   } else throw bad('Share it, stop sharing it, close it, reopen it or delete it.');
   await audit(db, session, `project_${did}`, company.id, { project: project.id });
@@ -362,10 +369,10 @@ export function billingChoices(type) {
 function billingFields(project, was, b, now) {
   const to = String(b.billing || (was ? was.billing : FIRST_BILLING[project.deal_type]));
   if (!billingChoices(project.deal_type).includes(to)) throw bad(project.deal_type === 'courtesy' ? 'Everything on a courtesy project is a courtesy. Start another project for paid work.' : 'That isn’t a choice for this project.', 409);
-  const seen = was && was.status === 'published';
-  if (was && was.published_at && ['courtesy', 'included'].includes(was.billing) && MONEY.includes(to)) throw bad(`The client has seen this as ${was.billing === 'courtesy' ? 'a courtesy' : 'included'}, so it can’t be charged for afterwards.`, 409);
+  const seen = wasShown(was);
+  if (seen && ['courtesy', 'included'].includes(was.billing) && MONEY.includes(to)) throw bad(`The client has seen this as ${was.billing === 'courtesy' ? 'a courtesy' : 'included'}, so it can’t be charged for afterwards.`, 409);
   const given = 'amount' in b ? readCents(b.amount) : was && was.amount_cents != null ? Number(was.amount_cents) : null;
-  if (seen && MONEY.includes(was.billing) && (given !== Number(was.amount_cents) || !MONEY.includes(to))) throw bad('The client has seen this agreed price, so it stays. Add an extra or a credit under Agreed Money instead.', 409);
+  if (seen && MONEY.includes(was.billing) && (given !== Number(was.amount_cents) || !MONEY.includes(to))) throw bad(`The client has seen this agreed price, so it stays. ${FIX}`, 409);
   const out = { billing: to, amount_cents: to === 'unpriced' ? null : given };
   if (MONEY.includes(to)) {
     if (given == null) throw bad('Give the price the client agreed to.');
@@ -532,7 +539,7 @@ export async function deleteItem(session, b, { db = DB } = {}) {
   requireEdit(session);
   const { company, project } = await loadProject(session, b, db);
   const rows = await linesIn(db, 'statement_items', project, idsOf(b.ids || [b.id]));
-  if (rows.some((i) => i.status === 'published')) throw bad('The client can see that. Take it back to drafts first.', 409);
+  if (rows.some(wasShown)) throw bad('The client has seen that, so it stays on record. Hide it instead.', 409);
   for (const i of rows) await saving(() => db.remove('frontrow', 'statement_items', `id=eq.${i.id}`));
   await audit(db, session, 'items_delete', company.id, { project: project.id, count: rows.length });
   return { deleted: rows.length };
@@ -551,7 +558,7 @@ export async function saveCharge(session, b, { db = DB } = {}) {
     [was] = await linesIn(db, 'statement_charges', project, [b.id]);
     if (!was) throw bad('Line not found.', 404);
   }
-  const seen = was && was.status === 'published';
+  const seen = wasShown(was);
   const f = {};
   if (!was || 'kind' in b) { if (!Object.hasOwn(CHARGE_KINDS, b.kind)) throw bad('Choose what kind of line it is.'); f.kind = b.kind; }
   const kind = f.kind || was.kind;
@@ -569,7 +576,7 @@ export async function saveCharge(session, b, { db = DB } = {}) {
   else if ('kind' in b) f.amount_cents = Math.abs(Number(was.amount_cents)) * (kind === 'credit' ? -1 : 1);
   if ('agreedOn' in b) f.agreed_on = readDay(b.agreedOn, 'it was agreed', { need: seen });
   if ('dueOn' in b) f.due_on = readDay(b.dueOn, 'it’s due');
-  if (seen && (('amount_cents' in f && f.amount_cents !== Number(was.amount_cents)) || (f.kind && f.kind !== was.kind))) throw bad('The client has seen this amount, so it stays. Add an extra or a credit instead.', 409);
+  if (seen && (('amount_cents' in f && f.amount_cents !== Number(was.amount_cents)) || (f.kind && f.kind !== was.kind) || ('month' in f && f.month !== (was.month || null)))) throw bad('The client has seen this amount, so it stays. Correct it with another line: a credit if it was too high, an extra if it was too low.', 409);
   const taken = (e) => { if (e && /23505|duplicate/.test(String(e.body || e.message || ''))) throw bad('That month is already on this statement.', 409); throw e; };
   const [row] = await saving(() => (was ? db.patch('frontrow', 'statement_charges', `id=eq.${was.id}`, f) : db.insert('frontrow', 'statement_charges', { project_id: project.id, company_id: company.id, created_by: session.personId || null, ...f })).catch(taken)) || [];
   await audit(db, session, was ? 'charge_edit' : 'charge_add', company.id, { project: project.id, id: row.id, kind: row.kind, amount_cents: Number(row.amount_cents) });
@@ -588,8 +595,9 @@ export async function chargeState(session, b, { db = DB, now = Date.now() } = {}
     for (const c of rows) await saving(() => db.patch('frontrow', 'statement_charges', `id=eq.${c.id}`, { status: 'published', published_at: c.published_at || new Date(now).toISOString(), published_by: session.personId || null }));
   } else if (to === 'draft' || to === 'delete') {
     if (rows.some((c) => c.status === 'published' && c.state !== 'agreed')) throw bad('A billed or paid line stays on the statement. Add a credit if it needs correcting.', 409);
-    if (to === 'delete' && rows.some((c) => c.status === 'published')) throw bad('The client can see that. Take it back to drafts first.', 409);
-    for (const c of rows) await saving(() => (to === 'draft' ? db.patch('frontrow', 'statement_charges', `id=eq.${c.id}`, { status: 'draft', published_at: null, published_by: null }) : db.remove('frontrow', 'statement_charges', `id=eq.${c.id}`)));
+    if (to === 'delete' && rows.some(wasShown)) throw bad('The client has seen that, so it stays on record. Take it back to drafts instead, and they no longer see it.', 409);
+    // published_at stays on a line that's taken back: it was shown, so its amount holds.
+    for (const c of rows) await saving(() => (to === 'draft' ? db.patch('frontrow', 'statement_charges', `id=eq.${c.id}`, { status: 'draft' }) : db.remove('frontrow', 'statement_charges', `id=eq.${c.id}`)));
   } else if (MONEY.includes(to)) {
     if (rows.some((c) => c.status !== 'published')) throw bad('Publish the line before marking it billed or paid.', 409);
     for (const c of rows) await saving(() => db.patch('frontrow', 'statement_charges', `id=eq.${c.id}`, stepFields(c, c.state, to, b, now, 'state')));

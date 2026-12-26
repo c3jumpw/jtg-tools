@@ -110,7 +110,7 @@ test('what the client has seen stays true', async () => {
   await no('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'billed' }, 409, /Publish/);
   await ok('mgr', { op: 'charge', projectId: p, id: charge.id, agreedOn: '2026-12-01' });
   await ok('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'publish' });
-  await no('mgr', { op: 'charge', projectId: p, id: charge.id, amount: '1500' }, 409, /extra or a credit/);
+  await no('mgr', { op: 'charge', projectId: p, id: charge.id, amount: '1500' }, 409, /credit if it was too high/);
   await ok('mgr', { op: 'charge', projectId: p, id: charge.id, note: 'Half now' });
   await ok('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'billed', on: '2026-12-02', invoiceRef: 'S-1', invoiceUrl: 'https://pay.example/1' });
   await no('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'draft' }, 409);
@@ -142,6 +142,43 @@ test('what the client has seen stays true', async () => {
   // The arrangement is settled; paid work after it is another project.
   await no('mgr', { op: 'project', projectId: p, type: 'courtesy' }, 409, /another project/);
   await no('mgr', { op: 'project-state', projectId: p, to: 'delete' }, 409);
+});
+
+test('a price that was shown can’t change by going through drafts, and what was shown is never deleted', async () => {
+  const b = world();
+  const p = await start('as_you_go');
+  const { item } = await ok('mgr', { op: 'item', projectId: p, title: 'Booking page', doneOn: '2026-12-01', billing: 'agreed', amount: '100', agreedOn: '2026-12-01' });
+  const { charge } = await ok('mgr', { op: 'charge', projectId: p, kind: 'extra', label: 'Rush', amount: '50', agreedOn: '2026-12-01' });
+  // Never published: change it, or delete it, freely.
+  await ok('mgr', { op: 'item', projectId: p, id: item.id, billing: 'agreed', amount: '120', agreedOn: '2026-12-01' });
+  await ok('mgr', { op: 'charge', projectId: p, id: charge.id, amount: '60' });
+  for (const [op, to] of [['item-status', { status: 'published' }], ['charge-state', { to: 'publish' }]]) await ok('mgr', { op, projectId: p, ids: [op === 'item-status' ? item.id : charge.id], ...to });
+  const row = (t) => b.db[`frontrow.${t}`][0];
+  const firstShown = row('statement_charges').published_at;
+  for (const status of ['draft', 'in_review', 'hidden', 'draft']) {
+    await ok('mgr', { op: 'item-status', projectId: p, ids: [item.id], status });
+    assert.ok(row('statement_items').published_at, `${status} keeps the day it was shown`);
+    await no('mgr', { op: 'item', projectId: p, id: item.id, billing: 'agreed', amount: '999', agreedOn: '2026-12-01' }, 409, /credit if it was too high/);
+    await no('mgr', { op: 'item', projectId: p, id: item.id, billing: 'unpriced' }, 409);
+    await no('mgr', { op: 'item-delete', projectId: p, ids: [item.id] }, 409, /stays on record/);
+  }
+  await ok('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'draft' });
+  assert.equal(row('statement_charges').published_at, firstShown);
+  await no('mgr', { op: 'charge', projectId: p, id: charge.id, amount: '999' }, 409, /credit if it was too high/);
+  await no('mgr', { op: 'charge', projectId: p, id: charge.id, kind: 'milestone' }, 409);
+  await no('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'delete' }, 409, /stays on record/);
+  await no('mgr', { op: 'project-state', projectId: p, to: 'delete' }, 409, /never had anything published/);
+  const d = (await read('mgr')).body.projects[0];
+  assert.deepEqual([Boolean(d.items[0].publishedAt), Boolean(d.charges[0].publishedAt), d.typeLocked, d.totals.agreed], [true, true, true, 0]);
+  // The words can still be fixed, and it goes back up with the same amount.
+  await ok('mgr', { op: 'item', projectId: p, id: item.id, title: 'Booking page and form' });
+  await ok('mgr', { op: 'item-status', projectId: p, ids: [item.id], status: 'published' });
+  await ok('mgr', { op: 'charge-state', projectId: p, ids: [charge.id], to: 'publish' });
+  assert.deepEqual([row('statement_items').amount_cents, row('statement_charges').amount_cents], [12000, 6000]);
+  // A wrong amount is corrected in the open.
+  const { charge: credit } = await ok('mgr', { op: 'charge', projectId: p, kind: 'credit', label: 'Correction: booking page', amount: '20', agreedOn: '2026-12-02' });
+  await ok('mgr', { op: 'charge-state', projectId: p, ids: [credit.id], to: 'publish' });
+  assert.equal((await read('mgr')).body.projects[0].totals.agreed, 16000);
 });
 
 test('courtesy projects never charge; monthly ones take each month once', async () => {
