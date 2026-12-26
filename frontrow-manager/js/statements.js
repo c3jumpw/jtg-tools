@@ -143,7 +143,8 @@ export async function tabStatement(body, seq, c, x, go = {}) {
         show[0] === 'published' && may.money ? btn('Take Back', () => move('draft', 'Back in To Review. The client no longer sees them.')) : null,
         show[0] === 'hidden' && may.edit ? btn('Back to Review', () => move('draft', 'Back in To Review.')) : null,
         show[0] === 'review' && may.edit ? btn('Hide', () => move('hidden', 'Hidden.')) : null,
-        show[0] !== 'published' && may.edit ? btn('Delete', () => confirmDelete(pick)) : null);
+        // What the client has seen is hidden, never deleted.
+        show[0] !== 'published' && may.edit && !pick.some((i) => i.publishedAt) ? btn('Delete', () => confirmDelete(pick)) : null);
     };
     const table = h('div', {});
     const draw = () => {
@@ -153,7 +154,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
         h('div', { class: 'stm-what' }, [
           may.money || (may.edit && i.status !== 'published') ? h('button', { class: 'stm-open', type: 'button', onclick: () => itemDialog(i) }, i.title) : h('strong', {}, i.title),
           i.detail ? h('p', {}, i.detail) : null,
-          h('span', { class: 'muted' }, [day(i.doneOn), i.section, i.draftedBy ? `drafted by ${i.draftedBy}` : null, i.status === 'in_review' ? 'waiting for approval' : null].filter(Boolean).join(' · ')),
+          h('span', { class: 'muted' }, [day(i.doneOn), i.section, i.draftedBy ? `drafted by ${i.draftedBy}` : null, i.status === 'in_review' ? 'waiting for approval' : null, i.status !== 'published' && i.publishedAt ? 'taken back, the client has seen it' : null].filter(Boolean).join(' · ')),
           i.teamNote && may.money ? h('p', { class: 'stm-note' }, [h('strong', {}, 'Team note: '), i.teamNote]) : null
         ]),
         h('div', { class: 'stm-side' }, [i.amount != null ? h('b', {}, money(i.amount)) : null, badge(d.billing[i.billing], STATE_BADGE[i.billing]), i.billing === 'included' && i.amount != null ? h('span', { class: 'muted' }, 'Team only') : null, i.invoiceRef ? h('span', { class: 'muted' }, `Invoice ${i.invoiceRef}`) : null])
@@ -175,7 +176,8 @@ export async function tabStatement(body, seq, c, x, go = {}) {
   }
 
   function itemDialog(item) {
-    const seen = item && item.status === 'published';
+    const showing = item && item.status === 'published';
+    const seen = item && (showing || Boolean(item.publishedAt)); // also once it's taken back
     const title = h('input', { type: 'text', maxlength: 160, value: item ? item.title : '' });
     const detail = h('textarea', { rows: 2, maxlength: 600 }, item ? item.detail : '');
     const names = [...new Set(p.items.map((i) => i.section).filter(Boolean))];
@@ -198,7 +200,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
       url = h('input', { type: 'url', value: item ? item.invoiceUrl : '', placeholder: 'https://…' });
       const draw = () => {
         const b = billing.value, paid = MONEY.includes(b);
-        const words = { courtesy: ['What it’s worth', 'Optional. Shown with a matching courtesy credit, so nothing is owed.'], included: ['Your own estimate', 'Optional. For the team: the client only sees Included.'] }[b] || ['Agreed price', seen && MONEY.includes(item.billing) ? 'The client has seen this price, so it stays. Use an extra or a credit under Agreed Money to change what’s owed.' : 'In dollars. Only a price the client said yes to.'];
+        const words = { courtesy: ['What it’s worth', 'Optional. Shown with a matching courtesy credit, so nothing is owed.'], included: ['Your own estimate', 'Optional. For the team: the client only sees Included.'] }[b] || ['Agreed price', seen && MONEY.includes(item.billing) ? 'The client has seen this price, so it stays. Correct it under Agreed Money: a credit if it was too high, an extra if it was too low.' : 'In dollars. Only a price the client said yes to.'];
         fill(box, ...[
           b === 'unpriced' ? h('p', { class: 'muted' }, 'It’s listed for the client as No price set, and never counts as owed.') : null,
           b === 'unpriced' ? null : h('div', { class: 'row' }, [field(words[0], amount, words[1]), paid ? field('Agreed on', agreedOn, 'The day the client said yes.') : null].filter(Boolean)),
@@ -211,7 +213,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
     }
     modal({
       title: item ? 'Edit item' : 'Add a finished item',
-      sub: item ? (seen ? 'The client can see this item, so changes show right away.' : 'A draft. The client can’t see it yet.') : 'It starts as a draft.',
+      sub: item ? (showing ? 'The client can see this item, so changes show right away.' : seen ? 'Taken back. The client has seen it, so a price it showed stays.' : 'A draft. The client can’t see it yet.') : 'It starts as a draft.',
       body: [
         item && item.teamNote && may.money ? h('p', { class: 'note' }, [h('strong', {}, `Team note${item.draftedBy ? ` from ${item.draftedBy}` : ''}: `), item.teamNote]) : null,
         field('Item', title, 'What you’d call it on a receipt.'), field('What it covers', detail, null, '(optional)'),
@@ -300,7 +302,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
           l.note ? h('p', {}, l.note) : null,
           h('span', { class: 'muted' }, [d.kinds[l.kind], l.agreedOn ? `agreed ${day(l.agreedOn)}` : 'needs the day it was agreed', l.dueOn ? `due ${day(l.dueOn)}` : null, l.invoiceRef ? `invoice ${l.invoiceRef}` : null].filter(Boolean).join(' · '))
         ]),
-        h('div', { class: 'stm-side' }, [h('b', {}, money(l.amount)), l.status === 'draft' ? badge('Draft', 'draft') : badge(l.stateLabel, l.kind === 'credit' ? 'archived' : STATE_BADGE[l.state])]),
+        h('div', { class: 'stm-side' }, [h('b', {}, money(l.amount)), l.status === 'draft' ? badge(l.publishedAt ? 'Taken back' : 'Draft', 'draft') : badge(l.stateLabel, l.kind === 'credit' ? 'archived' : STATE_BADGE[l.state])]),
         may.money ? h('div', { class: 'stm-acts' }, [
           l.status === 'draft' ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => state(l, 'publish', live ? 'Published. The client can see it.' : 'Published. The client sees it once the project is shared.') }, 'Publish') : null,
           l.status === 'published' && l.state === 'agreed' ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => stepDialog('charge-state', [l], 'billed') }, l.kind === 'credit' ? 'Apply Credit' : 'Mark Billed') : null,
@@ -310,7 +312,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
             l.status === 'published' && l.state === 'agreed' ? { label: 'Take Back to Drafts', onClick: () => state(l, 'draft', 'The client no longer sees it.') } : null,
             l.state === 'paid' ? { label: 'Not Paid After All', onClick: () => state(l, 'billed', 'Back to billed.') } : null,
             l.state === 'billed' ? { label: 'Not Billed After All', onClick: () => state(l, 'agreed', 'Back to agreed.') } : null,
-            l.status === 'draft' ? { label: 'Delete', danger: true, onClick: () => state(l, 'delete', 'Deleted.') } : null
+            l.status === 'draft' && !l.publishedAt ? { label: 'Delete', danger: true, onClick: () => state(l, 'delete', 'Deleted.') } : null
           ])
         ]) : null
       ]))) : h('div', { class: 'empty' }, p.type === 'as_you_go' ? 'No extra lines. Prices are on the items.' : 'Nothing agreed yet.')
@@ -318,7 +320,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
   }
 
   function chargeDialog(l) {
-    const seen = l && l.status === 'published';
+    const seen = l && (l.status === 'published' || Boolean(l.publishedAt)); // also once it's taken back
     const kinds = Object.keys(d.kinds).filter((k) => k !== 'monthly' || p.type === 'monthly');
     const kind = h('select', { disabled: seen || null }, kinds.map((k) => h('option', { value: k }, d.kinds[k])));
     kind.value = l ? l.kind : p.type === 'monthly' ? 'monthly' : p.type === 'lump_sum' && !p.charges.length ? 'price' : 'extra';
@@ -339,7 +341,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
     kind.addEventListener('change', draw); month.addEventListener('change', draw); draw();
     modal({
       title: l ? 'Edit line' : 'Add an agreed line',
-      sub: seen ? 'The client can see this line, so its amount stays. Add an extra or a credit to change what’s owed.' : 'It starts as a draft. Publish it when it’s right.',
+      sub: seen ? 'The client has seen this line, so its amount stays. Correct it with another line: a credit if it was too high, an extra if it was too low.' : 'It starts as a draft. Publish it when it’s right.',
       body: [
         h('div', { class: 'row' }, [field('Kind', kind, 'A credit takes money off: a smaller scope, a refund or a goodwill amount.'), monthField]), field('Name on the statement', label),
         h('div', { class: 'row' }, [field('Amount', amount, 'In dollars.'), field('Agreed on', agreedOn, 'The day the client said yes.')]),

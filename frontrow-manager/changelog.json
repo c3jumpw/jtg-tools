@@ -1895,6 +1895,22 @@
         "Assistants can’t set a price, share a project, start one or turn statements on, and only a person can publish an item or an agreed line."
       ],
       "slides": ["client-statement"]
+    },
+    {
+      "id": "statement-shown-prices",
+      "date": "2026-12-25",
+      "version": "3.85",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "admin",
+      "announce": true,
+      "title": "A price the client has seen can’t be changed later",
+      "summary": "Taking a line back to drafts no longer lets its agreed price be changed. Correct a mistake with a credit or an extra line, which the client sees.",
+      "details": [
+        "The lock starts when a line is published, and holds whether it’s published, taken back or hidden.",
+        "Lines that were published can’t be deleted, and neither can their project. Take them back or hide them: the client stops seeing them and MKC Core keeps them, marked as taken back."
+      ],
+      "slides": ["client-statement"]
     }
   ]
 }
