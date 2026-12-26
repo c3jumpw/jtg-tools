@@ -207,6 +207,22 @@ test('a deal’s page shows the project it became, and which account it could st
   assert.deepEqual(await dealCompanies([]), []);
 });
 
+test('an assistant’s draft shows who proposed it; its note is for managers, and none of it reaches the client', async () => {
+  const b = world();
+  const id = await start('as_you_go');
+  b.db['core.agents'] = [{ id: 'eeeeeeee-0000-4000-8000-000000000001', code: 'dev', name: 'Ada' }];
+  await ok('am', { op: 'item', projectId: id, title: 'Booking page', doneOn: '2026-12-01' });
+  Object.assign(b.db['frontrow.statement_items'][0], { drafted_by: 'dev', team_note: 'Agreed at 450 on the deal', source_ref: 'sample@1' });
+  const item = async (who) => (await read(who)).body.projects[0].items[0];
+  assert.deepEqual([(await item('mgr')).draftedBy, (await item('mgr')).teamNote], ['Ada', 'Agreed at 450 on the deal']);
+  assert.deepEqual([(await item('am')).draftedBy, (await item('am')).teamNote], ['Ada', '']);
+  assert.equal((await item('mgr')).amount, null, 'a note is never a price');
+  await ok('mgr', { op: 'item-status', projectId: id, ids: [(await item('mgr')).id], status: 'published' });
+  const seen = JSON.stringify((await read('mgr', `&preview=${id}`)).body);
+  assert.match(seen, /Booking page/);
+  assert.doesNotMatch(seen, /450|Ada|sample@1|team_note|drafted/);
+});
+
 test('typed amounts and pasted lines', () => {
   assert.deepEqual(['1,250.50', '$40', 0.1, '', null].map((v) => readCents(v)), [125050, 4000, 10, null, null]);
   assert.equal(readCents('19.99', { negative: true }), -1999);

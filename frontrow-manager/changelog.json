@@ -1878,6 +1878,23 @@
         "It isn’t an invoice and takes no payments: a line can carry the number and link of the real one. Clients never see the deal, drafts or the team’s own estimates."
       ],
       "slides": ["client-statement", "client-statement-view"]
+    },
+    {
+      "id": "statement-drafts",
+      "date": "2026-12-25",
+      "version": "3.84",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Assistants can draft statement items",
+      "summary": "The digital team can add finished work and checks on a client’s tools to a project’s statement as drafts. You set any price and publish; until then the client sees nothing.",
+      "details": [
+        "A draft says which assistant added it, with a note for the team when an agreed price was found. The client never sees either.",
+        "The same work comes in only once, and a draft you delete doesn’t come back.",
+        "Assistants can’t set a price, share a project, start one or turn statements on, and only a person can publish an item or an agreed line."
+      ],
+      "slides": ["client-statement"]
     }
   ]
 }

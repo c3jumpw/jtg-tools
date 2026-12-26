@@ -26,6 +26,10 @@ import { DEAL_TYPES, BILLING, MONEY, typeOf, totalsOf, clientStatement, statemen
  * link the deal, and turn statements on for an account. The deal itself shows
  * only to people who can use Sales.
  *
+ * The digital team's assistants propose items too, as drafts only (sql/048,
+ * core.office_statement_draft). Their notes, such as an agreed price they
+ * found, show beside the draft; a person sets the price and publishes.
+ *
  * What a client has been shown stays true: a published amount that was agreed
  * doesn't change (a dated extra or credit is added), work shown as courtesy or
  * included is never charged for later, and billed or paid lines stay. The
@@ -185,7 +189,9 @@ export async function hasStatements(companyId, db = DB) {
 
 /* ---------- the Statement tab ---------- */
 
-const staffItem = (i) => ({
+const staffItem = (i, names = new Map(), money = false) => ({
+  // Who proposed a draft stays with the team; the note beside it can hold a price, so only managers get it (sql/048).
+  draftedBy: i.drafted_by ? names.get(i.drafted_by) || 'An assistant' : '', teamNote: money ? i.team_note || '' : '',
   ...shapeItem(i), status: i.status, amount: i.amount_cents == null ? null : Number(i.amount_cents), agreedOn: i.agreed_on || null, billedOn: i.billed_on || null, paidOn: i.paid_on || null,
   invoiceRef: i.invoice_ref || '', invoiceUrl: i.invoice_url || '', fromPortfolio: Boolean(i.portfolio_item_id), sort: i.sort
 });
@@ -231,6 +237,8 @@ export async function staffStatements(session, companyId, { db = DB, env = proce
     orgsByIds([company.organization_id], db),
     projects.length ? db.select('core', 'audit_log', `select=entity_id,at,detail&action=eq.statement.view&entity_id=in.(${projects.map((p) => p.id).join(',')})&order=at.desc&limit=500`) : []
   ]);
+  const codes = [...new Set(items.map((i) => i.drafted_by).filter(Boolean))];
+  const names = new Map(codes.length ? (await db.select('core', 'agents', `select=code,name&code=in.(${codes.join(',')})`) || []).map((a) => [a.code, a.name]) : []);
   const base = org ? portalBase(org, env) : null;
   const dealOf = new Map(deals.map((d) => [d.id, d]));
   const plan = (a, b) => String(a.month || a.due_on || '9999').localeCompare(String(b.month || b.due_on || '9999')) || a.sort - b.sort || String(a.created_at).localeCompare(String(b.created_at));
@@ -254,7 +262,7 @@ export async function staffStatements(session, companyId, { db = DB, env = proce
         counts: { draft: mine.filter((i) => i.status === 'draft').length, in_review: mine.filter((i) => i.status === 'in_review').length, published: mine.filter((i) => i.status === 'published').length, hidden: mine.filter((i) => i.status === 'hidden').length },
         // The type is settled once the client has seen lines under it.
         typeLocked: mine.some((i) => i.status === 'published') || lines.some((c) => c.status === 'published'),
-        items: mine.sort((a, b) => String(b.done_on).localeCompare(String(a.done_on)) || a.sort - b.sort || String(a.id).localeCompare(String(b.id))).map(staffItem), charges: lines.map(staffCharge)
+        items: mine.sort((a, b) => String(b.done_on).localeCompare(String(a.done_on)) || a.sort - b.sort || String(a.id).localeCompare(String(b.id))).map((i) => staffItem(i, names, may.money)), charges: lines.map(staffCharge)
       };
     }),
     deals, types: DEAL_TYPES, kinds: CHARGE_KINDS, billing: BILLING, may

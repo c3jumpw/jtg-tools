@@ -153,7 +153,8 @@ export async function tabStatement(body, seq, c, x, go = {}) {
         h('div', { class: 'stm-what' }, [
           may.money || (may.edit && i.status !== 'published') ? h('button', { class: 'stm-open', type: 'button', onclick: () => itemDialog(i) }, i.title) : h('strong', {}, i.title),
           i.detail ? h('p', {}, i.detail) : null,
-          h('span', { class: 'muted' }, [day(i.doneOn), i.section, i.status === 'in_review' ? 'waiting for approval' : null].filter(Boolean).join(' · '))
+          h('span', { class: 'muted' }, [day(i.doneOn), i.section, i.draftedBy ? `drafted by ${i.draftedBy}` : null, i.status === 'in_review' ? 'waiting for approval' : null].filter(Boolean).join(' · ')),
+          i.teamNote && may.money ? h('p', { class: 'stm-note' }, [h('strong', {}, 'Team note: '), i.teamNote]) : null
         ]),
         h('div', { class: 'stm-side' }, [i.amount != null ? h('b', {}, money(i.amount)) : null, badge(d.billing[i.billing], STATE_BADGE[i.billing]), i.billing === 'included' && i.amount != null ? h('span', { class: 'muted' }, 'Team only') : null, i.invoiceRef ? h('span', { class: 'muted' }, `Invoice ${i.invoiceRef}`) : null])
       ]))) : h('div', { class: 'empty' }, show[0] === 'review' ? 'Nothing waiting. Add finished items as the project moves along.' : 'Nothing published yet.'));
@@ -212,6 +213,7 @@ export async function tabStatement(body, seq, c, x, go = {}) {
       title: item ? 'Edit item' : 'Add a finished item',
       sub: item ? (seen ? 'The client can see this item, so changes show right away.' : 'A draft. The client can’t see it yet.') : 'It starts as a draft.',
       body: [
+        item && item.teamNote && may.money ? h('p', { class: 'note' }, [h('strong', {}, `Team note${item.draftedBy ? ` from ${item.draftedBy}` : ''}: `), item.teamNote]) : null,
         field('Item', title, 'What you’d call it on a receipt.'), field('What it covers', detail, null, '(optional)'),
         h('div', { class: 'row' }, [field('Section', section, null, '(optional)'), field('Finished on', done)]), h('datalist', { id: listId }, names.map((s) => h('option', { value: s }))),
         billing ? field('Money', billing) : null, box
