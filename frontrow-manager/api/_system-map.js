@@ -156,6 +156,7 @@ export const DATA = {
       ['core.calendar_routes', 'Which Google calendar new things in Core go to, by label, list, space, client or everything else.'],
       ['core.hub_places', 'The space names tools use when they record something (personal, mkc, mco, jtg, uny) and the list its tasks go to. The assistants record, change and read through core.hub_record, hub_update, hub_find and hub_brief (server key only).'],
       ['core.office_places', 'Where the office desk’s places are in the Work space.'],
+      ['core.agent_projects', 'Projects whose items one named assistant may keep up to date though the office didn’t file them: status and notes only (core.office_update).'],
       ['core.space_imports, core.space_import_items', 'ClickUp spaces brought into Work: where each import is up to and its counts, and for each item how it was when it came in, so edits made in MKC Core are kept. core.work_assigned is a view of each person’s assigned items.']
     ] },
     { title: 'Messages, Inbox and notifications', tables: [

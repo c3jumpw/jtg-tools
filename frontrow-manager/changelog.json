@@ -1898,7 +1898,7 @@
     },
     {
       "id": "statement-shown-prices",
-      "date": "2026-12-25",
+      "date": "2026-12-26",
       "version": "3.85",
       "app": "manager",
       "type": "fixed",
@@ -1911,6 +1911,30 @@
         "Lines that were published can’t be deleted, and neither can their project. Take them back or hide them: the client stops seeing them and MKC Core keeps them, marked as taken back."
       ],
       "slides": ["client-statement"]
+    },
+    {
+      "id": "lightbulb-assistant",
+      "date": "2026-12-26",
+      "version": "3.86",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Edie can keep the Lightbulb projects up to date",
+      "summary": "The new Lightbulb assistant can move an idea to its next status and add a note under it, in the five Lightbulb projects. She can’t change what you wrote, set dates, delete or archive.",
+      "details": ["Her notes show under the item as BULBS (AI assistant), and every change is in the audit log.", "No other assistant has this, and pausing her in the office stops it."]
+    },
+    {
+      "id": "assistants-own-items",
+      "date": "2026-12-26",
+      "version": "3.86",
+      "app": "manager",
+      "type": "security",
+      "audience": "super",
+      "announce": false,
+      "title": "Assistants are held to their own items",
+      "summary": "One of the ways assistants change items didn’t turn them away from items imported from ClickUp. Now it does. The log shows none of them had used it that way.",
+      "details": ["Duet and Pia act for you, so they still see and change what you can.", "Every other assistant changes only what it recorded, what it’s assigned and what the office filed."]
     }
   ]
 }
