@@ -1,7 +1,7 @@
 import { select, insert, patch, rpc, json, clean, UUID_RE } from './core.js';
 import { can } from './access.js';
 import { canOpenWork, canSeeSpace, loadWorkAccess, createItem } from './work.js';
-import { notify } from './push.js';
+import { notify, superAdminIds } from './push.js';
 
 /* MKC Core — Team Chat (sql/051; MK, Dec 27, 2026): rooms and direct messages
  * for the team and the digital team, in a panel over any page (js/chat.js).
@@ -156,7 +156,10 @@ export async function act(session, b, db = DB) {
 
 export async function adminView(session, db = DB) {
   needAdmin(session);
-  return ask(db, 'chat_admin', {});
+  const d = await ask(db, 'chat_admin', {});
+  // The owners named in the server's settings have a role without a row for it.
+  const owners = await superAdminIds(db);
+  return { ...d, people: d.people.map((p) => ({ ...p, only: p.only && !owners.includes(p.id) })) };
 }
 
 /** The Chat switch for a person or an assistant. The caller has checked who asks. */

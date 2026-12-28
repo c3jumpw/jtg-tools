@@ -119,12 +119,12 @@ begin
   -- keys, cards, ID numbers and codes are refused everywhere; clients only where other bots read
   foreach k in array array['use mkc_0123456789abcdef0123456789abcdef0123456789abcdef', 'sk-' || 'x-' || repeat('aB3', 12), 'ghp' || '_' || repeat('aB3', 12),
     'Authorization: Bearer abcdefghij1234567890', 'aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3f', 'the password is hunter22', 'https://example.com/x?token=abcdef123456',
-    'card 4242 4242 4242 4242 exp', '4242424242424242', 'his SSN 123-45-6789', 'your code is 482913', '482 913 is your sign-in code', 'passport 5312 88421'] loop
+    're_' || repeat('aB3', 8), 'mkpb_' || repeat('a1', 12), 'card 4242 4242 4242 4242 exp', '4242424242424242', 'his SSN 123-45-6789', 'your code is 482913', '482 913 is your sign-in code', 'passport 5312 88421'] loop
     if core.chat_problem(k, false) is null then raise exception 'let through: %', k; end if;
   end loop;
   foreach k in array array['Call me at 404-555-0188 or (404) 555-0188', 'Order 1234567890123456 shipped', 'See https://github.com/example/repo/commit/57f0c621e125cb1ef51022a8c9b92009bd07004c',
     'https://docs.google.com/document/d/1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sTuVwXyZ12345678/edit', 'item 0b8f5c3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', 'commit 57f0c621e125cb1ef51022a8c9b92009bd07004c',
-    'It''s 10:30, 12/27/2026, version 3.87, $1,250,000', 'Please review the key points by Friday', 'the code review for 3 files', 'Brightside called'] loop
+    'It''s 10:30, 12/27/2026, version 3.87, $1,250,000', 'Please review the key points by Friday', 'the code review for 3 files', 'the re_engagement_campaign_list and key_performance_indicators_2026', 'Brightside called'] loop
     if core.chat_problem(k, false) is not null then raise exception 'refused: % (%)', k, core.chat_problem(k, false); end if;
   end loop;
   perform pg_temp.no(format('select core.chat_send(%L, %L, ''use card 4242 4242 4242 4242'')', mk, team), '%card number%');

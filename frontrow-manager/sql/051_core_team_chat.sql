@@ -170,7 +170,8 @@ language plpgsql stable security definer set search_path = '' as $$
 declare t text := coalesce(p_text, ''); plain text; m text[]; n record; w text[]; short text;
 begin
   if t = '' then return null; end if;
-  if t ~ '-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE)' or t ~ '\m(mkc_|sk-|sk_|rk_|pk_live|whsec_|re_|shp[a-z]{2}_|xai-|crsr_|key_)[A-Za-z0-9_-]{16,}'
+  if t ~ '-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE)' or t ~ '\m(sk-|sk_|rk_|pk_live|whsec_|shp[a-z]{2}_|xai-|crsr_)[A-Za-z0-9_-]{16,}' or t ~ '\mmkc_[0-9a-f]{16,}' or t ~ '\mmkpb_[A-Za-z0-9_-]{12,}'
+     or t ~ '\m(re_|key_)(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Z])[A-Za-z0-9_-]{16,}'
      or t ~ '\m(gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sbp_|sb_secret_|ya29\.|AIza|AKIA|ASIA)[A-Za-z0-9_./-]{12,}'
      or t ~ '\meyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' or t ~* '\mbearer\s+[A-Za-z0-9._~+/-]{16,}'
      or t ~* 'hooks\.slack\.com/services/|discord(app)?\.com/api/webhooks/|hooks\.zapier\.com/hooks/'
