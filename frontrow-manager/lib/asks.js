@@ -4,6 +4,7 @@ import { loadItem, canSeeSpace } from './work.js';
 import { filesFor } from './work-files.js';
 import { notify } from './push.js';
 import { brands } from './brand-mail.js';
+import { gateAsks } from './office-gate.js';
 
 /* Questions that need someone's input (sql/037_core_asks.sql).
  *
@@ -13,7 +14,8 @@ import { brands } from './brand-mail.js';
  * waiting-on-mk with no question written down counts as one too; its id is
  * the item's.
  *
- *   openAsks    what waits on this person (questions, and emails the assistants wrote), what they passed on, and what was
+ *   openAsks    what waits on this person (questions, emails the assistants wrote and, for MK, go-live asks from the
+ *               office's gate, lib/office-gate.js), what they passed on, and what was
  *               answered in the last two days (an answer can be taken back
  *               until it has been acted on)
  *   answer, reopen, ask
@@ -116,8 +118,10 @@ async function draftEmails(sa, session, db) {
 }
 
 /** What waits on this person; what they (or, for a super admin, the team) asked of others; and what was just answered. */
-export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
+export async function openAsks(session, { db = DB, now = Date.now(), gates = gateAsks } = {}) {
   const sa = session.role === 'super_admin';
+  // Another database, so it's read beside the rest and never holds it up for long.
+  const gate = gates(session).catch(() => ({ asks: [], down: true }));
   const me = session.personId || '00000000-0000-0000-0000-000000000000';
   const open = (await db.select('core', 'work_comments', `select=${COLS}&state=eq.open&kind=in.(question,approval)&order=created_at.asc&limit=500`) || []);
   const forMe = (c) => (c.ask_person_id ? c.ask_person_id === me : !c.ask_name && sa);
@@ -146,11 +150,12 @@ export async function openAsks(session, { db = DB, now = Date.now() } = {}) {
       waits_on: { name: 'MK' }, link: null, notes: notes.filter((n) => n.item_id === i.id).slice(0, 6).map((n) => ({ body: n.body, created_at: n.created_at }))
     };
   });
-  const emails = await draftEmails(sa, session, db);
+  const [emails, office] = await Promise.all([draftEmails(sa, session, db), gate]);
   // Replies from outside first, then what has a date, soonest first, then the oldest.
   const when = (a) => (a.link && a.link.replied_at ? 0 : a.deadline ? Date.parse(a.deadline) : 8e15 + Date.parse(a.asked_at));
   return {
-    asks: [...mine.filter(live).map(card), ...older, ...emails].sort((a, b) => when(a) - when(b)),
+    office_down: office.down,
+    asks: [...mine.filter(live).map(card), ...older, ...emails, ...office.asks].sort((a, b) => when(a) - when(b)),
     later: later.filter(live).map(card).sort((a, b) => Date.parse(a.until) - Date.parse(b.until)),
     others: others.filter(live).map(card).sort((a, b) => when(a) - when(b)),
     recent: done.filter(live).slice(0, 12).map((c) => ({ ...card(c), state: c.state, answer: c.answer, answered_by: c.answered_by, answered_at: c.answered_at, taken: c.taken_item_id || null, can_change: !c.acted_at }))

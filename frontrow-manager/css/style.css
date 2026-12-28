@@ -1739,6 +1739,13 @@ html[data-text="largest"] :is(.main, .modal, .msheet, .sidebar nav, .login-card)
 .ask-mail input, .ask-mail textarea { width: 100%; margin-bottom: 8px; background: var(--surface); }
 .ask-mail-trouble { color: var(--danger); font-weight: 600; font-size: 14px; margin: 12px 0 0; }
 .ask-mail-trouble[hidden] { display: none; }
+.ask-gate-detail { margin: 12px 0 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+p.ask-gate-detail, .ask-gate-detail p { white-space: pre-wrap; }
+.ask-gate-detail summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.ask-gate-detail p { margin: 0; }
+.ask-gate-hard { display: inline-block; margin: 10px 0 0; padding: 1px 8px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); font-size: 13px; font-weight: 700; }
+.ask-yesno + .ask-hint { margin-top: 10px; }
+.ask-office { grid-column: 1 / -1; }
 .msg-consent { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); font-size: 14px; }
 .msg-consent[hidden] { display: none; }
 .msg-consent p { margin: 0 0 8px; }
