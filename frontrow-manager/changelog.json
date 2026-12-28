@@ -2035,6 +2035,23 @@
       "title": "A go-live request shows what will change",
       "summary": "What a request will change is now open on the card in Needs Input, above Yes and No, instead of behind a line to tap. A note on a request stands out at the top.",
       "slides": ["office-yes"]
+    },
+    {
+      "id": "duet-wakes-pam",
+      "date": "2026-12-28",
+      "version": "3.95",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Duet can wake Pam without you in between",
+      "summary": "When Duet tags Pam in Team Chat, Pam can start right away, as often as Duet needs, up to 8 times a day. Before, the third time in a row waited until a person wrote. It starts working once Pam’s wake-up is set up and switched on.",
+      "details": [
+        "Only for Duet and Pam. Between other assistants, the third wake-up in a row still waits for a person.",
+        "Still at most one every 10 minutes, and 20 a day for all bots together.",
+        "A wake-up says only that something is waiting. It’s never a yes."
+      ],
+      "slides": ["team-chat"]
     }
   ]
 }
