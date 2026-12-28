@@ -150,8 +150,13 @@ export async function editDashboard(x, d, how = {}) {
       h('label', { class: 'check-row' }, [shown, ' Show the dashboard on this project'])
     ],
     onSubmit: async () => {
-      if (how.before) project.id = await how.before();
-      await post({ on: shown.checked, big: big.checked, title: name.value.trim(), milestones: steps.value(), goal: goal.value.trim(), ends_on: ends.value || null, metrics: rows.map((m) => ({ ...m, target: m.target === '' ? null : m.target })) });
+      const made = steps.value();
+      if (how.before) {
+        // Its list is only made once the rest is filled in, so a half-filled form leaves nothing behind.
+        if (!goal.value.trim() || !ends.value || made.length < 3 || made.some((m) => !m.title.trim() || !m.due_on)) throw new Error('A big project needs a goal, an end date and 3 to 5 milestones, each with a name and a day.');
+        project.id = await how.before();
+      }
+      await post({ on: shown.checked, big: big.checked, title: name.value.trim(), milestones: made, goal: goal.value.trim(), ends_on: ends.value || null, metrics: rows.map((m) => ({ ...m, target: m.target === '' ? null : m.target })) });
       if (how.after) await how.after().catch(() => {});
       x.toast(shown.checked ? (big.checked ? 'Saved. It’s on Big Projects.' : 'Dashboard saved.') : 'Dashboard turned off. Its goal and numbers are kept.');
       x.renderApp();
