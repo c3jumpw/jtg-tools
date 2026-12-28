@@ -41,7 +41,7 @@ const place = () => (Date.now() - touched > UNTOUCHED ? 'core' : 'chat');
 
 const ORDER = ['chat', 'core', 'bot', 'out'];
 const hereNow = (id) => (C.here && C.here.get(id)) || { in: 'out' };
-/** What the colour means, in words: for the list, and for anyone who can't tell the colours apart. */
+/** What the mark means, in words: for the list, and for anyone who can't tell the colours apart. */
 function hereWords(m) {
   const s = hereNow(m.id);
   if (m.on === false) return m.bot ? 'Switched off' : 'Chat is off for them';
