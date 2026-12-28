@@ -356,12 +356,13 @@ const SHOTS = {
 
 const X = async (page, sel) => { await page.waitForSelector(sel); };
 const openTeam = async (page) => { await page.locator('.chat-btn:visible, .chat-top:visible').first().click(); await X(page, '.chat-row'); };
-const ALL = ['boss', 'manager', 'am'];
+const ALL = ['boss', 'manager', 'am', 'juno']; PEOPLE.juno = { id: '61000000-0000-4000-8000-0000000000a1' };
 const wake = async (p) => { await openTeam(p); await p.click('.chat-who'); await X(p, '.chat-access-list li'); await p.click('.chat-access .seg button:nth-child(3)'); await p.waitForSelector('text=Each bot'); };
 Object.assign(SHOTS, {
   'x-wake': { as: 'boss', hash: '#/dashboard', chat: ALL, then: wake },
   'x-wake-phone': { as: 'boss', hash: '#/dashboard', chat: ALL, viewport: { width: 390, height: 800 }, then: wake },
   'x-wake-form': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await wake(p); await p.locator('.chat-access button:has-text("Set Up")').first().click(); await X(p, '.modal input[type="password"]'); } },
+  'x-wake-access': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-who'); await X(p, '.chat-access-list li'); } },
   'x-wake-line': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-row:has-text("Digital")'); await X(p, '.chat-wake'); } }
 });
 const STEPS = ['team-chat-access', ...Object.keys(SHOTS).filter((k) => k.startsWith('x-'))].map((id) => ({ id }));
