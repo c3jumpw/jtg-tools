@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
 import { CO, UP, SALE, WK, NB, PEOPLE } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
+import { checkSwitches } from './switches.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
 
@@ -404,9 +405,12 @@ try {
     }
     await ctx.close();
   }
+  const wrong = await checkSwitches(browser, app);
+  failed += wrong.length;
+  console.log(wrong.length ? `✗ access switches:\n  - ${wrong.join('\n  - ')}` : '✓ access switches: each choice opens on its own page, with its own menu');
 } finally {
   await browser.close();
   await app.close();
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+if (failed) { console.error(`${failed} picture(s) or check(s) failed.`); process.exit(1); }
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
