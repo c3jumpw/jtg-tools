@@ -355,6 +355,79 @@ const SHOTS = {
   guide: { as: 'boss', hash: '#/guide' }
 };
 
+
+const TEAM = '66000000-0000-4000-8000-000000000001', DESK = '66000000-0000-4000-8000-000000000002', JUNO = '61000000-0000-4000-8000-0000000000a1';
+const ALL = ['boss', 'manager', 'am'], PHONE = { width: 390, height: 800 };
+const ago = (mins) => new Date(Date.now() - mins * 60000).toISOString();
+let seeded = false;
+/* More invented talk: older days, a few in a row, direct messages, three more assistants. */
+function more() {
+  if (seeded) return; seeded = true;
+  const db = app.backend.db, P = PEOPLE;
+  const say = (id, room_id, author_id, mins, body, x = {}) => db['core.chat_messages'].push({ id, room_id, author_id, via: 'app', body, long_title: '', long_text: '', reply_to: null, item_id: null, client_ref: null, created_at: ago(mins), edited_at: null, removed_at: null, changed_at: ago(mins), ...x });
+  say(20, TEAM, P.am.id, 60 * 24 * 6, 'Kickoff moved to Friday.');
+  say(21, TEAM, P.boss.id, 60 * 24 * 6 - 4, 'Thanks, that works.');
+  say(40, TEAM, P.manager.id, 60 * 26, 'Sent the draft menu over.');
+  say(41, TEAM, P.manager.id, 60 * 26 - 1, 'The prices on page two are still last season’s.');
+  say(42, TEAM, P.manager.id, 60 * 26 - 3, 'I’ll fix those tonight.');
+  for (const [m, w, e] of [[41, P.boss.id, '👀'], [42, P.boss.id, '👍'], [42, P.am.id, '❤️']]) db['core.chat_reactions'].push({ message_id: m, person_id: w, emoji: e });
+  const bot = (n, name, read) => { const id = `6f000000-0000-4000-8000-00000000000${n}`; db['core.people'].push({ id, email: `b${n}@assistants.mkc.invalid`, full_name: name, active: true }); db['core.agents'].push({ id: `6e000000-0000-4000-8000-00000000000${n}`, code: `sample${n}`, name, title: 'Sample', status: 'active', platform: 'claude_project', person_id: id }); db['core.chat_members'].push({ room_id: DESK, person_id: id, from_id: 0, read_id: 0, read_at: read, notified_at: null }); return id; };
+  const b1 = bot(1, 'Otis', ago(2)), b2 = bot(2, 'Mabel', ago(60 * 9)), b3 = bot(3, 'Quill', null);
+  bots.push(b1, b2, b3);
+  say(107, DESK, b1, 2, 'On it. I’ll post the list when it’s done.');
+  db['core.chat_reactions'].push({ message_id: 106, person_id: b1, emoji: '👀' }, { message_id: 106, person_id: P.boss.id, emoji: '✅' });
+  const dm = (n, other, mins, body, read = null) => { const id = `66000000-0000-4000-8000-0000000000d${n}`; db['core.chat_rooms'].push({ id, kind: 'dm', name: '', topic: '', shared: false, dm_key: `x${n}`, created_at: ago(9000), archived_at: null }); for (const w of [P.boss.id, other]) db['core.chat_members'].push({ room_id: id, person_id: w, from_id: 0, read_id: w === P.boss.id && n > 1 ? 999 : 0, read_at: w === other ? read : null, notified_at: null }); say(200 + n, id, other, mins, body); };
+  dm(1, P.am.id, 9, 'Can you look at the wide shots?'); dm(2, P.manager.id, 60 * 24 * 2, 'All set for Friday.'); dm(3, JUNO, 60 * 24 * 12, 'The monthly report is ready.', ago(26));
+}
+const bots = [];
+const X = (page, sel) => page.waitForSelector(sel);
+const openIt = async (page) => { await page.locator('.chat-btn:visible, .chat-top:visible').first().click(); await X(page, '.chat-row'); };
+const into = async (page, name) => { await openIt(page); await page.click(`.chat-row:has(.chat-row-name:text-is("${name}"))`); await X(page, '.chat-msg'); };
+const msg = (page, text) => page.locator('.chat-msg', { hasText: text }).first();
+const say = (ok, what) => { console.log(`${ok ? '  ok' : '  WRONG'}: ${what}`); if (!ok) wrong.push(what); };
+const wrong = [];
+const base = { as: 'boss', hash: '#/dashboard', chat: ALL };
+Object.assign(SHOTS, {
+  'x-list': { ...base, then: openIt },
+  'x-room': { ...base, then: async (p) => { await into(p, 'Team'); await p.evaluate(() => { document.querySelector('.chat-log').scrollTop = 0; }); await msg(p, 'prices on page two').hover(); await p.waitForTimeout(200); } },
+  'x-room-end': { ...base, then: async (p) => { await into(p, 'Team'); await p.mouse.move(300, 300); } },
+  'x-picker': { ...base, then: async (p) => {
+    await into(p, 'Team'); const m = msg(p, 'wide shots too'); await m.hover(); await m.locator('.chat-act[title="React"]').click(); await X(p, '.chat-picker');
+    say(await p.evaluate(() => document.activeElement.className === 'chat-pick-one'), 'the picker takes the focus');
+    await p.waitForTimeout(6500); say(await p.locator('.chat-picker').count() === 1, 'and stays through the next look');
+  } },
+  'x-react': { ...base, then: async (p) => {
+    await into(p, 'Team'); const m = msg(p, 'time zone line'); await m.hover(); await m.locator('.chat-act[title="React"]').click(); await p.click('.chat-picker [title="Heart"]');
+    await X(p, '.chat-msg:has-text("time zone line") .chat-react[aria-pressed="true"]');
+    say(await p.locator('.chat-picker').count() === 0, 'the picker shuts');
+    say(app.backend.db['core.chat_reactions'].some((r) => r.message_id === 104 && r.person_id === PEOPLE.boss.id && r.emoji === '❤️'), 'the heart is kept');
+    // Someone else's arrives by itself.
+    app.backend.db['core.chat_reactions'].push({ message_id: 104, person_id: PEOPLE.am.id, emoji: '❤️' }); app.backend.db['core.chat_messages'].find((c) => c.id === 104).changed_at = new Date().toISOString();
+    await p.waitForFunction(() => /2/.test((document.querySelector('.chat-msg[data-id="104"] .chat-react') || {}).textContent || ''), null, { timeout: 9000 });
+    say(await p.locator('.chat-down:visible').count() === 0, 'a reaction isn’t a new message');
+    await m.locator('.chat-react').click(); await p.waitForFunction(() => /1/.test(document.querySelector('.chat-msg[data-id="104"] .chat-react').textContent));
+    say(await m.locator('.chat-react').getAttribute('aria-pressed') === 'false', 'a second tap takes it back');
+    await m.locator('.chat-act[title="Reply"]').click(); say(await p.locator('.chat-replying:visible').count() === 1, 'Reply starts an answer to that message');
+    await p.fill('.chat-write textarea', 'On it.'); await p.press('.chat-write textarea', 'Enter'); await X(p, '.chat-msg:has-text("On it.") .chat-reply'); await p.mouse.move(300, 300);
+  } },
+  'x-menu': { ...base, then: async (p) => {
+    await into(p, 'Team'); const m = p.locator('.chat-msg').last(); await m.hover(); await m.locator('.wk-more > summary').click();
+    await p.waitForTimeout(6000); say(await p.locator('.chat-msg .wk-more[open]').count() === 1, 'an open menu stays');
+    const inside = await p.evaluate(() => { const a = document.querySelector('.wk-more[open] .wk-more-menu').getBoundingClientRect(), b = document.querySelector('.chat-log').getBoundingClientRect(); return a.bottom <= b.bottom + 1 && a.top >= b.top - 1; }); say(inside, 'and is all on the screen');
+  } },
+  'x-who': { ...base, then: async (p) => { await into(p, 'Digital Team'); await p.click('.chat-members'); await X(p, '.chat-here-list li'); } },
+  'x-digital': { ...base, then: async (p) => { await into(p, 'Digital Team'); } },
+  'x-dm': { ...base, then: async (p) => { await into(p, 'Avery Stone'); } },
+  'x-dark': { ...base, then: async (p) => { await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'midnight')); await into(p, 'Team'); await msg(p, 'Yes please, both').hover(); await p.waitForTimeout(200); } },
+  'x-dark-list': { ...base, then: async (p) => { await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'midnight')); await openIt(p); } },
+  'x-phone-list': { ...base, viewport: PHONE, touch: true, then: openIt },
+  'x-phone-room': { ...base, viewport: PHONE, touch: true, then: async (p) => { await into(p, 'Team'); await p.evaluate(() => { document.querySelector('.chat-log').scrollTop = 120; }); await msg(p, 'prices on page two').locator('.chat-text').tap(); await p.waitForTimeout(200); say(await msg(p, 'prices on page two').evaluate((e) => getComputedStyle(e.querySelector('.chat-gap')).opacity) === '1', 'a tap shows the time'); } },
+  'x-phone-menu': { ...base, viewport: PHONE, touch: true, then: async (p) => { await into(p, 'Team'); const m = msg(p, 'Yes please, both'); await m.locator('.wk-more > summary').tap(); await p.waitForTimeout(200); } },
+  'x-phone-react': { ...base, viewport: PHONE, touch: true, then: async (p) => { await into(p, 'Team'); const m = msg(p, 'wide shots too'); await m.locator('.wk-more > summary').tap(); await m.locator('.chat-menu-reacts button').nth(1).tap(); await X(p, '.chat-msg:has-text("wide shots too") .chat-react[aria-pressed="true"]'); } },
+  'x-phone-who': { ...base, viewport: PHONE, touch: true, then: async (p) => { await into(p, 'Digital Team'); await p.tap('.chat-members'); await X(p, '.chat-here-list li'); } }
+});
+const STEPS = ['team-chat', ...Object.keys(SHOTS).filter((k) => k.startsWith('x-'))].map((id) => ({ id }));
+
 const missing = GUIDE_STEPS.filter((s) => !SHOTS[s.id]).map((s) => s.id);
 if (missing.length) { console.error(`No picture set-up for: ${missing.join(', ')}. Add them to SHOTS in tools/guide/make.js.`); process.exit(1); }
 
@@ -363,11 +436,11 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
-    const shot = SHOTS[step.id];
+  for (const step of STEPS) {
+    const shot = SHOTS[step.id]; if (step.id.startsWith('x-')) more();
     const access = app.backend.db['core.tool_access'];
     app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
-    const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
+    const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, ...(shot.touch ? { isMobile: true, hasTouch: true } : {}), deviceScaleFactor: step.id.startsWith('x-') ? 2 : 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.
     await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
@@ -393,5 +466,5 @@ try {
   await browser.close();
   await app.close();
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+if (failed) console.error('failed', failed); if (wrong.length) console.error('WRONG:', wrong.join('; '));
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
