@@ -19,7 +19,7 @@ const myCalendars = readFileSync(`${ROOT}js/my-calendars.js`, 'utf8');
 const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
 const notebook = readFileSync(`${ROOT}js/notebook.js`, 'utf8');
 const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
-const work = readFileSync(`${ROOT}js/work.js`, 'utf8') + readFileSync(`${ROOT}js/work-dashboard.js`, 'utf8');
+const work = readFileSync(`${ROOT}js/work.js`, 'utf8') + ['work-dashboard', 'work-big', 'work-timeline'].map((f) => readFileSync(`${ROOT}js/${f}.js`, 'utf8')).join('');
 const statements = readFileSync(`${ROOT}js/statements.js`, 'utf8');
 const chat = readFileSync(`${ROOT}js/chat.js`, 'utf8');
 const problems = [];
@@ -72,7 +72,7 @@ const need = [
   ...['trash', 'leads-spam'].filter((n) => trash.includes(`'data-tour': '${n}'`)),
   ...['sales-spam', 'sales-delete'].filter((n) => sales.includes(`tour: '${n}'`)),
   ...(work.includes("tour: 'work-delete'") ? ['work-delete'] : []),
-  ...['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit'].filter((n) => work.includes(`'${n}'`)),
+  ...['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit', 'work-milestones', 'work-timeline', 'work-progress', 'work-big', 'work-big-nav', 'work-big-add', 'work-big-suggested'].filter((n) => work.includes(`'${n}'`)),
   ...['core-leave-crm', 'portal-activate', 'portal-unlinked'].filter((n) => app.includes(`'data-tour': '${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
   ...(statements.includes("'data-tour': 'client-statement'") ? ['client-statement'] : []),

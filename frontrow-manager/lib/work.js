@@ -344,7 +344,11 @@ export async function projectItems(session, projectId, db = REAL) {
   const shown = [...open, ...done].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
   const who = await assigneesOf(shown.map((i) => i.id), db);
   const desk = canUseWork(session) ? (await officeDeskProjects(db)).get(project.id) : null;
-  return { project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
+  // How far along it is, for lists that have an end: not ideas, requests or an office desk.
+  const hasEnd = !desk && !['ideas', 'requests'].includes(project.kind);
+  const finished = hasEnd ? (await selectAll(db, 'core', 'work_items', `select=id&project_id=eq.${project.id}&archived=eq.false&closed=eq.true&parent_id=is.null&order=id.asc`, { max: 20000 })).length : 0;
+  const progress = hasEnd ? { finished, total: finished + open.filter((i) => !i.parent_id).length } : null;
+  return { progress, project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
 }
 
 const COMMENT_COLS = 'id,author_person_id,author_name,body,is_log,created_at';

@@ -2035,6 +2035,26 @@
       "title": "A go-live request shows what will change",
       "summary": "What a request will change is now open on the card in Needs Input, above Yes and No, instead of behind a line to tap. A note on a request stands out at the top.",
       "slides": ["office-yes"]
+    },
+    {
+      "id": "big-projects",
+      "date": "2026-12-29",
+      "version": "3.96",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Big Projects: the few that matter most, on one timeline",
+      "summary": "Work has a Big Projects page: up to five projects, each with a goal, an end date and three to five milestones, on one timeline that shows what’s done, on pace or late today.",
+      "details": [
+        "A big project is a list you already have, with one switch in its dashboard settings. Nothing is moved, renamed or copied.",
+        "A milestone can count a list, or everything with one label in the same space. When that work is finished, the milestone is too. Others are ticked by hand.",
+        "A new big project can start from another one’s milestones.",
+        "Core and the assistants suggest what looks like a big project, by one short test, and never the same one twice. A person says yes or no.",
+        "Every list of tasks now shows how much of it is finished.",
+        "Each project shows only to those who can already open its list."
+      ],
+      "slides": ["work-big", "work-dashboard"]
     }
   ]
 }

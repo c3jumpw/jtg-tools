@@ -3,6 +3,8 @@
  * what waits on MK, what is blocked and what was finished lately. work.js
  * shows it as one more view of a project, beside List, Board and Calendar. */
 
+import { timeline, milestoneList, milestoneEditor } from './work-timeline.js';
+
 const HEX = /^#[0-9a-f]{6}$/i;
 const colorOf = (c) => (HEX.test(c || '') ? c : '#87909e');
 const MAX = 6;
@@ -73,7 +75,10 @@ export async function drawDashboard(box, x, { pid, openId, stale, href, onEdit }
   const due = (i) => (i.due_at ? h('span', { class: `wk-due${new Date(i.due_at) < new Date() ? ' wk-late' : ''}` }, `Due ${x.fmtDate(i.due_at, i.due_has_time)}`) : null);
   const who = d.mine ? 'you' : 'MK';
   fill(box, h('div', { class: 'wd', 'data-tour': 'work-dashboard' }, [
-    top, tiles,
+    top,
+    d.timeline ? timeline(x, [{ id: pid, name: d.project.name, ...d.timeline }], d.timeline.today) : null,
+    d.timeline ? h('section', { class: 'card', 'aria-label': 'Milestones' }, [h('h2', {}, 'Milestones'), milestoneList(x, d.timeline.milestones, d.timeline.today)]) : null,
+    tiles,
     h('div', { class: 'wd-cols' }, [
       list(`Waits on ${who}`, d.waits, `Nothing waits on ${who}.`, (i) => [i.why ? h('p', {}, [i.why, i.questions > 1 ? ` (and ${plural(i.questions - 1, 'more question')})` : ''].join('')) : null, h('p', { class: 'muted' }, [i.status, due(i) ? ' · ' : null, due(i)])]),
       list('Blocked', d.blocked, 'Nothing is blocked.', (i) => [i.why ? h('p', {}, i.why) : null, h('p', { class: 'muted' }, [i.status, due(i) ? ' · ' : null, due(i)])]),
@@ -82,13 +87,19 @@ export async function drawDashboard(box, x, { pid, openId, stale, href, onEdit }
   ]));
 }
 
-/** The dashboard's settings: the goal, the end date, up to six numbers, and whether it shows.
- *  d is what drawDashboard read, or null when it is being turned on for the first time. */
-export async function editDashboard(x, project, d) {
+/** The dashboard's settings: the goal, the end date, up to five milestones, up to six numbers, and whether
+ *  it shows, here and on Big Projects. d is what drawDashboard read. how: { big: start with Big Projects on,
+ *  copy: { ends_on, milestones } to start from, before(): the list's id when it is made on saving, after() }. */
+export async function editDashboard(x, d, how = {}) {
+  const project = d.project;
   const { h, fill, field, modal } = x;
   const post = (body) => x.api('/api/work', { method: 'POST', body: { op: 'dashboard', project: project.id, ...body } });
+  const plan = !d.settings.milestones.length && how.copy ? how.copy : d.settings;
   const goal = h('textarea', { rows: 3, maxlength: 500 }, d.settings.goal);
-  const ends = h('input', { type: 'date', value: d.settings.ends_on || '' });
+  const ends = h('input', { type: 'date', value: d.settings.ends_on || plan.ends_on || '' });
+  const steps = milestoneEditor(x, { milestones: plan.milestones, lists: d.lists || [], own: project.id, today: localDay() });
+  const big = h('input', { type: 'checkbox', checked: Boolean(how.big || d.settings.big) });
+  const name = h('input', { type: 'text', maxlength: 60, value: d.settings.title || '', placeholder: project.name });
   const shown = h('input', { type: 'checkbox', checked: true });
   let rows = d.settings.metrics.map((m) => ({ ...m }));
   const box = h('div', { class: 'wd-edit' });
@@ -128,16 +139,21 @@ export async function editDashboard(x, project, d) {
   }
   draw();
   modal({
-    title: `Dashboard: ${project.name}`,
+    title: `${how.big ? 'Big project' : 'Dashboard'}: ${project.name}`,
     sub: 'Everyone who can open this project sees it. Progress, what waits, what’s blocked and what was finished come from the items by themselves.',
     body: [
       field('Goal', goal, null, '(optional)'), field('End date', ends, null, '(optional)'),
-      h('div', { class: 'field' }, [h('div', { class: 'wd-h' }, 'Numbers'), h('p', { class: 'hint' }, `Up to ${MAX}. Core counts each one, or you type it with the day it was true.`), box]),
+      h('div', { class: 'field', 'data-tour': 'work-milestones' }, [h('div', { class: 'wd-h' }, 'Milestones'), h('p', { class: 'hint' }, 'Up to 5, each with a day. One that counts work finishes by itself when that work does.'), steps.el]),
+      h('label', { class: 'check-row' }, [big, ' Show on Big Projects (needs a goal, an end date and 3 to 5 milestones)']),
+      field('Name on Big Projects', name, null, '(optional)'),
+      !d.sources.length ? null : h('div', { class: 'field' }, [h('div', { class: 'wd-h' }, 'Numbers'), h('p', { class: 'hint' }, `Up to ${MAX}. Core counts each one, or you type it with the day it was true.`), box]),
       h('label', { class: 'check-row' }, [shown, ' Show the dashboard on this project'])
     ],
     onSubmit: async () => {
-      await post({ on: shown.checked, goal: goal.value.trim(), ends_on: ends.value || null, metrics: rows.map((m) => ({ ...m, target: m.target === '' ? null : m.target })) });
-      x.toast(shown.checked ? 'Dashboard saved.' : 'Dashboard turned off. Its goal and numbers are kept.');
+      if (how.before) project.id = await how.before();
+      await post({ on: shown.checked, big: big.checked, title: name.value.trim(), milestones: steps.value(), goal: goal.value.trim(), ends_on: ends.value || null, metrics: rows.map((m) => ({ ...m, target: m.target === '' ? null : m.target })) });
+      if (how.after) await how.after().catch(() => {});
+      x.toast(shown.checked ? (big.checked ? 'Saved. It’s on Big Projects.' : 'Dashboard saved.') : 'Dashboard turned off. Its goal and numbers are kept.');
       x.renderApp();
     }
   });
@@ -148,6 +164,6 @@ export async function startDashboard(x, project) {
   try {
     await x.api('/api/work', { method: 'POST', body: { op: 'dashboard', project: project.id, on: true } });
     x.renderApp();
-    await editDashboard(x, project, await x.api(`/api/work?view=dashboard&id=${encodeURIComponent(project.id)}`));
+    await editDashboard(x, await x.api(`/api/work?view=dashboard&id=${encodeURIComponent(project.id)}`));
   } catch (e) { x.fail(e); }
 }

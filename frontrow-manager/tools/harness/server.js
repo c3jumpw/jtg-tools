@@ -55,6 +55,8 @@ export async function start({ port = 0 } = {}) {
   // Answers (sql/037), as the database gives them.
   const STATE = { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' };
   const rpc = {
+    // sql/060: what counts as a big project.
+    'core.big_test': () => ({ weeks: 3, tasks: 5, quiet_days: 21, words: ['It has gone on for 3 weeks or more, and something moved in the last 3 weeks.', '5 or more open tasks belong to it.', 'It serves a goal you can say in one sentence.', 'If someone, or other work, waits for it, it comes first.'] }),
     // Team Chat (sql/051), kept in memory.
     ...fakeChat(),
     'core.hub_mk': () => PEOPLE.boss.id,

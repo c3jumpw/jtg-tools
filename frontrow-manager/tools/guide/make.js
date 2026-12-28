@@ -113,6 +113,7 @@ const SHOTS = {
     }
   },
   'work-dashboard': { as: 'boss', hash: `#/work/p/${WK.dash}`, then: async (page) => { await page.waitForSelector('.wd-tiles'); await page.waitForTimeout(200); } },
+  'work-big': { as: 'boss', hash: '#/work/big', then: async (page) => { await page.waitForSelector('.wb-hints'); await page.waitForTimeout(200); } },
   notebook: {
     as: 'manager', hash: `#/pipeline/${SALE.deal}`,
     then: async (page) => { await page.click('[data-tour="notebook-tab"]'); await page.waitForSelector('.nb-card'); await page.waitForTimeout(250); }
