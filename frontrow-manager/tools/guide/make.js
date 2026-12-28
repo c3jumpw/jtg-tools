@@ -1,401 +1,79 @@
-/* Retakes the tour and Guide pictures (frontrow-manager/guide/<step id>.jpg)
- * from the real Manager running on invented sample data (../harness).
- *
- *   cd frontrow-manager/tools && npm install && npx playwright install chromium
- *   node guide/make.js
- *
- * CI (.github/workflows/frontrow-tour.yml) runs this on every change to
- * Frontrow and commits the new pictures, so the guide never goes stale. */
-import { mkdir } from 'node:fs/promises';
+/* Throwaway branch: pictures and checks of the menu folds. Never merge. */
+import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { start } from '../harness/server.js';
-import { CO, UP, SALE, WK, NB, PEOPLE } from '../harness/fixtures.js';
-import { GUIDE_STEPS } from '../../js/guide.js';
-
-const OUT = new URL('../../guide/', import.meta.url).pathname;
-
-// Notifications: the picture's browser has no push service, so this stands in for one that is on.
-const PUSH_ON = () => {
-  const reg = { pushManager: { getSubscription: async () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/sample-computer' }) } };
-  Object.defineProperty(window, 'Notification', { value: { permission: 'granted' } });
-  Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg), addEventListener() {} } });
-};
-
-// Who takes each picture, and where. `then` runs on the page before the shot.
-const SHOTS = {
-  welcome: { as: 'manager', hash: '#/dashboard' },
-  dashboard: { as: 'manager', hash: '#/dashboard' },
-  publish: {
-    as: 'manager', hash: `#/edit/${UP.draft}`,
-    then: async (page) => { await page.locator('button.btn-go:visible').first().click(); await page.waitForSelector('.modal'); await page.waitForTimeout(200); }
-  },
-  conversation: {
-    as: 'am', hash: `#/edit/${UP.results}`,
-    then: async (page) => { await page.waitForSelector('.client-panel .tmsg'); await page.evaluate(() => { const el = document.getElementById('c-client'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
-  },
-  review: { as: 'manager', hash: `#/edit/${UP.review}` },
-  'settings-notify': { as: 'boss', hash: '#/admin/notify' },
-  'notify-preview': {
-    as: 'boss', hash: '#/admin/notify',
-    // The sample people's addresses end in example.com, which never takes
-    // mail, so the real preview would list nobody. For the picture only, the
-    // preview answers with an invented email in the same shape.
-    then: async (page) => {
-      await page.route('**/api/settings?view=work-preview', (r) => r.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          on: false, today: new Date().toISOString().slice(0, 10), sends: 'about 7:41 AM New York time (8:41 AM in summer)',
-          emails: [{ name: 'Morgan Lee', email: 'morgan.lee@example.com', overdue: 2, dueToday: 1, subject: 'Your Work today: 2 overdue, 1 due today', intro: 'These Work items assigned to you are overdue or due today:',
-            lines: ['Weekly pipeline review (Admin Tasks & Projects): overdue by 4 days', 'Send the November results to Sunrise Bakery (Admin Tasks & Projects): overdue by 2 days', 'Onboarding checklist for the new advisor (Admin Tasks & Projects): due today'] }],
-          unassigned: 1, skipped: []
-        })
-      }));
-      await page.getByRole('button', { name: 'Preview today’s Work emails' }).click();
-      await page.waitForSelector('.modal .preview-mail');
-      await page.waitForTimeout(200);
-    }
-  },
-  clients: { as: 'manager', hash: '#/clients' },
-  'client-updates': { as: 'am', hash: `#/clients/${CO.bakery}/updates` },
-  composer: {
-    as: 'am', hash: `#/compose/${CO.bakery}`,
-    then: async (page) => {
-      await page.fill('textarea.notes', 'Bookings up 20% in November after the new menu page. Need their holiday hours by Friday.');
-      await page.evaluate(() => { const r = document.querySelector('.seg-opt[data-v="rich"]'); if (r) r.click(); document.getElementById('c-assist').scrollIntoView({ block: 'start' }); });
-    }
-  },
-  'client-portfolio': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400 },
-  'client-portfolio-view': { as: 'am', hash: `#/clients/${CO.bakery}/portfolio`, settle: 400, then: async (page) => { await page.click('.pf-views a:has-text("Client View")'); await page.waitForSelector('.pf-client .pf-month'); await page.evaluate(() => { const el = document.querySelector('.pf-client .pf-stats'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); }); await page.waitForTimeout(400); } },
-  'client-statement': { as: 'manager', hash: `#/clients/${CO.logistics}/statement`, settle: 400, then: async (page) => { await page.waitForSelector('.stm-rows li'); await page.getByRole('button', { name: /^Published/ }).click(); await page.evaluate(() => { const el = document.querySelector('.stm-card'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(250); } },
-  'client-statement-view': { as: 'manager', hash: `#/clients/${CO.logistics}/statement`, settle: 400, then: async (page) => { await page.click('.pf-views a:has-text("Client View")'); await page.waitForSelector('.sm .sm-lines li'); await page.evaluate(() => { const el = document.querySelector('.sm'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(300); } },
-  'client-people': { as: 'am', hash: `#/clients/${CO.bakery}/people` },
-  'client-staff': { as: 'manager', hash: `#/clients/${CO.bakery}/staff` },
-  'client-settings': { as: 'manager', hash: `#/clients/${CO.bakery}/settings` },
-  'portal-users': { as: 'manager', hash: '#/accounts' },
-  prompts: { as: 'am', hash: '#/prompts', then: async (page) => { await page.waitForSelector('.tpl-card'); } },
-  requests: { as: 'manager', hash: '#/requests' },
-  work: { as: 'manager', hash: `#/work/p/${WK.jtgTasks}`, then: async (page) => { await page.waitForSelector('table.data tbody tr'); await page.waitForTimeout(200); } },
-  'my-work': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('.mw-grid'); await page.waitForTimeout(200); } },
-  'my-work-inbox': { as: 'boss', hash: '#/work/t/inbox', then: async (page) => { await page.waitForSelector('.mw-intro'); await page.waitForTimeout(200); } },
-  'work-item-tools': {
-    as: 'manager', hash: `#/work/p/${WK.jtgTasks}`,
-    then: async (page) => {
-      await page.waitForSelector('table.data tbody tr');
-      await page.locator('table.data tbody tr a').first().click();
-      await page.waitForSelector('.wk-panel [data-tour="work-item-more"]');
-      await page.click('.wk-panel [data-tour="work-item-more"] > summary');
-      await page.waitForTimeout(200);
-    }
-  },
-  'office-yes': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); for (let i = 0; i < 12 && !(await page.$('[data-tour="ask-gate"]')); i++) { await page.click('.ask-step:last-child'); await page.waitForTimeout(80); } await page.waitForTimeout(200); } },
-  'email-ok': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); for (let i = 0; i < 12 && !(await page.$('.ask-mail')); i++) { await page.click('.ask-step:last-child'); await page.waitForTimeout(80); } await page.waitForTimeout(200); } },
-  'admin-setup': { as: 'boss', hash: '#/admin/setup/domain/befortune5.com', settle: 500, then: async (page) => { await page.evaluate(() => fetch('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'domain-add', domain: 'newbrand.com', letter: 'A' }) })); await page.evaluate(() => { location.hash = '#/admin/setup/domain/newbrand.com'; }); await page.waitForSelector('.su-recs'); await page.waitForTimeout(400); } },
-  'brand-senders': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-brands"] tbody tr'); } },
-  'needs-input': {
-    as: 'boss', hash: '#/work/t/input',
-    then: async (page) => { await page.waitForSelector('.ask-card'); await page.click('.ask-step:last-child'); await page.waitForTimeout(300); }
-  },
-  'ask-take': { as: 'boss', hash: '#/work/t/input', then: async (page) => { await page.waitForSelector('.ask-card'); await page.click('.ask-step:last-child'); await page.waitForTimeout(150); await page.getByRole('button', { name: 'I’ll Do It' }).first().click(); await page.waitForSelector('.ask-take'); await page.waitForTimeout(250); } },
-  'work-log': {
-    as: 'manager', hash: '#/work/i/32000000-0000-4000-8000-000000000005',
-    then: async (page) => {
-      await page.waitForSelector('.log-item');
-      await page.evaluate(() => { const el = document.querySelector('.wk-add'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); });
-      await page.waitForTimeout(400);
-    }
-  },
-  'work-description': {
-    as: 'manager', hash: '#/work/i/32000000-0000-4000-8000-000000000005',
-    then: async (page) => {
-      await page.waitForSelector('.rt-pics img');
-      await page.evaluate(() => { const el = document.querySelector('.rt-card'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16); });
-      await page.waitForTimeout(400);
-    }
-  },
-  'work-dashboard': { as: 'boss', hash: `#/work/p/${WK.dash}`, then: async (page) => { await page.waitForSelector('.wd-tiles'); await page.waitForTimeout(200); } },
-  notebook: {
-    as: 'manager', hash: `#/pipeline/${SALE.deal}`,
-    then: async (page) => { await page.click('[data-tour="notebook-tab"]'); await page.waitForSelector('.nb-card'); await page.waitForTimeout(250); }
-  },
-  'notebook-write': {
-    as: 'manager', hash: `#/notebook/${NB.deal}/${NB.page(1)}`,
-    then: async (page) => { await page.waitForSelector('.nb-body .rt'); await page.click('.nb-tools .btn-primary'); await page.waitForSelector('.ed'); await page.click('.ed-bar [aria-label="More to add"]'); await page.waitForTimeout(250); }
-  },
-  'notebook-export': {
-    as: 'manager', hash: `#/notebook/${NB.deal}`,
-    then: async (page) => { await page.waitForSelector('.nb-card'); await page.click('[data-tour="notebook-more"] summary'); await page.click('[data-tour="notebook-export"]'); await page.waitForSelector('.nb-form'); await page.waitForTimeout(250); }
-  },
-  trash: { as: 'boss', hash: '#/trash', then: async (page) => { await page.waitForSelector('.tr-list li'); await page.waitForTimeout(200); } },
-  'leads-spam': { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('.tr-note'); await page.click('.tr-note button'); await page.waitForSelector('.tr-suspects li'); await page.waitForTimeout(250); } },
-  'portal-signin': { as: 'manager', hash: '#/accounts', then: async (page) => { await page.waitForSelector('[data-tour="portal-activate"]'); await page.evaluate(() => { const el = document.querySelector('[data-tour="portal-activate"]').closest('tr'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 220); }); await page.waitForTimeout(250); } },
-  notebooks: { as: 'boss', hash: '#/notebooks', then: async (page) => { await page.waitForSelector('.nb-card'); await page.waitForTimeout(200); } },
-  'work-colors': {
-    as: 'boss', hash: `#/work/s/${WK.jtg}`,
-    then: async (page) => {
-      await page.click('[data-tour="work-colors"] > summary');
-      await page.getByRole('menuitem', { name: 'Colors' }).click();
-      await page.waitForSelector('.modal .wk-swatches');
-      await page.waitForTimeout(200);
-    }
-  },
-  'work-room': {
-    as: 'boss', hash: '#/work',
-    then: async (page) => {
-      await page.evaluate(() => { localStorage.setItem('nav.mini', '1'); localStorage.setItem('work.nav', 'folded'); });
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForSelector('.mw-grid');
-      await page.waitForTimeout(200);
-    }
-  },
-  'mobile-more': {
-    as: 'manager', hash: '#/dashboard', viewport: { width: 760, height: 475 },
-    then: async (page) => { await page.click('[data-tour="mobile-more"]'); await page.waitForSelector('.msheet'); await page.waitForTimeout(250); }
-  },
-  'work-fold-all': {
-    as: 'boss', hash: '#/work',
-    then: async (page) => { await page.waitForSelector('.wk-nav-chev'); await page.locator('.wk-nav-chev').first().click(); await page.waitForTimeout(200); }
-  },
-  'work-folders': {
-    as: 'manager', hash: `#/work/s/${WK.jtg}`,
-    then: async (page) => { await page.waitForSelector('.wk-folder'); await page.locator('.wk-nav-newmenu > summary').click(); await page.waitForTimeout(200); }
-  },
-  'work-archived': {
-    as: 'manager', hash: '#/work/s/30000000-0000-4000-8000-000000000002',
-    then: async (page) => { await page.locator('.wk-more > summary').first().click(); await page.getByRole('menuitem', { name: /^Archived Lists/ }).click(); await page.waitForSelector('.modal .wk-arch-row'); await page.waitForTimeout(200); }
-  },
-  sales: { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('table.data tbody tr'); } },
-  pipeline: { as: 'manager', hash: '#/pipeline', then: async (page) => { await page.evaluate(() => localStorage.removeItem('sales.pipeline')); await page.waitForSelector('.wk-card'); } },
-  'sales-record': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.waitForSelector('.sl-fields'); } },
-  orgs: { as: 'manager', hash: '#/orgs' },
-  team: { as: 'boss', hash: '#/team' },
-  assistants: { as: 'manager', hash: '#/assistants/helper', then: async (page) => { await page.waitForSelector('.as-files'); } },
-  'team-member': { as: 'boss', hash: '#/team/10000000-0000-4000-8000-000000000003', then: async (page) => { await page.waitForSelector('.person-hero'); } },
-  profile: { as: 'am', hash: '#/profile', then: async (page) => { await page.waitForSelector('.person-hero'); } },
-  'my-settings': { as: 'am', hash: '#/profile/settings', push: true, then: async (page) => { await page.waitForSelector('.st-main'); await page.waitForSelector('.st-page .st-list'); await page.evaluate(() => document.getElementById('set-appearance').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); } },
-  'profile-notifications': { as: 'am', hash: '#/profile/settings', push: true, then: async (page) => { await page.waitForSelector('.st-main'); await page.waitForTimeout(200); } },
-  themes: { as: 'am', hash: '#/profile/appearance', then: async (page) => { await page.waitForSelector('.theme-card'); await page.waitForTimeout(600); await page.hover('.theme-card:nth-child(2)'); } },
-  'team-requests': { as: 'boss', hash: '#/team', then: async (page) => { await page.waitForSelector('[data-tour="team-requests"]'); } },
-  changelog: { as: 'boss', hash: '#/changelog' },
-  'settings-roles': { as: 'boss', hash: '#/admin/roles' },
-  'settings-orgs': { as: 'boss', hash: '#/admin/orgs', then: async (page) => { await page.waitForSelector('.org-card'); } },
-  'settings-demo': { as: 'boss', hash: '#/admin/demo' },
-  'settings-ai': { as: 'boss', hash: '#/admin/ai' },
-  'settings-core': { as: 'boss', hash: '#/admin/core' },
-  'core-refused': {
-    as: 'boss', hash: '#/admin/core',
-    then: async (page) => { const el = page.locator('[data-tour="core-refused"]'); await el.waitFor(); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
-  },
-  'mywork-events': { as: 'boss', hash: '#/work/t/calendar', settle: 400, then: async (page) => { await page.waitForSelector('.cal-today .ev-chip'); await page.evaluate(() => document.querySelector('.cal-today').scrollIntoView({ block: 'center' })); } },
-  'mywork-schedule': { as: 'boss', hash: '#/work', then: async (page) => { await page.waitForSelector('[data-tour="mywork-schedule"] .ev-row'); } },
-  'google-calendar': { as: 'boss', hash: '#/profile/settings/calendars', settle: 700, then: async (page) => { await page.waitForSelector('.gc-row'); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('set-calendars').scrollIntoView({ block: 'start' })); } },
-  // As it looks before the two keys are in Vercel.
-  'setup-google': { as: 'boss', hash: '#/dashboard', then: async (page) => { const was = process.env.GOOGLE_CLIENT_ID; process.env.GOOGLE_CLIENT_ID = ''; await page.evaluate(() => { location.hash = '#/admin/setup/google'; }); await page.waitForSelector('.su-steps'); process.env.GOOGLE_CLIENT_ID = was; } },
-  'mywork-calendar': {
-    as: 'boss', hash: '#/work',
-    then: async (page) => {
-      await page.waitForSelector('[data-tour="mywork-calendar"]');
-      await page.click('[data-tour="mywork-calendar"]');
-      await page.waitForSelector('.modal .modal-actions .btn-primary');
-      await page.click('.modal .modal-actions .btn-primary');
-      await page.waitForSelector('.modal .mw-cal-link input');
-      // A fixed sample link, so the picture doesn't change with every new random one.
-      await page.$eval('.modal .mw-cal-link input', (el) => { el.value = 'https://core.mkcworkspace.com/api/calendar?t=cal_sample-link-for-the-tour'; el.scrollLeft = 0; el.blur(); });
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-edit': {
-    as: 'boss', hash: '#/contacts',
-    then: async (page) => {
-      await page.waitForSelector('table.data tbody tr');
-      await page.locator('table.data tbody tr a').first().click();
-      await page.waitForSelector('.wk-panel [data-tour="sales-edit"]');
-      await page.click('.wk-panel [data-tour="sales-edit"]');
-      await page.waitForSelector('.modal input[type="text"]');
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-export': {
-    as: 'boss', hash: '#/leads',
-    then: async (page) => { await page.waitForSelector('[data-tour="sales-export"]'); await page.waitForSelector('table.data tbody tr'); }
-  },
-  'sales-message': {
-    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
-    then: async (page) => {
-      await page.click('[data-tour="sales-message"]');
-      await page.waitForSelector('.modal textarea');
-      await page.selectOption('.modal select[aria-label="Start from"]', 'invite_intro_call');
-      await page.waitForTimeout(200);
-    }
-  },
-  'message-templates': { as: 'boss', hash: '#/prompts', then: async (page) => { await page.waitForSelector('[data-tour="message-templates"] .tpl-msg'); await page.evaluate(() => { const el = document.querySelector('[data-tour="message-templates"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
-  inbox: { as: 'manager', hash: '#/inbox/new/4045550101-4045550110', then: async (page) => { await page.waitForSelector('.ib-thread .ib-items'); } },
-  'inbox-lines': { as: 'boss', hash: '#/inbox/lines', then: async (page) => { await page.waitForSelector('.ib-lines'); } },
-  // Team Chat: switched on for these pictures alone (`chat`), so the button isn't in all the others.
-  'team-chat': {
-    as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
-    then: async (page) => {
-      await page.click('[data-tour="team-chat"]');
-      await page.click('.chat-row:has(.chat-row-name:text-is("Team"))');
-      await page.waitForSelector('.chat-msg');
-      const last = page.locator('.chat-msg').last();
-      await last.hover();
-      await last.locator('.wk-more > summary').click();
-      await last.locator('[data-tour="chat-task"]').click();
-      await page.waitForSelector('.modal select');
-      await page.fill('.modal input[type="text"]', 'Add a time zone line to the booking page');
-      await page.click('.modal button[type="submit"]');
-      await page.waitForSelector('.chat-task');
-      await page.waitForFunction(() => !document.querySelector('.modal-back'));
-      await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
-      await page.fill('.chat-write textarea', 'Thanks @Mor');
-      await page.waitForSelector('.chat-hit');
-    }
-  },
-  'team-chat-access': {
-    as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
-    then: async (page) => {
-      await page.click('[data-tour="team-chat"]');
-      await page.waitForSelector('.chat-who:not([hidden])');
-      await page.click('.chat-who');
-      await page.waitForSelector('.chat-access-list li');
-    }
-  },
-  capture: {
-    as: 'manager', hash: '#/work',
-    // The harness has no AI, so for the picture Capture answers with proposals made from the invented records.
-    then: async (page) => {
-      await page.route('**/api/capture', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ today: '2026-12-15', items: [
-        { n: 0, type: 'note', who: 'Jordan Avila', tag: '#call', text: 'Called Jordan. Wants online booking and a gift card page before the spring menu; budget about $5k.', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
-        { n: 1, type: 'next_action', who: 'Jordan Avila', date: '2026-12-18', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
-        { n: 2, type: 'lead', who: 'Casey Hart', phone: '678-555-0199', email: null, text: 'Riverbend Yoga: website and class bookings. Met at the expo.', candidates: [], record: null }
-      ] }) }));
-      await page.click('[data-tour="capture"]');
-      await page.fill('.modal textarea', 'Called Jordan Avila, wants online booking and a gift card page before the spring menu, about 5k. Follow up Friday. Also met Casey Hart from Riverbend Yoga at the expo, 678-555-0199, needs a website and class bookings.');
-      await page.click('.modal button[type="submit"]');
-      await page.waitForSelector('.modal .cap-card');
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-summarize': {
-    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
-    then: async (page) => {
-      await page.route('**/api/capture', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ record: SALE.lead, name: 'Jordan Avila', text: '- Initial contact made; Jordan came in through the website form.\n- Last contact Dec 6 by phone: wants a booking page and asked for a quote by Friday.\n- Promised: pricing by Friday.\n- Next step: send the quote (next action date Dec 8).' }) }));
-      await page.click('[data-tour="sales-summarize"]');
-      await page.waitForSelector('.modal .cap-recap .sl-text');
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-link': {
-    as: 'manager', hash: `#/pipeline/${SALE.deal}`,
-    then: async (page) => {
-      await page.click('[data-tour="sales-link"]');
-      await page.fill('.modal input[type="search"]', 'Lee Kim');
-      await page.waitForSelector('.modal .sl-link-row');
-      await page.locator('.modal .sl-link-row input').first().check();
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-conversations': {
-    as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
-    then: async (page) => { await page.waitForSelector('[data-tour="sales-conversations"]:not([hidden]) .sl-convos'); await page.evaluate(() => { const el = document.querySelector('[data-tour="sales-conversations"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
-  },
-  'core-cutover': { as: 'boss', hash: '#/admin/core', then: async (page) => { await page.waitForSelector('[data-tour="core-cutover"] .cut-steps'); await page.evaluate(() => { const el = document.querySelector('[data-tour="core-cutover"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
-  'mywork-sales': { as: 'manager', hash: '#/work', then: async (page) => { await page.waitForSelector('[data-tour="mywork-sales"]'); await page.evaluate(() => { const el = document.querySelector('[data-tour="mywork-sales"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
-  'sales-move': {
-    as: 'boss', hash: `#/leads/${encodeURIComponent(SALE.coreLead)}`,
-    then: async (page) => {
-      await page.click('[data-tour="sales-more"] > summary');
-      await page.click('[data-tour="sales-move"]');
-      await page.waitForSelector('.modal .sl-choice');
-      await page.locator('.modal .sl-new-checks input[value="Client"]').check();
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-close': {
-    as: 'boss', hash: `#/pipeline/${SALE.deal}`,
-    then: async (page) => {
-      await page.click('[data-tour="sales-more"] > summary');
-      await page.click('[data-tour="sales-close"]');
-      await page.waitForSelector('.modal input[type="checkbox"]');
-      await page.locator('.modal input[type="checkbox"]').first().check();
-      await page.locator('.modal input[inputmode="decimal"]').first().fill('$1,200');
-      await page.locator('.modal input[inputmode="decimal"]').nth(1).fill('3,600');
-      await page.waitForTimeout(200);
-    }
-  },
-  'sales-new': {
-    as: 'boss', hash: '#/contacts',
-    then: async (page) => {
-      await page.waitForSelector('table.data tbody tr');
-      await page.click('[data-tour="sales-new"]');
-      await page.waitForSelector('.modal input[type="text"]');
-      await page.fill('.modal input[type="text"]', 'Jordan Ellis');
-      await page.waitForTimeout(200);
-    }
-  },
-  'core-keys': {
-    as: 'boss', hash: '#/admin/core',
-    then: async (page) => {
-      const card = page.locator('[data-tour="core-keys"]');
-      await card.scrollIntoViewIfNeeded();
-      await card.getByRole('button', { name: /Make a/ }).first().click();
-      await page.waitForSelector('.modal .note');
-      await page.waitForTimeout(200);
-    }
-  },
-  'core-homes': {
-    as: 'boss', hash: '#/admin/core',
-    then: async (page) => {
-      await page.waitForSelector('[data-tour="core-homes"]');
-      const row = page.locator('[data-tour="core-homes"] tr', { hasText: 'Master CRM Tasks' });
-      await row.getByRole('button', { name: 'Move off ClickUp…' }).click();
-      await page.waitForSelector('.modal .core-move-list');
-      await page.waitForTimeout(200);
-    }
-  },
-  'core-import': { as: 'boss', hash: '#/admin/core', settle: 400, then: async (page) => { await page.waitForSelector('[data-tour="core-import"] .imp-row'); await page.evaluate(() => { const el = document.querySelector('[data-tour="core-import"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); } },
-  'settings-map': { as: 'boss', hash: '#/admin/map', settle: 800 },
-  'settings-keys': { as: 'boss', hash: '#/admin/keys', settle: 500, then: async (page) => { await page.waitForSelector('[data-tour="keys-senders"] tbody tr'); await page.evaluate(() => document.querySelector('[data-tour="keys-senders"]').scrollIntoView({ block: 'start' })); } },
-  guide: { as: 'boss', hash: '#/guide' }
-};
-
-const missing = GUIDE_STEPS.filter((s) => !SHOTS[s.id]).map((s) => s.id);
-if (missing.length) { console.error(`No picture set-up for: ${missing.join(', ')}. Add them to SHOTS in tools/guide/make.js.`); process.exit(1); }
-
-await mkdir(OUT, { recursive: true });
-const app = await start();
-const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-let failed = 0;
-try {
-  for (const step of GUIDE_STEPS) {
-    const shot = SHOTS[step.id];
-    const access = app.backend.db['core.tool_access'];
-    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
-    const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
-    await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
-    // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.
-    await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
-    if (shot.push) await ctx.addInitScript(PUSH_ON);
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    try {
-      await page.goto(`${app.url}/${shot.hash}`, { waitUntil: 'networkidle' });
-      await page.waitForFunction(() => !document.querySelector('#main .loading') && !document.querySelector('#app > .loading'), null, { timeout: 10000 });
-      if (shot.then) await shot.then(page);
-      await page.waitForTimeout(shot.settle || 250);
-      await page.screenshot({ path: `${OUT}${step.id}.jpg`, type: 'jpeg', quality: 82 });
-      if (errors.length) throw new Error(errors.join('; '));
-      console.log(`✓ ${step.id}`);
-    } catch (e) {
-      failed++;
-      console.error(`✗ ${step.id}: ${e.message}`);
-    }
-    await ctx.close();
-  }
-} finally {
-  await browser.close();
-  await app.close();
+const HERE = new URL('../../', import.meta.url).pathname; const OUT = `${HERE}guide/`;
+mkdirSync('/tmp/before', { recursive: true });
+execSync('git archive origin/main frontrow-manager frontrow | tar x -C /tmp/before', { cwd: `${HERE}..` });
+const log = []; const ok = (name, v) => { log.push(`${v ? 'ok  ' : 'FAIL'} ${name}`); console.log(log.at(-1)); };
+async function boot(root) {
+  const { start } = await import(`${root}/tools/harness/server.js`); const { WK } = await import(`${root}/tools/harness/fixtures.js`);
+  const app = await start(); const db = app.backend.db; const id = (n) => `99000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const tpl = db['core.work_projects'].find((p) => p.id === WK.saTasks); const it = db['core.work_items'][0]; const fid = id(900);
+  db['core.work_folders'].push({ id: fid, space_id: WK.sa, name: 'Digital Team', sort: 0, archived: false, created_by: null });
+  let n = 1, k = 1;
+  const add = (name, open, folder, sort) => { const p = { ...tpl, id: id(n++), name, sort, folder_id: folder || null }; db['core.work_projects'].push(p);
+    for (let i = 0; i < open; i++) db['core.work_items'].push({ ...it, id: id(10000 + k++), project_id: p.id, parent_id: null, title: 'Sample', status: 'to do', closed: false, archived: false, due_at: null, tags: [] }); return p; };
+  for (const [a, b] of [['Requests', 5], ['Daily Notes', 0], ['Reports', 14], ['Staff · Nova (PLAN)', 9], ['Staff · Milo (WEB)', 6]]) add(a, b, fid, 10);
+  add('Process & Systems', 16, null, 2); add('Systems Workflow', 24, null, 3);
+  const staff = ['VIDEO', 'DEV', 'CALLS', 'REPORTS', 'BULBS', 'AUDIT', 'OFFERS', 'COPY', 'SOCIAL', 'HIRING', 'FUNNEL', 'PEOPLE', 'MONEY', 'MEDIA', 'LEADS', 'HABITS', 'INBOX', 'DAY'].map((s, i) => add(`Staff · ${s}`, [9, 11, 1, 3, 2, 2, 3, 8, 2, 3, 10, 0, 0, 1, 0, 0, 0, 0][i], null, 120));
+  return { app, staff, fid, WK, move: () => staff.forEach((s) => { db['core.work_projects'].find((x) => x.id === s.id).folder_id = fid; }) };
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
-console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+const errs = [];
+async function open(b, app, hash, opt = {}) {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US', ...opt });
+  await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${opt.as || 'boss'}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
+  await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
+  const page = await ctx.newPage(); page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(`${app.url}/${hash}`, { waitUntil: 'networkidle' }); await page.waitForSelector('.wk-nav'); await page.waitForTimeout(300); return page;
+}
+const b = await chromium.launch();
+const shot = (p, name) => p.screenshot({ path: `${OUT}zz-${name}.jpg`, type: 'jpeg', quality: 88 });
+const seen = (p) => p.locator('.wk-nav a:visible, .wk-nav .wk-nav-folder-name:visible').evaluateAll((l) => l.map((e) => (e.querySelector('.wk-nav-name, .wk-nav-space-text') || e).textContent.trim()));
+try {
+  const old = await boot('/tmp/before/frontrow-manager');
+  let p = await open(b, old.app, '#/work/t/upcoming'); await shot(p, 'before-wide');
+  p = await open(b, old.app, '#/work', PHONE); await p.click('.wk-nav-title'); await p.waitForTimeout(150); await shot(p, 'before-phone');
+  await p.screenshot({ path: `${OUT}zz-before-phone-full.jpg`, type: 'jpeg', quality: 70, fullPage: true });
+  await old.app.close();
+
+  const now = await boot(HERE.replace(/\/$/, '')); const { app, staff } = now;
+  p = await open(b, app, '#/work/t/upcoming'); await shot(p, 'after-release-wide');
+  const space = p.locator('.wk-nav-chev').first(); const folder = p.locator('.wk-nav-folder-name', { hasText: 'Digital Team' });
+  ok('spaces start open, folders folded', await space.getAttribute('aria-expanded') === 'true' && await folder.getAttribute('aria-expanded') === 'false');
+  ok('A to Z among equals', (await seen(p)).filter((t) => t.startsWith('Staff')).slice(0, 2).join() === 'Staff · AUDIT,Staff · BULBS');
+  await space.focus(); await p.keyboard.press('Enter');
+  ok('Enter folds a space, focus stays', await space.getAttribute('aria-expanded') === 'false' && await space.evaluate((e) => e === document.activeElement));
+  ok('its lists are gone, its count shows', !(await seen(p)).includes('Staff · AUDIT') && Number(await p.locator('.wk-nav-space').first().locator('.wk-nav-total').innerText()) > 100);
+  await shot(p, 'after-space-folded');
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.wk-nav-chev');
+  ok('remembered after a reload', await p.locator('.wk-nav-chev').first().getAttribute('aria-expanded') === 'false');
+  await p.goto(`${app.url}/#/work/p/${staff[7].id}`); await p.waitForTimeout(500);
+  let s = await seen(p); ok('the list you are on shows in a folded space, alone', s.includes('Staff · COPY') && !s.includes('Staff · AUDIT') && !s.includes('Digital Team'));
+  await p.locator('.wk-nav-chev').first().click(); await p.goto(`${app.url}/#/work/p/${staff[0].id}`); await p.waitForTimeout(500);
+  ok('a list far down is scrolled into view', await p.evaluate(() => { const r = document.querySelector('.wk-here').getBoundingClientRect(), n = document.querySelector('.wk-nav').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; }));
+  now.move(); await p.goto(`${app.url}/#/work/p/${staff[7].id}`); await p.waitForTimeout(500);
+  s = await seen(p); ok('and in a folded folder', s.includes('Digital Team') && s.includes('Staff · COPY') && !s.includes('Staff · AUDIT'));
+  await shot(p, 'after-inside-folder');
+  await p.goto(`${app.url}/#/work/t/upcoming`); await p.waitForTimeout(500); await shot(p, 'after-wide');
+  await p.getByRole('button', { name: 'Fold All' }).click(); s = await seen(p);
+  ok('Fold All leaves one line a space', await p.locator('.wk-nav-space.is-folded').count() === await p.locator('.wk-nav-space').count() && !s.some((t) => t.startsWith('Staff')));
+  await shot(p, 'after-fold-all');
+  await p.getByRole('button', { name: 'Open All' }).click(); s = await seen(p);
+  ok('Open All opens spaces and folders', s.includes('Staff · AUDIT') && await p.locator('.wk-nav [aria-expanded=false]').count() === 0);
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.wk-nav-chev'); ok('Open All is remembered', (await seen(p)).includes('Staff · AUDIT'));
+  await p.evaluate(() => localStorage.setItem('work.folds', '{bad')); await p.reload({ waitUntil: 'networkidle' }); ok('a broken memory falls back to normal', await p.locator('.wk-nav-space').count() > 1);
+  await p.evaluate(() => localStorage.setItem('work.navw', '180')); await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(200); await shot(p, 'after-narrow');
+  ok('nothing spills at the narrowest width', await p.evaluate(() => { const n = document.querySelector('.wk-nav'); return n.scrollWidth <= n.clientWidth; }));
+  p = await open(b, app, '#/work', PHONE); await p.click('.wk-nav-title'); await p.waitForTimeout(150); await shot(p, 'after-phone');
+  const sizes = await p.locator('.wk-nav-chev, .wk-nav-folder-name, .wk-nav-all button').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height)); ok('44px targets on a phone', sizes.every((h) => h >= 44));
+  ok('no sideways scroll on a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.locator('.wk-nav-chev').first().tap(); ok('a tap folds on a phone', await p.locator('.wk-nav-chev').first().getAttribute('aria-expanded') === 'false'); await shot(p, 'after-phone-folded');
+  p = await open(b, app, '#/work/t/upcoming', { colorScheme: 'dark' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(200); await shot(p, 'after-dark');
+  p = await open(b, app, '#/work', { as: 'am' }); ok('an account manager sees the menu', await p.locator('.wk-nav-chev').count() >= 1); await shot(p, 'after-am');
+  ok('no page errors', !errs.length); if (errs.length) log.push(...errs);
+  await app.close();
+} catch (e) { ok(`stopped: ${e.message}`, false); }
+writeFileSync(`${OUT}zz-checks.txt`, log.join('\n') + '\n');
+await b.close(); process.exit(0);
