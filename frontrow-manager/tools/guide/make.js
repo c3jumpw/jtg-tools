@@ -364,7 +364,7 @@ let seeded = false;
 function more() {
   if (seeded) return; seeded = true;
   const db = app.backend.db, P = PEOPLE;
-  const say = (id, room_id, author_id, mins, body, x = {}) => db['core.chat_messages'].push({ id, room_id, author_id, via: 'app', body, long_title: '', long_text: '', reply_to: null, item_id: null, client_ref: null, created_at: ago(mins), edited_at: null, removed_at: null, changed_at: ago(mins), ...x });
+  const say = (id, room_id, author_id, mins, body, x = {}) => { db['core.chat_messages'].push({ id, room_id, author_id, via: 'app', body, long_title: '', long_text: '', reply_to: null, item_id: null, client_ref: null, created_at: ago(mins), edited_at: null, removed_at: null, changed_at: ago(mins), ...x }); db['core.chat_messages'].sort((a, b) => a.id - b.id); };
   say(20, TEAM, P.am.id, 60 * 24 * 6, 'Kickoff moved to Friday.');
   say(21, TEAM, P.boss.id, 60 * 24 * 6 - 4, 'Thanks, that works.');
   say(40, TEAM, P.manager.id, 60 * 26, 'Sent the draft menu over.');
@@ -439,7 +439,7 @@ try {
   for (const step of STEPS) {
     const shot = SHOTS[step.id]; if (step.id.startsWith('x-')) more();
     const access = app.backend.db['core.tool_access'];
-    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
+    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' })), ...(step.id.startsWith('x-') ? [JUNO, ...bots] : []).map((person_id) => ({ person_id, tool: 'chat', role: 'member' }))];
     const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, ...(shot.touch ? { isMobile: true, hasTouch: true } : {}), deviceScaleFactor: step.id.startsWith('x-') ? 2 : 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.
