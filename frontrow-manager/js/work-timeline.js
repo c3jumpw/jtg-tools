@@ -112,9 +112,9 @@ export function milestoneEditor(x, { milestones, lists, own, most = 5, today }) 
       const nth = `Milestone ${n + 1}`;
       const list = m.by.startsWith('list:') ? lists.find((l) => l.id === m.by.slice(5)) : null;
       const by = h('select', { 'aria-label': `${nth}: how it gets finished`, onchange: (e) => { m.by = e.target.value; m.status = ''; draw(); } }, [
-        h('option', { value: '' }, 'I tick it when it’s done'),
-        h('option', { value: 'label' }, 'When everything with a label is finished'),
-        h('optgroup', { label: 'When everything in a list is finished' }, sorted.map((l) => h('option', { value: `list:${l.id}` }, l.id === own ? `${l.name} (this list)` : l.name)))
+        h('option', { value: '' }, 'Ticked by hand'),
+        h('option', { value: 'label' }, 'Finished when its label is'),
+        h('optgroup', { label: 'Finished when a whole list is' }, sorted.map((l) => h('option', { value: `list:${l.id}` }, l.id === own ? `${l.name} (this list)` : l.name)))
       ]);
       by.value = m.by;
       let extra = null;

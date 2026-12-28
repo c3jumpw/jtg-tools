@@ -142,7 +142,7 @@ export async function editDashboard(x, d, how = {}) {
     title: `${how.big ? 'Big project' : 'Dashboard'}: ${project.name}`,
     sub: 'Everyone who can open this project sees it. Progress, what waits, what’s blocked and what was finished come from the items by themselves.',
     body: [
-      field('Goal', goal, null, '(optional)'), field('End date', ends, null, '(optional)'),
+      field('Goal', goal, null, how.big ? null : '(optional)'), field('End date', ends, null, how.big ? null : '(optional)'),
       h('div', { class: 'field', 'data-tour': 'work-milestones' }, [h('div', { class: 'wd-h' }, 'Milestones'), h('p', { class: 'hint' }, 'Up to 5, each with a day. One that counts work finishes by itself when that work does.'), steps.el]),
       h('label', { class: 'check-row' }, [big, ' Show on Big Projects (needs a goal, an end date and 3 to 5 milestones)']),
       field('Name on Big Projects', name, null, '(optional)'),

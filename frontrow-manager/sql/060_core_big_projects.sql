@@ -27,7 +27,7 @@ language sql immutable set search_path = '' as $$
     'weeks', 3, 'tasks', 5, 'quiet_days', 21,
     'words', jsonb_build_array(
       'It has gone on for 3 weeks or more, and something moved in the last 3 weeks.',
-      '5 or more open tasks belong to it.',
+      '5 or more open tasks belong to it, and they belong together: a list of odd jobs doesn’t count.',
       'It serves a goal you can say in one sentence.',
       'If someone, or other work, waits for it, it comes first.'));
 $$;

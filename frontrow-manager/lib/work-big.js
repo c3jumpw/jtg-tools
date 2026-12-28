@@ -17,6 +17,7 @@ const NY = new Intl.DateTimeFormat('en-CA', { timeZone: WORK_TZ });
 const DAY = 864e5;
 /** The label on a suggestion an assistant made (sql/060). */
 const IDEA = 'big-project-idea';
+const CATCH_ALL = /\b(projects? (&|and) tasks?|tasks? (&|and) projects?|to[- ]?dos?)\b/i;
 
 export async function bigProjects(session, db = REAL) {
   const visible = (await db.select('core', 'work_spaces', 'select=*&archived=eq.false') || []).filter((s) => canSeeSpace(session, s));
@@ -79,8 +80,9 @@ export async function bigPick(session, db = REAL) {
       const mine = items.filter((i) => i.project_id === l.id);
       const weeks = mine.length ? Math.floor((now - Math.min(...mine.map((i) => Date.parse(i.created_at)))) / (7 * DAY)) : 0;
       const quiet = mine.length ? (now - Math.max(...mine.map((i) => Date.parse(i.updated_at)))) / DAY : Infinity;
-      // A members-only space is somebody's own: never suggested.
-      return { id: l.id, name: l.name, space: l.space.name, tasks: mine.length, weeks, likely: Boolean(test) && !l.space.members_only && !is(l.id, 'not_big') && weeks >= test.weeks && mine.length >= test.tasks && quiet <= test.quiet_days };
+      // Never suggested: a members-only space, which is somebody's own, and a list that holds a bit of everything.
+      const oneThing = l.kind === 'tasks' && !CATCH_ALL.test(l.name);
+      return { id: l.id, name: l.name, space: l.space.name, tasks: mine.length, weeks, likely: Boolean(test) && oneThing && !l.space.members_only && !is(l.id, 'not_big') && weeks >= test.weeks && mine.length >= test.tasks && quiet <= test.quiet_days };
     }).sort((a, b) => b.likely - a.likely || a.space.localeCompare(b.space) || a.name.localeCompare(b.name))
   };
 }

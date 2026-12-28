@@ -41,7 +41,7 @@ function world({ dashboards = { 1: BIG }, extra = [], rpc = {} } = {}) {
       'core.sessions': ['boss', 'mgr', 'am'].map((w) => ({ token_hash: sha(`${w}-token`), email: `${w}@mkc.test`, person_id: P[w], expires_at: ago(-1) })),
       'core.work_spaces': [space(S.sa, 'super-admin', true), space(S.jtg, 'jtg', false), space(S.own, 'own', true, true)],
       'core.work_space_members': [{ space_id: S.jtg, person_id: P.am }, { space_id: S.own, person_id: P.boss }],
-      'core.work_projects': [list(1, S.sa, 'Bots'), list(2, S.sa, 'Other'), list(3, S.jtg, 'Shared'), list(4, S.own, 'Mine'), list(5, S.sa, 'Ideas', { kind: 'ideas' }), list(6, S.sa, 'Desk')],
+      'core.work_projects': [list(1, S.sa, 'Bots'), list(2, S.sa, 'Other'), list(3, S.jtg, 'Shared'), list(4, S.own, 'Mine'), list(5, S.sa, 'Ideas', { kind: 'ideas' }), list(6, S.sa, 'Desk'), list(7, S.sa, 'Admin Tasks & Projects')],
       'core.office_places': [{ key: 'home:x', project_id: L(6) }],
       'core.work_items': [
         item(1, 1, 'live'), item(2, 1, 'tried'), item(3, 1, 'to do', { tags: ['waiting-on-mk'] }), item(4, 1, 'to do', { parent_id: I(1) }), item(5, 1, 'live', { archived: true }),
@@ -153,9 +153,10 @@ test('settings: what is kept is made safe, and an older dashboard is as it was',
 test('suggested: by the one test, never a private space, a desk or one turned down', async () => {
   const many = (l, from) => Array.from({ length: 5 }, (_, n) => (item) => item(from + n, l, 'to do'));
   const idea = (item) => item(90, 2, 'to do', { title: 'Big project? Spring fair', tags: ['big-project-idea'], recorded_by: 'duet', fields: { big: { name: 'Spring fair', goal: 'Fill the hall', weeks: 6, tasks: 9, waiting: 'The venue' } } });
-  const b = world({ extra: [...many(2, 100), ...many(3, 200), ...many(4, 300), ...many(6, 400), idea] });
+  const b = world({ extra: [...many(2, 100), ...many(3, 200), ...many(4, 300), ...many(6, 400), ...many(7, 500), idea] });
   const r = (await get('boss', 'view=big_pick')).body;
   assert.deepEqual(r.lists.filter((l) => l.likely).map((l) => l.name), ['Shared', 'Other']);
+  assert.ok(r.lists.some((l) => l.name === 'Admin Tasks & Projects' && !l.likely), 'a list of odd jobs can be picked but is never suggested');
   assert.ok(!r.lists.some((l) => ['Bots', 'Ideas', 'Desk'].includes(l.name)), 'on the page already, ideas and desks are not offered');
   assert.deepEqual(r.ideas.map(({ id: _, ...i }) => i), [{ name: 'Spring fair', goal: 'Fill the hall', weeks: 6, tasks: 9, waiting: 'The venue', by: 'duet', space: 'super-admin' }]);
   assert.equal((await get('mgr', 'view=big_pick')).body.ideas.length, 0);
