@@ -406,6 +406,7 @@ try {
     const page = await ctx.newPage(); const errors = [];
     page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     try {
+      if (name === 'big' && size === 'phone') await page.setViewportSize({ width: 390, height: 2080 });
       await page.goto(`${app.url}/${hash}`, { waitUntil: 'networkidle' });
       if (theme) await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
       await then(page); await page.waitForTimeout(350);
