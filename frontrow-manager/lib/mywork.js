@@ -1,6 +1,7 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { selectIn, selectAll } from './paging.js';
-import { myWork, loadItem, updateItem, statusesOf, canUseWork, canSeeSpace, dueDayOf } from './work.js';
+import { myWork, loadItem, updateItem, statusesOf, canUseSales, canSeeSpace, dueDayOf } from './work.js';
+import { opensKind } from './parts.js';
 import { updateRecord } from './sales.js';
 import { places, itemUrl } from './office-desk.js';
 import { openAsks } from './asks.js';
@@ -194,7 +195,7 @@ export async function lineupFor(session, day, db = REAL) {
     } else {
       const t = tasks.find((x) => x.id === r.ref_id);
       const l = t && lists.find((x) => x.id === t.list_id);
-      if (!t || t.gone || !l || !canUseWork(session)) continue;
+      if (!t || t.gone || !l || !canUseSales(session) || (String(l.kind).startsWith('crm_') && !opensKind(session, l.kind))) continue;
       out.push({ ref_id: r.ref_id, source: 'crm', title: t.name, closed: Boolean(t.closed), where: l.name, priority: t.priority, due_day: dueDayOf(t), record: KEY[l.kind] && t.clickup_id ? { key: KEY[l.kind], id: t.clickup_id } : null });
     }
   }
@@ -226,10 +227,10 @@ export async function setLineup(session, body, db = REAL, now = Date.now()) {
   const source = body.source === 'crm' ? 'crm' : 'work';
   if (source === 'work') await loadItem(session, ref, db);
   else {
-    if (!canUseWork(session)) throw json(403, { error: 'CRM tasks are for managers and super admins.' });
+    if (!canUseSales(session)) throw json(403, { error: 'CRM tasks are for managers and super admins.' });
     const [t] = await db.select('core', 'tasks', `select=id,list_id,gone&id=eq.${ref}`) || [];
     const [l] = t ? await db.select('core', 'lists', `select=kind&id=eq.${t.list_id}`) || [] : [];
-    if (!t || t.gone || !l || !String(l.kind).startsWith('crm_')) throw json(404, { error: 'That CRM record isn’t in MKC Core.' });
+    if (!t || t.gone || !l || !String(l.kind).startsWith('crm_') || !opensKind(session, l.kind)) throw json(404, { error: 'That CRM record isn’t in MKC Core.' });
   }
   await db.insert('core', 'work_lineup', { person_id: session.personId, day, ref_id: ref, source, sort: have.length });
   return { lineup: await lineupFor(session, day, db) };
@@ -273,7 +274,7 @@ export async function reschedule(session, body, db = REAL) {
     if (due && (!DAY_RE.test(due) || Number.isNaN(Date.parse(due)))) { results.push({ id, ok: false, error: 'Give the date as YYYY-MM-DD.' }); continue; }
     try {
       if (m.source === 'crm') {
-        if (!canUseWork(session)) throw json(403, { error: 'CRM records are for managers and super admins.' });
+        if (!canUseSales(session)) throw json(403, { error: 'CRM records are for managers and super admins.' });
         await updateRecord(session, { id, change: m.change === 'next_action' ? 'next_action' : 'due', value: due }, db);
       } else {
         await updateItem(session, { id, change: 'due', value: due }, db);

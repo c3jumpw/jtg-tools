@@ -1,6 +1,7 @@
 import { select, insert, patch, remove, json, clean, cleanBlock, EMAIL_RE, UUID_RE, emailFilter, sameEmail } from './core.js';
 import { TOOL, bootstrapEmails } from './auth.js';
 import { can, visibleCompanyIds } from './access.js';
+import { opens } from './parts.js';
 import { audit } from './pipeline.js';
 
 /* MKC Core — team profiles (MK, Dec 15, 2026).
@@ -107,7 +108,8 @@ export async function personDetail(session, personId, db = DB) {
   const access = await db.select('core', 'tool_access', `select=role&person_id=eq.${personId}&tool=eq.${TOOL}`) || [];
   const p = (await profilesOf([personId], db)).get(personId) || {};
   const orgIds = (await orgRowsOf([personId], db)).map((r) => r.organization_id);
-  const assigned = await db.select('frontrow', 'staff_company_assignments', `select=company_id,is_primary&person_id=eq.${personId}`) || [];
+  // Client names are the Clients part's, on your own profile too.
+  const assigned = opens(session, 'clients') ? await db.select('frontrow', 'staff_company_assignments', `select=company_id,is_primary&person_id=eq.${personId}`) || [] : [];
   const names = assigned.length ? await db.select('frontrow', 'companies', `select=id,name,organization_id&id=in.(${assigned.map((a) => a.company_id).join(',')})`) || [] : [];
   const orgNames = orgIds.length || p.main_org_id ? await db.select('frontrow', 'organizations', `select=id,name&id=in.(${[...new Set([...orgIds, p.main_org_id].filter(Boolean))].join(',')})`) || [] : [];
   let reportsTo = null;

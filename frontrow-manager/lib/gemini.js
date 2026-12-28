@@ -11,6 +11,7 @@
  * admin can fix it (Settings → AI drafting → Test the key).
  */
 
+import { opens, closed } from './parts.js';
 import { MODEL_LEVELS, modelLevel } from '../js/prompts.js';
 
 export const DEFAULT_MODEL = modelLevel('standard').model;
@@ -67,6 +68,16 @@ export function classifyFailure(status, bodyText) {
   if (status === 403 && /PERMISSION_DENIED|API_KEY|api key/i.test(body)) return 'paused';
   if (status === 400 && /API key not valid|API_KEY_INVALID|expired/i.test(body)) return 'paused';
   return 'error';
+}
+
+/**
+ * Asks Gemini for someone, if the Gemini switch is on for them (lib/parts.js).
+ * Every use of Gemini in MKC Core goes through here (test/parts.test.js
+ * checks), and with the switch off nothing is sent to Google at all.
+ */
+export async function askFor(session, prompt, opts = {}) {
+  if (!opens(session, 'gemini')) throw closed('gemini');
+  return askGemini(prompt, opts);
 }
 
 /**

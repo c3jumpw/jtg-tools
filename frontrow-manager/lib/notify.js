@@ -13,6 +13,9 @@ import { orgsByIds, portalBase } from './directory.js';
  *   noteOnRecord             a line on the client's CRM records, so their
  *                            activity shows what happened in Frontrow
  *
+ *   openTo                   of some team members, those with a part of MKC Core
+ *                            switched on (sql/058)
+ *
  * Every function is best effort: a failed email or note is logged
  * and counted, never thrown, so the action that caused it still succeeds. */
 
@@ -38,13 +41,36 @@ export async function companyPeople(companyId, db = DB) {
   });
 }
 
-/** The team on a client: assigned staff plus the primary owner, active only. */
+/** Of these team members, the ones to tell about a part of MKC Core (tasks, crm, clients): nobody hears about work
+ *  they can't open. Super admins open everything. Someone with no role isn't in MKC Core, so no switch applies and
+ *  their emails go on as before. Before sql/058 there are no switches, so everyone. */
+export async function openTo(personIds, part, db = DB) {
+  const ids = [...new Set(personIds)].filter((id) => UUID_RE.test(String(id)));
+  if (!ids.length || !['tasks', 'crm', 'clients'].includes(part)) return ids;
+  try {
+    const list = `person_id=in.(${ids.join(',')})`;
+    const rows = await db.select('core', 'access_parts', `select=person_id,${part}&${list}`) || [];
+    const roles = await db.select('core', 'tool_access', `select=person_id,role&${list}&tool=eq.frontrow`) || [];
+    return ids.filter((id) => {
+      const role = (roles.find((r) => r.person_id === id) || {}).role || null;
+      const row = rows.find((r) => r.person_id === id);
+      return role === 'super_admin' || (row ? row[part] === true : !role);
+    });
+  } catch (e) {
+    if (e && (e.status === 404 || e.status === 400) && /PGRST20[45]|42P01|does not exist/i.test(String(e.body || e.message || ''))) return ids;
+    console.error('access switches failed', e && e.message);
+    return [];
+  }
+}
+
+/** The team on a client: assigned staff plus the primary owner, active only, with the Clients part on. */
 export async function companyStaff(company, db = DB) {
   const rows = await db.select('frontrow', 'staff_company_assignments', `select=person_id&company_id=eq.${company.id}`) || [];
   const ids = new Set(rows.map((r) => r.person_id));
   if (company.primary_owner_person_id) ids.add(company.primary_owner_person_id);
-  if (!ids.size) return [];
-  const people = await db.select('core', 'people', `select=id,email,full_name,active&id=in.(${[...ids].join(',')})`) || [];
+  const open = await openTo([...ids], 'clients', db);
+  if (!open.length) return [];
+  const people = await db.select('core', 'people', `select=id,email,full_name,active&id=in.(${open.join(',')})`) || [];
   return people.filter((p) => p.active !== false && p.email);
 }
 

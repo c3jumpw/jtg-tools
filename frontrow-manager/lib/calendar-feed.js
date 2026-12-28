@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { select, insert, patch, json } from './core.js';
 import { getAccessRole } from './auth.js';
+import { opens, partsFor } from './parts.js';
 import { myWork, loadWorkAccess } from './work.js';
 import { readiness } from './mywork.js';
 import { managerUrl } from './notify.js';
@@ -124,8 +125,10 @@ export async function feedFor(token, db = DB, env = process.env, origin = '') {
   if (!p || p.active === false) return null;
   const role = await getAccessRole(p.email);
   if (!role) return null;
-  // The person's own view of My Work: their role and their Work spaces, as when they sign in.
-  const session = await loadWorkAccess({ email: p.email, personId: p.id, role, fullName: p.full_name || p.email, realRole: role, previewing: false }, db);
+  // The person's own view of My Work: their role, their switches and their Work spaces, as when they sign in.
+  const parts = await partsFor(p.id, role, db);
+  if (!opens({ parts }, 'tasks')) return null;
+  const session = await loadWorkAccess({ parts, email: p.email, personId: p.id, role, fullName: p.full_name || p.email, realRole: role, previewing: false }, db);
   const r = await readiness(db);
   const { items } = await myWork(session, db, { someday: r.someday });
   // At most once an hour, so a calendar's polling doesn't write all day.

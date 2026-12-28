@@ -23,8 +23,10 @@ import { CORE_APP, pushOffer } from './my-settings.js';
 import { keepOn, turnOff, onTap, setBadge, isIos, isStandalone } from './push-client.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
-import { mountChat, chatButton, chatTopButton, openChat, chatPage, forgetChat } from './chat.js';
+import { mountChat, chatButton, chatTopButton, openChat, chatPage, forgetChat, forgetChatPage } from './chat.js';
 import { viewAssistants } from './assistants.js';
+import { viewAccess, partPicker } from './access.js';
+import { PARTS, partOfPage } from './parts.js';
 import { tabPortfolio } from './portfolio.js';
 import { tabStatement } from './statements.js';
 
@@ -63,6 +65,8 @@ const CONTACT_ROLES = { owner: 'Owner', member: 'Member', viewer: 'Viewer' };
 const FORMAT_SHORT = { update: 'Progress, results and next steps', task: 'One thing the client needs to do', guide: 'A step-by-step how-to' };
 
 const can = (power) => Boolean(state.me && state.me.can && state.me.can[power]);
+/** Whether a part of MKC Core is switched on for this person (js/parts.js). The server decides; this only hides what it would refuse. */
+const partOn = (part) => (part === 'chat' ? Boolean(state.me && state.me.chat) : Boolean(state.me && state.me.parts && state.me.parts[part]));
 
 /* ---------- DOM helpers ---------- */
 
@@ -194,9 +198,21 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!res.ok) {
+    if (data && data.code === 'part_off') switchesChanged();
     throw Object.assign(new Error((data && data.error) || `Request failed (${res.status}).`), { status: res.status, data });
   }
   return data;
+}
+
+/** A part was switched off while they were in it: ask what's open now, and show that. */
+let asking = false;
+async function switchesChanged() {
+  if (asking || !state.me || state.me.chatOnly) return;
+  asking = true;
+  try {
+    const me = await api('/api/auth-me');
+    if (me && me.authenticated && JSON.stringify(me.parts) !== JSON.stringify(state.me.parts)) { state.me = me; renderApp(); }
+  } catch { /* the page already says it couldn't */ } finally { asking = false; }
 }
 
 /** Shows an API failure. A lost session sends you to sign-in — unless there
@@ -249,9 +265,9 @@ window.addEventListener('hashchange', () => {
   if (state.me) renderApp();
 });
 
-// Ctrl+K or ⌘K opens search (js/work.js) for those who see Work (Sales records only for managers and super admins).
+// Ctrl+K or ⌘K opens search (js/work.js) for those who see Work (Sales records only for managers and super admins), if Tasks or the CRM is on.
 window.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k' && state.me && rank() >= RANK.supervisor) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k' && state.me && rank() >= RANK.supervisor && canSearch()) {
     e.preventDefault();
     openSearch(WORK_KIT);
   }
@@ -474,8 +490,9 @@ function renderCode(email) {
 /** The page of someone who has Team Chat and no role in MKC Core. */
 function renderChatOnly() {
   document.title = 'Team Chat · MKC Core';
-  const main = h('main', { class: 'chat-page', id: 'main' });
-  fill(app, main);
+  const bar = previewNote();
+  const main = h('main', { class: bar ? 'chat-page chat-previewed' : 'chat-page', id: 'main' });
+  fill(app, bar, main);
   chatPage(WORK_KIT, main, signOut);
 }
 
@@ -506,37 +523,50 @@ const NAV_GROUPS = [
 
 function navItems() {
   return [
-    { id: 'dashboard', label: 'Dashboard', group: 'day' },
-    rank() >= RANK.supervisor ? { id: 'work', label: 'Work', group: 'day' } : null,
-    rank() >= RANK.supervisor ? { id: 'notebooks', label: 'Notebooks', group: 'day' } : null,
+    partOn('clients') ? { id: 'dashboard', label: 'Dashboard', group: 'day' } : null,
+    rank() >= RANK.supervisor && partOn('tasks') ? { id: 'work', label: 'Work', group: 'day' } : null,
+    rank() >= RANK.supervisor && partOn('tasks') ? { id: 'notebooks', label: 'Notebooks', group: 'day' } : null,
     // The CRM's lists, read from MKC Core's copy (js/sales.js). The CRM's
     // Accounts and the portal's clients are one Accounts page (route
     // 'clients'); the old 'companies' route opens an account there.
     // Quo's texts, calls and voicemails, matched to the records (js/inbox.js).
-    rank() >= RANK.manager ? { id: 'inbox', label: 'Inbox', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'leads', label: 'Leads', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
-    rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', group: 'sales' } : null,
-    { id: 'clients', label: 'Accounts', group: 'clients' },
-    { id: 'prompts', label: 'Templates & Prompts', group: 'clients' },
-    can('manageClients') ? { id: 'requests', label: 'Access Requests', group: 'frontrow' } : null,
-    { id: 'accounts', label: 'Portal Users', group: 'frontrow' },
-    { id: 'orgs', label: 'My Organizations', group: 'frontrow' },
+    rank() >= RANK.manager && partOn('crm') ? { id: 'inbox', label: 'Inbox', group: 'sales' } : null,
+    rank() >= RANK.manager && partOn('crm') ? { id: 'leads', label: 'Leads', group: 'sales' } : null,
+    rank() >= RANK.manager && partOn('crm') ? { id: 'pipeline', label: 'Pipeline', group: 'sales' } : null,
+    rank() >= RANK.manager && partOn('crm') ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
+    rank() >= RANK.manager && partOn('crm') ? { id: 'crm-tasks', label: 'CRM Tasks', group: 'sales' } : null,
+    partOn('clients') ? { id: 'clients', label: 'Accounts', group: 'clients' } : null,
+    partOn('clients') ? { id: 'prompts', label: 'Templates & Prompts', group: 'clients' } : null,
+    can('manageClients') && partOn('clients') ? { id: 'requests', label: 'Access Requests', group: 'frontrow' } : null,
+    partOn('clients') ? { id: 'accounts', label: 'Portal Users', group: 'frontrow' } : null,
+    partOn('clients') ? { id: 'orgs', label: 'My Organizations', group: 'frontrow' } : null,
     (can('manageClients') || can('manageTeam')) ? { id: 'team', label: 'Team', group: 'team' } : null,
     // The Digital Team assistants' files: what they saved, and pictures and PDFs uploaded for them (js/assistants.js).
-    can('seeAll') ? { id: 'assistants', label: 'Assistants', group: 'team' } : null,
+    can('seeAll') && partOn('clients') ? { id: 'assistants', label: 'Assistants', group: 'team' } : null,
     rank() >= RANK.manager ? { id: 'changelog', label: 'Change Log', group: 'team' } : null,
     { id: 'guide', label: 'Guides', group: 'team' },
     // What's been deleted, and the leads kept out as spam (js/trash.js).
-    rank() >= RANK.supervisor ? { id: 'trash', label: 'Trash', group: 'team' } : null
+    rank() >= RANK.supervisor && (partOn('tasks') || (partOn('crm') && rank() >= RANK.manager)) ? { id: 'trash', label: 'Trash', group: 'team' } : null
   ].filter(Boolean);
+}
+
+/** Searching Work, notebooks and the CRM needs one of them; Capture reads with Gemini and writes to the CRM. */
+const canSearch = () => navItems().some((i) => i.id === 'work' || i.id === 'leads');
+const canCapture = () => rank() >= RANK.manager && partOn('crm') && partOn('gemini');
+
+/** The first page that's open to them: the first part in the menu, or Team Chat, or the guides. */
+function firstPage() {
+  const part = navItems().find((i) => partOfPage(`#/${i.id}`));
+  return part ? part.id : partOn('chat') ? 'chat' : 'guide';
 }
 
 /** The menu items in their groups, leaving out empty groups. */
 function navGroups(items) {
   return NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.id) })).filter((g) => g.items.length);
 }
+
+/** Where the logo leads: Accounts, or the first page that's open to them. */
+const homePage = () => (partOn('clients') ? 'clients' : firstPage());
 
 function activeNav() {
   if (current.route === 'companies') return 'clients';
@@ -547,17 +577,22 @@ function activeNav() {
 function renderApp() {
   if (state.me.chatOnly) { renderChatOnly(); return; }
   // A Team Chat notification opens the panel on its room, over the Dashboard.
-  if (current.route === 'chat') { const room = current.a; replaceRoute('#/dashboard'); setTimeout(() => openChat(WORK_KIT, room), 0); }
   const items = navItems();
   const inConsole = current.route === 'admin' && isSuper();
-  if (!['add', 'profile', 'meeting'].includes(current.route) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
+  const home = firstPage();
+  // Nothing but Team Chat is on for them: it's their first page, whole.
+  const elsewhere = ['profile', 'meeting'].includes(current.route) || inConsole || items.some((i) => i.id === activeNav());
+  if (home === 'chat' && !elsewhere) { renderChatOnly(); return; }
+  if (current.route === 'chat') { const room = current.a; replaceRoute(`#/${home}`); setTimeout(() => openChat(WORK_KIT, room), 0); }
+  forgetChatPage();
+  if (!['profile', 'meeting'].includes(current.route) && !(current.route === 'add' && partOn('clients')) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: home, a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
   // On a desktop the menu can fold down to its icons, for more room (remembered in this browser).
   const mini = readPref('nav.mini') === '1';
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Main' }, [
-    h('a', { class: 'brand', href: '#/clients' }, coreBrand(false)),
+    h('a', { class: 'brand', href: `#/${homePage()}` }, coreBrand(false)),
     h('nav', {}, navGroups(items).map((g) => h('div', { class: g.sub ? 'nav-group nav-sub' : 'nav-group' }, [
       h('div', { class: 'nav-group-label', id: `nav-g-${g.id}` }, g.label),
       h('div', { role: 'group', 'aria-labelledby': `nav-g-${g.id}` }, g.items.map((i) => h('a', { href: `#/${i.id}`, 'aria-current': i.id === active ? 'page' : null, title: mini ? i.label : null, 'data-nav': i.id }, [
@@ -565,7 +600,7 @@ function renderApp() {
       ])))
     ]))),
     // Capture: say or type what happened; AI proposes notes, tasks and dates (js/capture.js).
-    rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-btn', 'data-tour': 'capture', title: mini ? 'Capture' : null, onclick: () => captureDialog(WORK_KIT) }, [
+    canCapture() ? h('button', { type: 'button', class: 'capture-btn', 'data-tour': 'capture', title: mini ? 'Capture' : null, onclick: () => captureDialog(WORK_KIT) }, [
       h('span', { class: 'icon' }, icon('capture')), h('span', { class: 'nav-label' }, 'Capture')
     ]) : null,
     // Team Chat: a panel over any page, for people with its switch on (js/chat.js).
@@ -598,19 +633,16 @@ function renderApp() {
 
   // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
-    h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
+    h('a', { class: 'mobile-brand', href: `#/${homePage()}`, 'aria-label': 'MKC Core home' }, coreBrand(false)),
     h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : current.route === 'meeting' ? 'Team Meeting' : ((items.find((i) => i.id === active) || {}).label || '')),
     chatTopButton(WORK_KIT)
   ]);
   const tabs = tabBar(items, active, inConsole);
 
   const main = h('main', { class: 'main', id: 'main', tabindex: '-1' }, h('div', { class: 'loading' }, 'Loading…'));
-  const previewBar = me.previewing ? h('div', { class: 'preview-bar', role: 'status' }, [
-    h('span', {}, ['Previewing as ', h('b', {}, ROLE_LABELS[me.role] || me.role), '. You see what they see, plus the demo client.']),
-    h('button', { class: 'btn btn-sm', type: 'button', onclick: () => setPreview('') }, 'Stop preview')
-  ]) : null;
+  const previewBar = previewNote();
   // On a phone, Capture is a round button above the bottom bar.
-  const fab = rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-fab', 'aria-label': 'Capture', onclick: () => captureDialog(WORK_KIT) }, icon('capture', 24)) : null;
+  const fab = canCapture() ? h('button', { type: 'button', class: 'capture-fab', 'aria-label': 'Capture', onclick: () => captureDialog(WORK_KIT) }, icon('capture', 24)) : null;
   fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs, fab]));
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
   if (isSuper()) showTeamCount();
@@ -622,7 +654,7 @@ function renderApp() {
     compose: () => viewComposer(main, seq, { companyId: current.a }),
     edit: () => viewComposer(main, seq, { updateId: current.a }),
     prompts: () => viewPrompts(main, seq, current.a),
-    team: () => (current.a ? viewPerson(main, seq, PEOPLE_KIT, current.a, current.b) : viewTeam(main, seq)),
+    team: () => (current.a === 'access' && isSuper() ? viewAccess(main, seq, { ...WORK_KIT, roleLabels: ROLE_LABELS }) : current.a ? viewPerson(main, seq, PEOPLE_KIT, current.a, current.b) : viewTeam(main, seq)),
     profile: () => viewPerson(main, seq, PEOPLE_KIT, null, current.a, current.b, current.c),
     accounts: () => viewAccounts(main, seq),
     requests: () => viewRequests(main, seq),
@@ -649,6 +681,17 @@ function renderApp() {
   const shown = (views[current.route] || views.clients)();
   window.scrollTo(0, 0);
   if (keep) Promise.resolve(shown).then(() => { if (!stale(seq)) window.scrollTo(0, keep); }).catch(() => {});
+}
+
+/** The bar while previewing a role, and what's switched on in it. */
+function previewNote() {
+  const me = state.me;
+  if (!me.previewing) return null;
+  const on = PARTS.filter((p) => partOn(p.id)).map((p) => p.label);
+  return h('div', { class: 'preview-bar', role: 'status' }, [
+    h('span', {}, ['Previewing as ', h('b', {}, ROLE_LABELS[me.role] || me.role), on.length === PARTS.length ? '' : ` with ${on.length ? on.join(', ') : 'nothing'} on`, '. You see what they see, plus the demo client.']),
+    h('button', { class: 'btn btn-sm', type: 'button', onclick: () => setPreview('') }, 'Stop preview')
+  ]);
 }
 
 const stale = (seq) => seq !== state.renderSeq;
@@ -690,12 +733,12 @@ const tabIcon = (name) => icon(name, 22);
 /** Up to four places this person uses most, then More (everything, in its groups). */
 function tabBar(items, active, inConsole) {
   const has = (id) => items.some((i) => i.id === id);
-  const picks = [has('work') ? 'work' : 'dashboard', has('leads') ? 'leads' : null, 'clients'].filter((id, n, all) => id && has(id) && all.indexOf(id) === n);
+  const picks = [has('work') ? 'work' : 'dashboard', has('leads') ? 'leads' : null, has('work') ? null : 'inbox', 'clients', 'guide'].filter((id, n, all) => id && has(id) && all.indexOf(id) === n).filter((id, n, all) => id !== 'guide' || all.length === 1);
   const label = (id) => ({ work: 'My Work' }[id] || (items.find((i) => i.id === id) || {}).label || id);
   const inMore = !inConsole && !picks.includes(active);
   return h('nav', { class: 'tabbar', 'aria-label': 'Main' }, [
     ...picks.map((id) => h('a', { href: `#/${id}`, 'aria-current': !inConsole && id === active ? 'page' : null }, [tabIcon(id), h('span', {}, label(id))])),
-    has('work') ? h('button', { type: 'button', onclick: () => openSearch(WORK_KIT) }, [tabIcon('search'), h('span', {}, 'Search')]) : null,
+    canSearch() ? h('button', { type: 'button', onclick: () => openSearch(WORK_KIT) }, [tabIcon('search'), h('span', {}, 'Search')]) : null,
     h('button', { type: 'button', 'data-tour': 'mobile-more', 'aria-haspopup': 'dialog', 'aria-current': inMore || inConsole ? 'page' : null, onclick: () => moreSheet(items, active, inConsole) }, [tabIcon('more'), h('span', {}, 'More')])
   ]);
 }
@@ -730,7 +773,7 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, copyButton, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
+const WORK_KIT = { h, fill, api, toast, copyButton, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id), partOn };
 // What the profile pages (js/people.js) borrow on top of that.
 const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
@@ -738,7 +781,7 @@ function showError(main, err) {
   if (err && err.status === 401) { fail(err); return; }
   fill(main, 
     h('div', { class: 'err-box', role: 'alert' }, (err && err.message) || 'Something went wrong.'),
-    h('p', {}, h('a', { href: '#/clients' }, '← Back to accounts'))
+    h('p', {}, partOn('clients') ? h('a', { href: '#/clients' }, '← Back to accounts') : h('a', { href: `#/${firstPage()}` }, '← Back'))
   );
 }
 
@@ -866,7 +909,7 @@ async function viewClients(main, seq) {
       api('/api/companies'),
       can('manageClients') ? api('/api/sync').catch(() => null) : Promise.resolve(null),
       // Managers also see the CRM's accounts that have no client portal yet.
-      rank() >= RANK.manager ? api('/api/sales?view=list&key=companies').catch(() => null) : Promise.resolve(null)
+      rank() >= RANK.manager && partOn('crm') ? api('/api/sales?view=list&key=companies').catch(() => null) : Promise.resolve(null)
     ]);
   } catch (e) { if (!stale(seq)) showError(main, e); return; }
   if (stale(seq)) return;
@@ -1051,10 +1094,10 @@ async function viewClient(main, seq, companyId, tab) {
   document.title = `${c.name} · MKC Core`;
 
   // The CRM record of this account (js/sales.js), for those who see Sales.
-  const crmTab = rank() >= RANK.manager && c.clickupAccountId && !c.demo;
+  const crmTab = rank() >= RANK.manager && partOn('crm') && c.clickupAccountId && !c.demo;
   const tabs = [
     crmTab ? { id: 'crm', label: 'Account' } : null,
-    crmTab ? { id: 'notebook', label: 'Notebook' } : null,
+    crmTab && partOn('tasks') ? { id: 'notebook', label: 'Notebook' } : null,
     { id: 'updates', label: 'Updates' },
     // Every account has one, with or without clients in the portal yet (lib/portfolio.js).
     { id: 'portfolio', label: 'Portfolio' },
@@ -1511,7 +1554,7 @@ async function viewRequests(main, seq) {
           try { await api(`/api/requests?action=dismiss&id=${r.id}`, { method: 'POST', body: {} }); toast('Dismissed.'); renderApp(); } catch (err) { fail(err); }
         }
       }, 'Dismiss') : null,
-      r.contactRecord && rank() >= RANK.manager ? h('a', { class: 'btn btn-link', href: `#/contacts/${encodeURIComponent(r.contactRecord)}` }, 'Open Contact') : null
+      r.contactRecord && rank() >= RANK.manager && partOn('crm') ? h('a', { class: 'btn btn-link', href: `#/contacts/${encodeURIComponent(r.contactRecord)}` }, 'Open Contact') : null
     ])
   ]);
   function approve(r) {
@@ -1860,7 +1903,7 @@ async function viewComposer(main, seq, { companyId, updateId }) {
     });
     load();
   }
-  const pullBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', hidden: readOnly || !company.clickupAccountId, onclick: pullFromCrm }, 'Pull From the CRM');
+  const pullBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', hidden: readOnly || !company.clickupAccountId || !partOn('crm'), onclick: pullFromCrm }, 'Pull From the CRM');
 
   const peek = h('details', { class: 'prompt-peek', ontoggle: () => { if (peek.open) refreshPeek(); } }, [h('summary', {}, 'See the full prompt'), promptPre]);
 
@@ -2322,20 +2365,6 @@ async function viewTeam(main, seq) {
   };
 
   // Team Chat's own switch: it opens the chat and nothing else, and works at once (sql/051).
-  const chatSwitch = (p) => {
-    const box = h('input', { type: 'checkbox', checked: Boolean(p.chat), 'aria-label': `Team Chat for ${p.fullName || p.email}`, onchange: async () => {
-      box.disabled = true;
-      try {
-        await api(`/api/team?personId=${p.personId}`, { method: 'PATCH', body: { chat: box.checked } });
-        p.chat = box.checked;
-        toast(p.chat ? 'Team Chat is on for them.' : 'Team Chat is off for them.');
-        // Yours: the button comes or goes with the switch.
-        if (p.personId === state.me.personId) { state.me.chat = p.chat; renderApp(); }
-      } catch (err) { box.checked = Boolean(p.chat); fail(err); } finally { box.disabled = false; }
-    } });
-    return h('span', { class: 'st-switch team-chat-switch' }, [box, h('span', { 'aria-hidden': 'true' })]);
-  };
-
   const rows = team.map((p) => {
     const self = p.personId === state.me.personId;
     const locked = !manage || self || p.bootstrap;
@@ -2365,7 +2394,6 @@ async function viewTeam(main, seq) {
       h('td', { 'data-label': 'Main Org' }, mainOrg ? mainOrg.name : h('span', { class: 'muted' }, '—')),
       h('td', { 'data-label': 'Phone' }, p.phone ? h('a', { href: `tel:${p.phone.replace(/[^\d+]/g, '')}` }, p.phone) : h('span', { class: 'muted' }, '—')),
       h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, h('a', { href: `mailto:${p.email}` }, p.email)),
-      manage ? h('td', { 'data-label': 'Team Chat' }, chatSwitch(p)) : null,
       manage ? h('td', { class: 'row-actions' }, locked ? (p.bootstrap ? h('span', { class: 'muted', title: 'Set in the PORTAL_ADMIN_EMAILS setting' }, 'Set in Vercel') : null) : h('button', {
         class: 'btn btn-danger btn-sm', type: 'button',
         onclick: async () => {
@@ -2385,22 +2413,26 @@ async function viewTeam(main, seq) {
       const role = roleSelect('account_manager');
       role.appendChild(h('option', { value: 'chat' }, 'Team Chat Only'));
       const help = h('div', { class: 'hint' }, ROLE_HELP.account_manager);
-      role.addEventListener('change', () => { help.textContent = ROLE_HELP[role.value] || 'Team Chat and nothing else: no menu, clients, tasks or team list.'; });
+      // Nothing is on for someone new until it's chosen (lib/switches.js).
+      const opens = partPicker(WORK_KIT, '');
+      const opensField = h('div', { class: 'field', hidden: !data.switches }, [h('span', { class: 'wk-label' }, 'What they open'), opens.el, h('div', { class: 'hint' }, 'Only what’s on opens for them. Change it any time in Team, Access.')]);
+      role.addEventListener('change', () => { help.textContent = ROLE_HELP[role.value] || 'Team Chat and nothing else: no menu, clients, tasks or team list.'; opensField.hidden = !data.switches || role.value === 'chat' || role.value === 'super_admin'; });
       modal({
         title: 'Add team member',
         sub: 'They sign in with a link sent to this email.',
-        body: [field('Email', email), field('Name', name, null, '(optional)'), h('div', { class: 'field' }, [h('label', { for: role.id = 'tm-role' }, 'Role'), role, help])],
+        body: [field('Email', email), field('Name', name, null, '(optional)'), h('div', { class: 'field' }, [h('label', { for: role.id = 'tm-role' }, 'Role'), role, help]), opensField],
         submitLabel: 'Add',
         onSubmit: async () => {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) { email.focus(); throw new Error('Enter a valid email address.'); }
-          const d = await api('/api/team', { method: 'POST', body: { email: email.value, fullName: name.value, role: role.value } });
+          if (!opensField.hidden && !opens.chosen()) throw new Error('Choose what they open.');
+          const d = await api('/api/team', { method: 'POST', body: { email: email.value, fullName: name.value, role: role.value, ...(opensField.hidden ? {} : { parts: opens.values() }) } });
           if (d.chatOnly) { toast('Added to Team Chat. Now put them in a room: Team Chat, Rooms and Access.'); renderApp(); return; }
           toast('Added. Now set their position, organizations and accounts.');
           location.hash = `#/team/${d.personId}/details`;
         }
       });
     }
-  }, '+ Add team member')] : [];
+  }, '+ Add team member'), h('a', { class: 'btn btn-secondary', href: '#/team/access', 'data-tour': 'team-access-link' }, 'Access')] : [];
 
   // Profile changes people asked for (lib/people.js): super admins approve or decline them here.
   let requests = [];
@@ -2436,14 +2468,14 @@ async function viewTeam(main, seq) {
     pageHead('Team', isSuper() ? 'Who can use MKC Core and what each role can do. Open someone to edit their profile, organizations, accounts and HR details.' : 'Who can use MKC Core, and what each role can do.', actions),
     requestsCard,
     h('div', { class: 'card', style: 'padding:6px 8px' }, team.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? 'Team Chat' : null, manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)
     ])) : h('div', { class: 'empty' }, 'No one yet.')),
     (data.chatOnly || []).length ? h('section', { class: 'card' }, [
       h('h2', {}, 'Team Chat only'),
       h('p', { class: 'sub' }, 'They sign in to the chat and see nothing else of MKC Core.'),
       h('table', { class: 'data stackable' }, h('tbody', {}, data.chatOnly.map((p) => h('tr', {}, [
-        h('td', { class: 'primary-cell' }, p.fullName || p.email), h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, p.email), h('td', { 'data-label': 'Team Chat' }, chatSwitch({ ...p, chat: true }))
+        h('td', { class: 'primary-cell' }, p.fullName || p.email), h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, p.email)
       ]))))
     ]) : null,
     h('section', { class: 'card' }, [
@@ -2460,11 +2492,13 @@ function rank() { return RANK[state.me && state.me.role] || 0; }
 /** Super admin and not previewing: the Admin Console, demo and the system map. */
 function isSuper() { return Boolean(state.me && state.me.realRole === 'super_admin' && !state.me.previewing); }
 
-async function setPreview(role) {
+/** parts: which are on in the preview; left out, all of them. */
+async function setPreview(role, parts) {
   try {
-    await api('/api/auth-me?action=preview', { method: 'POST', body: { role } });
+    await api('/api/auth-me?action=preview', { method: 'POST', body: { role, ...(parts ? { parts } : {}) } });
+    forgetChat();
     state.me = await api('/api/auth-me');
-    location.hash = role ? '#/clients' : '#/admin/demo';
+    location.hash = role ? `#/${homePage()}` : '#/admin/demo';
     renderApp();
     toast(role ? `Previewing as ${ROLE_LABELS[role]}.` : 'Preview ended.');
   } catch (e) { fail(e); }
@@ -2518,12 +2552,16 @@ async function welcomeOrNews() {
     return;
   }
   const mark = seen.changes || '';
-  const fresh = CL.entries.filter((e) => e.announce && clForMe(e) && e.key > mark);
+  const fresh = CL.entries.filter((e) => e.announce && newsForMe(e) && e.key > mark);
   if (fresh.length) openNews(fresh.slice(-6).reverse(), 'new');
 }
 
 function stepById(id) { return GUIDE_STEPS.find((s) => s.id === id); }
-const stepsForMe = () => GUIDE_STEPS.filter((s) => rank() >= s.min);
+/** The parts a step is about: said on the step, or read from its page. Every one has to be on. */
+const stepOn = (s) => rank() >= s.min && (s.parts || [partOfPage(s.route)]).every((p) => !p || partOn(p));
+const stepsForMe = () => GUIDE_STEPS.filter(stepOn);
+/** A change is news to someone if any screen it's about is theirs, or it names none. */
+const newsForMe = (e) => { const about = (e.slides || []).map(stepById).filter(Boolean); return clForMe(e) && (!about.length || about.some(stepOn)); };
 const stepImg = (s) => `guide/${s.id}.jpg`;
 
 /** A dialog shell shared by the tour and What's new. */
@@ -2589,7 +2627,7 @@ function openNews(items, mode) {
       fill(box,
         h('div', { class: 'news-head' }, [h('h2', {}, 'What’s new'), h('p', { class: 'muted' }, mode === 'new' ? `Since you last signed in · ${items.length} change${items.length === 1 ? '' : 's'} for you` : 'The latest changes that apply to you')]),
         h('div', { class: 'news-list' }, items.map((e) => {
-          const s = (e.slides || []).map(stepById).find((x) => x && rank() >= x.min);
+          const s = (e.slides || []).map(stepById).find((x) => x && stepOn(x));
           return h('article', { class: `news-card t-${e.type}` }, [
             s ? h('div', { class: 'news-pic' }, h('img', { src: stepImg(s), alt: '', loading: 'lazy', onerror: (ev) => ev.target.parentElement.remove() })) : null,
             h('div', {}, [
@@ -2636,7 +2674,7 @@ async function viewChangelog(main, seq) {
   };
   [q, type, aud, order].forEach((el) => el.addEventListener('input', draw));
   fill(main,
-    pageHead('Change log', CL.about || 'Every change to Frontrow, and who it applies to.', [h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => openNews(CL.entries.filter((e) => e.announce && clForMe(e)).slice(-6).reverse(), 'recent') }, 'What’s new')]),
+    pageHead('Change log', CL.about || 'Every change to Frontrow, and who it applies to.', [h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => openNews(CL.entries.filter((e) => e.announce && newsForMe(e)).slice(-6).reverse(), 'recent') }, 'What’s new')]),
     h('div', { class: 'toolbar' }, [q, type, aud, order, count]),
     list);
   draw();
@@ -2735,7 +2773,7 @@ function viewGuide(main, seq, deckId) {
   fill(main,
     pageHead('Guides', `A picture of every screen you can use as ${ROLE_LABELS[state.me.role] || state.me.role}, in ${decks.length} guides. Pictures are retaken from sample data whenever MKC Core changes.`, [
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openTour() }, 'Start the tour'),
-      h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await loadChangelog(); const items = CL.entries.filter((e) => e.announce && clForMe(e)).slice(-6).reverse(); if (items.length) openNews(items, 'recent'); else toast('Nothing new for you right now.'); } }, 'What’s new')
+      h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await loadChangelog(); const items = CL.entries.filter((e) => e.announce && newsForMe(e)).slice(-6).reverse(); if (items.length) openNews(items, 'recent'); else toast('Nothing new for you right now.'); } }, 'What’s new')
     ]),
     h('div', { class: 'toolbar' }, [find]),
     tabs, grid);
@@ -2989,6 +3027,7 @@ async function settingsDemo(body, seq) {
   const removeBtn = h('button', { class: 'btn btn-danger btn-sm', type: 'button', disabled: !d.demo }, 'Remove demo client');
   removeBtn.onclick = () => { if (confirm('Remove the demo client and its sample updates?')) busy(removeBtn, 'Removing…', async () => { await api('/api/demo', { method: 'POST', body: { action: 'remove' } }); toast('Demo client removed.'); settingsDemo(body, seq); }); };
 
+  const picker = partPicker(WORK_KIT, 'all');
   fill(body,
     h('section', { class: 'card' }, [
       h('h2', {}, 'Demo client'),
@@ -3002,7 +3041,8 @@ async function settingsDemo(body, seq) {
     h('section', { class: 'card' }, [
       h('h2', {}, 'Preview the Manager as another role'),
       h('p', { class: 'sub' }, 'See exactly what a Manager, Account Manager or Advisor sees and can do. While previewing, the demo client counts as assigned to you, and the Admin Console is hidden; a bar at the top ends the preview. Anything you do in a preview is real, so try changes on the demo client.'),
-      h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r) }, `Preview as ${ROLE_LABELS[r]}`))),
+      h('div', { class: 'btn-row start' }, ['manager', 'account_manager', 'supervisor'].map((r) => h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => setPreview(r, picker.wanted()) }, `Preview as ${ROLE_LABELS[r]}`))),
+      h('div', { class: 'preview-parts', 'data-tour': 'preview-parts' }, [h('h3', {}, 'With these parts on'), picker.el]),
       d.demo ? null : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Set up the demo client first, so Account Manager and Advisor previews have a client to show.')
     ]));
 }

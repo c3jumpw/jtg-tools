@@ -3,11 +3,12 @@ import { select, insert, patch, remove, json, clean, cleanBlock, rateLimited, UU
 import { canUseSales, salesLists, salesRecordRow, logOnRecord, KEY_OF } from './sales.js';
 import { createRecord, fieldsFromCopy } from './sales-new.js';
 import { logStamp } from './mirror.js';
-import { askGemini } from './gemini.js';
+import { askFor } from './gemini.js';
 import { e164, sendText } from './people.js';
 import { audit } from './pipeline.js';
 import { TOOL } from './auth.js';
 import { notify } from './push.js';
+import { ITSELF } from './parts.js';
 
 /* MKC Core — Inbox (MK, Dec 15, 2026): the MKC CRM's Activity Inbox and Smart
  * Triage. Quo sends every text, call, call summary and voicemail to
@@ -125,7 +126,7 @@ export async function webhookKey(db = DB) {
 
 /** Records by the last 10 digits of their phone numbers: Map(digits → [{ id, clickup_id, name, kind }]). */
 async function phoneIndex(db) {
-  const lists = (await salesLists(db)).filter((l) => CRM_KINDS.includes(l.kind));
+  const lists = (await salesLists(db, ITSELF)).filter((l) => CRM_KINDS.includes(l.kind));
   if (!lists.length) return new Map();
   const rows = await db.select('core', 'tasks', `select=id,clickup_id,name,custom_fields,list_id,closed&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&archived=eq.false&limit=10000`) || [];
   const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
@@ -279,7 +280,7 @@ async function myEmails(session, db) {
 
 /** CRM records assigned to this person (by the assignee's email or name). */
 export async function myRecordIds(session, db = DB) {
-  const lists = (await salesLists(db)).filter((l) => CRM_KINDS.includes(l.kind) || l.kind === 'crm_tasks');
+  const lists = (await salesLists(db, session)).filter((l) => CRM_KINDS.includes(l.kind) || l.kind === 'crm_tasks');
   if (!lists.length) return new Set();
   const rows = await db.select('core', 'tasks', `select=clickup_id,assignees&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&limit=10000`) || [];
   const emails = await myEmails(session, db);
@@ -315,13 +316,14 @@ async function visibleItems(session, db, filter = '') {
 export const threadKey = (line, contact) => `${digits(line)}-${digits(contact)}`;
 const parseKey = (key) => { const m = /^(\d{7,15})-(\d{7,15})$/.exec(String(key || '')); return m ? { line: m[1], contact: m[2] } : null; };
 
-async function recordInfo(ids, db) {
+/** Names and pages for records, leaving out those of a part this person doesn't open. */
+async function recordInfo(session, ids, db) {
   const want = [...new Set(ids.filter(Boolean))];
   if (!want.length) return new Map();
   const rows = await db.select('core', 'tasks', `select=id,clickup_id,name,list_id&clickup_id=in.(${want.map(encodeURIComponent).join(',')})`) || [];
-  const lists = await salesLists(db);
+  const lists = await salesLists(db, session);
   const kind = new Map(lists.map((l) => [l.id, l.kind]));
-  return new Map(rows.map((r) => [r.clickup_id, { id: r.clickup_id, name: r.name, key: KEY_OF[kind.get(r.list_id)] || null }]));
+  return new Map(rows.filter((r) => !lists.hidden.has(r.list_id)).map((r) => [r.clickup_id, { id: r.clickup_id, name: r.name, key: KEY_OF[kind.get(r.list_id)] || null }]));
 }
 
 /** The Inbox's list: one row per thread. filter: 'new' (needs you), 'all' (not archived), 'archived'. */
@@ -337,7 +339,7 @@ export async function threads(session, filter = 'new', q = '', db = DB) {
     t.items.push(i);
     if (!t.clickup_id && i.clickup_id) t.clickup_id = i.clickup_id;
   }
-  const recs = await recordInfo([...byKey.values()].map((t) => t.clickup_id), db);
+  const recs = await recordInfo(session, [...byKey.values()].map((t) => t.clickup_id), db);
   const needle = clean(q, 80).toLowerCase();
   const out = [];
   for (const t of byKey.values()) {
@@ -402,7 +404,7 @@ export async function thread(session, key, db = DB, env = process.env) {
   const { line, contact } = items[0];
   const linked = items.map((i) => i.clickup_id).find(Boolean) || null;
   const same = ((await phoneIndex(db)).get(digits(contact)) || []).map((r) => r.clickup_id);
-  const recs = await recordInfo([linked, ...same], db);
+  const recs = await recordInfo(session, [linked, ...same], db);
   const [ln] = await db.select('core', 'inbox_lines', `select=name&number=eq.${encodeURIComponent(line)}`) || [];
   const scope = await scopeOf(session, db);
   return {
@@ -433,8 +435,8 @@ const counts = (items) => {
   return [[n('text'), 'text'], [n('call'), 'call'], [n('voicemail'), 'voicemail']].filter(([c]) => c).map(([c, w]) => `${c} ${w}${c > 1 ? 's' : ''}`).join(', ');
 };
 
-async function linkTo(items, clickupId, by, db) {
-  const { row } = await salesRecordRow(clickupId, db);
+async function linkTo(session, items, clickupId, by, db) {
+  const { row } = await salesRecordRow(session, clickupId, db);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   await db.patch('core', 'inbox_items', `id=in.(${items.map((i) => i.id).join(',')})`, { task_id: row.id, clickup_id: row.clickup_id, matched_by: by });
   return row;
@@ -457,7 +459,7 @@ export async function act(session, b, db = DB, env = process.env, fetchImpl = fe
   }
 
   if (op === 'link') {
-    const row = await linkTo(items, String(b.record || ''), 'person', db);
+    const row = await linkTo(session, items, String(b.record || ''), 'person', db);
     await audit(session, 'inbox.link', b.key, { record: row.clickup_id }, db);
     return { done: true, record: row.clickup_id };
   }
@@ -465,7 +467,7 @@ export async function act(session, b, db = DB, env = process.env, fetchImpl = fe
   if (op === 'log') {
     const target = String(b.record || linked || '');
     if (!target) throw bad('Link this conversation to a record first, or make a new lead from it.');
-    const row = await linkTo(items, target, linked === target ? (items.find((i) => i.clickup_id)?.matched_by || 'phone') : 'person', db);
+    const row = await linkTo(session, items, target, linked === target ? (items.find((i) => i.clickup_id)?.matched_by || 'phone') : 'person', db);
     const todo = items.filter((i) => !i.logged_at && i.state !== 'archived');
     if (!todo.length) throw bad('Everything here is already logged.');
     const summary = cleanBlock(b.summary || '', 2000).trim();
@@ -482,13 +484,13 @@ export async function act(session, b, db = DB, env = process.env, fetchImpl = fe
   if (op === 'lead') {
     const name = clean(b.name, 120);
     if (!name) throw bad('Give the lead a name.');
-    const lists = await salesLists(db);
+    const lists = await salesLists(db, session);
     const leads = lists.find((l) => l.kind === 'crm_leads');
     if (!leads) throw json(409, { error: 'There’s no Leads list in MKC Core.' });
     const fields = await fieldsFromCopy(leads, db);
     const phone = fields.find((f) => f.type === 'phone' && /^phone$/i.test(f.name)) || fields.find((f) => f.type === 'phone');
     const made = await createRecord(session, { key: 'leads', name, description: `From the Inbox: ${items[0].contact}`, fields: phone ? { [phone.id]: items[0].contact } : {} }, db, env);
-    const row = await linkTo(items, String(made.id), 'person', db);
+    const row = await linkTo(session, items, String(made.id), 'person', db);
     await audit(session, 'inbox.lead', b.key, { record: row.clickup_id }, db);
     return { done: true, record: row.clickup_id, key: 'leads' };
   }
@@ -525,7 +527,7 @@ async function suggest(session, items, db, env, fetchImpl) {
   if (rateLimited(`inbox-ai:${session.email}`, 60, 3600_000)) throw json(429, { error: 'That’s 60 suggestions in an hour. Try again later.' });
   const linked = items.map((i) => i.clickup_id).find(Boolean) || null;
   const same = ((await phoneIndex(db)).get(digits(items[0].contact)) || []).slice(0, 4);
-  const recs = await recordInfo([linked, ...same.map((r) => r.clickup_id)], db);
+  const recs = await recordInfo(session, [linked, ...same.map((r) => r.clickup_id)], db);
   const options = [...recs.values()];
   const prompt = [
     'You sort a business phone inbox for MKC, a business services agency. Read the conversation and decide what to do with it.',
@@ -539,7 +541,7 @@ async function suggest(session, items, db, env, fetchImpl) {
     'Conversation, oldest first (← from them, → from us):',
     transcript(items.slice(-25))
   ].join('\n');
-  const r = await askGemini(prompt, { env, fetchImpl, maxOutputTokens: 500 });
+  const r = await askFor(session, prompt, { env, fetchImpl, maxOutputTokens: 500 });
   if (!r.ok) throw json(r.paused ? 503 : 502, { error: r.message });
   const j = parseJson(r.text) || {};
   const record = options.some((o) => o.id === j.record) ? j.record : (linked || null);

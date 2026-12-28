@@ -2,7 +2,7 @@ import { json, clean, cleanBlock, readJson, originAllowed, rateLimited, route } 
 import { requireSession } from '../lib/auth.js';
 import { requirePower, loadVisibleCompany } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
-import { geminiConfig, askGemini, levelModels, testGeminiKey } from '../lib/gemini.js';
+import { geminiConfig, askFor, levelModels, testGeminiKey } from '../lib/gemini.js';
 import { getSettings } from '../lib/settings.js';
 import { TASKS } from '../lib/writing.js';
 import { PROMPT_VERSION } from '../js/prompts.js';
@@ -67,7 +67,7 @@ export default route(async (request) => {
   }
 
   const settings = await getSettings();
-  const result = await askGemini(task.build(ctx), { level: settings.ai_level });
+  const result = await askFor(session, task.build(ctx), { level: settings.ai_level });
   if (!result.ok) {
     return json(result.paused ? 503 : 502, { error: result.message, paused: Boolean(result.paused), keyProblem: Boolean(result.keyProblem) });
   }

@@ -478,7 +478,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     h('div', { class: 'sl-act-head' }, [
       h('h2', { id: 'sl-act' }, `Activity (${d.activity.length}${d.activity.length === 100 ? '+' : ''})`),
       // Summarize (js/capture.js): a plain catch-up from the fields and history.
-      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-summarize', onclick: () => summarizeDialog(x, r) }, 'Summarize')
+      x.partOn('gemini') && h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-summarize', onclick: () => summarizeDialog(x, r) }, 'Summarize')
     ]),
     logForm,
     d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
@@ -507,7 +507,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     ])
   ]);
 
-  const work = h('section', { class: 'card', 'aria-labelledby': 'sl-work' }, [
+  const work = x.partOn('tasks') && h('section', { class: 'card', 'aria-labelledby': 'sl-work' }, [
     h('h2', { id: 'sl-work' }, 'Work about this'),
     d.work.length ? h('ul', { class: 'wk-list' }, d.work.map((w) => h('li', {}, [h('a', { href: `#/work/i/${w.id}` }, w.title), h('span', { class: 'muted' }, `${w.status}${w.due_at ? ` · due ${fmtDate(w.due_at, false)}` : ''}`)]))) : h('p', { class: 'muted' }, 'No work items yet.'),
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newWork(x, r, d.one) }, 'New work item')
@@ -561,7 +561,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), h('div', { class: 'wk-head-tools' }, tools.filter(Boolean))])
       : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
-    embedded ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
+    embedded || !x.partOn('tasks') ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
   );
   if (key !== 'crm-tasks') loadConversations(x, convos, r);
 }
@@ -634,7 +634,7 @@ async function messageDialog(x, r) {
   const groups = [...new Set(d.templates.map((t) => t.group))];
   const tplSel = h('select', { 'aria-label': 'Start from' }, [
     h('option', { value: '' }, 'Write my own'),
-    h('option', { value: 'ai' }, 'Write with AI'),
+    x.partOn('gemini') ? h('option', { value: 'ai' }, 'Write with AI') : null,
     ...groups.map((g) => h('optgroup', { label: g }, d.templates.filter((t) => t.group === g).map((t) => h('option', { value: t.id }, t.label))))
   ]);
   const about = h('input', { type: 'text', maxlength: 400, placeholder: 'What’s it about? Leave empty to follow up on the recent activity.' });
@@ -691,7 +691,7 @@ async function messageDialog(x, r) {
     drawConsent();
     const brand = list0.find((b) => b.slug === fromSel.value);
     aiRow.hidden = tplSel.value !== 'ai';
-    tailorBtn.hidden = !(tplSel.value && tplSel.value !== 'ai');
+    tailorBtn.hidden = !(x.partOn('gemini') && tplSel.value && tplSel.value !== 'ai');
     when.hidden = !later.checked;
     count.textContent = `${body.value.length}${ch === 'text' ? ' characters (a text over 160 goes as several parts)' : ' characters'}`;
     warn.textContent = /\[[^\]\n]{2,80}\]/.test(body.value) ? 'Fill in the [bracketed] parts before sending.' : '';

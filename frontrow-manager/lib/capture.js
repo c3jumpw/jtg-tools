@@ -1,7 +1,7 @@
 import { select, insert, patch, remove, json, clean, cleanBlock, rateLimited } from './core.js';
 import { canUseSales, salesLists, salesRecordRow, addNote, updateRecord, nyDayOf, showField, lookup, RELATIONSHIP_TYPES, KEY_OF, NOTE_TAGS } from './sales.js';
 import { createRecord, fieldsFromCopy } from './sales-new.js';
-import { askGemini } from './gemini.js';
+import { askFor } from './gemini.js';
 import { parseJson } from './inbox.js';
 
 /* MKC Core — Capture (MK, Dec 15, 2026): the MKC CRM's assistant, Quick
@@ -27,9 +27,9 @@ function requireCapture(session) {
 }
 
 /** Records a name, phone or email could be: the best three, best first. */
-async function candidatesFor(hint, db, cache) {
+async function candidatesFor(session, hint, db, cache) {
   if (!cache.rows) {
-    const lists = (await salesLists(db)).filter((l) => PEOPLE_KINDS.includes(l.kind));
+    const lists = (await salesLists(db, session)).filter((l) => PEOPLE_KINDS.includes(l.kind));
     const rows = lists.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,custom_fields,list_id,closed&list_id=in.(${lists.map((l) => l.id).join(',')})&gone=eq.false&archived=eq.false&limit=10000`) || [] : [];
     const kind = new Map(lists.map((l) => [l.id, l.kind]));
     cache.rows = rows.map((r) => {
@@ -84,7 +84,7 @@ export async function readCapture(session, b, db = DB, env = process.env, fetchI
     'Their notes:',
     text
   ].join('\n');
-  const r = await askGemini(prompt, { env, fetchImpl, maxOutputTokens: 1400 });
+  const r = await askFor(session, prompt, { env, fetchImpl, maxOutputTokens: 1400 });
   if (!r.ok) throw json(r.paused ? 503 : 502, { error: r.message });
   const j = parseJson(r.text) || {};
   const raw = Array.isArray(j.items) ? j.items.slice(0, 12) : [];
@@ -99,7 +99,7 @@ export async function readCapture(session, b, db = DB, env = process.env, fetchI
       tag: NOTE_TAGS.includes(it.tag) ? it.tag : '#note', text: cleanBlock(it.text || '', 3000).trim(),
       title: clean(it.title || '', 200), due: DAY.test(String(it.due || '')) ? it.due : null, date: DAY.test(String(it.date || '')) ? it.date : null
     };
-    out.candidates = type === 'lead' ? (await candidatesFor(out, db, cache)).filter((c) => c.sure) : await candidatesFor(out, db, cache);
+    out.candidates = type === 'lead' ? (await candidatesFor(session, out, db, cache)).filter((c) => c.sure) : await candidatesFor(session, out, db, cache);
     out.record = type !== 'lead' && out.candidates[0] && out.candidates[0].sure ? out.candidates[0].id : null;
     if (type === 'recap') {
       out.recap = out.record ? (await recap(session, { record: out.record }, db, env, fetchImpl)).text : null;
@@ -136,7 +136,7 @@ export async function applyCapture(session, b, db = DB, env = process.env) {
       } else if (it.type === 'lead') {
         const name = clean(it.who || it.name, 120);
         if (!name) throw bad('Give the lead a name.');
-        const leads = (await salesLists(db)).find((l) => l.kind === 'crm_leads');
+        const leads = (await salesLists(db, session)).find((l) => l.kind === 'crm_leads');
         if (!leads) throw json(409, { error: 'There’s no Leads list in MKC Core.' });
         const fields = await fieldsFromCopy(leads, db);
         const set = {};
@@ -161,10 +161,10 @@ export async function applyCapture(session, b, db = DB, env = process.env) {
 /** A plain-language catch-up on one record: where things stand, the last contact, what's next. */
 export async function recap(session, b, db = DB, env = process.env, fetchImpl = fetch) {
   requireCapture(session);
-  const { row, list } = await salesRecordRow(String(b.record || ''), db);
+  const { row, list } = await salesRecordRow(session, String(b.record || ''), db);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   if (rateLimited(`recap:${session.email}`, 60, 3600_000)) throw json(429, { error: 'That’s 60 recaps in an hour. Try again later.' });
-  const lists = await salesLists(db);
+  const lists = await salesLists(db, session);
   const relIds = (row.custom_fields || []).filter((f) => RELATIONSHIP_TYPES.includes(f.type)).flatMap((f) => (Array.isArray(f.value) ? f.value : []));
   const refs = await lookup(relIds, lists, db);
   const facts = (row.custom_fields || []).map((f) => showField(f, refs)).filter((f) => f.text && !/notebook|mkc id/i.test(f.name)).slice(0, 30).map((f) => `${f.name}: ${f.text}`);
@@ -180,7 +180,7 @@ export async function recap(session, b, db = DB, env = process.env, fetchImpl = 
     'History, oldest first:',
     comments.map((c) => `${String(c.posted_at || '').slice(0, 10)} ${String(c.body || '').replace(/\s+/g, ' ').slice(0, 400)}`).join('\n') || '(none)'
   ].join('\n');
-  const r = await askGemini(prompt, { env, fetchImpl, maxOutputTokens: 600 });
+  const r = await askFor(session, prompt, { env, fetchImpl, maxOutputTokens: 600 });
   if (!r.ok) throw json(r.paused ? 503 : 502, { error: r.message });
   return { text: r.text.trim().slice(0, 3000), record: row.clickup_id, name: row.name };
 }

@@ -22,6 +22,7 @@ const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
 const work = readFileSync(`${ROOT}js/work.js`, 'utf8') + readFileSync(`${ROOT}js/work-dashboard.js`, 'utf8');
 const statements = readFileSync(`${ROOT}js/statements.js`, 'utf8');
 const chat = readFileSync(`${ROOT}js/chat.js`, 'utf8');
+const access = readFileSync(`${ROOT}js/access.js`, 'utf8');
 const problems = [];
 
 const ids = new Set();
@@ -78,6 +79,8 @@ const need = [
   ...(statements.includes("'data-tour': 'client-statement'") ? ['client-statement'] : []),
   ...(statements.includes("'data-tour': 'deal-statement'") ? ['deal-statement'] : []),
   ...(chat.includes("'data-tour': 'team-chat'") ? ['team-chat', 'team-chat-access'] : []),
+  ...(access.includes("'data-tour': 'team-access'") ? ['team-access'] : []),
+  ...(app.includes("'data-tour': 'preview-parts'") ? ['preview-parts'] : []),
   ...(people.includes("['settings', 'Settings']") ? ['my-settings', 'profile-notifications', 'themes'] : [])
 ];
 if (need.length < 10) problems.push(`Only found ${need.length} things to cover in js/app.js; has the menu code moved? Update tools/guide/check.js.`);

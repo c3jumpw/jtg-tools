@@ -19,7 +19,7 @@ const ZONES_FALLBACK = ['America/New_York', 'America/Chicago', 'America/Denver',
 const place = (z) => z.replace(/_/g, ' ');
 
 /** Which page can open first: only ones in this person's menu. */
-const STARTS = [['dashboard', 'Dashboard', null], ['work', 'My Work', 'work'], ['work/t/input', 'Needs Input', 'work'], ['work/t/calendar', 'My Work: Calendar', 'work'], ['inbox', 'Inbox', 'inbox'], ['leads', 'Leads', 'leads'], ['pipeline', 'Pipeline', 'pipeline'], ['clients', 'Accounts', null]];
+const STARTS = [['dashboard', 'Dashboard', 'dashboard'], ['work', 'My Work', 'work'], ['work/t/input', 'Needs Input', 'work'], ['work/t/calendar', 'My Work: Calendar', 'work'], ['inbox', 'Inbox', 'inbox'], ['leads', 'Leads', 'leads'], ['pipeline', 'Pipeline', 'pipeline'], ['clients', 'Accounts', 'clients']];
 export const startPages = (has) => STARTS.filter((s) => !s[2] || has(s[2]));
 
 /** What the notification parts need from this app. */
@@ -95,12 +95,11 @@ export function mySettings(x, ctx) {
   x.api('/api/profile?op=sessions').then(drawSignins).catch((e) => fill(signins, h('p', { class: 'form-err' }, e.message || 'Couldn’t load your devices.')));
 
   const pushBox = h('div', {}, notifySettings(pushKit(x)));
-  const has = (id) => ['work', 'inbox', 'leads', 'pipeline'].includes(id) ? x.canOpen(id) : true;
-  const starts = startPages(has).map(([v, l]) => [v, l]);
+  const starts = startPages(x.canOpen).map(([v, l]) => [v, l]);
   const parts = [
     ['notifications', 'Notifications', pushBox],
     // Super admins only for now (lib/calendars.js).
-    x.isSuper && x.isSuper() ? ['calendars', 'Calendars', calendarSettings(x, ctx.note)] : null,
+    x.isSuper && x.isSuper() && x.partOn('tasks') ? ['calendars', 'Calendars', calendarSettings(x, ctx.note)] : null,
     ['appearance', 'Appearance', section(withIcon('colors', 'Appearance', 18), null, [cards, row('Text size', 'On this device only.', size, { class: 'st-row st-wide' })], { 'data-tour': 'settings-look' })],
     ['time', 'Dates and Times', section(withIcon('clock', 'Dates and Times', 18), 'Every date and time MKC Core shows you, and the times you pick. Daily emails and due days still follow New York time, as the team does.', [
       row('Time zone', null, select([['', `This device’s (${place(here)})`], ...zones.map((z) => [z, place(z)])], person.timezone || '', async (v) => { await ctx.set({ timezone: v }); applyTimeZone(v); x.me().timezone = v; showNow(); fill(pushBox, notifySettings(pushKit(x))); }, 'Time zone'), { class: 'st-row st-wide' }),
@@ -108,7 +107,7 @@ export function mySettings(x, ctx) {
       row('Weeks start on', null, select([['sun', 'Sunday'], ['mon', 'Monday']], prefs.week, async (v) => { await pref('week')(v); setWeekStart(v); }, 'Weeks start on')),
       now
     ])],
-    ['start', 'Start Page', section(withIcon('home', 'Start Page', 18), null, row('Open MKC Core on', 'The page you see first.', select(starts, starts.some((s) => s[0] === prefs.start) ? prefs.start : 'dashboard', pref('start'), 'Start page')))],
+    !starts.length ? null : ['start', 'Start Page', section(withIcon('home', 'Start Page', 18), null, row('Open MKC Core on', 'The page you see first.', select(starts, starts.some((s) => s[0] === prefs.start) ? prefs.start : starts[0][0], pref('start'), 'Start page')))],
     ['app', 'The App', installCard(pushKit(x))],
     ['devices', 'Where You’re Signed In', section(withIcon('devices', 'Where You’re Signed In', 18), 'Don’t know one? Sign it out.', signins)]
   ].filter(Boolean).map(([id, label, el]) => { const wrap = h('div', { class: 'st-part', id: `set-${id}` }, el); return { id, label, el: wrap }; });

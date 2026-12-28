@@ -161,7 +161,7 @@ async function viewThread(pane, seq, x, filter, key, isSuper) {
     t.record && unlogged ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => logDialog() }, unlogged === 1 ? 'Log on Record' : `Log ${unlogged} on Record`) : null,
     !t.record ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => leadDialog() }, 'New Lead') : null,
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: linkDialog }, t.record ? 'Link Elsewhere' : 'Link to Record'),
-    suggestBtn,
+    x.partOn('gemini') ? suggestBtn : null,
     fresh ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act({ op: 'done' }, 'Marked done.') }, 'Done') : null,
     archived ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => act({ op: 'unarchive' }, 'Back in the Inbox.') }, 'Unarchive')
       : h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => act({ op: 'archive' }, 'Archived.') }, 'Archive')

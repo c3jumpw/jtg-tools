@@ -1,7 +1,8 @@
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { clickupAvailable } from './clickup.js';
 import { okClickUpId, logStamp, parseLog } from './mirror.js';
-import { canUseWork } from './work.js';
+import { canUseSales } from './work.js';
+import { opensKind } from './parts.js';
 import { localPatch } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
@@ -27,15 +28,17 @@ const SET_BY_APP = /^(mkc id|related .*\bid)$/i;
 export const signer = (session) => clean(String(session.fullName || session.email || 'MKC Core').replace(/[|—\n]/g, ' '), 60).trim() || 'MKC Core';
 
 export function requireSales(session) {
-  if (!canUseWork(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
+  if (!canUseSales(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
 }
 
-export async function recordOf(id, db) {
+/** One record, its list and where the list lives; 404 for one of a part this person doesn't open. */
+export async function recordOf(session, id, db) {
   const cid = String(id || '');
   if (!okClickUpId(cid) && !isCoreRecord(cid)) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(cid)}&gone=eq.false`) || [];
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
+  if (list && !opensKind(session, list.kind)) throw json(404, { error: 'That record isn’t in MKC Core.' });
   if (!list || !KEY_OF[list.kind]) throw json(404, { error: 'That record isn’t in a Sales list.' });
   return { row, list, key: KEY_OF[list.kind], home: list.home === 'core' ? 'core' : 'clickup' };
 }
@@ -53,7 +56,7 @@ const editable = (f) => FORM_TYPES.includes(f.type) && !SET_BY_APP.test(f.name);
 /** The Edit form: the record's name, details and fields, with their values now. */
 export async function editForm(session, id, db = DB, env = process.env) {
   requireSales(session);
-  const { row, list, key, home } = await recordOf(id, db);
+  const { row, list, key, home } = await recordOf(session, id, db);
   const all = (await fieldsOf(list, home, db, env)).filter(editable);
   // A value the record has that isn't among the choices seen stays choosable.
   const values = {};
@@ -83,7 +86,7 @@ const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.strin
 export async function editRecord(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Editing records needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const { row, list, home } = await recordOf(body.id, db);
+  const { row, list, home } = await recordOf(session, body.id, db);
   const changes = [];
   if (body.name !== undefined) {
     const name = clean(body.name, 300);

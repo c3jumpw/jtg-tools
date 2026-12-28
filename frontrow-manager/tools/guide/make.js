@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
 import { CO, UP, SALE, WK, NB, PEOPLE } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
+import { checkSwitches } from './switches.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
 
@@ -21,7 +22,7 @@ const PUSH_ON = () => {
   Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg), addEventListener() {} } });
 };
 
-// Who takes each picture, and where. `then` runs on the page before the shot.
+// Who takes each picture, and where. `before` runs before the page opens, `then` on it before the shot.
 const SHOTS = {
   welcome: { as: 'manager', hash: '#/dashboard' },
   dashboard: { as: 'manager', hash: '#/dashboard' },
@@ -256,6 +257,21 @@ const SHOTS = {
       await page.waitForSelector('.chat-access-list li');
     }
   },
+  // Sample choices, for the picture alone: nothing is saved, so every other picture still has everything on.
+  'team-access': {
+    as: 'boss', hash: '#/team/access',
+    before: async (page) => {
+      const on = { 'Morgan Lee': 'tasks crm chat', 'Avery Stone': 'tasks clients gemini chat', 'Sam Rivera': 'clients tasks chat' };
+      await page.route('**/api/team', async (r) => {
+        if (r.request().method() !== 'GET') return r.fallback();
+        const d = await (await r.fetch()).json();
+        for (const p of d.team) if (on[p.fullName]) { p.chat = true; p.parts = Object.fromEntries(['tasks', 'crm', 'clients', 'gemini'].map((x) => [x, on[p.fullName].includes(x)])); }
+        for (const a of d.assistants) if (a.parts) Object.assign(a, { chat: true, parts: { tasks: true, crm: true, clients: true, gemini: false } });
+        await r.fulfill({ json: d });
+      });
+    },
+    then: async (page) => { await page.waitForSelector('.ac-table .st-switch'); }
+  },
   capture: {
     as: 'manager', hash: '#/work',
     // The harness has no AI, so for the picture Capture answers with proposals made from the invented records.
@@ -376,6 +392,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     try {
+      if (shot.before) await shot.before(page);
       await page.goto(`${app.url}/${shot.hash}`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => !document.querySelector('#main .loading') && !document.querySelector('#app > .loading'), null, { timeout: 10000 });
       if (shot.then) await shot.then(page);
@@ -389,9 +406,12 @@ try {
     }
     await ctx.close();
   }
+  const wrong = await checkSwitches(browser, app);
+  failed += wrong.length;
+  console.log(wrong.length ? `✗ access switches:\n  - ${wrong.join('\n  - ')}` : '✓ access switches: each choice opens on its own page, with its own menu');
 } finally {
   await browser.close();
   await app.close();
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+if (failed) { console.error(`${failed} picture(s) or check(s) failed.`); process.exit(1); }
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);

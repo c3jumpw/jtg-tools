@@ -39,6 +39,13 @@ export const PURPOSES = {
   }
 };
 
+/** What a bot's key can open. One not ready opens nothing, even if a key lists it: a bot's own tasks wait for a door
+ *  of their own (its items, never the rest of Work), built and checked before this says so. */
+export const KEY_PARTS = {
+  chat: { label: 'Team Chat', ready: true },
+  own_tasks: { label: 'Its own tasks', ready: false }
+};
+
 const hashOf = (key) => createHash('sha256').update(String(key)).digest('hex');
 const notApplied = (e) => Boolean(e && (e.status === 404 || e.status === 400) && /PGRST20[45]|42P01|does not exist/i.test(String(e.body || e.message || '')));
 
@@ -103,6 +110,7 @@ export async function checkKey(request, purpose, db = DB) {
 
 /** The bot a key belongs to, if the key is live and opens this part of MKC Core: { code, personId }, or null. */
 export async function botOfKey(request, part, db = DB) {
+  if (!KEY_PARTS[part] || !KEY_PARTS[part].ready) return null;
   for (const [purpose, p] of Object.entries(PURPOSES)) {
     if (!p.bot || !(p.opens || []).includes(part) || !(await checkKey(request, purpose, db))) continue;
     const [a] = await db.select('core', 'agents', `select=code,status,person_id&code=eq.${p.bot}`) || [];

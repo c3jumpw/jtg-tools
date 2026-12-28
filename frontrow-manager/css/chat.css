@@ -161,4 +161,27 @@
   .chat-write textarea { font-size: 16px; }
 }
 
-.team-chat-switch { transform: scale(.8); transform-origin: left center; }
+
+
+/* ---- Team → Access (js/access.js) ---- */
+.ac-table th:nth-child(n+3), .ac-table .ac-part { text-align: center; }
+.ac-table .ac-part { vertical-align: middle; min-width: 78px; }
+.ac-table .ac-preset select { min-width: 190px; }
+.ac-switch { --st-accent: var(--btn-primary); transform: scale(.8); }
+.ac-role { display: block; font-size: 11.5px; line-height: 1.2; }
+.ac-picker { display: grid; gap: 8px; }
+.ac-pick { display: flex; align-items: center; gap: 10px; min-height: 46px; font-weight: 400; cursor: pointer; }
+.ac-pick .ac-switch { flex: none; }
+.ac-pick > span:last-child { display: grid; font-size: 14px; }
+.ac-pick .muted { font-size: 12.5px; }
+.ac-what { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 10px; }
+.ac-what dt { font-weight: 700; }
+.ac-what dd { margin: 0; }
+.preview-parts { margin-top: 14px; max-width: 520px; }
+.preview-parts h3 { margin: 0 0 6px; font-size: 14px; }
+.chat-previewed { height: calc(100dvh - 58px); }
+@media (max-width: 760px) {
+  .ac-table .ac-part { display: flex !important; align-items: center; justify-content: space-between; min-height: 44px; text-align: left; }
+  .ac-role { display: inline; }
+  .ac-table .ac-preset select { width: 100%; }
+}

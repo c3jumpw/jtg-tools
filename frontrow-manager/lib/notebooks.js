@@ -4,7 +4,7 @@ import { loadItem, loadWorkAccess, canSeeSpace, canOpenWork } from './work.js';
 import { canUseSales, salesLists, KEY_OF } from './sales.js';
 import { searchTerm } from './search.js';
 import { filesIn, startFile, finishFile } from './notebook-files.js';
-import { askGemini } from './gemini.js';
+import { askFor } from './gemini.js';
 import { KINDS, KIND_KEYS, STATES, TEMPLATES, isBlank, notebookName, cleanTemplate } from '../js/notebook-kinds.js';
 import { plainText } from '../js/richtext.js';
 
@@ -62,7 +62,7 @@ export async function loadEntry(session, kind, ref, db = DB) {
   const cols = 'select=id,clickup_id,list_id,name,custom_fields,gone';
   let [row] = await db.select('core', 'tasks', `${cols}&clickup_id=eq.${encodeURIComponent(v)}`) || [];
   if (!row && UUID_RE.test(v)) [row] = await db.select('core', 'tasks', `${cols}&id=eq.${v}`) || [];
-  const list = row && !row.gone ? (await salesLists(db)).find((l) => l.id === row.list_id) : null;
+  const list = row && !row.gone ? (await salesLists(db, session)).find((l) => l.id === row.list_id) : null;
   const key = list && KEY_OF[list.kind];
   if (!key) throw json(404, { error: 'That record isn’t in MKC Core.' });
   return { ...recordEntry(row, key), row };
@@ -87,7 +87,7 @@ async function visible(session, books, db) {
   const entries = new Map();
   const recordIds = canUseSales(session) ? ids('record') : [];
   if (recordIds.length) {
-    const kindOf = new Map((await salesLists(db)).map((l) => [l.id, KEY_OF[l.kind]]));
+    const kindOf = new Map((await salesLists(db, session)).map((l) => [l.id, KEY_OF[l.kind]]));
     for (const r of await selectIn(db, 'core', 'tasks', 'select=id,clickup_id,list_id,name&gone=eq.false', 'id', recordIds)) {
       if (kindOf.get(r.list_id)) entries.set(`record:${r.id}`, recordEntry(r, kindOf.get(r.list_id)));
     }
@@ -602,7 +602,7 @@ export async function draftNotes(session, id, { db = DB, env = process.env, fetc
   const { page } = await openPage(session, id, db);
   if (!page.transcript.trim()) throw bad('Add the transcript first.');
   if (rateLimited(`notebook-draft:${session.email}`, 20, 3600_000)) throw json(429, { error: 'That’s 20 in an hour. Try again later.' });
-  const r = await askGemini([
+  const r = await askFor(session, [
     'Write meeting notes from the transcript below. Plain English, short lines, Markdown.',
     'Use exactly these headings, each starting with "## ": Who Was There, What We Talked About, Decisions, Next Steps.',
     'Next Steps is a checklist: "- [ ] what (who, by when if they said)". The rest are bullets.',

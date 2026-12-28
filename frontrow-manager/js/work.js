@@ -135,7 +135,8 @@ export function openSearch(x) {
   const { h, fill } = x;
   if (document.querySelector('.modal-back')) return;
   const prevFocus = document.activeElement;
-  const what = isLead(x) ? 'Search work, sales records and notebooks' : 'Search work and notebooks';
+  const [work, sales] = [x.canOpen('work'), x.canOpen('leads')];
+  const what = work && sales ? 'Search work, sales records and notebooks' : work ? 'Search work and notebooks' : 'Search sales records';
   const input = h('input', { type: 'search', placeholder: what, 'aria-label': what, autocomplete: 'off' });
   const out = h('div', { class: 'sr-results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, 'Type two letters or more.'));
   let timer = null; let asked = 0;
@@ -151,7 +152,7 @@ export function openSearch(x) {
     if (q.length < 2) { fill(out, h('p', { class: 'muted' }, 'Type two letters or more.')); return; }
     const mine = ++asked;
     let r; let nb;
-    try { [r, nb] = await Promise.all([x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`), x.api(`/api/notebooks?view=search&q=${encodeURIComponent(q)}`).catch(() => ({ pages: [] }))]); }
+    try { [r, nb] = await Promise.all([x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`), work ? x.api(`/api/notebooks?view=search&q=${encodeURIComponent(q)}`).catch(() => ({ pages: [] })) : { pages: [] }]); }
     catch (e) { if (mine === asked) fill(out, h('p', { class: 'form-err' }, (e && e.message) || 'Search didn’t work. Try again.')); return; }
     if (mine !== asked) return;
     const pages = (nb.pages || []).slice(0, 12);

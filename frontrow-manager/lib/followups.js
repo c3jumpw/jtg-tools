@@ -16,7 +16,7 @@ const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5)
 
 export async function salesFollowUps(session, db = DB, now = Date.now()) {
   if (!canUseSales(session)) return null;
-  const lists = (await salesLists(db)).filter((l) => l.kind === 'crm_tasks' || PEOPLE_KINDS.includes(l.kind));
+  const lists = (await salesLists(db, session)).filter((l) => l.kind === 'crm_tasks' || PEOPLE_KINDS.includes(l.kind));
   if (!lists.length) return { tasks: [], followups: [] };
   const today = nyDayOf(now);
   const soon = addDays(today, 7);

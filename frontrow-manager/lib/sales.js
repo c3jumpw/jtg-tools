@@ -2,7 +2,8 @@ import { notebookCount } from './notebook-count.js';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask, refreshComments, okClickUpId, logStamp, parseLog } from './mirror.js';
-import { canUseWork, canSeeSpace } from './work.js';
+import { canUseSales, canSeeSpace } from './work.js';
+import { ITSELF, opens, opensKind } from './parts.js';
 import { nyMidnight, localPatch, statusOn } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
@@ -23,7 +24,8 @@ export { nyMidnight };
  * formats ("#note … — Name | 12/10/2026 | 4:05 PM", "[LOG] Status → x — Name | …"),
  * so a note added here reads the same in the CRM.
  *
- * Who may use it (this slice): super admins and managers, as for Work.
+ * Who may use it (this slice): super admins and managers, with the CRM switch on (lib/work.js canUseSales).
+ * An account's record is a client's too, so with the Clients switch off accounts aren't listed, opened or named.
  *
  * Every function takes an optional db ({ select, insert }) so tests can pass a fake.
  */
@@ -48,9 +50,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const bad = (message) => json(400, { error: message });
 
-export function canUseSales(session) {
-  return canUseWork(session);
-}
+export { canUseSales };
 function requireSales(session) {
   if (!canUseSales(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
 }
@@ -110,8 +110,12 @@ export function showField(f, byClickUp = new Map()) {
   return out;
 }
 
-export async function salesLists(db) {
-  return await db.select('core', 'lists', `select=*&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
+/** The copied Sales lists this person opens. `hidden` holds the ids of the ones they don't, so names from them stay out. */
+export async function salesLists(db, session) {
+  const all = await db.select('core', 'lists', `select=*&active=eq.true&kind=in.(${Object.values(SALES).map((s) => s.kind).join(',')})`) || [];
+  const lists = all.filter((l) => opensKind(session, l.kind));
+  lists.hidden = new Set(all.filter((l) => !lists.includes(l)).map((l) => l.id));
+  return lists;
 }
 
 /** Names and kinds for the records some relationship fields point at. */
@@ -124,7 +128,7 @@ export async function lookup(ids, lists, db) {
     const part = want.slice(i, i + 150);
     // Quoted: a record made in MKC Core has a ":" in its id, which PostgREST reserves in lists.
     const rows = await db.select('core', 'tasks', `select=clickup_id,name,list_id&gone=eq.false&clickup_id=in.(${part.map((id) => encodeURIComponent(`"${id}"`)).join(',')})`) || [];
-    for (const r of rows) out.set(r.clickup_id, { name: r.name, kind: kindOf.get(r.list_id) || '' });
+    for (const r of rows) out.set(r.clickup_id, lists.hidden && lists.hidden.has(r.list_id) ? { name: 'An account', kind: '' } : { name: r.name, kind: kindOf.get(r.list_id) || '' });
   }
   return out;
 }
@@ -134,9 +138,10 @@ const relIds = (rows) => rows.flatMap((r) => (r.custom_fields || []).filter((f) 
 /** How many records each Sales list holds, and how many are open. */
 export async function salesSummary(session, db = REAL) {
   requireSales(session);
-  const lists = await salesLists(db);
+  const lists = await salesLists(db, session);
   const out = [];
   for (const [key, s] of Object.entries(SALES)) {
+    if (!opensKind(session, s.kind)) continue;
     const l = lists.find((x) => x.kind === s.kind);
     if (!l) { out.push({ key, label: s.label, copied: false, total: 0, open: 0 }); continue; }
     const rows = await db.select('core', 'tasks', `select=closed&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&limit=5000`) || [];
@@ -150,7 +155,8 @@ export async function salesList(session, key, db = REAL) {
   requireSales(session);
   const s = SALES[key];
   if (!s) throw bad('Unknown list.');
-  const lists = await salesLists(db);
+  if (!opensKind(session, s.kind)) throw json(403, { error: 'Accounts need the Clients part of MKC Core.', code: 'part_off', part: 'clients' });
+  const lists = await salesLists(db, session);
   const l = lists.find((x) => x.kind === s.kind);
   if (!l) return { key, label: s.label, one: s.one, copied: false, statuses: [], columns: s.columns, records: [] };
   const rows = await db.select('core', 'tasks', `select=id,clickup_id,name,status,status_type,closed,priority,due_at,assignees,custom_fields,clickup_updated_at,url&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&order=clickup_updated_at.desc&limit=5000`) || [];
@@ -177,22 +183,22 @@ export async function salesList(session, key, db = REAL) {
   return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, home, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
 }
 
-async function findRecord(clickupId, db) {
+async function findRecord(clickupId, db, session) {
   // A ClickUp id, or a record made in MKC Core ("core:…", lib/sales-new.js).
   if (!okClickUpId(clickupId) && !isCoreRecord(clickupId)) return {};
   const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(clickupId)}&gone=eq.false`) || [];
   if (!row) return {};
   const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
-  if (!list || !KEY_OF[list.kind]) return {};
+  if (!list || !KEY_OF[list.kind] || !opensKind(session, list.kind)) return {};
   return { row, list };
 }
 
 /** One record: every field, its activity, what it's related to and the work about it. */
 export async function salesRecord(session, clickupId, db = REAL) {
   requireSales(session);
-  const { row, list } = await findRecord(clickupId, db);
+  const { row, list } = await findRecord(clickupId, db, session);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
-  const lists = await salesLists(db);
+  const lists = await salesLists(db, session);
 
   // Related records, both ways: the fields on this one, and records whose fields point here.
   const outgoing = await db.select('core', 'task_links', `select=to_clickup_id,field_name&from_task_id=eq.${row.id}`) || [];
@@ -228,7 +234,7 @@ export async function salesRecord(session, clickupId, db = REAL) {
   const key = KEY_OF[list.kind];
   // A deal's project statements (lib/statements.js), and the accounts it could start one for.
   let statements = null;
-  if (key === 'pipeline') {
+  if (key === 'pipeline' && opens(session, 'clients')) {
     const found = await dealProjects(row.id, db);
     statements = { ...found, can: true, companies: found.ready ? await dealCompanies([...related.values()].filter((r) => r.key === 'companies').map((r) => r.id), db) : [] };
   }
@@ -254,7 +260,7 @@ export async function salesRecord(session, clickupId, db = REAL) {
     })),
     work,
     statements,
-    notebook: await notebookCount(session, 'record', row.id, db),
+    notebook: opens(session, 'tasks') ? await notebookCount(session, 'record', row.id, db) : 0,
     tags: NOTE_TAGS,
     // Saved in Core first once sql/010 is applied, so ClickUp being down doesn't stop a change.
     core_first: outbox.core_first,
@@ -354,7 +360,7 @@ async function stateOf(entry, db) {
 export async function updateRecord(session, body, db = REAL) {
   requireSales(session);
   if (!(await outboxReady(db))) return updateViaClickUp(session, body, db);
-  const { row, list } = await findRecord(String(body.id || ''), db);
+  const { row, list } = await findRecord(String(body.id || ''), db, session);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const change = String(body.change || '');
   const value = checkChange(list, change, clean(body.value, 120));
@@ -380,7 +386,7 @@ export async function updateRecord(session, body, db = REAL) {
 /** The old way, before sql/010: the change is made in ClickUp, then copied back. */
 async function updateViaClickUp(session, body, db) {
   if (!clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so changes can’t be saved.' });
-  const { row, list } = await findRecord(String(body.id || ''), db);
+  const { row, list } = await findRecord(String(body.id || ''), db, session);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const change = String(body.change || '');
   const value = clean(body.value, 120);
@@ -440,13 +446,13 @@ export function noteText({ tag, day, text, response }, who, stamp = logStamp()) 
 }
 
 /** Finds a Sales record by its id (a ClickUp id or "core:…"): { row, list }, or {} when it isn't one. */
-export const salesRecordRow = (clickupId, db = REAL) => findRecord(String(clickupId || ''), db);
+export const salesRecordRow = (session, clickupId, db = REAL) => findRecord(String(clickupId || ''), db, session);
 
 /** Posts a whole activity line (already worded, "[LOG] …") on a record, as addNote does: saved in Core
  *  first, then sent to ClickUp. Used by Message (lib/messages.js), which has no session at send time when
  *  the timer sends a scheduled message: `who` stands in for it ({ personId, fullName, email }). */
 export async function logOnRecord(who, clickupId, line, db = REAL) {
-  const { row } = await findRecord(String(clickupId || ''), db);
+  const { row } = await findRecord(String(clickupId || ''), db, ITSELF);
   if (!row) return false;
   if (await outboxReady(db)) {
     const commentId = await localComment(row, line, who, db);
@@ -463,7 +469,7 @@ export async function addNote(session, body, db = REAL) {
   requireSales(session);
   const coreFirst = await outboxReady(db);
   if (!coreFirst && !clickupAvailable()) throw json(503, { error: 'MKC Core can’t reach ClickUp yet, so notes can’t be saved.' });
-  const { row, list } = await findRecord(String(body.id || ''), db);
+  const { row, list } = await findRecord(String(body.id || ''), db, session);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   if (!String(body.text || '').trim()) throw bad('Write what happened.');
   const textOut = noteText(body, signer(session));

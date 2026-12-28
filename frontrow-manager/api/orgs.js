@@ -1,6 +1,7 @@
 import { select, insert, patch, json, clean, readJson, originAllowed, UUID_RE, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { requirePower } from '../lib/access.js';
+import { opens } from '../lib/parts.js';
 import { orgIdsFor } from '../lib/people.js';
 import { audit } from '../lib/pipeline.js';
 import { ORG_FIELDS, safeBranding, portalBase } from '../lib/directory.js';
@@ -56,7 +57,8 @@ export default route(async (request) => {
   if (request.method === 'GET') {
     const orgs = await select('frontrow', 'organizations', `select=${ORG_FIELDS}&order=name.asc`) || [];
     const branches = await select('frontrow', 'branches', 'select=id,organization_id,name,clickup_value,logo,tile,sort,active&order=sort.asc') || [];
-    const companies = await select('frontrow', 'companies', 'select=id,organization_id,active&limit=10000') || [];
+    // How many clients each has is for people who open Clients.
+    const companies = opens(session, 'clients') ? await select('frontrow', 'companies', 'select=id,organization_id,active&limit=10000') || [] : [];
     // mine: the organizations this person is part of (lib/people.js orgIdsFor): the ones chosen for
     // them in Team plus those of their assigned accounts; every one for managers and super admins
     // with none chosen. main: their main organization, listed first.

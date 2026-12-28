@@ -1,7 +1,7 @@
 import { select, insert, patch, json, clean, cleanBlock, UUID_RE } from './core.js';
 import { requirePower, loadVisibleCompany, can } from './access.js';
 import { sanitizeHtml } from './sanitize.js';
-import { emailClientsAboutUpdate, noteOnRecord, managerUrl } from './notify.js';
+import { emailClientsAboutUpdate, noteOnRecord, managerUrl, openTo } from './notify.js';
 import { tellCompany } from './client-push.js';
 import { sendEmail, staffEmail } from './mail.js';
 
@@ -130,7 +130,7 @@ function readyToShow(u) {
 /** Everyone who can approve updates: managers and super admins. */
 async function reviewers(db, env = process.env) {
   const access = await db.select('core', 'tool_access', 'select=person_id,role&tool=eq.frontrow&role=in.(manager,super_admin)') || [];
-  const ids = access.map((a) => a.person_id);
+  const ids = await openTo(access.map((a) => a.person_id), 'clients', db);
   const people = ids.length ? await db.select('core', 'people', `select=id,email,full_name,active&id=in.(${ids.join(',')})`) || [] : [];
   const emails = new Set(people.filter((p) => p.active !== false).map((p) => p.email.toLowerCase()));
   for (const e of String(env.PORTAL_ADMIN_EMAILS || env.MKC_ADMIN_EMAILS || '').split(',')) if (e.trim()) emails.add(e.trim().toLowerCase());
@@ -144,7 +144,7 @@ async function emailPeople(emails, mail, env = process.env) {
 }
 
 async function personEmail(personId, db) {
-  if (!personId) return null;
+  if (!personId || !(await openTo([personId], 'clients', db)).length) return null;
   const rows = await db.select('core', 'people', `select=email&id=eq.${personId}`);
   return rows && rows[0] ? rows[0].email : null;
 }

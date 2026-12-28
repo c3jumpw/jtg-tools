@@ -1,7 +1,7 @@
 import { select, insert, patch, remove, rpc, json, clean, cleanBlock, rateLimited, UUID_RE } from './core.js';
 import { canUseSales, salesRecordRow, logOnRecord, lookup, salesLists, showField, RELATIONSHIP_TYPES, KEY_OF } from './sales.js';
 import { logStamp } from './mirror.js';
-import { askGemini } from './gemini.js';
+import { askFor } from './gemini.js';
 import { e164, sendText, quoLineFor } from './people.js';
 import { sendEmail, clientFrom } from './mail.js';
 import { resendKeyFor } from './senders.js';
@@ -48,8 +48,8 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const firstWord = (s) => String(s || '').trim().split(/[\s:,]+/)[0] || '';
 
 /** The record's fields as shown text, by name, plus its people: { fields, people, refs }. */
-async function recordContext(row, db) {
-  const lists = await salesLists(db);
+async function recordContext(session, row, db) {
+  const lists = await salesLists(db, session);
   const relIds = (row.custom_fields || []).filter((f) => RELATIONSHIP_TYPES.includes(f.type)).flatMap((f) => (Array.isArray(f.value) ? f.value : []));
   const refs = await lookup(relIds, lists, db);
   const fields = (row.custom_fields || []).map((f) => ({ ...showField(f, refs), raw: f.value }));
@@ -123,7 +123,7 @@ export function fillTemplate(body, vars) {
 
 async function loadRecord(session, id, db) {
   requireSales(session);
-  const { row, list } = await salesRecordRow(id, db);
+  const { row, list } = await salesRecordRow(session, id, db);
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   return { row, list };
 }
@@ -136,7 +136,7 @@ const shownMessage = (m) => ({
 /** Everything the Message dialog needs for one record. */
 export async function messageSetup(session, id, db = DB, env = process.env) {
   const { row, list } = await loadRecord(session, id, db);
-  const ctx = await recordContext(row, db);
+  const ctx = await recordContext(session, row, db);
   const kind = KIND_OF[list.kind] || null;
   const recipients = [...contactsOf(row, row.name || 'This record'), ...ctx.people.flatMap((p) => contactsOf(p, p.name || 'Contact'))];
   const seen = new Set();
@@ -168,7 +168,7 @@ export async function draftMessage(session, b, db = DB, env = process.env, fetch
   const { row, list } = await loadRecord(session, b.record, db);
   if (rateLimited(`message-ai:${session.email}`, 40, 3600_000)) throw json(429, { error: 'That’s 40 drafts in an hour. Try again later.' });
   const channel = b.channel === 'email' ? 'email' : 'text';
-  const ctx = await recordContext(row, db);
+  const ctx = await recordContext(session, row, db);
   const vars = await varsFor(session, row, list, ctx, db);
   const comments = await db.select('core', 'task_comments', `select=body,posted_at,author_name&task_id=eq.${row.id}&order=posted_at.desc&limit=10`) || [];
   const facts = ['Lead Source', 'Recent Opt-in Action', 'Lead/Contact Type', 'Next Action', 'Next Action Date', 'Plan', 'Opportunity', 'Industry', 'Company/Account Name']
@@ -199,7 +199,7 @@ export async function draftMessage(session, b, db = DB, env = process.env, fetch
     '',
     'Reply with the message only.'
   ].filter((x) => x !== null).join('\n');
-  const r = await askGemini(prompt, { env, fetchImpl, maxOutputTokens: 600 });
+  const r = await askFor(session, prompt, { env, fetchImpl, maxOutputTokens: 600 });
   if (!r.ok) throw json(r.paused ? 503 : 502, { error: r.message });
   const text = r.text.replace(/^["“]|["”]$/g, '').trim().slice(0, MAX_BODY);
   return { text };

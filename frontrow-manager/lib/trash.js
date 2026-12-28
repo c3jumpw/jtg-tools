@@ -1,7 +1,8 @@
 import { select, insert, patch, remove, json, clean, UUID_RE } from './core.js';
 import { selectAll, selectIn } from './paging.js';
 import { canUseSales, SALES, KEY_OF, salesLists } from './sales.js';
-import { loadItem, loadWorkAccess, canSeeSpace, canOpenWork } from './work.js';
+import { loadItem, loadWorkAccess, canSeeSpace, isTeam } from './work.js';
+import { opensKind } from './parts.js';
 import { recordOf } from './sales-edit.js';
 import { blockSender, letIn, spamSuspects } from './spam.js';
 import { trashRecord, trashLine } from './trash-put.js';
@@ -80,7 +81,7 @@ export async function deleteEntries(session, body, db = DB) {
     for (const ref of refs) {
       let r;
       // One that someone else just deleted isn't a reason to stop.
-      try { r = await recordOf(ref, db); } catch (e) { if (refs.length > 1 && e instanceof Response && e.status === 404) continue; throw e; }
+      try { r = await recordOf(session, ref, db); } catch (e) { if (refs.length > 1 && e instanceof Response && e.status === 404) continue; throw e; }
       if (reason === 'spam') {
         if (r.key !== 'leads') throw bad('Only a lead can be marked as spam. Delete it instead.');
         blocked += await blockSender(r.row, session, db);
@@ -110,12 +111,12 @@ async function mine(session, db, more = '') {
   const spaceIds = [...new Set(rows.map((r) => r.space_id).filter(Boolean))];
   const spaces = spaceIds.length ? await selectIn(db, 'core', 'work_spaces', 'select=*', 'id', spaceIds) : [];
   const ok = new Set(spaces.filter((sp) => canSeeSpace(s, sp)).map((sp) => sp.id));
-  return rows.filter((r) => (r.kind === 'record' ? canUseSales(session) : ok.has(r.space_id)));
+  return rows.filter((r) => (r.kind === 'record' ? canUseSales(session) && opensKind(session, (SALES[r.type] || {}).kind) : ok.has(r.space_id)));
 }
 
 /** What the Trash page shows. */
 export async function trashPage(session, db = DB) {
-  if (!canOpenWork(session)) throw json(403, { error: 'The Trash is open to the MKC team.' });
+  if (!isTeam(session)) throw json(403, { error: 'The Trash is open to the MKC team.' });
   const rows = await mine(session, db);
   const tops = rows.filter((r) => !r.with_id);
   const people = [...new Set(tops.map((r) => r.deleted_by).filter(Boolean))];
@@ -210,7 +211,7 @@ export async function eraseEntries(session, body, db = DB, storage = STORAGE) {
 /** Leads that look like spam, for a person to go through. */
 export async function suspects(session, db = DB) {
   if (!canUseSales(session)) throw json(403, { error: 'Leads are open to managers and super admins.' });
-  const leads = (await salesLists(db)).find((l) => l.kind === 'crm_leads');
+  const leads = (await salesLists(db, session)).find((l) => l.kind === 'crm_leads');
   if (!leads) return { leads: [] };
   return { leads: (await spamSuspects(leads.id, db)).map(({ row, why }) => ({ id: row.clickup_id, name: row.name, status: row.status, at: row.clickup_created_at, why, email: ((row.custom_fields || []).find((f) => /email/i.test(f.name || '') && f.value) || {}).value || '' })) };
 }
@@ -221,7 +222,7 @@ export async function keepLeads(session, body, db = DB) {
   let n = 0;
   for (const ref of [...new Set((Array.isArray(body.refs) ? body.refs : []).map(String))].slice(0, MAX_AT_ONCE)) {
     let r;
-    try { r = await recordOf(ref, db); } catch (e) { if (e instanceof Response) continue; throw e; }
+    try { r = await recordOf(session, ref, db); } catch (e) { if (e instanceof Response) continue; throw e; }
     if (r.key !== 'leads') continue;
     const at = new Date().toISOString();
     // A line that was never in the Trash: it only says a person has decided.

@@ -1,4 +1,5 @@
 import { select, json, UUID_RE } from './core.js';
+import { opens } from './parts.js';
 
 /* Who may do what in the Frontrow Manager. One table, read everywhere, so a
  * role's powers are never decided in two places.
@@ -9,6 +10,8 @@ import { select, json, UUID_RE } from './core.js';
  *   supervisor       only assigned clients; read-only for now (the explainer
  *                    leaves supervisor scope open — read plus reminders is the
  *                    suggested default, and reminders do not exist yet)
+ *
+ * Which parts of MKC Core they open at all is asked first (lib/parts.js).
  *
  * "assist" is Gemini drafting. It follows publish rights: anyone who can put
  * an update in front of a client can ask for a draft of one.
@@ -32,8 +35,10 @@ export function requirePower(session, power, message) {
 
 /** null means "every company"; otherwise the list of company ids this person
  *  is assigned to. Derived from the session on every call — the browser's
- *  idea of which companies it may see is never trusted. */
+ *  idea of which companies it may see is never trusted. With the Clients
+ *  switch off that is none, for every role. */
 export async function visibleCompanyIds(session, db = { select }) {
+  if (!opens(session, 'clients')) return [];
   if (can(session.role, 'seeAll')) return null;
   const rows = session.personId ? await db.select('frontrow', 'staff_company_assignments',
     `select=company_id&person_id=eq.${session.personId}`) : [];
