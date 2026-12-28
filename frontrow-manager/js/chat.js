@@ -803,11 +803,11 @@ export async function chatAccess(x) {
   const wakeTab = () => {
     const w = d.wake;
     return [
-      h('p', { class: 'hint' }, 'A wake-up starts a bot’s run when it’s tagged or written to. It says only that something is waiting: no words from the chat, and never a go-ahead. At most one every 10 minutes and 6 a day for each bot, 20 a day in all.'),
+      h('p', { class: 'hint' }, 'A wake-up starts a bot’s run when it’s tagged or written to. It says only that something is waiting: no words from the chat, and never a go-ahead. At most one every 10 minutes for each bot, up to the daily number beside its name, and 20 a day in all. When assistants wake each other, the third in a row waits until a person writes.'),
       h('ul', { class: 'chat-access-list' }, [h('li', {}, [h('div', {}, [h('b', {}, 'Wake-ups'), h('small', { class: 'muted' }, ` ${w.on ? `on · ${w.today} of ${w.perDay} today` : 'off for every bot'}`)]), toggle('Wake-ups for all', w.on, (on) => ({ op: 'wake-switch', on }))])]),
       h('h3', {}, 'Each bot'),
       h('ul', { class: 'chat-access-list' }, w.bots.map((b) => h('li', {}, [
-        h('div', {}, [h('b', {}, b.name), h('small', { class: 'muted' }, ` ${b.set ? `set up · ${b.today} of ${b.perDay} today` : 'not set up'}${b.nextLook ? ` · next look: ${b.nextLook}` : ''}`)]),
+        h('div', {}, [h('b', {}, b.name), h('small', { class: 'muted' }, ` ${b.set ? `set up · ${b.today} of ${b.perDay} today` : 'not set up'}${b.nextLook ? ` · next look: ${b.nextLook}` : ''}`), b.duet ? h('small', { class: 'muted chat-wake-duet' }, `Duet can wake ${b.name} any time, up to ${b.perDay} a day.`) : null]),
         h('span', { class: 'chat-tools' }, [
           h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => wakeForm(b) }, b.set ? 'Change' : 'Set Up'),
           b.set && b.on && w.on ? h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: async (e) => { const t = e.currentTarget; t.disabled = true; try { await api({ op: 'wake-test', bot: b.code }); x.toast('Test sent.'); await load(); } catch (err) { x.toast(err.message, 'err'); t.disabled = false; } } }, 'Test') : null,
