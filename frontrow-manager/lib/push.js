@@ -1,5 +1,7 @@
 import { select, insert, patch, remove, json, UUID_RE } from './core.js';
 import { pushFor, publicKey, vapidHeader } from './web-push.js';
+import { openTo } from './notify.js';
+import { opens, partOfPage } from './parts.js';
 
 /* MKC Core — push notifications for the team (MK, Dec 15, 2026: "enable push
  * notifications"; settings, Dec 23). Each person turns them on for each phone
@@ -42,24 +44,34 @@ export const subscribe = (session, b, db = DB) => team.subscribe(me(session), b,
 export const unsubscribe = (session, b, db = DB) => team.unsubscribe(me(session), b, db);
 export const keepOnly = (session, endpoint, db = DB) => team.keepOnly(me(session), endpoint, db);
 export const saveChoices = (session, b, db = DB) => team.save(me(session), b, db).then(() => devices(session, db));
-export const notify = (personIds, note, opts = {}) => team.notify(personIds, note, opts);
+/** The part a notification is about: where it leads, else what kind it is. Tests, meetings, profile requests and
+ *  the chat (which only tells its members) belong to none. */
+const PART_OF_KIND = { input: 'tasks', work: 'tasks', due: 'tasks', inbox: 'crm' };
+const partOfNote = (n) => (PART_OF_KIND[n.kind] ? partOfPage(n.url) || PART_OF_KIND[n.kind] : null);
+const canOpenNote = (session) => (r) => { const p = partOfNote(r); return !p || opens(session, p); };
+
+export async function notify(personIds, note, opts = {}) {
+  const part = partOfNote(note);
+  return team.notify(part ? await openTo(personIds || [], part, opts.db || DB) : personIds, note, opts);
+}
 export const release = (opts = {}) => team.release(opts);
 
 export async function devices(session, db = DB) {
   const d = await team.devices(me(session), db);
-  return { ...d, recent: (await team.recent(me(session), db)).map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'meeting' ? meetingPage(r) : r.url || '/', at: r.created_at })) };
+  return { ...d, recent: (await team.recent(me(session), db)).filter(canOpenNote(session)).map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'meeting' ? meetingPage(r) : r.url || '/', at: r.created_at })) };
 }
 
 /** What a woken device shows, and the number for the app's icon: questions waiting on this person. */
 export async function nextFor(session, endpoint = '', db = DB, now = Date.now()) {
   const id = me(session);
-  const { notifications } = await team.nextFor(id, endpoint, db, now);
+  // One written before a part was switched off isn't shown after.
+  const notifications = (await team.nextFor(id, endpoint, db, now)).notifications.filter(canOpenNote(session));
   // Several questions at once are one notification: "4 questions are waiting on you".
   const asked = notifications.filter((r) => r.kind === 'input');
   if (asked.length > 2) notifications.splice(0, notifications.length, ...notifications.filter((r) => r.kind !== 'input'), { id: asked[asked.length - 1].id, kind: 'input', title: `${asked.length} questions are waiting on you`, body: asked.map((r) => r.body).filter(Boolean).slice(0, 2).join(' · '), url: '/#/work/t/input' });
   const out = { notifications: notifications.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.kind === 'more' ? '/#/profile/settings' : r.kind === 'meeting' && !OFFICE_LINK.test(r.url) ? meetingPage(r) : r.url || '/', ...(r.kind === 'meeting' ? { page: meetingPage(r) } : {}) })) };
   const [p] = await db.select('core', 'person_profiles', `select=notify&person_id=eq.${id}`) || [];
-  if (!p || (p.notify || {}).badge !== false) {
+  if ((!p || (p.notify || {}).badge !== false) && opens(session, 'tasks')) {
     // Asked for here, not at the top: lib/asks.js itself uses this file.
     try { const { openAsks } = await import('./asks.js'); out.badge = (await openAsks(session, { db, now })).asks.length; } catch (e) { console.error('badge count failed', e && e.message); }
   }

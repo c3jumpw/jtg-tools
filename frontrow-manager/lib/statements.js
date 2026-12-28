@@ -3,7 +3,7 @@ import { can, loadVisibleCompany } from './access.js';
 import { orgsByIds, portalBase } from './directory.js';
 import { companyPeople } from './notify.js';
 import { notify } from './push.js';
-import { canUseWork as canUseSales } from './work.js';
+import { canUseSales } from './work.js';
 import { selectIn, selectAll } from './paging.js';
 import { DEAL_TYPES, BILLING, MONEY, typeOf, totalsOf, clientStatement, statementsMissing, shapeItem, shapeCharge } from './statement-view.js';
 

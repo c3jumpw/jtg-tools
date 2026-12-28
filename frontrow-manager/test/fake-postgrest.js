@@ -108,6 +108,7 @@ const REL = {
 const UNIQUE = {
   'core.people': [['email:lower']],
   'core.tool_access': [['person_id', 'tool']],
+  'core.access_parts': [['person_id']],
   'core.sessions': [['token_hash']],
   'core.magic_links': [['token_hash']],
   'frontrow.organizations': [['slug'], ['clickup_label'], ['custom_domain']],
@@ -397,6 +398,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
   const db = {};
   for (const t of Object.keys(schema)) if (!VIEWS[t]) db[t] = [];
   for (const [t, rows] of Object.entries(seed)) db[t] = rows.map((r) => ({ ...r }));
+  // As sql/055 leaves it: everyone with a role before it has every part on. A test of the switches seeds its own.
+  if (schema['core.access_parts'] && !seed['core.access_parts']) db['core.access_parts'] = db['core.tool_access'].filter((t) => t.tool === 'frontrow').map((t) => ({ person_id: t.person_id, tasks: true, crm: true, clients: true, gemini: true }));
   const sent = { emails: [], gemini: [], texts: [] };
   let auditId = 0;
 

@@ -2,6 +2,8 @@ import { select, insert, patch, json, route, originAllowed, readJson } from '../
 import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, requireChat, hasChat, previewCookie, PREVIEW_ROLES, PREVIEW_COOKIE } from '../lib/auth.js';
 import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
+import { opens } from '../lib/parts.js';
+import { PARTS } from '../js/parts.js';
 import { geminiConfig, levelModels } from '../lib/gemini.js';
 import { getSettings } from '../lib/settings.js';
 import { seenNow } from '../lib/my-sessions.js';
@@ -21,17 +23,18 @@ export default route(async (request) => {
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie('', { clear: true }) });
   }
 
-  // Preview the Manager as a lower role (super admins only). An empty role
-  // ends the preview.
+  // Preview the Manager as a lower role, with any set of access switches
+  // (super admins only). An empty role ends the preview.
   if (request.method === 'POST' && action === 'preview') {
     if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
     const session = await requireSession(request);
     if (session.realRole !== 'super_admin') return json(403, { error: 'Only super admins can preview roles.' });
-    const { body, error } = await readJson(request, 200);
+    const { body, error } = await readJson(request, 400);
     if (error) return error;
     const role = PREVIEW_ROLES.includes(body.role) ? body.role : '';
-    await audit(session, role ? 'staff.preview_start' : 'staff.preview_stop', session.personId, role ? { role } : {});
-    return json(200, { ok: true, role: role || null }, { 'Set-Cookie': previewCookie(role) });
+    const parts = role && Array.isArray(body.parts) ? PARTS.map((p) => p.id).filter((p) => body.parts.includes(p)) : null;
+    await audit(session, role ? 'staff.preview_start' : 'staff.preview_stop', session.personId, role ? { role, ...(parts ? { parts } : {}) } : {});
+    return json(200, { ok: true, role: role || null, parts }, { 'Set-Cookie': previewCookie(role, parts) });
   }
 
   // What's new and the tour: remember what this person has been shown.
@@ -94,9 +97,11 @@ export default route(async (request) => {
     personId: session.personId,
     role: session.role,
     // Team Chat has its own switch (lib/chat.js).
-    chat: await hasChat(session.email),
-    can: CAN[session.role],
-    gemini: { available: g.available, level: g.level, model: g.model, reason: g.reason, levels: levelModels() },
+    chat: session.chat && await hasChat(session.email),
+    // Which parts of MKC Core are switched on for them (lib/parts.js). The menu follows it; the server decides.
+    parts: session.parts,
+    can: { ...CAN[session.role], assist: CAN[session.role].assist && opens(session, 'gemini') },
+    gemini: { available: g.available && opens(session, 'gemini'), level: g.level, model: g.model, reason: g.reason, levels: levelModels() },
     defaults: { notifyOnPublish: teamSettings.notify_on_publish },
     frontrowUrl: (process.env.FRONTROW_URL || 'https://frontrow.mkcworkspace.com').replace(/\/$/, ''),
     realRole: session.realRole,

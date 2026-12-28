@@ -102,6 +102,7 @@ export const DATA = {
     { title: 'People, sign-in and profiles', tables: [
       ['core.people', 'Everyone: team members, and the assistants (no sign-in). Name, sign-in email, work phone. Shared with MKC Admin.'],
       ['core.tool_access', 'Who can use MKC Core, and their role. Shared with MKC Admin.'],
+      ['core.access_parts', 'The access switches: which parts of MKC Core (Tasks, CRM, Clients, Gemini) each person and assistant opens. No row means none; super admins open everything. Team Chat’s switch is in core.tool_access.'],
       ['core.sessions, core.magic_links', 'Staff sign-ins and sign-in links. Shared with MKC Admin.'],
       ['core.signin_codes', 'The code in each sign-in email, for the app on a phone’s Home Screen: kept as a keyed fingerprint, 15 minutes, five tries.'],
       ['core.audit_log', 'Who changed what, when. Shared with MKC Admin.'],

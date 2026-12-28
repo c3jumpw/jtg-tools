@@ -1,7 +1,7 @@
 import { select } from './core.js';
 import { selectIn, selectAll } from './paging.js';
 import { sendEmail, staffEmail, undeliverable } from './mail.js';
-import { managerUrl } from './notify.js';
+import { managerUrl, openTo } from './notify.js';
 
 /* The morning Work email (part of the daily job, lib/daily.js). Each person
  * with open Work items that are overdue or due today gets one email listing
@@ -79,7 +79,10 @@ export async function planWorkReminders({ db = DB, env = process.env, now = Date
   const assigned = new Set(assignees.map((a) => a.item_id));
   plan.unassigned = live.filter((i) => !assigned.has(i.id)).length;
   if (!byPerson.size) return plan;
-  const people = await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${[...byPerson.keys()].join(',')})&active=eq.true`) || [];
+  // Nobody whose Tasks switch is off hears about tasks (sql/055).
+  const open = await openTo([...byPerson.keys()], 'tasks', db);
+  if (!open.length) return plan;
+  const people = await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${open.join(',')})&active=eq.true`) || [];
   const itemById = new Map(live.map((i) => [i.id, i]));
   for (const person of people) {
     const mine = byPerson.get(person.id).map((id) => itemById.get(id)).filter(Boolean)

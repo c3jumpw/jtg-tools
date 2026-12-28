@@ -29,7 +29,7 @@ export async function accountStatuses(db = DB, env = process.env) {
 /** Sets the status of a client's account record. status: one of accountStatuses. */
 export async function setAccountStatus(session, company, status, db = DB, env = process.env) {
   if (!company.clickup_account_id) throw json(409, { error: 'This client has no account record. Switch it on or off in its Settings.' });
-  const { list, home } = await recordOf(company.clickup_account_id, db);
+  const { list, home } = await recordOf(session, company.clickup_account_id, db);
   const f = (await fieldsOf(list, home, db, env)).find((x) => isStatus(x, env));
   if (!f) throw json(409, { error: `${list.name} has no Account Status field.` });
   const want = clean(status, 60);

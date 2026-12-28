@@ -44,7 +44,7 @@ export async function salesExport(session, key, db = DB) {
   requireSales(session);
   const s = SALES[key];
   if (!s) throw bad('Unknown list.');
-  const lists = await salesLists(db);
+  const lists = await salesLists(db, session);
   const l = lists.find((x) => x.kind === s.kind);
   if (!l) throw bad('MKC Core hasn’t copied this list yet.');
   const rows = await db.select('core', 'tasks', `select=clickup_id,name,description,status,priority,due_at,assignees,tags,custom_fields,clickup_created_at,clickup_updated_at,archived,url&list_id=eq.${l.id}&gone=eq.false&order=name.asc&limit=20000`) || [];

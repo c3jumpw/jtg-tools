@@ -87,7 +87,7 @@ async function sendNow(db, env, row, last, n) {
 /** The Move to Contacts form: what the lead still needs, and the types to pick from. */
 export async function moveForm(session, id, db = DB, env = process.env) {
   requireSales(session);
-  const { row, list, key, home } = await recordOf(id, db);
+  const { row, list, key, home } = await recordOf(session, id, db);
   if (key !== 'leads') throw bad('Only a lead moves to Contacts.');
   const dest = await listOfKind('crm_contacts', db);
   const typeField = await typeFieldOf(dest, list, db, env);
@@ -129,7 +129,7 @@ async function moveInClickUp(row, dest, status, env) {
 export async function moveRecord(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Moving records needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const { row, list, key, home } = await recordOf(body.id, db);
+  const { row, list, key, home } = await recordOf(session, body.id, db);
   if (key !== 'leads') throw bad('Only a lead moves to Contacts.');
   const who = signer(session);
   if (body.outcome === 'not_fit') {
@@ -194,7 +194,7 @@ export function amount(v) {
 export async function closeDeal(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Closing deals needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const { row, list, key, home } = await recordOf(body.id, db);
+  const { row, list, key, home } = await recordOf(session, body.id, db);
   if (key !== 'pipeline') throw bad('Only a deal is closed won or lost.');
   const won = body.outcome === 'won';
   if (!won && body.outcome !== 'lost') throw bad('Say whether the deal was won or lost.');

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { select, insert, patch, remove, rpc } from './core.js';
+import { openTo } from './notify.js';
 import { selectAll, selectIn } from './paging.js';
 import { accessToken, calendarApi, eventPath, googleReady, siteOf, GoogleError } from './google.js';
 
@@ -509,6 +510,8 @@ export async function tickCalendars({ db = DB, env = process.env, fetchImpl = fe
   const until = Date.now() + budget;
   const list = await db.select('core', 'google_accounts', 'select=*&revoked_at=is.null&started_at=not.is.null&order=last_sync_at.asc.nullsfirst') || [];
   const done = [];
-  for (const acc of list) { if (Date.now() > until) break; done.push(await syncAccount(acc, { db, env, fetchImpl, now, until })); }
+  // The calendar is part of Tasks: with that switch off, nothing goes to or comes from their Google Calendar.
+  const open = new Set(await openTo(list.map((a) => a.person_id), 'tasks', db));
+  for (const acc of list.filter((a) => open.has(a.person_id))) { if (Date.now() > until) break; done.push(await syncAccount(acc, { db, env, fetchImpl, now, until })); }
   return { accounts: list.length, runs: done };
 }

@@ -77,8 +77,8 @@ const who = (session) => ({ personId: session.personId || null, fullName: signer
 export async function linkRecords(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Linking needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const a = await recordOf(body.id, db);
-  const b = await recordOf(body.to, db);
+  const a = await recordOf(session, body.id, db);
+  const b = await recordOf(session, body.to, db);
   if (a.row.id === b.row.id) throw bad('A record can’t be linked to itself.');
   let holder = a, other = b, field = await joining(a, b, db, env);
   if (!field) { holder = b; other = a; field = await joining(b, a, db, env); }
@@ -93,8 +93,8 @@ export async function linkRecords(session, body, db = DB, env = process.env) {
 export async function unlinkRecords(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Linking needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const a = await recordOf(body.id, db);
-  const b = await recordOf(body.to, db);
+  const a = await recordOf(session, body.id, db);
+  const b = await recordOf(session, body.to, db);
   // Whichever record's field holds the other one.
   for (const [holder, other] of [[a, b], [b, a]]) {
     const f = (holder.row.custom_fields || []).find((x) => REL.includes(x.type) && idsOf(x).includes(other.row.clickup_id));

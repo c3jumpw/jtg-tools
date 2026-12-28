@@ -1,6 +1,7 @@
 import { notebookCount } from './notebook-count.js';
 import { notify } from './push.js';
 import { bootstrapEmails } from './auth.js';
+import { opens, opensKind } from './parts.js';
 import { select, insert, patch, remove, rpc, json, clean, cleanBlock, UUID_RE } from './core.js';
 import { selectIn, selectAll } from './paging.js';
 
@@ -97,15 +98,19 @@ export function kindForClickUpList(name) {
 
 /* ---------- access ---------- */
 
-// Managers and super admins run Work (and Sales, lib/sales.js): new projects, custom fields, every shared space.
-export function canUseWork(session) {
-  return Boolean(session && (session.role === 'super_admin' || session.role === 'manager'));
-}
+// Managers and super admins run Work: new projects, custom fields, every shared space. They run Sales too, with
+// its own switch (lib/sales.js canUseSales). Both need the Tasks switch here (lib/parts.js).
+const isLead = (session) => Boolean(session && (session.role === 'super_admin' || session.role === 'manager'));
+export const canUseWork = (session) => isLead(session) && opens(session, 'tasks');
+/** Sales: the CRM's lists, the Inbox, Message and Capture. Managers and super admins, with the CRM switch. */
+export const canUseSales = (session) => isLead(session) && opens(session, 'crm');
 // Account managers and supervisors work in the shared spaces a super admin added them to (core.work_space_members).
 export const TEAM_ROLES = ['account_manager', 'supervisor'];
 export function canOpenWork(session) {
-  return canUseWork(session) || Boolean(session && TEAM_ROLES.includes(session.role));
+  return isTeam(session) && opens(session, 'tasks');
 }
+/** Anyone with a role, whichever parts they open: for what holds both Work and Sales (search, the Trash). */
+export const isTeam = (session) => isLead(session) || Boolean(session && TEAM_ROLES.includes(session.role));
 export const LOCKED_SPACE = 'super-admin';
 export function canSeeSpace(session, space) {
   if (!canOpenWork(session) || !space || space.archived) return false;
@@ -365,16 +370,20 @@ export async function itemDetail(session, itemId, db = REAL) {
   const comments = await commentsOf(item.id, db);
   const links = await db.select('core', 'work_links', `select=id,core_task_id,company_id,other_item_id,relation,created_at&item_id=eq.${item.id}`) || [];
   const taskIds = links.map((l) => l.core_task_id).filter(Boolean);
-  const records = taskIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,status,url,list_id&id=in.(${taskIds.join(',')})`) || [] : [];
-  const listIds = [...new Set(records.map((r) => r.list_id))];
+  const found = taskIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,status,url,list_id&id=in.(${taskIds.join(',')})`) || [] : [];
+  const listIds = [...new Set(found.map((r) => r.list_id))];
   const lists = listIds.length ? await db.select('core', 'lists', `select=id,name,kind&id=in.(${listIds.join(',')})`) || [] : [];
+  // A record or client of a part that's off isn't mentioned at all, not even as a link with no name.
+  const shows = (r) => { const l = lists.find((x) => x.id === r.list_id); return !l || !String(l.kind).startsWith('crm_') || opensKind(session, l.kind); };
+  const records = found.filter(shows);
+  const hidden = new Set(found.filter((r) => !shows(r)).map((r) => r.id));
   const children = await db.select('core', 'work_items', `select=id,title,status,closed&parent_id=eq.${item.id}&archived=eq.false&order=sort.asc`) || [];
   const who = await assigneesOf([item.id], db);
   const checklist = await db.select('core', 'work_checklist', `select=id,body,done,done_at,sort&item_id=eq.${item.id}&order=sort.asc`) || [];
   const time = await db.select('core', 'work_time_entries', `select=id,person_id,minutes,note,worked_on,created_at&item_id=eq.${item.id}&order=worked_on.desc&limit=200`) || [];
   const watchers = await db.select('core', 'work_watchers', `select=person_id&item_id=eq.${item.id}`) || [];
   // Whoever sees every client gets their names, and the one the title talks about when none is linked.
-  const allClients = ['super_admin', 'manager'].includes(session.role);
+  const allClients = isLead(session) && opens(session, 'clients');
   const linked = links.map((l) => l.company_id).filter(Boolean);
   let clients = [];
   if (allClients && (linked.length || !links.length)) {
@@ -393,7 +402,7 @@ export async function itemDetail(session, itemId, db = REAL) {
     space: { id: space.id, slug: space.slug, name: space.name },
     children,
     comments,
-    links: links.map((l) => {
+    links: links.filter((l) => !hidden.has(l.core_task_id) && (!l.company_id || opens(session, 'clients'))).map((l) => {
       const r = records.find((x) => x.id === l.core_task_id);
       const list = r && lists.find((x) => x.id === r.list_id);
       return { ...l, record: r ? { clickup_id: r.clickup_id, name: r.name, status: r.status, url: r.url, list: list ? list.name : '', kind: list ? list.kind : '' } : null, company: clients.find((c) => c.id === l.company_id) || null };
@@ -453,8 +462,9 @@ export async function myWork(session, db = REAL, { someday = false } = {}) {
       project_id: p.id, kind: p.kind, parent_id: i.parent_id || null, recurrence: i.recurrence || null, someday: Boolean(i.someday_at)
     });
   }
-  // CRM and office tasks open on Sales pages, which are for managers and super admins.
-  const lists = canUseWork(session) ? await db.select('core', 'lists', `select=id,name,kind,statuses&active=eq.true&kind=in.(${FEED_KINDS.join(',')})`) || [] : [];
+  // CRM and office tasks open on Sales pages, which are for managers and super admins. The CRM's need its switch.
+  const kinds = FEED_KINDS.filter((k) => k !== 'crm_tasks' || canUseSales(session));
+  const lists = canUseWork(session) ? await db.select('core', 'lists', `select=id,name,kind,statuses&active=eq.true&kind=in.(${kinds.join(',')})`) || [] : [];
   const listStatusColor = (l, name) => ((l.statuses || []).find((x) => String(x.name || x.status || '').toLowerCase() === String(name || '').toLowerCase()) || {}).color || null;
   if (lists.length) {
     const copied = await db.select('core', 'tasks', `select=id,clickup_id,list_id,name,status,status_type,priority,due_at,url,assignee_ids&list_id=in.(${lists.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=2000`) || [];
@@ -473,7 +483,7 @@ export async function myWork(session, db = REAL, { someday = false } = {}) {
       });
     }
   }
-  const follow = await db.select('core', 'lists', `select=id,name,kind,statuses&active=eq.true&kind=in.(${Object.keys(FOLLOW_KINDS).join(',')})`) || [];
+  const follow = opens(session, 'crm') ? await db.select('core', 'lists', `select=id,name,kind,statuses&active=eq.true&kind=in.(${Object.keys(FOLLOW_KINDS).join(',')})`) || [] : [];
   if (follow.length) {
     const recs = await db.select('core', 'tasks', `select=id,clickup_id,list_id,name,status,status_type,priority,url,assignee_ids,custom_fields&list_id=in.(${follow.map((l) => l.id).join(',')})&closed=eq.false&gone=eq.false&archived=eq.false&limit=5000`) || [];
     for (const t of recs) {
@@ -956,12 +966,12 @@ export async function addLink(session, body, db = REAL) {
     if (!UUID_RE.test(String(body.record))) throw bad('A valid CRM record is required.');
     const [t] = await db.select('core', 'tasks', `select=id,list_id,gone&id=eq.${body.record}`) || [];
     const [l] = t ? await db.select('core', 'lists', `select=id,kind&id=eq.${t.list_id}`) || [] : [];
-    if (!t || t.gone || !l || !String(l.kind).startsWith('crm_')) throw json(404, { error: 'CRM record not found.' });
+    if (!t || t.gone || !l || !String(l.kind).startsWith('crm_') || !opensKind(session, l.kind)) throw json(404, { error: 'CRM record not found.' });
     row.core_task_id = t.id;
   } else if (body.company) {
     if (!UUID_RE.test(String(body.company))) throw bad('A valid client is required.');
     const [c] = await db.select('frontrow', 'companies', `select=id&id=eq.${body.company}`) || [];
-    if (!c) throw json(404, { error: 'Client not found.' });
+    if (!c || !opens(session, 'clients')) throw json(404, { error: 'Client not found.' });
     row.company_id = c.id;
   } else if (body.item) {
     const { item: other } = await loadItem(session, body.item, db);

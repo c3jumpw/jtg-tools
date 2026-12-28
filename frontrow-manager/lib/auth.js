@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { select, insert, json, emailFilter, sameEmail } from './core.js';
+import { partsFor, nothing, checkAddress } from './parts.js';
+import { PARTS, SWITCHES } from '../js/parts.js';
 
 /* Staff sign-in for MKC Core.
  *
@@ -24,13 +26,28 @@ export const ROLES = ['super_admin', 'manager', 'account_manager', 'supervisor']
  * (Settings → Demo and testing). The choice sits in its own cookie and is
  * only honoured for a super admin, so it can only ever take powers away.
  * While previewing an assigned-only role, the demo client counts as
- * assigned (lib/access.js), so there is something to look at. */
+ * assigned (lib/access.js), so there is something to look at.
+ * A set of access switches can go with it (js/parts.js): "manager~chat+crm"
+ * is a manager with Chat and CRM on. Without one, every part is on. */
 export const PREVIEW_COOKIE = '__Host-frontrow_mgr_preview';
 export const PREVIEW_ROLES = ['manager', 'account_manager', 'supervisor'];
 
-export function previewCookie(role) {
+const PART_IDS = PARTS.map((p) => p.id);
+
+/** parts: the ones switched on for the preview, or null for all of them. */
+export function previewCookie(role, parts = null) {
   if (!PREVIEW_ROLES.includes(role)) return `${PREVIEW_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
-  return `${PREVIEW_COOKIE}=${role}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${8 * 60 * 60}`;
+  const on = Array.isArray(parts) ? `~${PART_IDS.filter((p) => parts.includes(p)).join('+')}` : '';
+  return `${PREVIEW_COOKIE}=${role}${on}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${8 * 60 * 60}`;
+}
+
+/** What the preview cookie says: { role, on: null | [parts] }, or null. A part it doesn't know closes everything. */
+function readPreview(request) {
+  const [role, list] = String(readCookie(request, PREVIEW_COOKIE) || '').split('~');
+  if (!PREVIEW_ROLES.includes(role)) return null;
+  if (list === undefined) return { role, on: null };
+  const on = list.split('+').filter(Boolean);
+  return { role, on: on.every((p) => PART_IDS.includes(p)) ? on : [] };
 }
 
 export const hashToken = (raw) => createHash('sha256').update(raw).digest('hex');
@@ -99,12 +116,16 @@ export async function maySignIn(email) {
 
 /** Returns { email, personId, role, fullName, realRole, previewing } or throws
  *  a JSON Response. `role` is the one every check uses: while a super admin
- *  previews, it is the previewed role and `realRole` is still super_admin. */
+ *  previews, it is the previewed role and `realRole` is still super_admin.
+ *  `parts` says which parts of MKC Core are switched on for them, and an
+ *  address of a part that isn't is refused here (lib/parts.js). */
 export async function requireSession(request) {
   const s = await openSession(request);
   const role = await getAccessRole(s.email);
   if (!role) throw json(403, { error: 'Your MKC Core access has been removed.' });
-  return sessionFor(request, s, role);
+  const session = await sessionFor(request, s, role);
+  checkAddress(session, request);
+  return session;
 }
 
 /** Team Chat's own check, for api/chat.js alone. Someone with only the chat gets role null, which every other
@@ -114,6 +135,7 @@ export async function requireChat(request) {
   if (!(await hasChat(s.email))) throw json(403, { error: 'Team Chat isn’t switched on for you.', code: 'no_chat' });
   const session = await sessionFor(request, s, await getAccessRole(s.email));
   if (!session.personId) throw json(403, { error: 'Your profile isn’t set up yet. Sign out and back in.' });
+  if (!session.chat) throw json(403, { error: 'Team Chat is off in this preview.', code: 'no_chat' });
   return session;
 }
 
@@ -139,11 +161,15 @@ async function sessionFor(request, s, role) {
     const pr = await select('core', 'people', `select=full_name&id=eq.${personId}`);
     if (pr && pr[0] && pr[0].full_name) fullName = pr[0].full_name;
   }
-  const preview = readCookie(request, PREVIEW_COOKIE);
-  if (role === 'super_admin' && PREVIEW_ROLES.includes(preview)) {
-    return { email: s.email, personId, role: preview, fullName, realRole: role, previewing: true };
+  // chat: false only in a preview without it; whether their own switch is on is requireChat's to ask.
+  const preview = role === 'super_admin' ? readPreview(request) : null;
+  if (preview) {
+    const on = (p) => preview.on === null || preview.on.includes(p);
+    return { email: s.email, personId, role: preview.role, fullName, realRole: role, previewing: true, chat: on('chat'), parts: Object.fromEntries(SWITCHES.map((p) => [p, on(p)])) };
   }
-  return { email: s.email, personId, role, fullName, realRole: role, previewing: false };
+  // Someone with the chat alone has no role, and nothing else opens for them.
+  const parts = role ? await partsFor(personId, role) : nothing();
+  return { email: s.email, personId, role, fullName, realRole: role, previewing: false, chat: true, parts };
 }
 
 /** Finds or creates the core.people row. Grants portal access only to bootstrap

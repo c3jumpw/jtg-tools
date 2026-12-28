@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask, logStamp, parseLog, readFieldDefs } from './mirror.js';
-import { canUseWork } from './work.js';
+import { canUseSales } from './work.js';
+import { opensKind } from './parts.js';
 import { dueInstant } from './local-change.js';
 import { localCommentId } from './outbox.js';
 import { SALES, KEY_OF } from './sales.js';
@@ -57,7 +58,7 @@ const LINK_BY_KIND = {
 const openStatuses = (l) => (l.statuses || []).map((x) => ({ name: String((x && (x.name || x.status)) || ''), type: String((x && x.type) || '') })).filter((x) => x.name && x.type !== 'closed');
 
 function requireSales(session) {
-  if (!canUseWork(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
+  if (!canUseSales(session)) throw json(403, { error: 'Sales is open to managers and super admins for now.' });
 }
 
 // As lib/sales.js signs activity lines: no characters that would break the CRM's "— Name | date | time".
@@ -175,12 +176,13 @@ export function fieldValue(f, raw) {
 }
 
 /** The record a new CRM task is made from: { row, list }. */
-async function linkTarget(id, db) {
+async function linkTarget(session, id, db) {
   const cid = String(id || '');
   if (!cid) return null;
   const [row] = await db.select('core', 'tasks', `select=id,clickup_id,name,list_id&clickup_id=eq.${encodeURIComponent(cid)}&gone=eq.false`) || [];
   if (!row) throw bad('The record to link isn’t in MKC Core.');
   const [list] = await db.select('core', 'lists', `select=id,clickup_list_id,kind,name&id=eq.${row.list_id}`) || [];
+  if (list && !opensKind(session, list.kind)) throw bad('The record to link isn’t in MKC Core.');
   if (!list || !LINK_BY_KIND[list.kind]) throw bad('A CRM task can be linked to a lead, deal, contact or account.');
   return { row, list };
 }
@@ -203,7 +205,7 @@ export async function createRecord(session, body, db = DB, env = process.env) {
   const due = body.due ? String(body.due) : null;
   if (due && !DAY_RE.test(due)) throw bad('Choose a due date.');
   const description = cleanBlock(body.description || '', 10000);
-  const link = key === 'crm-tasks' ? await linkTarget(body.link, db) : null;
+  const link = key === 'crm-tasks' ? await linkTarget(session, body.link, db) : null;
 
   if (home === 'clickup' && !clickupAvailable(env)) throw json(503, { error: `MKC Core can’t reach ClickUp right now, and ${l.name} still lives there. Try again in a minute.`, code: 'clickup_off' });
   const all = home === 'core' ? await fieldsFromCopy(l, db) : await fieldsFromClickUp(l);
