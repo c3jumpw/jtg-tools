@@ -229,11 +229,11 @@ const SHOTS = {
     as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
     then: async (page) => {
       await page.click('[data-tour="team-chat"]');
-      await page.click('.chat-row:has-text("Team")');
+      await page.click('.chat-row:has(.chat-row-name:text-is("Team"))');
       await page.waitForSelector('.chat-msg');
       const last = page.locator('.chat-msg').last();
       await last.hover();
-      await last.locator('summary').click();
+      await last.locator('.wk-more > summary').click();
       await last.locator('[data-tour="chat-task"]').click();
       await page.waitForSelector('.modal select');
       await page.fill('.modal input[type="text"]', 'Add a time zone line to the booking page');
