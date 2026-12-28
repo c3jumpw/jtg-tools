@@ -76,7 +76,7 @@ export async function drawDashboard(box, x, { pid, openId, stale, href, onEdit }
     top, tiles,
     h('div', { class: 'wd-cols' }, [
       list(`Waits on ${who}`, d.waits, `Nothing waits on ${who}.`, (i) => [i.why ? h('p', {}, [i.why, i.questions > 1 ? ` (and ${plural(i.questions - 1, 'more question')})` : ''].join('')) : null, h('p', { class: 'muted' }, [i.status, due(i) ? ' · ' : null, due(i)])]),
-      list('Blocked', d.blocked, 'Nothing is blocked.', (i) => [h('p', {}, i.why || ''), h('p', { class: 'muted' }, [i.status, due(i) ? ' · ' : null, due(i)])]),
+      list('Blocked', d.blocked, 'Nothing is blocked.', (i) => [i.why ? h('p', {}, i.why) : null, h('p', { class: 'muted' }, [i.status, due(i) ? ' · ' : null, due(i)])]),
       list(`Finished in the last ${d.lately.days} days`, d.lately, 'Nothing finished lately.', (i) => [h('p', { class: 'muted' }, `${i.status} · ${x.fmtDate(i.completed_at)}`)])
     ])
   ]));
