@@ -11,6 +11,8 @@ ok   Open All opens spaces and folders
 ok   Open All is remembered
 ok   a broken memory falls back to normal
 ok   nothing spills at the narrowest width
+ok   no name runs under its badge, narrow
+ok   nor at the normal width
 ok   44px targets on a phone
 ok   no sideways scroll on a phone
 ok   a tap folds on a phone
