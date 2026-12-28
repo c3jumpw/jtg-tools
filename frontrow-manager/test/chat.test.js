@@ -243,6 +243,27 @@ test('The door for bots: a key opens the chat for one bot, in shared-computer ro
   assert.equal((await mcp({ jsonrpc: '2.0', id: 1, method: 'ping' })).status, 401);
 });
 
+test('Wake-ups: only super admins set them, and nobody gets an address or key back', { skip: Boolean(process.env.CHAT_DB) && 'checked on the real functions in check-053.sql' }, async () => {
+  const b = await world();
+  const { desk } = await rooms();
+  ok(await act('boss', { op: 'send', room: desk, text: '@Pam hello' }));
+  assert.deepEqual(ok(await get('boss', `?view=room&id=${desk}`)).wakes.map((w) => [w.bot, w.text]), [['Pam', 'Not woken. Reads this at its next run']]);
+  const seen = [];
+  const fake = b.fetch;
+  globalThis.fetch = async (href, init) => {
+    const m = /rpc\/(wake_(?:key_save|switch|test))$/.exec(String(href));
+    if (!m) return fake(href, init);
+    seen.push([m[1], JSON.parse(init.body)]);
+    return Response.json(true);
+  };
+  for (const body of [{ op: 'wake-key', bot: 'relay', url: 'https://grok.com/x', key: 'sample-key' }, { op: 'wake-switch', on: true }, { op: 'wake-test', bot: 'relay' }]) assert.equal((await act('mgr', body)).status, 403, body.op);
+  assert.equal(seen.length, 0);
+  assert.deepEqual(ok(await act('boss', { op: 'wake-key', bot: 'relay', way: 'grok', url: 'https://grok.com/x', key: 'sample-key' })), { set: true });
+  assert.deepEqual(seen[0], ['wake_key_save', { p_by: P.boss, p_code: 'relay', p_way: 'grok', p_url: 'https://grok.com/x', p_key: 'sample-key' }]);
+  ok(await act('boss', { op: 'wake-switch', on: true }));
+  assert.deepEqual(seen[1][1], { p_by: P.boss, p_code: null, p_on: true, p_next_look: null }, 'no bot: the main switch');
+});
+
 test('Team page: the Team Chat switch, someone with the chat alone, and removing takes both', async () => {
   const b = await world({ chat: ['mgr'] });
   const team = (q = '', opts = {}) => send('team', `/api/team${q}`, { cookie: as('boss'), ...opts });

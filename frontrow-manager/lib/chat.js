@@ -19,6 +19,7 @@ import { notify, superAdminIds } from './push.js';
  *   overview(session)                 rooms with what's unread, who you may write to, what you can do
  *   count(session)                    { unread, tagged } for the button
  *   readRoom(session, { room, before, since })   messages, and the rooms again while the panel asks
+ *   wakeLines / wakeAdmin             wake-ups (sql/053): what happened under a tag, and the switches
  *   act(session, body)                everything that changes something (see api/chat.js)
  *   postAs(personId, …) / unreadFor(personId)    for a bot with its own key (api/chat-connector.js) */
 
@@ -82,10 +83,18 @@ export async function readRoom(session, { room, before = null, since = null }, d
   id(room, 'a room');
   if (since && Number.isNaN(Date.parse(since))) throw bad('That isn’t a time.');
   const d = await ask(db, 'chat_read', { p_me: session.personId, p_room: room, p_before: before ? msg(before) : null, p_since: since || null, p_limit: since ? 100 : 50 });
-  const out = { ...d, messages: await withTasks(session, d.messages, db) };
+  const out = { ...d, messages: await withTasks(session, d.messages, db), wakes: await wakeLines(session, room, db) };
   // The panel asks every few seconds with `since`: one answer keeps the room list right too.
   if (since) out.rooms = await ask(db, 'chat_rooms_for', { p_me: session.personId });
   return out;
+}
+
+/** Under a message that tags a bot: whether it was woken, and whether it has read it. Never in the way of the messages. */
+async function wakeLines(session, room, db) {
+  try { return await ask(db, 'wake_lines', { p_me: session.personId, p_room: room }); } catch (e) {
+    if (!(e instanceof Response && e.status === 503)) console.error('wake lines failed', e && e.message);
+    return [];
+  }
 }
 
 export async function longText(session, message, db = DB) {
@@ -150,6 +159,10 @@ export async function act(session, b, db = DB) {
     case 'room': needAdmin(session); return { room: await ask(db, 'chat_room_save', { p_by: me, p_room: b.room ? id(b.room, 'a room') : null, p_name: clean(b.name, 200), p_topic: clean(b.topic, 300), p_shared: b.shared === true, p_archived: b.archived === true }) };
     case 'member': needAdmin(session); return { on: await ask(db, 'chat_member_set', { p_by: me, p_room: id(b.room, 'a room'), p_person: id(b.person, 'someone'), p_on: b.on === true }) };
     case 'switch': needAdmin(session); return { on: await switchChat(session, b.person, b.on === true, db) };
+    // Wake-ups (sql/053). An address and a key go straight into Supabase Vault; nothing gives them back.
+    case 'wake-key': needAdmin(session); return { set: await ask(db, 'wake_key_save', { p_by: me, p_code: clean(b.bot, 24), p_way: b.way === 'claude' ? 'claude' : 'grok', p_url: String(b.url || '').slice(0, 500), p_key: String(b.key || '').slice(0, 500) }) };
+    case 'wake-switch': needAdmin(session); return { on: await ask(db, 'wake_switch', { p_by: me, p_code: b.bot ? clean(b.bot, 24) : null, p_on: b.on === true, p_next_look: typeof b.nextLook === 'string' ? clean(b.nextLook, 60) : null }) };
+    case 'wake-test': needAdmin(session); return { state: await ask(db, 'wake_test', { p_by: me, p_code: clean(b.bot, 24) }) };
     default: throw bad('Unknown action.');
   }
 }
@@ -159,7 +172,9 @@ export async function adminView(session, db = DB) {
   const d = await ask(db, 'chat_admin', {});
   // The owners named in the server's settings have a role without a row for it.
   const owners = await superAdminIds(db);
-  return { ...d, people: d.people.map((p) => ({ ...p, only: p.only && !owners.includes(p.id) })) };
+  let wake = null;
+  try { wake = await ask(db, 'wake_admin', {}); } catch (e) { if (!(e instanceof Response && e.status === 503)) throw e; }
+  return { ...d, wake, people: d.people.map((p) => ({ ...p, only: p.only && !owners.includes(p.id) })) };
 }
 
 /** The Chat switch for a person or an assistant. The caller has checked who asks. */
