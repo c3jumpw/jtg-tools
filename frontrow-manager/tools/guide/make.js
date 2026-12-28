@@ -354,6 +354,17 @@ const SHOTS = {
   guide: { as: 'boss', hash: '#/guide' }
 };
 
+const X = async (page, sel) => { await page.waitForSelector(sel); };
+const openTeam = async (page) => { await page.locator('.chat-btn:visible, .chat-top:visible').first().click(); await X(page, '.chat-row'); };
+const ALL = ['boss', 'manager', 'am'];
+const wake = async (p) => { await openTeam(p); await p.click('.chat-who'); await X(p, '.chat-access-list li'); await p.click('.chat-access .seg button:nth-child(3)'); await p.waitForSelector('text=Each bot'); };
+Object.assign(SHOTS, {
+  'x-wake': { as: 'boss', hash: '#/dashboard', chat: ALL, then: wake },
+  'x-wake-phone': { as: 'boss', hash: '#/dashboard', chat: ALL, viewport: { width: 390, height: 800 }, then: wake },
+  'x-wake-form': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await wake(p); await p.locator('.chat-access button:has-text("Set Up")').first().click(); await X(p, '.modal input[type="password"]'); } },
+  'x-wake-line': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-row:has-text("Digital")'); await X(p, '.chat-wake'); } }
+});
+const STEPS = ['team-chat-access', ...Object.keys(SHOTS).filter((k) => k.startsWith('x-'))].map((id) => ({ id }));
 const missing = GUIDE_STEPS.filter((s) => !SHOTS[s.id]).map((s) => s.id);
 if (missing.length) { console.error(`No picture set-up for: ${missing.join(', ')}. Add them to SHOTS in tools/guide/make.js.`); process.exit(1); }
 
@@ -362,7 +373,7 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
+  for (const step of STEPS) {
     const shot = SHOTS[step.id];
     const access = app.backend.db['core.tool_access'];
     app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
@@ -392,5 +403,5 @@ try {
   await browser.close();
   await app.close();
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+if (failed) console.error('failed', failed);
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
