@@ -17,7 +17,7 @@ export function realChat(seed) {
     ${seed['core.tool_access'].map((t) => `insert into core.tool_access (person_id, tool, role) values (${q(t.person_id)}, ${q(t.tool)}, ${q(t.role)});`).join('\n')}
     ${(seed['frontrow.companies'] || []).map((c) => `insert into frontrow.companies (name, demo) values (${q(c.name)}, ${q(Boolean(c.demo))});`).join('\n')}`);
   return new Proxy({}, {
-    get: (_, key) => (!String(key).startsWith('core.chat_') ? undefined : (args, db) => {
+    get: (_, key) => (!/^core\.(chat|wake)_/.test(String(key)) ? undefined : (args, db) => {
       // A Work item the routes made a moment ago exists only in the fake; the real function checks for it.
       if (args.p_item) psql(DB, `insert into core.work_items (id, title) values (${q(args.p_item)}, 'x') on conflict do nothing;`);
       let out;

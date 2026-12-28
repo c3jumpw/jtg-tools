@@ -21,7 +21,7 @@ const EDIT_FOR = 15 * 60000;
 const LINK = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g;
 const TASK_LINK = /#\/work\/(?:i|p\/[0-9a-f-]{36})\/([0-9a-f]{8}-[0-9a-f-]{27})/i;
 
-const fresh = () => ({ x: null, on: false, page: false, el: null, data: null, room: null, messages: [], more: false, at: null, reply: null, editing: null, drafts: new Map(), timer: null, busy: false, count: { unread: 0, tagged: 0 }, countAt: 0, seq: 0, lost: false });
+const fresh = () => ({ x: null, on: false, page: false, el: null, data: null, room: null, messages: [], wakes: [], more: false, at: null, reply: null, editing: null, drafts: new Map(), timer: null, busy: false, count: { unread: 0, tagged: 0 }, countAt: 0, seq: 0, lost: false });
 let C = fresh();
 
 const post = (body) => C.x.api('/api/chat', { method: 'POST', body });
@@ -123,7 +123,9 @@ async function news() {
   const roomsChanged = JSON.stringify(d.rooms) !== JSON.stringify(C.data.rooms);
   C.data.rooms = d.rooms;
   if (!roomNow()) { C.room = null; C.seq++; C.x.toast('You’re no longer in that room.'); draw(); return; }
-  const changed = take(d.messages);
+  const wakesChanged = JSON.stringify(d.wakes || []) !== JSON.stringify(C.wakes);
+  C.wakes = d.wakes || [];
+  const changed = take(d.messages) || wakesChanged;
   if (roomsChanged) { countFromRooms(); drawList(); drawHead(); }
   if (changed) drawMessages();
   seen();
@@ -203,13 +205,13 @@ async function start() {
 async function enter(room) {
   keepDraft();
   const seq = ++C.seq;
-  Object.assign(C, { room, messages: [], more: false, at: null, reply: null, editing: null });
+  Object.assign(C, { room, messages: [], wakes: [], more: false, at: null, reply: null, editing: null });
   try {
     if (!C.data) { draw(); C.data = await C.x.api('/api/chat'); if (seq !== C.seq) return; }
     draw();
     const d = await C.x.api(`/api/chat?view=room&id=${room}`);
     if (seq !== C.seq) return;
-    Object.assign(C, { messages: d.messages, more: d.more, at: d.at });
+    Object.assign(C, { messages: d.messages, wakes: d.wakes || [], more: d.more, at: d.at });
     drawMessages(true); seen(); later();
   } catch (e) {
     if (seq !== C.seq) return;
@@ -394,7 +396,9 @@ function message(m, run) {
     m.text ? h('div', { class: 'chat-text' }, words(m.text, m.mentions)) : null,
     m.long ? longBox(m) : null,
     m.item ? taskChip(m.item) : null,
-    m.edited ? h('span', { class: 'chat-edited' }, 'edited') : null
+    m.edited ? h('span', { class: 'chat-edited' }, 'edited') : null,
+    // What really happened to a bot that was tagged: woken, read, or neither (sql/053).
+    ...C.wakes.filter((w) => w.message === m.id).map((w) => h('div', { class: 'chat-wake' }, `${w.bot}: ${w.text}`))
   ];
   return h('div', { class: `chat-msg${run ? ' chat-run' : ''}${forMe ? ' chat-for-me' : ''}`, 'data-id': m.id }, [
     run ? h('span', { class: 'chat-gap' }) : avatar(C.x, m.by.name, m.by.id, 'sm'),
@@ -657,16 +661,51 @@ export async function chatAccess(x) {
     }), 0);
   };
   const closeAll = () => { const b = box.closest('.modal-back'); if (b) b.querySelector('button[type="submit"]').click(); };
+  /* Wake-ups: everything is off until a super admin says otherwise. */
+  const wakeTab = () => {
+    const w = d.wake;
+    return [
+      h('p', { class: 'hint' }, 'A wake-up starts a bot’s run when it’s tagged or written to. It says only that something is waiting: no words from the chat, and never a go-ahead. At most one every 10 minutes and 6 a day for each bot, 20 a day in all.'),
+      h('ul', { class: 'chat-access-list' }, [h('li', {}, [h('div', {}, [h('b', {}, 'Wake-ups'), h('small', { class: 'muted' }, ` ${w.on ? `on · ${w.today} of ${w.perDay} today` : 'off for every bot'}`)]), toggle('Wake-ups for all', w.on, (on) => ({ op: 'wake-switch', on }))])]),
+      h('h3', {}, 'Each bot'),
+      h('ul', { class: 'chat-access-list' }, w.bots.map((b) => h('li', {}, [
+        h('div', {}, [h('b', {}, b.name), h('small', { class: 'muted' }, ` ${b.set ? `set up · ${b.today} of ${b.perDay} today` : 'not set up'}${b.nextLook ? ` · next look: ${b.nextLook}` : ''}`)]),
+        h('span', { class: 'chat-tools' }, [
+          h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => wakeForm(b) }, b.set ? 'Change' : 'Set Up'),
+          b.set && b.on && w.on ? h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: async (e) => { const t = e.currentTarget; t.disabled = true; try { await api({ op: 'wake-test', bot: b.code }); x.toast('Test sent.'); await load(); } catch (err) { x.toast(err.message, 'err'); t.disabled = false; } } }, 'Test') : null,
+          toggle(`Wake-ups for ${b.name}`, b.on, (on) => ({ op: 'wake-switch', bot: b.code, on }), !b.set && !b.on)
+        ])
+      ])))
+    ];
+  };
+  const wakeForm = (b) => {
+    const way = b.grok ? 'grok' : 'claude';
+    const url = h('input', { type: 'url', autocomplete: 'off', placeholder: way === 'grok' ? 'https://…' : 'https://api.anthropic.com/v1/claude_code/routines/…/fire' });
+    const key = h('input', { type: 'password', autocomplete: 'new-password' });
+    const next = h('input', { type: 'text', maxlength: 60, value: b.nextLook, placeholder: 'e.g. 1 PM' });
+    closeAll();
+    setTimeout(() => modal({
+      title: `Wake-ups for ${b.name}`, sub: way === 'grok' ? 'In Grok, open the routine, add a webhook trigger, and copy its address and key here.' : 'In Claude, open the scheduled task, add an API trigger, and copy its address and token here.',
+      body: [field('Address', url, b.set ? 'Saved already. Fill both in to replace them.' : null), field('Key', key, 'Both go straight into the vault. MKC Core never shows them again.'), field('When it next looks by itself', next, 'Shown when it isn’t woken.', '(optional)')],
+      submitLabel: 'Save',
+      onSubmit: async () => {
+        if (url.value.trim() || key.value) await api({ op: 'wake-key', bot: b.code, way, url: url.value.trim(), key: key.value });
+        else if (!b.set) throw new Error('Paste the address and the key.');
+        await api({ op: 'wake-switch', bot: b.code, on: b.on, nextLook: next.value });
+        setTimeout(() => chatAccess(x), 0);
+      }
+    }), 0);
+  };
   const show = () => {
     const people = d.people.filter((p) => !p.bot), bots = d.people.filter((p) => p.bot), rooms = d.rooms.filter((r) => !r.archived);
     const keep = [...box.querySelectorAll('details[open] summary b')].map((b) => b.textContent);
     box.replaceChildren(...[
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'What to change' }, [['people', 'Who’s in the Chat'], ['rooms', 'Rooms']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(tab === k), onclick: () => { tab = k; show(); } }, l))),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'What to change' }, [['people', 'Who’s in the Chat'], ['rooms', 'Rooms'], ...(d.wake ? [['wake', 'Wake-Ups']] : [])].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(tab === k), onclick: () => { tab = k; show(); } }, l))),
       ...(tab === 'people' ? [
         h('p', { class: 'hint' }, 'A switch opens the chat and nothing else in MKC Core. It works at once, both ways.'),
         h('h3', {}, 'People'), h('ul', { class: 'chat-access-list' }, people.map(personRow)),
         h('h3', {}, 'Assistants'), h('ul', { class: 'chat-access-list' }, bots.map(personRow))
-      ] : [
+      ] : tab === 'wake' ? wakeTab() : [
         ...rooms.map(roomCard), rooms.length ? null : h('p', { class: 'muted' }, 'No rooms yet.'),
         h('div', { class: 'btn-row' }, [h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => roomForm(null) }, 'New Room')])
       ])

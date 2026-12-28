@@ -216,11 +216,11 @@ a:hover { text-decoration: underline; }
 @media (max-width: 560px) { .row, .row-3 { grid-template-columns: 1fr; } }
 label { font-size: 13px; font-weight: 700; color: var(--ink); }
 label .opt { color: var(--steel); font-weight: 500; font-size: 12px; }
-input[type=text], input[type=email], input[type=search], input[type=date], input[type=datetime-local], input[type=number], input[type=url], input[type=tel], select, textarea {
+input[type=text], input[type=email], input[type=search], input[type=date], input[type=datetime-local], input[type=number], input[type=url], input[type=tel], input[type=password], select, textarea {
   background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 11px; font: inherit; color: var(--ink); width: 100%;
 }
 /* 16px stops iOS Safari zooming the page when a field is focused. */
-@media (max-width: 800px) { input[type=text], input[type=email], input[type=search], input[type=date], input[type=datetime-local], input[type=number], input[type=url], input[type=tel], select, textarea { font-size: 16px; } }
+@media (max-width: 800px) { input[type=text], input[type=email], input[type=search], input[type=date], input[type=datetime-local], input[type=number], input[type=url], input[type=tel], input[type=password], select, textarea { font-size: 16px; } }
 input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--blue-deep); box-shadow: 0 0 0 3px rgba(34,151,249,.18); }
 input:disabled, select:disabled, textarea:disabled { background: var(--paper); color: var(--steel); }
 select { appearance: none; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%234C5566' d='M6 8L0 0h12z'/%3E%3C/svg%3E") no-repeat right 10px center/10px 6px; padding-right: 28px; }

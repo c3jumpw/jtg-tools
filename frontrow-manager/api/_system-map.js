@@ -91,6 +91,7 @@ export const DATA = {
   jobs: [
     'Supabase pg_cron core-tick, every 5 minutes: sends scheduled messages, and notifications that waited for quiet hours or that the database wrote down (POST /api/messages?op=tick).',
     'Supabase pg_cron core-calendar, every 5 minutes, two minutes after core-tick: Google Calendar and MKC Core brought in step for everyone who started it (POST /api/google?op=tick).',
+    'Supabase pg_cron core-wake, every 5 minutes, only while a wake-up is open: what a bot’s address answered, and retries (core.wake_check). The database itself calls grok.com, x.ai, cursor.com, cursor.sh or api.anthropic.com, and nowhere else.',
     'Supabase pg_cron core-office-sweep, every 15 minutes: the office’s duty sweep.',
     'Supabase pg_cron core-space-import, every 5 minutes, only while an import is waiting or a nightly one is due: a pass over the ClickUp space being brought into Work (POST /api/space-import?op=tick).',
     'Supabase pg_cron core-notebook-import, every 5 minutes, only while an old ClickUp notebook is waiting to come in (POST /api/notebooks?op=tick).',
@@ -109,6 +110,7 @@ export const DATA = {
       ['core.api_keys', 'Fingerprints of the keys other MKC services and bots use to call MKC Core (CRM intake, forms, Team Chat).'],
       ['core.chat_rooms, core.chat_members', 'Team Chat: its rooms and direct messages, and who is in each with what they’ve read. Who may use the chat is a “chat” row in core.tool_access, apart from roles.'],
       ['core.chat_messages, core.chat_mentions', 'Team Chat’s messages and who each one tags. Talk only: nothing reads a message as a yes. A removed message loses its words.'],
+      ['core.wake_main, core.wake_bots, core.wakes, core.wake_reasons', 'Wake-ups: the main switch, how each bot is woken and its switch, each call and what came of it, and which message asked. Each bot’s address and key are in the Supabase vault, never here.'],
       ['frontrow.staff_org_assignments', 'The organizations each person is part of.'],
       ['frontrow.staff_company_assignments', 'The client accounts each person is assigned.'],
       ['frontrow.staff_seen', 'Which tour and change-log entries each person has seen.']

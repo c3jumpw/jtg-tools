@@ -34,3 +34,14 @@ insert into core.tool_access (person_id, tool, role) values
 insert into frontrow.companies (name) values ('Brightside Dental Group'), ('Small Oaks Cafe, LLC'), ('Zed');
 insert into core.lists (kind) values ('crm_accounts'), ('crm_leads');
 insert into core.tasks (list_id, name) select id, case kind when 'crm_accounts' then 'Le Pont Bistro' else 'Only A Lead' end from core.lists;
+
+-- Stand-ins for what sql/053 (wake-ups) needs: Supabase's web calls, vault and timer. Nothing leaves this computer.
+create schema net; create schema vault; create schema cron;
+create table net._http_response (id bigint primary key, status_code int, content_type text, headers jsonb, content text, timed_out boolean, error_msg text, created timestamptz not null default now());
+create table net.calls (id bigint generated always as identity primary key, url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.calls (url, body, headers) values (url, body, headers) returning id; $$;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text);
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+create function vault.create_secret(new_secret text, new_name text default null, new_description text default '', new_key_id uuid default null) returns uuid language sql as $$ insert into vault.secrets (name, secret, description) values (new_name, new_secret, new_description) returning id; $$;
+create function vault.update_secret(secret_id uuid, new_secret text default null, new_name text default null, new_description text default null, new_key_id uuid default null) returns void language sql as $$ update vault.secrets set secret = new_secret where id = secret_id; $$;
+create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ select 1::bigint; $$;

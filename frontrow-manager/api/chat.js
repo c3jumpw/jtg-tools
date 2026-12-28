@@ -19,7 +19,10 @@ import { overview, count, readRoom, longText, adminView, act } from '../lib/chat
  *   POST { op: 'task', message, room, project, title, body?, due?, assignees? }   a Work item from a message
  *   POST { op: 'room', room?, name, topic, shared, archived? }                    super admins
  *   POST { op: 'member', room, person, on }                                       super admins
- *   POST { op: 'switch', person, on }         the chat switch                     super admins */
+ *   POST { op: 'switch', person, on }         the chat switch                     super admins
+ *   POST { op: 'wake-key', bot, way: grok | claude, url, key }   how a bot is woken, into Supabase Vault (sql/053)
+ *   POST { op: 'wake-switch', bot?, on, nextLook? }   a bot's wake-ups, or all of them with no bot   super admins
+ *   POST { op: 'wake-test', bot }             one test wake-up, counted like any other   super admins */
 
 export default route(async (request) => {
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });

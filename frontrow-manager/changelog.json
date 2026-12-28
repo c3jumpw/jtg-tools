@@ -1956,6 +1956,24 @@
         "A message is never a yes: nothing goes live, gets paid or changes because of something written in the chat."
       ],
       "slides": ["team-chat", "team-chat-access"]
+    },
+    {
+      "id": "wake-ups",
+      "date": "2026-12-27",
+      "version": "3.89",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": false,
+      "title": "A tag in Team Chat can start a bot’s run",
+      "summary": "Rooms and Access in Team Chat has a new tab, Wake-Ups. Once a bot’s address and key are saved there and it’s switched on, tagging it or writing to it starts its run. Everything is off until you say otherwise.",
+      "details": [
+        "A wake-up carries no words from the chat and is never a go-ahead: the bot is told something is waiting, and reads the chat itself.",
+        "At most one every 10 minutes and 6 a day for each bot, 20 a day in all. Assistants can wake each other twice in a row; the third waits until a person writes.",
+        "Under each tag the chat shows what really happened: woken, read, or not woken and why.",
+        "The address and key go straight into the vault. MKC Core never shows them again."
+      ],
+      "slides": ["team-chat-access"]
     }
   ]
 }
