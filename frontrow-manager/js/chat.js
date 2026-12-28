@@ -11,23 +11,70 @@
  *   chatAccess(x)                who is in the chat and its rooms (super admins)
  *
  * It asks for news every 5 seconds while it's open, once a minute for the
- * number on the button, and not at all while the tab is hidden. */
+ * number on the button, and not at all while the tab is hidden. The same
+ * asking says who's here (sql/057): the chat open is green, MKC Core open is
+ * amber, neither is gray; ten minutes with nobody touching the page is amber
+ * too. An assistant never signs in, so it has a mark of its own. */
 import { moreMenu } from './ui.js';
 import { askDialog } from './asks.js';
 import { avatar } from './people.js';
 
 const OPEN_EVERY = 5000, COUNT_EVERY = 60000;
-const EDIT_FOR = 15 * 60000;
+const EDIT_FOR = 15 * 60000, UNTOUCHED = 10 * 60000;
+const REACTIONS = [['👍', 'Thumbs up'], ['❤️', 'Heart'], ['😂', 'Funny'], ['🎉', 'Celebrate'], ['👀', 'Looking'], ['✅', 'Done']];
 const LINK = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g;
 const TASK_LINK = /#\/work\/(?:i|p\/[0-9a-f-]{36})\/([0-9a-f]{8}-[0-9a-f-]{27})/i;
 
-const fresh = () => ({ x: null, on: false, page: false, el: null, data: null, room: null, messages: [], wakes: [], more: false, at: null, reply: null, editing: null, drafts: new Map(), timer: null, busy: false, count: { unread: 0, tagged: 0 }, countAt: 0, seq: 0, lost: false });
+const fresh = () => ({ x: null, on: false, page: false, el: null, data: null, room: null, messages: [], wakes: [], more: false, at: null, reply: null, editing: null, picking: null, shownTo: 0, here: null, drafts: new Map(), timer: null, busy: false, count: { unread: 0, tagged: 0 }, countAt: 0, seq: 0, lost: false });
 let C = fresh();
 
 const post = (body) => C.x.api('/api/chat', { method: 'POST', body });
 const roomNow = () => (C.data ? C.data.rooms.find((r) => r.id === C.room) : null) || null;
 const me = () => (C.data || {}).me;
 const enabled = (x) => Boolean((x.me() || {}).chat);
+
+/* ---------- who's here ---------- */
+
+let touched = Date.now();
+if (typeof document !== 'undefined') for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) document.addEventListener(e, () => { touched = Date.now(); }, { passive: true, capture: true });
+const place = () => (Date.now() - touched > UNTOUCHED ? 'core' : 'chat');
+
+const ORDER = ['chat', 'core', 'bot', 'out'];
+const hereNow = (id) => (C.here && C.here.get(id)) || { in: 'out' };
+/** What the colour means, in words: for the list, and for anyone who can't tell the colours apart. */
+function hereWords(m) {
+  const s = hereNow(m.id);
+  if (m.on === false) return m.bot ? 'Switched off' : 'Chat is off for them';
+  if (m.bot) return s.in === 'chat' ? 'Here now' : s.at ? `Comes by on its own schedule. Last here ${when(s.at)}` : 'Hasn’t been here yet';
+  return { chat: 'In the chat', core: 'Idle: MKC Core is open' }[s.in] || 'Out';
+}
+/** The small mark on someone's picture or before their name. Null until the database can say (sql/057). */
+function dot(m) {
+  if (!C.here) return null;
+  return C.x.h('i', { class: `chat-dot chat-dot-${hereNow(m.id).in}`, role: 'img', 'aria-label': hereWords(m), title: hereWords(m) });
+}
+/** Keeps what the server said. True when anyone's mark changes. */
+function keepHere(list) {
+  if (!list) return false;
+  const next = new Map(list.map((p) => [p.id, p]));
+  const same = C.here && C.here.size === next.size && [...next].every(([id, p]) => { const q = C.here.get(id); return q && q.in === p.in && q.at === p.at; });
+  C.here = next;
+  return !same;
+}
+
+/** Everyone in the room, with the mark and what it means. */
+function whoIsHere() {
+  const { h, modal } = C.x, r = roomNow();
+  if (!r) return;
+  const list = [...r.members].sort((a, b) => ORDER.indexOf(hereNow(a.id).in) - ORDER.indexOf(hereNow(b.id).in) || a.bot - b.bot || a.name.localeCompare(b.name));
+  modal({
+    title: r.kind === 'dm' ? 'Who’s here' : `Who’s in ${r.name}`, submitLabel: 'Done', cancel: false, onSubmit: async () => {},
+    body: [h('ul', { class: 'chat-here-list' }, list.map((m) => h('li', {}, [
+      face(m), h('span', { class: 'chat-here-name' }, [h('b', {}, m.id === me() ? `${m.name} (you)` : m.name), C.here ? h('small', {}, hereWords(m)) : null])
+    ])))]
+  });
+}
+const face = (m) => C.x.h('span', { class: 'chat-face' }, [avatar(C.x, m.name, m.id, 'sm'), dot(m)]);
 
 /* ---------- the count and the buttons ---------- */
 
@@ -110,14 +157,15 @@ function shutOut(e) {
 async function news() {
   const seq = C.seq;
   if (!C.room) {
-    const d = await C.x.api('/api/chat');
+    const d = await C.x.api(`/api/chat?place=${place()}`);
     if (seq !== C.seq || C.room) return;
-    const changed = JSON.stringify(d) !== JSON.stringify(C.data);
+    const moved = keepHere(d.here), sum = (o) => JSON.stringify({ ...o, here: null });
+    const changed = sum(d) !== sum(C.data);
     C.data = d; countFromRooms();
-    if (changed) drawList();
+    if (changed || moved) drawList();
     return;
   }
-  const d = await C.x.api(`/api/chat?view=room&id=${C.room}&since=${encodeURIComponent(C.at)}`);
+  const d = await C.x.api(`/api/chat?view=room&id=${C.room}&since=${encodeURIComponent(C.at)}&place=${place()}`);
   if (seq !== C.seq) return;
   C.at = d.at;
   const roomsChanged = JSON.stringify(d.rooms) !== JSON.stringify(C.data.rooms);
@@ -126,7 +174,9 @@ async function news() {
   const wakesChanged = JSON.stringify(d.wakes || []) !== JSON.stringify(C.wakes);
   C.wakes = d.wakes || [];
   const changed = take(d.messages) || wakesChanged;
-  if (roomsChanged) { countFromRooms(); drawList(); drawHead(); }
+  const moved = keepHere(d.here);
+  if (roomsChanged) countFromRooms();
+  if (roomsChanged || moved) { drawList(); drawHead(); }
   if (changed) drawMessages();
   seen();
 }
@@ -193,7 +243,7 @@ async function start() {
   try {
     const d = await C.x.api('/api/chat');
     if (seq !== C.seq) return;
-    C.data = d; countFromRooms();
+    keepHere(d.here); C.data = d; countFromRooms();
     // On a wide page both sides show, so a room opens by itself.
     if (!C.room && C.page && matchMedia('(min-width: 801px)').matches && d.rooms.length) { await enter(d.rooms[0].id); return; }
     if (C.room && roomNow()) { await enter(C.room); return; }
@@ -205,13 +255,14 @@ async function start() {
 async function enter(room) {
   keepDraft();
   const seq = ++C.seq;
-  Object.assign(C, { room, messages: [], wakes: [], more: false, at: null, reply: null, editing: null });
+  Object.assign(C, { room, messages: [], wakes: [], more: false, at: null, reply: null, editing: null, picking: null, shownTo: 0 });
   try {
-    if (!C.data) { draw(); C.data = await C.x.api('/api/chat'); if (seq !== C.seq) return; }
+    if (!C.data) { draw(); C.data = await C.x.api('/api/chat'); if (seq !== C.seq) return; keepHere(C.data.here); }
     draw();
     const d = await C.x.api(`/api/chat?view=room&id=${room}`);
     if (seq !== C.seq) return;
     Object.assign(C, { messages: d.messages, wakes: d.wakes || [], more: d.more, at: d.at });
+    if (keepHere(d.here)) { drawList(); drawHead(); }
     drawMessages(true); seen(); later();
   } catch (e) {
     if (seq !== C.seq) return;
@@ -241,7 +292,7 @@ function build(page, signOut) {
   C.el.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.stopPropagation();
-    if (C.editing) { C.editing = null; drawMessages(); } else if (C.reply) { C.reply = null; drawReply(); } else closeChat();
+    if (C.picking) { C.picking = null; drawMessages(); } else if (C.editing) { C.editing = null; drawMessages(); } else if (C.reply) { C.reply = null; drawReply(); } else closeChat();
   });
   if (!page) document.body.appendChild(C.el);
 }
@@ -255,18 +306,24 @@ function draw() {
 
 const line = (text) => { const el = C.el && C.el.querySelector('.chat-line'); if (el) el.textContent = text; };
 
+const clock = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const daysAgo = (d) => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+/** The clock beside a message: its day is on the line above it. full: day, date and time, for a pointer resting on it. */
+const timeOf = (iso, full) => (full ? new Date(iso).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : clock(new Date(iso)));
 /** "7:02 PM" today, "Mon 7:02 PM" this week, "Dec 3" before that. */
-function when(iso, full) {
-  const d = new Date(iso), days = (Date.now() - d) / 864e5;
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  if (full) return d.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  if (d.toDateString() === new Date().toDateString()) return time;
-  return days < 6 ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${time}` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function when(iso) {
+  const d = new Date(iso), n = daysAgo(d);
+  return n < 1 ? clock(d) : n < 7 ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${clock(d)}` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+/** At the end of a line in the list, as short as it goes: "7:02 PM", "Mon", "Dec 3". */
+function brief(iso) {
+  const d = new Date(iso), n = daysAgo(d);
+  return n < 1 ? clock(d) : n < 7 ? d.toLocaleDateString('en-US', { weekday: 'short' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 const dayOf = (iso) => new Date(iso).toDateString();
 function dayWords(iso) {
-  const d = new Date(iso), t = new Date(), y = new Date(Date.now() - 864e5);
-  return d.toDateString() === t.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const d = new Date(iso), n = daysAgo(d);
+  return n < 1 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 function drawList() {
@@ -275,12 +332,15 @@ function drawList() {
   C.el.querySelector('.chat-who').hidden = !(C.data && C.data.can.admin);
   if (!C.data) { box.replaceChildren(h('p', { class: 'chat-empty' }, 'Loading…')); return; }
   const row = (r) => h('button', { type: 'button', class: 'chat-row', 'aria-current': r.id === C.room ? 'true' : null, onclick: () => enter(r.id) }, [
-    r.kind === 'dm' ? avatar(C.x, r.name, (r.members.find((m) => m.id !== me()) || {}).id || r.id, 'sm') : h('span', { class: 'chat-hash', 'aria-hidden': 'true' }, C.x.icon(r.shared ? 'assistants' : 'accounts', 17)),
+    r.kind === 'dm' ? face(r.members.find((m) => m.id !== me()) || { id: r.id, name: r.name }) : h('span', { class: 'chat-hash', 'aria-hidden': 'true' }, C.x.icon(r.shared ? 'assistants' : 'accounts', 17)),
     h('span', { class: 'chat-row-text' }, [
       h('span', { class: `chat-row-name${r.unread ? ' chat-new' : ''}` }, r.name),
       h('span', { class: 'chat-row-last' }, r.last ? `${r.last.by}: ${r.last.text}` : r.topic || 'No messages yet')
     ]),
-    r.unread ? h('span', { class: `nav-count${r.mentions || r.kind === 'dm' ? '' : ' chat-quiet'}`, 'aria-label': `${r.unread} unread` }, r.unread > 99 ? '99+' : String(r.unread)) : null
+    h('span', { class: 'chat-row-end' }, [
+      r.last ? h('time', { datetime: r.last.at, title: timeOf(r.last.at, true) }, brief(r.last.at)) : null,
+      r.unread ? h('span', { class: `nav-count${r.mentions || r.kind === 'dm' ? '' : ' chat-quiet'}`, 'aria-label': `${r.unread} unread` }, r.unread > 99 ? '99+' : String(r.unread)) : null
+    ])
   ]);
   const rooms = C.data.rooms.filter((r) => r.kind === 'room'), dms = C.data.rooms.filter((r) => r.kind === 'dm');
   const at = box.scrollTop;
@@ -305,11 +365,13 @@ function drawHead() {
   const head = C.el && C.el.querySelector('.chat-room .chat-head'), r = roomNow();
   if (!head || !r) return;
   const { h } = C.x;
-  const others = r.members.filter((m) => m.id !== me());
-  const names = others.map((m) => `${m.name}${m.on ? '' : ' (chat off)'}`).join(', ');
+  // Whoever is here comes first, since a long list is cut short.
+  const others = r.members.filter((m) => m.id !== me()).sort((a, b) => ORDER.indexOf(hereNow(a.id).in) - ORDER.indexOf(hereNow(b.id).in));
+  const line = r.kind === 'dm' && others[0] ? [dot(others[0]), others[0].bot && !C.here ? 'Assistant' : C.here ? hereWords(others[0]) : 'Just the two of you']
+    : others.length ? others.flatMap((m, n) => [n ? ', ' : null, dot(m), `${m.name}${m.on ? '' : ' (chat off)'}`]) : ['Only you so far'];
   head.replaceChildren(...[
     h('button', { type: 'button', class: 'tool-btn chat-back', 'aria-label': 'Back to rooms', onclick: () => { keepDraft(); C.room = null; C.seq++; draw(); tick(true); } }, '‹'),
-    h('div', { class: 'chat-title' }, [h('h2', {}, r.name), h('div', { class: 'chat-members', title: names }, r.kind === 'dm' ? (others[0] && others[0].bot ? 'Assistant' : 'Just the two of you') : names || 'Only you so far')]),
+    h('div', { class: 'chat-title' }, [h('h2', {}, r.name), h('button', { type: 'button', class: 'chat-members', title: 'Who’s here', onclick: whoIsHere }, line.filter(Boolean))]),
     C.page ? null : h('button', { type: 'button', class: 'tool-btn', title: 'Close', 'aria-label': 'Close Team Chat', onclick: closeChat }, '×')
   ].filter(Boolean));
 }
@@ -337,20 +399,29 @@ function drawMessages(first) {
   if (!log) return;
   const { h } = C.x;
   const end = first || atEnd(), was = log.scrollHeight, top = log.scrollTop;
+  // A menu that's open, and the button someone is on, stay through a redraw.
+  const open = log.querySelector('.wk-more[open]'), openId = open && open.closest('.chat-msg') ? open.closest('.chat-msg').dataset.id : null;
+  const on = log.contains(document.activeElement) ? document.activeElement.dataset.k : null;
   const kids = [];
   if (C.more) kids.push(h('button', { type: 'button', class: 'btn btn-link btn-sm chat-older', onclick: older }, 'Earlier messages'));
   let prev = null;
   for (const m of C.messages) {
-    if (!prev || dayOf(prev.at) !== dayOf(m.at)) { kids.push(h('div', { class: 'chat-day' }, dayWords(m.at))); prev = null; }
+    if (!prev || dayOf(prev.at) !== dayOf(m.at)) { kids.push(h('div', { class: 'chat-day' }, h('span', {}, dayWords(m.at)))); prev = null; }
     // One writer's messages within five minutes sit together under one name.
     const run = prev && !prev.removed && !m.reply && prev.by.id === m.by.id && Date.parse(m.at) - Date.parse(prev.at) < 300000;
     kids.push(message(m, run));
     prev = m;
   }
   if (!C.messages.length) kids.push(h('p', { class: 'chat-empty' }, 'Nothing here yet. Say hello.'));
+  C.drawing = true;
   log.replaceChildren(...kids);
+  C.drawing = false;
+  const last = C.messages.length ? C.messages[C.messages.length - 1].id : 0;
   if (end) log.scrollTop = log.scrollHeight;
-  else { log.scrollTop = top; const b = C.el.querySelector('.chat-down'); if (b && log.scrollHeight > was) b.hidden = false; }
+  else { log.scrollTop = top; const b = C.el.querySelector('.chat-down'); if (b && last > C.shownTo && log.scrollHeight > was) b.hidden = false; }
+  C.shownTo = Math.max(C.shownTo, last);
+  if (openId) { const again = log.querySelector(`.chat-msg[data-id="${openId}"] .wk-more`); if (again) again.open = true; }
+  if (on) { const again = [...log.querySelectorAll('[data-k]')].find((b) => b.dataset.k === on) || log.querySelector(`[data-k="react ${on.split(' ')[1]}"]`); if (again) again.focus({ preventScroll: true }); }
 }
 
 async function older() {
@@ -388,7 +459,7 @@ function words(text, tagged) {
 
 function message(m, run) {
   const { h } = C.x, mine = m.by.id === me();
-  if (m.removed) return h('div', { class: 'chat-msg chat-gone' }, [h('span', {}, `${m.by.name}’s message was removed.`), h('time', { title: when(m.at, true) }, when(m.at))]);
+  if (m.removed) return h('div', { class: 'chat-msg chat-gone' }, [h('span', {}, `${m.by.name}’s message was removed.`), h('time', { title: timeOf(m.at, true) }, timeOf(m.at))]);
   const forMe = !mine && m.mentions.includes(me());
   if (C.editing === m.id) return editBox(m);
   const body = [
@@ -398,28 +469,95 @@ function message(m, run) {
     m.item ? taskChip(m.item) : null,
     m.edited ? h('span', { class: 'chat-edited' }, 'edited') : null,
     // What really happened to a bot that was tagged: woken, read, or neither (sql/053).
-    ...C.wakes.filter((w) => w.message === m.id).map((w) => h('div', { class: 'chat-wake' }, `${w.bot}: ${w.text}`))
+    ...C.wakes.filter((w) => w.message === m.id).map((w) => h('div', { class: 'chat-wake' }, `${w.bot}: ${w.text}`)),
+    reactionsUnder(m)
   ];
-  return h('div', { class: `chat-msg${run ? ' chat-run' : ''}${forMe ? ' chat-for-me' : ''}`, 'data-id': m.id }, [
-    run ? h('span', { class: 'chat-gap' }) : avatar(C.x, m.by.name, m.by.id, 'sm'),
+  const time = (cls, text) => h('time', { class: cls, datetime: m.at, title: timeOf(m.at, true) }, text);
+  return h('div', {
+    class: `chat-msg${run ? ' chat-run' : ''}${forMe ? ' chat-for-me' : ''}${C.picking === m.id ? ' chat-picking' : ''}`, 'data-id': m.id,
+    // On a phone, a tap on a message shows its time; with a mouse, resting on it does.
+    onclick: (e) => { if (matchMedia('(hover: none)').matches && !e.target.closest('a, button, summary, details')) e.currentTarget.classList.toggle('chat-tapped'); }
+  }, [
+    // One under another: no name again, and the time only when asked for.
+    run ? time('chat-gap', timeOf(m.at).replace(/ [AP]M$/i, '')) : avatar(C.x, m.by.name, m.by.id, 'sm'),
     h('div', { class: 'chat-body' }, [
-      run ? null : h('div', { class: 'chat-by' }, [h('b', {}, m.by.name), m.by.bot ? h('span', { class: 'chat-bot' }, 'Assistant') : null, h('time', { datetime: m.at, title: when(m.at, true) }, when(m.at))]),
+      run ? null : h('div', { class: 'chat-by' }, [h('b', {}, m.by.name), m.by.bot ? h('span', { class: 'chat-bot' }, 'Assistant') : null, time(null, timeOf(m.at))]),
       ...body
     ]),
-    menuFor(m, mine)
+    C.picking === m.id ? picker(m) : h('div', { class: 'chat-acts' }, [
+      C.here ? h('button', { type: 'button', class: 'tool-btn chat-act', 'data-k': `react ${m.id}`, title: 'React', 'aria-label': `React to ${m.by.name}’s message`, onclick: () => { C.picking = m.id; drawMessages(); const b = C.el.querySelector('.chat-picker button'); if (b) b.focus({ preventScroll: true }); } }, C.x.icon('smile', 17)) : null,
+      h('button', { type: 'button', class: 'tool-btn chat-act', 'data-k': `reply ${m.id}`, title: 'Reply', 'aria-label': `Reply to ${m.by.name}`, onclick: () => answer(m) }, C.x.icon('reply', 17)),
+      menuFor(m, mine)
+    ])
   ]);
+}
+
+function answer(m) { C.reply = m; drawReply(); C.el.querySelector('.chat-write textarea').focus(); }
+
+/* Reactions: six of them, one of each a person. They notify nobody, and like a message they're never a yes. */
+const mineOn = (m, emoji) => (m.reactions || []).some((r) => r.emoji === emoji && r.by.some((p) => p.id === me()));
+
+function picker(m) {
+  const { h } = C.x;
+  const shut = () => { C.picking = null; };
+  return h('div', { class: 'chat-acts chat-picker', role: 'group', 'aria-label': 'Choose a reaction', onfocusout: (e) => { if (!C.drawing && C.picking === m.id && !e.currentTarget.contains(e.relatedTarget)) { shut(); setTimeout(drawMessages, 0); } } },
+    REACTIONS.map(([emoji, name]) => h('button', { type: 'button', class: 'chat-pick-one', 'data-k': `pick ${m.id} ${emoji}`, title: name, 'aria-label': name, 'aria-pressed': String(mineOn(m, emoji)), onmousedown: (e) => e.preventDefault(), onclick: () => { shut(); react(m, emoji); } }, emoji)));
+}
+
+function reactionsUnder(m) {
+  const { h } = C.x;
+  if (!(m.reactions || []).length) return null;
+  return h('div', { class: 'chat-reacts' }, m.reactions.map((r) => {
+    const names = r.by.map((p) => (p.id === me() ? 'You' : p.name)).join(', ');
+    return h('button', { type: 'button', class: 'chat-react', 'data-k': `chip ${m.id} ${r.emoji}`, 'aria-pressed': String(mineOn(m, r.emoji)), title: names, 'aria-label': `${(REACTIONS.find(([e]) => e === r.emoji) || [])[1] || 'Reaction'}: ${names}`, onclick: () => react(m, r.emoji) }, [h('span', {}, r.emoji), String(r.by.length)]);
+  }));
+}
+
+/** Shown at once, and set right by the server's answer. */
+async function react(m, emoji) {
+  const on = !mineOn(m, emoji), room = C.room, was = m.reactions || [];
+  const mine = { id: me(), name: ((roomNow() || { members: [] }).members.find((p) => p.id === me()) || {}).name || 'You' };
+  const next = was.map((r) => (r.emoji === emoji ? { ...r, by: on ? [...r.by, mine] : r.by.filter((p) => p.id !== mine.id) } : r)).filter((r) => r.by.length);
+  if (on && !was.some((r) => r.emoji === emoji)) next.push({ emoji, by: [mine] });
+  take([{ ...m, reactions: next }]); drawMessages();
+  try {
+    const d = await post({ op: 'react', message: m.id, emoji, on });
+    if (C.room === room && take([d.message])) drawMessages();
+  } catch (e) {
+    if (C.room === room) { take([{ ...m, reactions: was }]); drawMessages(); }
+    if (e.status === 401) C.x.fail(e); else C.x.toast(e.message, 'err');
+  }
+}
+
+function whoReacted(m) {
+  const { h, modal } = C.x;
+  modal({
+    title: 'Reactions', submitLabel: 'Done', cancel: false, onSubmit: async () => {},
+    body: [h('ul', { class: 'chat-here-list' }, m.reactions.map((r) => h('li', {}, [h('span', { class: 'chat-big' }, r.emoji), h('span', {}, r.by.map((p) => (p.id === me() ? 'You' : p.name)).join(', '))])))]
+  });
 }
 
 function menuFor(m, mine) {
   const work = C.data.can.work;
-  return moreMenu(C.x, 'Message options', [
-    { label: 'Reply', onClick: () => { C.reply = m; drawReply(); C.el.querySelector('.chat-write textarea').focus(); } },
+  const menu = moreMenu(C.x, 'Message options', [
+    { label: 'Reply', onClick: () => answer(m) },
+    (m.reactions || []).length ? { label: 'Who Reacted', onClick: () => whoReacted(m) } : null,
     work && !m.item ? { label: 'Make a Task', tour: 'chat-task', onClick: () => makeTask(m) } : null,
     work && m.item && m.item.id ? { label: 'Ask on This Task', onClick: () => askDialog(C.x, { id: m.item.id, title: m.item.title }) } : null,
     m.text ? { label: 'Copy Text', onClick: async () => { try { await navigator.clipboard.writeText(m.text); C.x.toast('Copied.'); } catch { C.x.toast('The browser didn’t allow copying.', 'err'); } } } : null,
     mine && m.text && Date.now() - Date.parse(m.at) < EDIT_FOR ? { label: 'Edit', onClick: () => { C.editing = m.id; drawMessages(); const t = C.el.querySelector('.chat-edit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } } : null,
     mine || C.data.can.admin ? { label: 'Remove', danger: true, onClick: () => removeIt(m, mine) } : null
   ]);
+  const pop = menu.querySelector('.wk-more-menu');
+  // A phone has no buttons to rest on, so the reactions are the menu's first line.
+  if (C.here) pop.prepend(C.x.h('div', { class: 'chat-menu-reacts', role: 'group', 'aria-label': 'React' }, REACTIONS.map(([emoji, name]) => C.x.h('button', { type: 'button', role: 'menuitem', 'aria-label': name, 'aria-pressed': String(mineOn(m, emoji)), onclick: () => { menu.open = false; react(m, emoji); } }, emoji))));
+  // Near the end of the messages it opens upwards.
+  menu.addEventListener('toggle', () => {
+    const log = menu.closest('.chat-log');
+    menu.classList.remove('chat-up');
+    if (menu.open && log && pop.getBoundingClientRect().bottom > log.getBoundingClientRect().bottom && menu.getBoundingClientRect().top - log.getBoundingClientRect().top > pop.offsetHeight + 8) menu.classList.add('chat-up');
+  });
+  return menu;
 }
 
 function jump(id) {

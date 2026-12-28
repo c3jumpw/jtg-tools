@@ -186,6 +186,87 @@ test('Team Chat: change your own, remove your own, and a super admin removes any
   assert.equal((await get('boss', `?view=room&id=${dm}`)).status, 404, 'not even a super admin reads someone else’s');
 });
 
+test('Team Chat: reactions, on a message in your own rooms, telling nobody', async () => {
+  const b = await world();
+  const { team, desk } = await rooms();
+  const m = ok(await act('mgr', { op: 'send', room: team, text: 'Photos are in' })).message;
+  assert.deepEqual(m.reactions, []);
+  const d = ok(await get('only', `?view=room&id=${team}`));
+  ok(await act('boss', { op: 'react', message: m.id, emoji: '👍', on: true }));
+  ok(await act('boss', { op: 'react', message: m.id, emoji: '👍', on: true }));
+  const two = ok(await act('only', { op: 'react', message: m.id, emoji: '👍', on: true, person: P.boss, p_me: P.boss })).message;
+  assert.deepEqual(two.reactions, [{ emoji: '👍', by: [{ id: P.boss, name: 'Bea Boss' }, { id: P.only, name: 'Casey Hart' }] }], 'once each, and always as yourself');
+  // The next look brings it to everyone with the room open; nothing turns unread and nobody is notified.
+  const news = ok(await get('mgr', `?view=room&id=${team}&since=${encodeURIComponent(d.at)}`));
+  assert.equal(news.messages.find((x) => x.id === m.id).reactions[0].by.length, 2);
+  assert.equal(news.rooms[0].unread, 0);
+  assert.equal((b.db['core.notifications'] || []).filter((x) => x.kind === 'chat').length, 0);
+  assert.deepEqual(ok(await act('boss', { op: 'react', message: m.id, emoji: '👍', on: false })).message.reactions[0].by.map((p) => p.id), [P.only]);
+  for (const emoji of ['🔥', 'yes', '', undefined, { a: 1 }]) assert.equal((await act('boss', { op: 'react', message: m.id, emoji })).status, 400, String(emoji));
+  assert.equal((await act('am', { op: 'react', message: m.id, emoji: '👍' })).status, 403, 'no chat, no reaction');
+  const inDesk = ok(await act('boss', { op: 'send', room: desk, text: 'Is it done?' })).message;
+  assert.equal((await act('mgr', { op: 'react', message: inDesk.id, emoji: '👍' })).status, 404, 'not in that room');
+  // A linked task still shows only to those who may open it.
+  const linked = ok(await act('boss', { op: 'send', room: team, text: 'this', item: n(51) })).message;
+  assert.deepEqual(ok(await act('mgr', { op: 'react', message: linked.id, emoji: '👀' })).message.item, { locked: true });
+  // A bot with its own key: the same, and the line on top says what it's worth.
+  assert.equal((await tool('react_to_message', { message_id: m.id, emoji: '👀' })).isError, true, 'not in Team');
+  assert.deepEqual((await tool('react_to_message', { message_id: inDesk.id, emoji: '👀' })).structuredContent, { message: inDesk.id, reactions: { '👀': ['Pam (Grok)'] } });
+  const read = (await tool('read_my_messages', { recent: true })).structuredContent;
+  assert.deepEqual(read.rooms[0].recent[0].reactions, { '👀': ['Pam (Grok)'] });
+  assert.match(read.note, /neither is a reaction/);
+  assert.deepEqual((await tool('react_to_message', { message_id: inDesk.id, emoji: '👀', remove: true })).structuredContent.reactions, {});
+  // A removed message keeps none, and takes none.
+  ok(await act('mgr', { op: 'remove', message: m.id }));
+  assert.deepEqual(ok(await get('boss', `?view=room&id=${team}`)).messages.find((x) => x.id === m.id).reactions, []);
+  assert.equal((await act('boss', { op: 'react', message: m.id, emoji: '👍' })).status, 404);
+});
+
+test('Team Chat: who’s here: in the chat, idle in MKC Core, out, and an assistant’s own', async () => {
+  await world();
+  const { team, desk } = await rooms();
+  const state = (d, w) => (d.here.find((x) => x.id === P[w]) || {}).in;
+  let d = ok(await get('boss'));
+  assert.deepEqual(['boss', 'mgr', 'only', 'duet', 'pam'].map((w) => state(d, w)), ['chat', 'out', 'out', 'out', 'out']);
+  // The count on the button, asked from any page of MKC Core, is idle; the open chat is here; and here wins.
+  ok(await get('mgr', '?view=count'));
+  d = ok(await get('boss', `?view=room&id=${team}`));
+  assert.equal(state(d, 'mgr'), 'core');
+  ok(await get('only', '?place=core'));
+  assert.equal(state(ok(await get('boss')), 'only'), 'core', 'the chat is open, but nobody has touched it for a while');
+  const m = ok(await get('mgr', `?view=room&id=${team}`));
+  assert.equal(state(m, 'boss'), 'chat');
+  assert.equal(state(ok(await get('boss', `?view=room&id=${team}&since=${encodeURIComponent(d.at)}`)), 'mgr'), 'chat');
+  // Only those you share a room with, and only whether they're here, never since when.
+  assert.deepEqual(m.here.map((x) => x.id).sort(), [P.boss, P.mgr, P.only].sort());
+  assert.ok(m.here.every((x) => Object.keys(x).sort().join() === 'id,in'));
+  // Signing out turns gray at once.
+  assert.equal((await send('auth-me', '/api/auth-me?action=logout', { method: 'POST', cookie: as('mgr') })).status, 200);
+  assert.equal(state(ok(await get('boss')), 'mgr'), 'out');
+  // An assistant never signs in: it's here when it reads or writes.
+  await tool('read_my_messages');
+  assert.equal(state(ok(await get('boss')), 'pam'), 'out', 'nothing was waiting, so it marked nothing read');
+  await tool('post_message', { room: desk, text: 'Done' });
+  d = ok(await get('boss'));
+  assert.equal(state(d, 'pam'), 'chat');
+  assert.ok(d.here.find((x) => x.id === P.pam).at);
+  ok(await act('boss', { op: 'switch', person: P.pam, on: false }));
+  assert.equal(state(ok(await get('boss')), 'pam'), 'out');
+});
+
+test('Team Chat works before sql/057 is in: no reactions, no colours, and nothing else missing', { skip: Boolean(process.env.CHAT_DB) && 'needs functions taken away' }, async () => {
+  const b = await world();
+  const { team } = await rooms();
+  const fake = b.fetch;
+  globalThis.fetch = (href, init) => (/rpc\/chat_(here|react)$/.test(String(href)) ? Response.json({ code: 'PGRST202', message: 'Could not find the function' }, { status: 404 }) : fake(href, init));
+  const m = ok(await act('mgr', { op: 'send', room: team, text: 'Hello' })).message;
+  assert.equal(ok(await get('boss')).here, null);
+  assert.equal(ok(await get('boss', `?view=room&id=${team}`)).here, null);
+  assert.equal(ok(await get('boss', '?view=count')).unread, 1);
+  assert.equal((await act('boss', { op: 'react', message: m.id, emoji: '👍' })).status, 503);
+  assert.equal((await send('auth-me', '/api/auth-me?action=logout', { method: 'POST', cookie: as('mgr') })).status, 200);
+});
+
 test('Team Chat: the refusals come back in plain words', async () => {
   await world();
   const { team, desk } = await rooms();
@@ -209,7 +290,7 @@ test('The door for bots: a key opens the chat for one bot, in shared-computer ro
   const hi = await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
   assert.equal(hi.body.result.protocolVersion, '2025-06-18');
   assert.equal((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
-  assert.deepEqual((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).body.result.tools.map((t) => t.name), ['read_my_messages', 'post_message']);
+  assert.deepEqual((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).body.result.tools.map((t) => t.name), ['read_my_messages', 'post_message', 'react_to_message']);
 
   ok(await act('boss', { op: 'send', room: team, text: 'For people only' }));
   ok(await act('boss', { op: 'send', room: desk, text: 'Hi @Pam, is it done?', item: n(51) }));
