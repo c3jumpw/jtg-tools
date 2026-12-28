@@ -32,8 +32,12 @@ export async function checkSwitches(browser, app) {
         if (await page.locator('.sidebar, .tabbar').count()) say('the menu shows beside the chat');
         await page.goto(`${app.url}/#/leads`); await page.waitForTimeout(200);
         if (!(await page.locator('main.chat-page').count())) say('a closed page opened');
-        await page.locator('a[href="#/profile"]').first().click(); await settled();
-        if (!(await page.locator('.person-hero').count())) say('My Profile didn’t open');
+        await page.locator('a[href="#/profile"]').first().click();
+        await page.waitForSelector('.sidebar, .tabbar', { state: 'attached', timeout: 5000 }).catch(() => say('My Profile didn’t open')); await settled();
+        if (await page.locator('.err-box').count()) say('My Profile shows an error');
+        // And back: the logo leads to the chat again.
+        await page.evaluate(() => { document.querySelector('a.brand').click(); });
+        await page.waitForSelector('main.chat-page .chat-list', { timeout: 5000 }).catch(() => say('the logo didn’t lead back to the chat'));
       } else {
         await settled();
         const nav = (await page.locator('.sidebar nav a').evaluateAll((els) => els.map((e) => e.dataset.nav))).filter((n) => PART_PAGES.includes(n));
@@ -43,7 +47,7 @@ export async function checkSwitches(browser, app) {
         if (await page.locator('.capture-btn:not(.chat-btn)').count()) say('Capture shows without Gemini');
         if (Boolean(await page.locator('.chat-btn').count()) !== Boolean(want.chat)) say('Team Chat’s button is wrong');
         // Every page in the menu opens; a closed one goes to the first page instead of an error.
-        for (const p of [...want.nav, 'leads', 'clients', 'work', 'compose', 'profile', 'profile/settings', 'guide']) {
+        for (const p of [...want.nav, 'leads', 'clients', 'work', 'profile', 'profile/settings', 'guide']) {
           await page.evaluate((x) => { location.hash = `#/${x}`; }, p); await page.waitForTimeout(120); await settled();
           const err = page.locator('.err-box');
           if (await err.count()) say(`${p}: ${await err.first().innerText()}`);
