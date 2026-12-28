@@ -399,7 +399,7 @@ try {
     ['list', `#/work/p/${WK.jtgTasks}`, async (p) => { await p.waitForSelector('.wk-prog'); }],
     ['dash', `#/work/p/${WK.dash}`, async (p) => { await p.waitForSelector('.wt'); }]
   ];
-  for (const theme of ['', 'midnight', 'sand']) for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['computer', { width: 1280, height: 800 }]]) for (const [name, hash, then] of theme ? EXTRA.slice(0, 1) : EXTRA) {
+  for (const theme of ['']) for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['computer', { width: 1280, height: 800 }]]) for (const [name, hash, then] of theme ? EXTRA.slice(0, 1) : EXTRA) {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US', isMobile: size === 'phone', hasTouch: size === 'phone' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: 'boss-token', url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
@@ -424,16 +424,18 @@ try {
     const go = async () => { await p.goto(`${app.url}/#/work/big`, { waitUntil: 'networkidle' }); await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.wb'); await p.waitForTimeout(500); };
     await step('idea', async () => {
       await go(); await p.click('.wb-hints .wb-act .btn-secondary'); await p.waitForSelector('.modal');
-      await p.click('.modal button[type=submit]'); await p.waitForTimeout(600); const said = await p.textContent('.modal .form-err');
+      await p.click('.modal button[type=submit]'); await p.waitForTimeout(600); const said = `${await p.textContent('.modal .form-err')} / lists made: ${db['core.work_projects'].filter((x) => x.name === 'Spring open house').length}`;
       await p.fill('.modal input[type=date]', day(80));
       for (let i = 0; i < 3; i++) { await p.click('.modal >> text=Add a milestone'); await p.locator('.wt-edit-main input[type=text]').nth(i).fill(`Step ${i + 1}`); await p.locator('.wt-edit-main input[type=date]').nth(i).fill(day(20 + i * 20)); }
       await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
-      const made = db['core.work_projects'].filter((x) => x.name === 'Spring open house');
-      return { said, lists: made.length, big: made[0] && made[0].dashboard && made[0].dashboard.big, closed: db['core.work_items'].find((i) => i.title.startsWith('Big project?')).closed, cards: await p.locator('.wb').count(), hints: await p.locator('.wb-hints li').count() };
+      const made = db['core.work_projects'].filter((x) => x.name === 'Spring open house'); const first = made.length;
+      // The real database gives a new list an empty dashboard column; the stand-in leaves it out.
+      if (made[0] && made[0].dashboard === undefined) { made[0].dashboard = null; await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200); }
+      return { said, first, lists: db['core.work_projects'].filter((x) => x.name === 'Spring open house').length, big: made[0] && made[0].dashboard && made[0].dashboard.big, closed: db['core.work_items'].find((i) => i.title.startsWith('Big project?')).closed, cards: await p.locator('.wb').count(), hints: await p.locator('.wb-hints li').count() };
     });
     await step('add with copy', async () => {
       await go(); await p.click('[data-tour="work-big-add"]'); await p.waitForSelector('.modal select');
-      await p.locator('.modal select').first().selectOption({ label: 'Content Strategy (JTG)' }); await p.locator('.modal select').nth(1).selectOption({ label: 'Client site refresh' });
+      await p.locator('.modal select').first().selectOption(WK.jtgContent); await p.locator('.modal select').nth(1).selectOption(WK.sites);
       await p.click('.modal button[type=submit]'); await p.waitForSelector('.modal .wt-edit-main'); const rows = await p.locator('.wt-edit-main').count();
       await p.fill('.modal textarea', 'A steady plan'); await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
       const d = db['core.work_projects'].find((x) => x.name === 'Content Strategy').dashboard; return { rows, big: d.big, ends: d.ends_on, ms: d.milestones.map((m) => m.due_on), metrics: d.metrics.length, cards: await p.locator('.wb').count() };
