@@ -151,6 +151,11 @@ export const GUIDE_STEPS = [
     body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'
   },
   {
+    id: 'work-dashboard', deck: 'admin', min: 3, route: '#/work', since: '2026-12-27', covers: ['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit'],
+    title: 'A dashboard for a big project',
+    body: 'A project can have its own dashboard: the goal and end date, how much is finished, what waits on MK, what’s blocked and what was finished lately, all read from the project’s own items. A manager or super admin turns it on with Add a Dashboard in the project’s ⋯ menu and picks up to six numbers. Core counts most of them, or you type one with the day it was true. The project then opens on it, with List, Board and Calendar beside it. Everyone who can open the project sees it, and other projects stay as they were.'
+  },
+  {
     id: 'notebook', deck: 'admin', min: 1, route: '#/work', since: '2026-12-23', covers: ['tab:notebook', 'notebook-tab', 'notebook-start', 'notebook-add', 'notebook-old'],
     title: 'Notebooks: the things worth keeping',
     body: 'Leads, contacts, deals, accounts, CRM tasks and Work items each have a Notebook tab. Tap + and it opens with the pages that kind of entry needs. Activity tells the story; the notebook keeps the meeting notes, plans, prompts and files, and nothing in it sends a notification or adds to the activity. Everyone who can open the entry shares its notebook. The + beside its name adds another, shared or only yours. When a lead becomes a contact, its notebook goes along, and a deal’s notebook shows on its account. A record with a notebook from before MKC Core offers to bring it in.'

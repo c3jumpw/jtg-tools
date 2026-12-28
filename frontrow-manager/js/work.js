@@ -18,6 +18,7 @@ import { withNotebook } from './notebook.js';
 import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 import { deleteEntries } from './trash.js';
+import { drawDashboard, editDashboard, startDashboard } from './work-dashboard.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -521,6 +522,9 @@ async function viewProject(main, seq, x, id, openId) {
   const pid = d.project.id;
   const statuses = d.project.statuses;
   const pref = prefs(pid);
+  // A project with a dashboard (sql/052) opens on it, unless this browser last chose another view there.
+  const hasDash = Boolean(d.project.dashboard && d.project.dashboard.on);
+  let mode = hasDash && pref.view !== 'items' ? 'dashboard' : VIEW.mode;
   // Folded groups are kept as "<group by>:<group>"; older saved folds were statuses.
   const fold = new Set((pref.fold || []).map((k) => (/^(status|assignee|priority|due):/.test(k) ? k : `status:${k}`)));
   const me = x.me().personId;
@@ -553,7 +557,7 @@ async function viewProject(main, seq, x, id, openId) {
   const picked = new Set();
   const bulk = h('div', { class: 'wk-bulk', role: 'region', 'aria-label': 'Change the selected items', hidden: true });
   const body = h('div', {});
-  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, due: dueSel.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened] });
+  const remember = () => savePrefs(pid, { fold: [...fold], whose: whose.value, due: dueSel.value, closed: closedBox.checked, group: groupSel.value, sort: sortSel.value, open: [...opened], ...(hasDash && mode !== 'dashboard' ? { view: 'items' } : {}) });
 
   const colorOfStatus = (name) => (statuses.find((st) => st.name === name) || {}).color;
   const statusSelect = (i) => h('select', { class: 'wk-status', style: statusStyle(colorOfStatus(i.status)), 'aria-label': `Status of ${i.title}`, value: i.status, onchange: (e) => save(i, 'status', e.target.value, 'Status changed.') },
@@ -694,13 +698,19 @@ async function viewProject(main, seq, x, id, openId) {
   }
 
   function draw() {
+    tools.classList.toggle('wd-only', mode === 'dashboard');
+    if (mode === 'dashboard') {
+      picked.clear(); drawBulk();
+      drawDashboard(body, x, { pid, openId, stale: () => x.stale(seq) || mode !== 'dashboard', href: (itemId) => `#/work/p/${pid}/${itemId}`, onEdit: (now) => editDashboard(x, d.project, now) });
+      return;
+    }
     const items = shown();
-    if (VIEW.mode !== 'list') picked.clear();
+    if (mode !== 'list') picked.clear();
     drawBulk();
     drawChips();
     views.refresh();
     count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
-    if (VIEW.mode === 'calendar') {
+    if (mode === 'calendar') {
       // The month calendar (js/calendar.js): drag an item to another day, or from No due date onto a day, to set its due date.
       fill(body, monthCalendar(x, {
         scope: `work.${pid}`, items, undated: true, redraw: draw,
@@ -712,7 +722,7 @@ async function viewProject(main, seq, x, id, openId) {
       }));
       return;
     }
-    if (VIEW.mode === 'board') {
+    if (mode === 'board') {
       fill(body, h('div', { class: 'wk-board' }, shownStatuses().map((s) => {
         const col = items.filter((i) => i.status === s.name);
         const section = h('section', {
@@ -887,18 +897,28 @@ async function viewProject(main, seq, x, id, openId) {
       groupSel.value = v.group || 'status'; if (!groupSel.value) groupSel.value = 'status'; sortSel.value = v.sort || '';
       remember(); draw();
     });
-  const seg = viewSwitch(x, ['list', 'board', 'calendar'], VIEW.mode, (m) => { VIEW.mode = m; localStorage.setItem('work.mode', m); draw(); });
+  const seg = viewSwitch(x, [...(hasDash ? ['dashboard'] : []), 'list', 'board', 'calendar'], mode, (m) => {
+    mode = m;
+    if (m !== 'dashboard') { VIEW.mode = m; localStorage.setItem('work.mode', m); }
+    remember(); draw();
+  });
+  const tools = h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]);
   fill(main,
     pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], d.project.description || null, [
       isLead(x) ? moreMenu(x, 'List settings', [
         spaceOf(d.space.id) ? { label: 'Colors & Statuses', onClick: () => colorsDialog(x, spaceOf(d.space.id), d.project.id) } : null,
+        // Off until someone turns it on; needs sql/052.
+        d.project.dashboard === undefined ? null : { label: hasDash ? 'Dashboard Settings' : 'Add a Dashboard', tour: 'work-dashboard-on', onClick: async () => {
+          if (!hasDash) { savePrefs(pid, { ...prefs(pid), view: undefined }); await startDashboard(x, d.project); return; }
+          try { await editDashboard(x, d.project, await x.api(`/api/work?view=dashboard&id=${encodeURIComponent(pid)}`)); } catch (e) { x.fail(e); }
+        } },
         { label: 'Custom Fields', onClick: () => editFields(x, d.project) },
         spaceOf(d.space.id) && Array.isArray(spaceOf(d.space.id).folders) ? { label: 'Move to a Folder', onClick: () => chooseFolder(x, d.project, spaceOf(d.space.id)) } : null,
         !d.project.desk ? { label: 'Archive List', danger: true, onClick: () => archiveProject(x, d.project, d.space) } : null
       ]) : null,
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New Item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
-    h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]),
+    tools,
     bulk,
     body
   );
