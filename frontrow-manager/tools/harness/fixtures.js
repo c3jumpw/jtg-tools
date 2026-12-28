@@ -195,6 +195,7 @@ export function seed() {
     'core.inbox_settings': [{ id: 'quo', webhook_id: 'WHsample', signing_key: 'whsec_c2FtcGxlLW5vdC1hLXJlYWwta2V5LTAwMDAwMDAw', connected_at: day(1), connected_by: P.boss.id, last_event_at: ago(12) }],
     'core.inbox_items': inboxItems(),
     // Assistants (lib/agent-files.js): two invented Digital Team assistants, their files and versions.
+    ...chatSample(),
     'core.agents': [
       { id: '61000000-0000-4000-8000-000000000001', code: 'helper', name: 'Juno', title: 'Personal Assistant', team: 'digital', reports_to: 'mk', status: 'active', platform: 'claude_project', claude_project_url: null, client: null, notes: '', person_id: '61000000-0000-4000-8000-0000000000a1', created_at: day(20), updated_at: day(2) },
       { id: '61000000-0000-4000-8000-000000000002', code: 'design', name: 'Kit', title: 'Designer', team: 'digital', reports_to: 'helper', status: 'onboarding', platform: 'claude_project', claude_project_url: null, client: 'Sample Bakery', notes: '', person_id: null, created_at: day(10), updated_at: day(1) }
@@ -648,5 +649,29 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
     ],
     'core.work_watchers': [], 'core.work_comments': workComments, 'core.ask_links': askLinks,
     'core.work_links': [{ id: '35000000-0000-4000-8000-000000000001', item_id: items[0].id, core_task_id: salesRecords().find((r) => r.clickup_id === SALE.deal).id, company_id: null, other_item_id: null, relation: 'about', created_by: P.manager.id, created_at: day(1) }]
+  };
+}
+
+/** Team Chat (sql/051): invented rooms and talk. Nobody has the switch to start with, so the button
+ *  shows only in the chat's own pictures (guide/make.js). */
+export const CHAT = { team: '66000000-0000-4000-8000-000000000001', desk: '66000000-0000-4000-8000-000000000002' };
+export function chatSample() {
+  const P = PEOPLE, juno = '61000000-0000-4000-8000-0000000000a1';
+  const at = (mins) => new Date(Date.now() - mins * 60000).toISOString();
+  const room = (id, name, topic, shared = false) => ({ id, kind: 'room', name, topic, shared, dm_key: null, created_at: at(9000), archived_at: null });
+  const inIt = (room_id, ids) => ids.map((person_id) => ({ room_id, person_id, from_id: 0, read_id: 0, notified_at: null }));
+  const say = (id, room_id, author_id, mins, body, more = {}) => ({ id: 109 - id, room_id, author_id, via: 'app', body, long_title: '', long_text: '', reply_to: null, item_id: null, client_ref: null, created_at: at(mins), edited_at: null, removed_at: null, changed_at: at(mins), ...more });
+  return {
+    'core.chat_rooms': [room(CHAT.team, 'Team', 'Everyone on the team'), room(CHAT.desk, 'Digital Team', 'The assistants', true)],
+    'core.chat_members': [...inIt(CHAT.team, [P.boss.id, P.manager.id, P.am.id]), ...inIt(CHAT.desk, [P.boss.id, juno])],
+    'core.chat_messages': [
+      say(8, CHAT.team, P.manager.id, 64, 'Morning! The spring menu photos are in. Can someone look before they go to the client?'),
+      say(7, CHAT.team, P.am.id, 58, 'I’ll take them. @Bea Boss, do you want the wide shots too?'),
+      say(6, CHAT.team, P.boss.id, 41, 'Yes please, both. I’ll look after lunch.', { reply_to: 102 }),
+      say(5, CHAT.team, P.manager.id, 12, 'The booking page needs a new time zone line. Not urgent.'),
+      say(4, CHAT.desk, P.boss.id, 30, '@Juno, how did the weekly check go?'),
+      say(3, CHAT.desk, juno, 26, 'All clear. The full list is below.', { long_title: 'Weekly check, all sites', long_text: 'Sample report text.\n'.repeat(60) })
+    ],
+    'core.chat_mentions': [{ message_id: 102, person_id: P.boss.id }, { message_id: 105, person_id: juno }]
   };
 }

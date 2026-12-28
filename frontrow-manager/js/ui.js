@@ -90,7 +90,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const panel = document.querySelector('.wk-panel:not(.wk-window)');
     if (!panel || !e.target.isConnected || panel.contains(e.target)) return;
-    if (e.target.closest('.modal-back, .toast, .sidebar, .tabbar, .mobilenav, a, button, input, select, textarea, label, summary, details, [draggable="true"], [role="button"]')) return;
+    if (e.target.closest('.modal-back, .toast, .chat-panel, .sidebar, .tabbar, .mobilenav, a, button, input, select, textarea, label, summary, details, [draggable="true"], [role="button"]')) return;
     const back = panel.getAttribute('data-close');
     if (back) location.hash = back;
   });

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { select, insert, patch, json, readJson, clean, originAllowed, clientIp, rateLimited, route, EMAIL_RE } from '../lib/core.js';
-import { hashToken, sessionCookie, SESSION_TTL_SEC, ensurePerson, getAccessRole } from '../lib/auth.js';
+import { hashToken, sessionCookie, SESSION_TTL_SEC, ensurePerson, maySignIn } from '../lib/auth.js';
 import { audit } from '../lib/pipeline.js';
 import { useCode, spendCode, endCodeOf } from '../lib/signin-code.js';
 
@@ -30,7 +30,7 @@ export default route(async (request) => {
     if (rateLimited(`pm-code:${email}`, 20, 60 * 60_000)) return fail('slow', 429);
     const found = await useCode(email, code);
     if (!found.ok) return fail(found.error);
-    if (!(await getAccessRole(email))) return fail('notallowed', 403);
+    if (!(await maySignIn(email))) return fail('notallowed', 403);
     if (!(await spendCode(found))) return fail('codegone');
     return startSession(request, email);
   }
@@ -47,7 +47,7 @@ export default route(async (request) => {
   // Checked BEFORE the link is spent: core.magic_links is shared with MKC
   // Admin, so a link minted there must not open this tool for someone without
   // portal access — and a failed check here must not burn their link.
-  if (!(await getAccessRole(ml.email))) return fail('notallowed', 403);
+  if (!(await maySignIn(ml.email))) return fail('notallowed', 403);
 
   // Spend the link only if nobody spent it first (two tabs, a double tap).
   const spent = await patch('core', 'magic_links', `token_hash=eq.${th}&used_at=is.null`, { used_at: new Date().toISOString() });

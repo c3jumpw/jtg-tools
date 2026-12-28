@@ -21,11 +21,12 @@ export const KINDS = {
   meeting: 'Team meetings',
   inbox: 'Texts and calls in your Inbox',
   requests: 'Profile change requests',
+  chat: 'Team Chat: when someone tags you or writes to you',
   test: 'Tests'
 };
 const team = pushFor({
   schema: 'core', owner: 'person_id', kinds: KINDS,
-  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', due: 'Something is due', meeting: 'A team meeting is starting', inbox: 'Something new in your Inbox', requests: 'A profile request' },
+  hidden: { input: 'A question is waiting on you', work: 'Something new in Work', due: 'Something is due', meeting: 'A team meeting is starting', inbox: 'Something new in your Inbox', requests: 'A profile request', chat: 'New in Team Chat' },
   prefs: { schema: 'core', table: 'person_profiles', col: 'notify' }
 });
 export { publicKey, vapidHeader };

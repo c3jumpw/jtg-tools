@@ -77,10 +77,47 @@ export async function getAccessRole(email, db = { select }, env = process.env) {
   }
 }
 
+/** Whether the Team Chat switch is on for this email (sql/051): its own row in
+ *  core.tool_access, apart from the roles above. */
+export async function hasChat(email, db = { select }) {
+  const em = (email || '').toLowerCase();
+  if (!em) return false;
+  try {
+    const rows = await db.select('core', 'people', `select=id,email,active,tool_access!inner(role,tool)&${emailFilter(em)}&tool_access.tool=eq.chat`);
+    const person = (Array.isArray(rows) ? rows : []).find((p) => sameEmail(p.email, em));
+    return Boolean(person && person.active !== false);
+  } catch (e) {
+    console.error('chat switch check failed', e.message);
+    return false;
+  }
+}
+
+/** May this email sign in: with a role, or with Team Chat alone. What each opens is checked again on every request. */
+export async function maySignIn(email) {
+  return Boolean(await getAccessRole(email)) || hasChat(email);
+}
+
 /** Returns { email, personId, role, fullName, realRole, previewing } or throws
  *  a JSON Response. `role` is the one every check uses: while a super admin
  *  previews, it is the previewed role and `realRole` is still super_admin. */
 export async function requireSession(request) {
+  const s = await openSession(request);
+  const role = await getAccessRole(s.email);
+  if (!role) throw json(403, { error: 'Your MKC Core access has been removed.' });
+  return sessionFor(request, s, role);
+}
+
+/** Team Chat's own check, for api/chat.js alone. Someone with only the chat gets role null, which every other
+ *  check in MKC Core refuses; someone with a role but no chat switch is refused here. */
+export async function requireChat(request) {
+  const s = await openSession(request);
+  if (!(await hasChat(s.email))) throw json(403, { error: 'Team Chat isn’t switched on for you.', code: 'no_chat' });
+  const session = await sessionFor(request, s, await getAccessRole(s.email));
+  if (!session.personId) throw json(403, { error: 'Your profile isn’t set up yet. Sign out and back in.' });
+  return session;
+}
+
+async function openSession(request) {
   const token = readCookie(request, COOKIE_NAME);
   if (!token) throw json(401, { error: 'Sign in required.' });
   const rows = await select('core', 'sessions',
@@ -88,8 +125,10 @@ export async function requireSession(request) {
   const s = rows && rows[0];
   if (!s) throw json(401, { error: 'Session invalid or expired.' });
   if (new Date(s.expires_at).getTime() <= Date.now()) throw json(401, { error: 'Session expired.' });
-  const role = await getAccessRole(s.email);
-  if (!role) throw json(403, { error: 'Your MKC Core access has been removed.' });
+  return s;
+}
+
+async function sessionFor(request, s, role) {
   let personId = s.person_id;
   let fullName = s.email;
   if (!personId) {

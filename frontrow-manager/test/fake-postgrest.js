@@ -501,7 +501,7 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     if (u.pathname.startsWith('/rest/v1/rpc/')) {
       const fn = `${init.headers['Content-Profile'] || init.headers['Accept-Profile'] || 'public'}.${u.pathname.slice('/rest/v1/rpc/'.length)}`;
       if (!rpc[fn]) return fail(404, `function ${fn} does not exist`);
-      try { return ok(await rpc[fn](JSON.parse(init.body || '{}'), db)); } catch (e) { return fail(400, String((e && e.message) || e)); }
+      try { return ok(await rpc[fn](JSON.parse(init.body || '{}'), db)); } catch (e) { return fail((e && e.status) || 400, String((e && e.message) || e)); }
     }
     const table = `${(init.headers['Content-Profile'] || init.headers['Accept-Profile'])}.${u.pathname.replace('/rest/v1/', '')}`;
     if (!schema[table]) return fail(404, `relation "${table}" does not exist`);

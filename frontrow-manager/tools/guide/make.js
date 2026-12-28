@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO, UP, SALE, WK, NB } from '../harness/fixtures.js';
+import { CO, UP, SALE, WK, NB, PEOPLE } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
@@ -224,6 +224,36 @@ const SHOTS = {
   'message-templates': { as: 'boss', hash: '#/prompts', then: async (page) => { await page.waitForSelector('[data-tour="message-templates"] .tpl-msg'); await page.evaluate(() => { const el = document.querySelector('[data-tour="message-templates"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); } },
   inbox: { as: 'manager', hash: '#/inbox/new/4045550101-4045550110', then: async (page) => { await page.waitForSelector('.ib-thread .ib-items'); } },
   'inbox-lines': { as: 'boss', hash: '#/inbox/lines', then: async (page) => { await page.waitForSelector('.ib-lines'); } },
+  // Team Chat: switched on for these pictures alone (`chat`), so the button isn't in all the others.
+  'team-chat': {
+    as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
+    then: async (page) => {
+      await page.click('[data-tour="team-chat"]');
+      await page.click('.chat-row:has-text("Team")');
+      await page.waitForSelector('.chat-msg');
+      const last = page.locator('.chat-msg').last();
+      await last.hover();
+      await last.locator('summary').click();
+      await last.locator('[data-tour="chat-task"]').click();
+      await page.waitForSelector('.modal select');
+      await page.fill('.modal input[type="text"]', 'Add a time zone line to the booking page');
+      await page.click('.modal button[type="submit"]');
+      await page.waitForSelector('.chat-task');
+      await page.waitForFunction(() => !document.querySelector('.modal-back'));
+      await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+      await page.fill('.chat-write textarea', 'Thanks @Mor');
+      await page.waitForSelector('.chat-hit');
+    }
+  },
+  'team-chat-access': {
+    as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
+    then: async (page) => {
+      await page.click('[data-tour="team-chat"]');
+      await page.waitForSelector('.chat-who:not([hidden])');
+      await page.click('.chat-who');
+      await page.waitForSelector('.chat-access-list li');
+    }
+  },
   capture: {
     as: 'manager', hash: '#/work',
     // The harness has no AI, so for the picture Capture answers with proposals made from the invented records.
@@ -333,6 +363,8 @@ let failed = 0;
 try {
   for (const step of GUIDE_STEPS) {
     const shot = SHOTS[step.id];
+    const access = app.backend.db['core.tool_access'];
+    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
     const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.

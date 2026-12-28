@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 import { Resolver } from 'node:dns';
 import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
+import { fakeChat } from '../../test/fake-chat.js';
 import { fakeGoogle } from '../../test/fake-google.js';
 import { seed, PEOPLE, ORG_IDS, WK, googleSample } from './fixtures.js';
 
@@ -54,6 +55,8 @@ export async function start({ port = 0 } = {}) {
   // Answers (sql/037), as the database gives them.
   const STATE = { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved' };
   const rpc = {
+    // Team Chat (sql/051), kept in memory.
+    ...fakeChat(),
     'core.hub_mk': () => PEOPLE.boss.id,
     'core.ask_answer': (a, db) => {
       let q = db['core.work_comments'].find((c) => c.id === a.p_id);
