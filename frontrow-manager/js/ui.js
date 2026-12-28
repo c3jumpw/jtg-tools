@@ -71,7 +71,7 @@ export function itemHead(x, { crumbs, tools, title, under }) {
   ]);
 }
 
-const MODES = { list: ['List', 'list'], board: ['Board', 'board'], calendar: ['Calendar', 'calendar'] };
+const MODES = { dashboard: ['Dashboard', 'dashboard'], list: ['List', 'list'], board: ['Board', 'board'], calendar: ['Calendar', 'calendar'] };
 
 /** The view switch, as tabs with icons: viewSwitch(x, ['list','board'], 'list', (mode) => …). */
 export function viewSwitch(x, modes, current, onPick) {

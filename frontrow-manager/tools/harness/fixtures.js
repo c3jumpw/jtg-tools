@@ -64,7 +64,9 @@ export const WK = {
   jtgTasks: '31000000-0000-4000-8000-000000000001', jtgContent: '31000000-0000-4000-8000-000000000002', saTasks: '31000000-0000-4000-8000-000000000003',
   jtgIdeas: '31000000-0000-4000-8000-000000000004', jtgFolder: '36000000-0000-4000-8000-000000000001',
   // A space brought in from ClickUp, members-only (lib/space-import.js). Invented.
-  studio: '30000000-0000-4000-8000-000000000004', studioList: '31000000-0000-4000-8000-000000000010', studioFolder: '36000000-0000-4000-8000-000000000002', studioImport: '37000000-0000-4000-8000-000000000001'
+  studio: '30000000-0000-4000-8000-000000000004', studioList: '31000000-0000-4000-8000-000000000010', studioFolder: '36000000-0000-4000-8000-000000000002', studioImport: '37000000-0000-4000-8000-000000000001',
+  // A project with a dashboard (sql/052). Invented.
+  dash: '31000000-0000-4000-8000-000000000011'
 };
 export const UP = {
   results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
@@ -524,7 +526,7 @@ function workSeed() {
     { name: 'idea', type: 'open', color: '#87909e' }, { name: 'copy in progress', type: 'active', color: '#5f55ee' },
     { name: 'design', type: 'active', color: '#ab4aba' }, { name: 'ready to post', type: 'done', color: '#ffc53d' }, { name: 'posted', type: 'closed', color: '#008844' }
   ];
-  const proj = (id, space_id, name, kind, statuses, sort, fields = []) => ({ id, space_id, name, kind, statuses, description: '', fields, clickup_list_id: null, sort, archived: false, created_by: P.boss.id, created_at: day(30) });
+  const proj = (id, space_id, name, kind, statuses, sort, fields = []) => ({ id, space_id, name, kind, statuses, description: '', fields, dashboard: null, clickup_list_id: null, sort, archived: false, created_by: P.boss.id, created_at: day(30) });
   const item = (n, project_id, title, status, type, extra = {}) => ({
     id: `32000000-0000-4000-8000-${String(n).padStart(12, '0')}`, project_id, parent_id: null, title, body: '', status, status_type: type, closed: type === 'closed',
     priority: null, due_at: null, due_has_time: false, start_at: null, tags: [], fields: {}, time_estimate_min: null, recurrence: null,
@@ -555,6 +557,21 @@ function workSeed() {
     item(20, WK.studioList, 'Draft the announcement', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu2' }),
     item(21, WK.studioList, 'Book the photographer', 'to do', 'open', { source: 'clickup', clickup_id: 'smplcu3', due_at: rel(9) })
   ];
+  // A project with a dashboard (sql/052): invented assistants, in every state it can show.
+  const helper = (n, title, status, type, extra = {}) => items.push({ ...item(100 + n, WK.dash, title, status, type, extra), sort: n });
+  helper(1, 'Nova: answers the front desk’s questions', 'live', 'closed', { completed_at: ago(30) });
+  helper(2, 'Milo: writes up each meeting', 'live', 'closed', { completed_at: ago(2900) });
+  helper(3, 'Wren: sorts the morning mail', 'tried', 'closed', { completed_at: ago(50) });
+  helper(4, 'Kit: drafts the weekly flyer', 'tried', 'closed', { completed_at: ago(1500) });
+  helper(5, 'Remy: writes the monthly client report', 'waits on MK', 'active', { due_at: rel(1) });
+  helper(6, 'Scout: finds new leads', 'waits on MK', 'active');
+  helper(7, 'Penny: watches the bills', 'built', 'active', { due_at: rel(2) });
+  helper(8, 'Ivy: plans the week’s posts', 'built', 'active');
+  helper(9, 'Otto: books the appointments', 'built', 'active');
+  helper(10, 'Tess: checks every site each night', 'planned', 'open', { due_at: rel(4) });
+  helper(11, 'Gus: orders the supplies', 'planned', 'open');
+  helper(12, 'June: thanks new clients', 'planned', 'open');
+  const dashItem = (n) => items.find((i) => i.id === `32000000-0000-4000-8000-${String(100 + n).padStart(12, '0')}`).id;
   // A task written the way the assistants are asked to: formatted, with pictures (invented; tools/harness/samples/).
   const WF = (n) => `39000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   items[4].body = `**Needs from you:** pick a cover and tick what’s settled.
@@ -606,6 +623,7 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
     note(8, 1, 'design', day(2), 'Three layouts are drafted. Waiting on MK for: the headline, which photo to use, and where it will run.'),
     asks(9, 0, 'x', day(2), 'What size is the front window?', { author_person_id: P.boss.id, author_name: P.boss.full_name || 'Bea', bot: null, ask_name: 'Rosa Diaz' }),
     asks(10, 4, 'design', day(5), 'Is $1,200 the right starting price?', { kind: 'approval', state: 'approved', answer: 'Approved', answered_by: 'MK', answered_at: day(4), answer_source: 'duet', acted_at: day(4) }),
+    { ...asks(12, 0, 'helper', ago(90), 'Which three clients should the first reports be for?', { bullets: ['The reports are drafted for a sample client'], deadline: rel(1) }), item_id: dashItem(5) },
     { ...note(11, 0, 'x', day(1), 'What size is the front window?\n\n48 by 60 inches. It faces the parking lot.'), author_name: 'Rosa Diaz (by private link)' }
   ];
   const askLinks = [{ id: '3b000000-0000-4000-8000-000000000001', comment_id: CM(9), to_name: 'Rosa Diaz', question: 'What size is your front window?', details: 'We’re printing the holiday poster this week.', options: [], from_name: 'Bea', token_hash: 'x', created_by: P.boss.id, created_at: day(2), expires_at: rel(12), opened_at: day(1), replied_at: day(1), reply: '48 by 60 inches. It faces the parking lot.', revoked_at: null }];
@@ -631,7 +649,18 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
       { ...proj(WK.jtgIdeas, WK.jtg, 'Lightbulb', 'ideas', [{ name: 'idea', type: 'open', color: '#87909e' }, { name: 'parked', type: 'closed', color: '#a18072' }], 6) },
       // Archived, to show JTG › Archived. Invented.
       { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) },
-      { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' }
+      { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' },
+      { ...proj(WK.dash, WK.sa, 'Digital helpers 1.0', 'tasks', [
+        { name: 'planned', type: 'open', color: '#87909e' }, { name: 'built', type: 'active', color: '#3e63dd' }, { name: 'waits on MK', type: 'active', color: '#f76808' },
+        { name: 'tried', type: 'closed', color: '#12a594' }, { name: 'live', type: 'closed', color: '#008844' }], 1), dashboard: {
+        on: true, goal: 'Twelve assistants doing one job each, tried by a person before they count.', ends_on: rel(13).slice(0, 10), metrics: [
+          { id: 'm1', label: 'Built', source: 'status', statuses: ['built', 'waits on mk', 'tried', 'live'], target: 12 },
+          { id: 'm2', label: 'Tried', source: 'status', statuses: ['tried', 'live'], target: 12 },
+          { id: 'm3', label: 'Runs in the last day', source: 'runs_day' },
+          { id: 'm4', label: 'Failed runs', source: 'failed_day' },
+          { id: 'm5', label: 'Waits on you', source: 'waiting' },
+          { id: 'm6', label: 'Hours saved a week', source: 'typed', value: 6.5, unit: 'h', as_of: rel(-1).slice(0, 10) }
+        ] } }
     ],
     'core.work_items': items, 'core.work_files': workFiles, ...notebooks(items[0].id),
     // Folders (sql/014): JTG keeps its client lists in one.
@@ -648,7 +677,10 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
       { id: '34000000-0000-4000-8000-000000000001', item_id: items[0].id, person_id: P.manager.id, minutes: 35, note: 'Numbers and charts', worked_on: day(1).slice(0, 10), created_at: day(1) }
     ],
     'core.work_watchers': [], 'core.work_comments': workComments, 'core.ask_links': askLinks,
-    'core.work_links': [{ id: '35000000-0000-4000-8000-000000000001', item_id: items[0].id, core_task_id: salesRecords().find((r) => r.clickup_id === SALE.deal).id, company_id: null, other_item_id: null, relation: 'about', created_by: P.manager.id, created_at: day(1) }]
+    // How the helpers' runs went (sql/052 core.project_report).
+    'core.agent_activity': ['ok', 'ok', 'ok', 'failed', 'ok', 'ok', 'ok'].map((status, n) => ({ id: n + 1, agent_id: '61000000-0000-4000-8000-000000000001', at: ago(60 + n * 120), kind: 'run', status, summary: 'Sample run', task_clickup_id: null, client: null, chat_url: null, file_id: null, detail: { project: WK.dash } })),
+    'core.work_links': [{ id: '35000000-0000-4000-8000-000000000002', item_id: dashItem(9), core_task_id: null, company_id: null, other_item_id: dashItem(10), relation: 'blocked_by', created_by: P.boss.id, created_at: day(1) },
+      { id: '35000000-0000-4000-8000-000000000001', item_id: items[0].id, core_task_id: salesRecords().find((r) => r.clickup_id === SALE.deal).id, company_id: null, other_item_id: null, relation: 'about', created_by: P.manager.id, created_at: day(1) }]
   };
 }
 

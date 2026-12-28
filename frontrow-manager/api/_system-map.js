@@ -138,7 +138,7 @@ export const DATA = {
       ['core.blocked_senders', 'Addresses and numbers marked as spam: a new lead from one goes straight to the Trash. The spam check also catches Gmail addresses broken up with dots, links for names, and crowds from one form.']
     ] },
     { title: 'Work', tables: [
-      ['core.work_spaces, core.work_space_members, core.work_folders, core.work_projects', 'Work’s spaces (shared, private, or members-only: seen by their members alone), who is in them, folders and projects (with their statuses and fields).'],
+      ['core.work_spaces, core.work_space_members, core.work_folders, core.work_projects', 'Work’s spaces (shared, private, or members-only: seen by their members alone), who is in them, folders and projects (with their statuses, fields and, for a big one, its dashboard’s goal and numbers).'],
       ['core.work_items, core.work_assignees, core.work_watchers', 'Work items, who they’re assigned to, and who follows them.'],
       ['core.work_checklist, core.work_comments, core.work_links, core.work_time_entries', 'Checklists, comments, links (to records, clients, other items) and time tracked.'],
       ['core.ask_links', 'A question passed to someone outside by private link (ask.html): the words they see, when they opened it, and their reply. Only the link’s fingerprint is kept. The question itself is a comment in core.work_comments (options: choices to tap; ask_person_id or ask_name: who it waits on, MK when empty). Assistants ask with core.hub_ask; answers go in through core.ask_answer and come out with core.ask_reopen.'],
@@ -174,7 +174,7 @@ export const DATA = {
       ['core.systeme_accounts', 'Systeme.io sub-accounts added on Admin Console → Set Up, and the brands sent to each; keys are Vercel settings, never here.']
     ] },
     { title: 'Digital team', tables: [
-      ['core.agents, core.agent_activity', 'The assistants, who each one acts for, and what they did.'],
+      ['core.agents, core.agent_activity', 'The assistants, who each one acts for, and what they did. A run reported on a project (core.project_report) counts on that project’s dashboard.'],
       ['core.agent_files, core.agent_file_versions', 'Their files and every version (the files themselves are in the agent-files bucket).']
     ] }
   ]
