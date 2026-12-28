@@ -353,6 +353,25 @@ const SHOTS = {
   guide: { as: 'boss', hash: '#/guide' }
 };
 
+
+const X = async (page, sel) => { await page.waitForSelector(sel); };
+const openTeam = async (page) => { await page.locator('.chat-btn:visible, .chat-top:visible').first().click(); await X(page, '.chat-row'); };
+const ALL = ['boss', 'manager', 'am'];
+Object.assign(SHOTS, {
+  'x-list': { as: 'boss', hash: '#/dashboard', chat: ALL, then: openTeam },
+  'x-closed': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await X(p, '.chat-btn .nav-count'); } },
+  'x-room-phone': { as: 'boss', hash: '#/dashboard', chat: ALL, viewport: { width: 390, height: 800 }, then: async (p) => { await openTeam(p); await p.click('.chat-row:has-text("Digital")'); await X(p, '.chat-long'); await p.click('.chat-long summary'); await X(p, '.chat-long pre'); } },
+  'x-phone-closed': { as: 'boss', hash: '#/dashboard', chat: ALL, viewport: { width: 390, height: 800 } },
+  'x-only': { as: 'am', hash: '#/clients', chat: ALL, only: 'am', then: async (p) => { await X(p, '.chat-whole .chat-msg'); await p.fill('.chat-write textarea', 'Hello @Bea Boss, see https://example.com/page now'); await p.press('.chat-write textarea', 'Enter'); await X(p, '.chat-tag'); } },
+  'x-only-phone': { as: 'am', hash: '', chat: ALL, only: 'am', viewport: { width: 390, height: 800 }, then: async (p) => { await X(p, '.chat-row'); } },
+  'x-link': { as: 'boss', hash: '#/chat/66000000-0000-4000-8000-000000000001', chat: ALL, then: async (p) => { await X(p, '.chat-msg'); await p.fill('.chat-write textarea', 'card 4242 4242 4242 4242'); await p.press('.chat-write textarea', 'Enter'); await p.waitForFunction(() => document.querySelector('.chat-line').textContent); } },
+  'x-rooms': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-who'); await X(p, '.chat-access-list li'); await p.click('.chat-access .seg button:nth-child(2)'); await p.click('.chat-room-card summary'); } },
+  'x-team': { as: 'boss', hash: '#/team', chat: [...ALL, 'advisor'], only: 'advisor', then: async (p) => { await X(p, '.team-chat-switch'); } },
+  'x-dark': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await p.evaluate(() => { document.documentElement.setAttribute('data-theme', 'midnight'); }); await openTeam(p); await p.click('.chat-row:has-text("Team")'); await X(p, '.chat-msg'); await p.locator('.chat-msg').nth(2).hover(); } },
+  'x-news': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-row:has-text("Team")'); await X(p, '.chat-msg'); await p.evaluate(async () => { window.__n = document.querySelectorAll('.chat-msg').length; }); app.backend.db['core.chat_messages'].push({ id: 900, room_id: '66000000-0000-4000-8000-000000000001', author_id: PEOPLE.boss.id, via: 'app', body: 'A new one came in', long_title: '', long_text: '', reply_to: null, item_id: null, created_at: new Date().toISOString(), changed_at: new Date().toISOString() }); await p.waitForFunction(() => /A new one came in/.test(document.querySelector('.chat-log').textContent), null, { timeout: 9000 }); await p.locator('.chat-msg').last().hover(); } }
+});
+const STEPS = ['team-chat', 'team-chat-access', ...Object.keys(SHOTS).filter((k) => k.startsWith('x-'))].map((id) => ({ id }));
+
 const missing = GUIDE_STEPS.filter((s) => !SHOTS[s.id]).map((s) => s.id);
 if (missing.length) { console.error(`No picture set-up for: ${missing.join(', ')}. Add them to SHOTS in tools/guide/make.js.`); process.exit(1); }
 
@@ -361,10 +380,11 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
+  for (const step of STEPS) {
     const shot = SHOTS[step.id];
     const access = app.backend.db['core.tool_access'];
-    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
+    app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))].filter((t) => !(shot.only && t.tool === 'frontrow' && t.person_id === PEOPLE[shot.only].id));
+    const kept = access;
     const ctx = await browser.newContext({ viewport: shot.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US' });
     await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: `${shot.as}-token`, url: app.url, httpOnly: true, sameSite: 'Lax' }]);
     // The offer to turn on notifications (js/notify-settings.js) would cover part of the page.
@@ -386,6 +406,7 @@ try {
       console.error(`✗ ${step.id}: ${e.message}`);
     }
     await ctx.close();
+    app.backend.db['core.tool_access'] = kept;
   }
 } finally {
   await browser.close();
