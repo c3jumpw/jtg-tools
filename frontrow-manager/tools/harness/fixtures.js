@@ -525,7 +525,7 @@ function workSeed() {
     { name: 'idea', type: 'open', color: '#87909e' }, { name: 'copy in progress', type: 'active', color: '#5f55ee' },
     { name: 'design', type: 'active', color: '#ab4aba' }, { name: 'ready to post', type: 'done', color: '#ffc53d' }, { name: 'posted', type: 'closed', color: '#008844' }
   ];
-  const proj = (id, space_id, name, kind, statuses, sort, fields = []) => ({ id, space_id, name, kind, statuses, description: '', fields, clickup_list_id: null, sort, archived: false, created_by: P.boss.id, created_at: day(30) });
+  const proj = (id, space_id, name, kind, statuses, sort, fields = []) => ({ id, space_id, name, kind, statuses, description: '', fields, dashboard: null, clickup_list_id: null, sort, archived: false, created_by: P.boss.id, created_at: day(30) });
   const item = (n, project_id, title, status, type, extra = {}) => ({
     id: `32000000-0000-4000-8000-${String(n).padStart(12, '0')}`, project_id, parent_id: null, title, body: '', status, status_type: type, closed: type === 'closed',
     priority: null, due_at: null, due_has_time: false, start_at: null, tags: [], fields: {}, time_estimate_min: null, recurrence: null,

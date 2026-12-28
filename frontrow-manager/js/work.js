@@ -902,7 +902,7 @@ async function viewProject(main, seq, x, id, openId) {
     if (m !== 'dashboard') { VIEW.mode = m; localStorage.setItem('work.mode', m); }
     remember(); draw();
   });
-  const tools = h('div', { class: 'toolbar' }, [search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), seg, views.el, count, lateBtn, clearBtn]);
+  const tools = h('div', { class: 'toolbar' }, [hasDash ? seg : null, search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), hasDash ? null : seg, views.el, count, lateBtn, clearBtn]);
   fill(main,
     pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], d.project.description || null, [
       isLead(x) ? moreMenu(x, 'List settings', [
