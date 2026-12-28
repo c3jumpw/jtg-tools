@@ -131,6 +131,11 @@ export const GUIDE_STEPS = [
     body: 'When an assistant writes to a client, the email waits in Needs Input with who it’s from, who gets it and every word. Send It sends it as it stands. Change it first lets you edit it, and Don’t Send stops it; add why, and the assistant sees that. Nothing an assistant writes reaches a client without this. If an email can’t go, it stays here with the reason.'
   },
   {
+    id: 'office-yes', deck: 'admin', min: 4, route: '#/work/t/input', since: '2026-12-28', covers: ['ask-gate'],
+    title: 'Go-lives wait for MK’s yes here',
+    body: 'When an assistant wants to put something live, change access or do anything hard to undo, it asks first. MK sees that request here, in Needs Input, with what will change and when the request runs out, so everything is answered in one place. Yes, Go Ahead records the yes in the office, where the assistant picks it up; No stops it, and Add a Note says why. What is hard to undo asks once more. Only MK sees these, signed in as MK. It can’t be undone here, because the assistant may act on it right away.'
+  },
+  {
     id: 'needs-input', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-22', covers: ['mywork-input', 'work-ask'],
     title: 'Needs Input: answer in a tap',
     body: 'Everything waiting on you is under My Work → Needs Input, one question at a time: who asks, what to decide, and what helps you decide. Tap a choice, Yes or No, or write a reply; Next shows the one after. Not Now brings a question back on a morning you pick, and Skip closes it: an assistant won’t ask again unless something changes. The assistants together may send MK at most five questions a day, and two more if they’re due that day; the rest wait in a list on the task. Undo is under Answered Lately until someone has acted on it. The same card sits at the top of the task. Pass It On makes a private link for someone who isn’t in MKC Core: they see only the words you write for them, answer without an account, and you choose whether to use what they say.'

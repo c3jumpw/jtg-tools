@@ -35,7 +35,7 @@ create table if not exists core.access_parts (
   set_at timestamptz not null default now()
 );
 comment on table core.access_parts is
-  'Which parts of MKC Core a person or an assistant opens (sql/055). No row means none. Super admins open everything. Team Chat''s switch is in core.tool_access.';
+  'Which parts of MKC Core a person or an assistant opens (sql/058). No row means none. Super admins open everything. Team Chat''s switch is in core.tool_access.';
 alter table core.access_parts enable row level security;
 revoke all on core.access_parts from public, anon, authenticated;
 grant select, insert, update, delete on core.access_parts to service_role;

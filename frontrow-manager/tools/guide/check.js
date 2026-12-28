@@ -65,7 +65,7 @@ const need = [
   ...(sales.includes("'data-tour': 'sales-conversations'") ? ['sales-conversations'] : []),
   ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : []),
   ...(app.includes("'data-tour': 'core-import'") ? ['core-import'] : []),
-  ...(app.includes("'data-tour': 'keys-brands'") ? ['keys-brands', 'ask-email'] : []),
+  ...(app.includes("'data-tour': 'keys-brands'") ? ['keys-brands', 'ask-email', 'ask-gate'] : []),
   ...(app.includes("'data-tour': 'team-requests'") ? ['team-requests'] : []),
   ...['mywork-events', 'mywork-new-event', 'mywork-schedule'].filter((n) => events.includes(`'data-tour': '${n}'`)),
   ...['settings-calendars', 'settings-routes'].filter((n) => myCalendars.includes(`'data-tour': '${n}'`)),

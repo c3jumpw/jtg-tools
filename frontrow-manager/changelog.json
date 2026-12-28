@@ -1988,9 +1988,27 @@
       "slides": ["team-chat"]
     },
     {
-      "id": "access-switches",
+      "id": "office-yes",
       "date": "2026-12-28",
       "version": "3.91",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "MK says yes to go-lives in MKC Core",
+      "summary": "Requests that used to wait only in the office now show in My Work → Needs Input, next to every other question: putting something live, a change of access, anything hard to undo. MK answers them there and the assistant picks the answer up in the office.",
+      "details": [
+        "Each request says who asks, what will change, where, and when it runs out.",
+        "Something hard to undo takes a second tap.",
+        "Only MK sees and answers these, signed in as MK. The office keeps working as before, and an answer given there disappears here.",
+        "If the office can’t be reached, Needs Input says so instead of leaving them out quietly."
+      ],
+      "slides": ["office-yes"]
+    },
+    {
+      "id": "access-switches",
+      "date": "2026-12-28",
+      "version": "3.94",
       "app": "manager",
       "type": "new",
       "audience": "super",

@@ -113,11 +113,71 @@ function mailCard(x, a, { onDone } = {}) {
 }
 
 /**
+ * A go-live ask from the office's gate (lib/office-gate.js, MK only): what will
+ * change, whether it can be undone, a preview, and Yes and No side by side.
+ * What is hard to undo takes a second tap. It can't be taken back here: the
+ * assistant may act on a yes at once.
+ */
+function gateCard(x, a, { onDone, onChange } = {}) {
+  const { h, toast } = x;
+  const g = a.gate;
+  const age = waited(a.asked_at);
+  const hard = g.risk === 'high';
+  let busy = false, sure = false;
+  const note = h('input', { type: 'text', maxlength: 300, placeholder: `Tell ${a.by.name} something (optional)`, 'aria-label': `Note for ${a.by.name}` });
+  const noteRow = h('div', { class: 'ask-write', hidden: true }, note);
+  const trouble = h('p', { class: 'ask-mail-trouble', role: 'alert', hidden: true });
+  const act = async (action, button) => {
+    if (busy) return;
+    if (action === 'approve' && hard && !sure) { sure = true; button.textContent = 'Yes, I’m Sure'; button.focus(); hint.hidden = false; return; }
+    busy = true;
+    card.classList.add('ask-busy');
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const { answer: r } = await post(x, { op: 'gate', id: a.id, action, note: note.value, sure });
+      if (!r.done) { toast(r.message, 'err'); if (onChange) onChange(); return; }
+      toast(action === 'approve' ? `Yes, recorded in the office. ${a.by.name} goes ahead on the next run.` : `No, recorded in the office. ${a.by.name} won’t do it.`);
+      if (onDone) onDone({ id: a.id, action, text: '', kept: false });
+    } catch (e) {
+      busy = false;
+      card.classList.remove('ask-busy');
+      button.removeAttribute('aria-busy');
+      trouble.textContent = (e && e.message) || 'That didn’t go through. Refresh to see whether it’s still waiting.';
+      trouble.hidden = false;
+    }
+  };
+  const big = (label, action) => { const b = h('button', { class: 'ask-choice', type: 'button' }, label); b.addEventListener('click', () => act(action, b)); return b; };
+  const hint = h('p', { class: 'ask-hint', role: 'status', hidden: true }, 'This is hard to undo. Tap Yes again to confirm.');
+  const why = h('button', { class: 'ask-small', type: 'button', onclick: () => { noteRow.hidden = false; why.remove(); note.focus(); } }, 'Add a Note');
+  const detail = !g.detail ? null : g.detail.length > 280 ? h('details', { class: 'ask-gate-detail' }, [h('summary', {}, 'What will change'), h('p', {}, g.detail)]) : h('p', { class: 'ask-gate-detail' }, g.detail);
+  const due = dueText(a.deadline);
+  const card = h('section', { class: 'ask-card', 'data-tour': 'ask-gate', 'aria-label': `Needs your yes: ${a.question}` }, [
+    h('div', { class: 'ask-top' }, [
+      face(x, a.by.name, 'ai'), h('span', { class: 'ask-who' }, [h('b', {}, a.by.name), ' wants to go ahead']),
+      h('span', { class: 'ask-age' }, age === 'today' ? 'Asked today' : `Waiting ${age}`),
+      h('span', { class: `ask-due${due && due.soon ? ' soon' : ''}` }, `Runs out ${whenText(a.deadline)}`)
+    ]),
+    h('h2', { class: 'ask-q' }, a.question),
+    a.about ? h('p', { class: 'ask-about' }, `Where: ${a.about}`) : null,
+    hard ? h('p', { class: 'ask-gate-hard' }, 'Hard to undo') : null,
+    detail,
+    g.note ? h('p', { class: 'ask-about' }, `Note: ${g.note}`) : null,
+    g.proof ? h('a', { class: 'ask-small', href: g.proof, target: '_blank', rel: 'noopener noreferrer' }, 'Open the preview') : null,
+    trouble,
+    h('div', { class: 'ask-choices ask-yesno', role: 'group', 'aria-label': 'Yes or no' }, [big('Yes, Go Ahead', 'approve'), big('No', 'deny')]),
+    hint, noteRow,
+    h('div', { class: 'ask-more' }, why)
+  ]);
+  return card;
+}
+
+/**
  * One question. opts: { onDone(result) after an answer, onTask: show which task
  * it is on, canAnswer }.
  */
 export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = true } = {}) {
   if (a.kind === 'email') return mailCard(x, a, { onDone });
+  if (a.kind === 'gate') return gateCard(x, a, { onDone, onChange });
   const { h, toast } = x;
   const older = a.kind === 'waiting';
   const need = older ? needOf(a.notes) : null;
@@ -363,8 +423,8 @@ export async function viewAsks(body, x, isStale) {
     const done = (r) => {
       list.splice(at, 1);
       if (r.action === 'later') { (d.later = d.later || []).push({ ...a, until: `${r.until}T13:00:00Z` }); draw(); return; }
-      // An email that went can't be taken back, so it isn't offered under Answered lately.
-      if (a.kind !== 'email') d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved', mine: 'answered' }[r.action], answer: r.text || '', taken: r.task || null, answered_at: new Date().toISOString(), can_change: true });
+      // An email that went, or a yes to the office, can't be taken back here, so it isn't offered under Answered lately.
+      if (!['email', 'gate'].includes(a.kind)) d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved', mine: 'answered' }[r.action], answer: r.text || '', taken: r.task || null, answered_at: new Date().toISOString(), can_change: true });
       draw();
       const next = body.querySelector('.ask-card .ask-q');
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
@@ -374,6 +434,7 @@ export async function viewAsks(body, x, isStale) {
     const go = (n) => { at = (at + n + list.length) % list.length; draw(); };
     const undo = async (r) => { try { await post(x, { op: 'reopen', id: r.id }); toast('Taken back. It’s open again.'); await again(); } catch (e) { toast((e && e.message) || 'It couldn’t be taken back.', 'err'); } };
     fill(body, h('div', { class: 'ask-page' }, [
+      d.office_down ? h('p', { class: 'ask-hint ask-office', role: 'status' }, 'Couldn’t reach the office, so anything it wants your yes for isn’t shown. Refresh to try again.') : null,
       a ? h('div', { class: 'ask-now' }, [
         h('div', { class: 'ask-nav' }, [
           h('p', { 'aria-live': 'polite' }, [h('b', {}, `${at + 1} of ${list.length}`), list.length === 1 ? ' waiting on you' : ' waiting on you']),

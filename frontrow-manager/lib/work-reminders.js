@@ -79,7 +79,7 @@ export async function planWorkReminders({ db = DB, env = process.env, now = Date
   const assigned = new Set(assignees.map((a) => a.item_id));
   plan.unassigned = live.filter((i) => !assigned.has(i.id)).length;
   if (!byPerson.size) return plan;
-  // Nobody whose Tasks switch is off hears about tasks (sql/055).
+  // Nobody whose Tasks switch is off hears about tasks (sql/058).
   const open = await openTo([...byPerson.keys()], 'tasks', db);
   if (!open.length) return plan;
   const people = await db.select('core', 'people', `select=id,full_name,email,active&id=in.(${open.join(',')})&active=eq.true`) || [];

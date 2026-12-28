@@ -14,7 +14,7 @@ import { orgsByIds, portalBase } from './directory.js';
  *                            activity shows what happened in Frontrow
  *
  *   openTo                   of some team members, those with a part of MKC Core
- *                            switched on (sql/055)
+ *                            switched on (sql/058)
  *
  * Every function is best effort: a failed email or note is logged
  * and counted, never thrown, so the action that caused it still succeeds. */
@@ -43,7 +43,7 @@ export async function companyPeople(companyId, db = DB) {
 
 /** Of these team members, the ones to tell about a part of MKC Core (tasks, crm, clients): nobody hears about work
  *  they can't open. Super admins open everything. Someone with no role isn't in MKC Core, so no switch applies and
- *  their emails go on as before. Before sql/055 there are no switches, so everyone. */
+ *  their emails go on as before. Before sql/058 there are no switches, so everyone. */
 export async function openTo(personIds, part, db = DB) {
   const ids = [...new Set(personIds)].filter((id) => UUID_RE.test(String(id)));
   if (!ids.length || !['tasks', 'crm', 'clients'].includes(part)) return ids;

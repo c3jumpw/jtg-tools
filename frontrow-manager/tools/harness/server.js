@@ -92,7 +92,19 @@ export async function start({ port = 0 } = {}) {
   const { events, ...sample } = googleSample(), google = fakeGoogle(sample);
   for (const [cal, e] of events) google.put(cal, e);
   data['core.google_accounts'] = [{ id: '62000000-0000-4000-8000-000000000001', person_id: PEOPLE.boss.id, email: sample.email, secret_name: 'sample', scopes: '', connected_at: new Date(Date.now() - 6 * 864e5).toISOString(), started_at: new Date(Date.now() - 6 * 864e5).toISOString(), syncing_until: null, last_sync_at: null, last_counts: null, last_error: null, revoked_at: null }];
-  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc, other: google.handle });
+  // The office's go-live asks (sql/055): one invented request, answered in memory.
+  rpc['core.office_gate_key'] = () => 'sample-gate-key';
+  const gates = [{ id: 1, bot: 'dev', name: 'Juno', title: 'Builder', action: 'Put the new booking page live', target: 'studio.example.com', detail: 'Visitors can pick a time and get a confirmation by email. The old page stays reachable for a week.', proof: 'https://preview.example.com/', risk: 'high', note: '', created_at: new Date(Date.now() - 5 * 36e5).toISOString(), expires_at: new Date(Date.now() + 2 * 864e5).toISOString() }];
+  const other = async (href, init = {}) => {
+    const fn = (String(href).match(/^https:\/\/gnhrdsndmjswkmcmoamr\.supabase\.co\/rest\/v1\/rpc\/(\w+)$/) || [])[1];
+    if (!fn) return google.handle(href, init);
+    if (fn === 'office_core_gates') return Response.json(gates);
+    const a = JSON.parse(init.body);
+    if (a.p_decision === 'approved' && !a.p_sure) return Response.json({ ok: false, why: 'sure' });
+    gates.length = 0;
+    return Response.json({ ok: true, id: a.p_gate, bot: 'dev', state: a.p_decision });
+  };
+  const backend = fakeBackend({ sqlPath: SQL, seed: data, resend, clickup, rpc, other });
   // Storage for pictures in descriptions: links come back as this server's own addresses (below).
   const kept = new Map();
   const rest = backend.fetch;

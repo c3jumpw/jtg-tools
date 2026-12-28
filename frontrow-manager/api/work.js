@@ -8,6 +8,7 @@ import { createSpace, createFolder, updateFolder, setProjectFolder } from '../li
 import { dashboard, setDashboard } from '../lib/work-dashboard.js';
 import { filesFor, startFile, finishFile } from '../lib/work-files.js';
 import { openAsks, asksOnItem, answer, reopen, ask, makeLink, endLink, useReply } from '../lib/asks.js';
+import { answerGate } from '../lib/office-gate.js';
 import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
 
 /* MKC Core's Work space (task management), first slice. Signed-in Manager
@@ -57,6 +58,7 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   GET ?view=asks              what waits on my input, what I asked of others, what was just answered
  *   POST { op: 'answer', id | question, action: answer|approve|deny|skip|resolve, text? }  (lib/asks.js, sql/037)
  *        action 'mine' + title?, due?, prep?: takes it on, as a task of their own (sql/040) · 'later' + until: puts it off
+ *   POST { op: 'gate', id: 'gate:<n>', action: approve|deny, note?, sure? }   MK's yes or no to a go-live ask from the office (lib/office-gate.js, sql/055)
  *   POST { op: 'reopen', id }                             takes an answer back until it has been acted on
  *   POST { op: 'ask', item, question, options?, why?, kind?, person | outside, deadline? }   asks someone for input
  *   POST { op: 'ask_link', id, to, question, details?, options?, from?, days? }   a private link for someone outside:
@@ -113,6 +115,7 @@ export default route(async (request) => {
   if (op === 'file_finish') return json(200, await finishFile(session, body));
   if (op === 'comment') return json(200, { comment: await addComment(session, body) });
   if (op === 'answer') return json(200, { answer: await answer(session, { ...body, id: body.question || body.id }) });
+  if (op === 'gate') return json(200, { answer: await answerGate(session, body) });
   if (op === 'reopen') return json(200, await reopen(session, body));
   if (op === 'ask') return json(200, await ask(session, body));
   if (op === 'ask_link') return json(200, await makeLink(session, body));

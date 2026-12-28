@@ -6,7 +6,7 @@ import { switchChat } from './chat.js';
 import { partsOf } from './parts.js';
 import { SWITCHES } from '../js/parts.js';
 
-/* Changing the access switches (sql/055), for the Team page.
+/* Changing the access switches (sql/058), for the Team page.
  *
  *   setParts(session, personId, wanted)   some or all of a person's or an assistant's switches
  *   startParts(session, personId, wanted) the first ones, for someone just added: nothing unless chosen
@@ -54,7 +54,7 @@ export async function setParts(session, personId, body, db = DB) {
   if (!role && !bot && more) throw bad('Give them a role first: without one they open Team Chat alone.', 409);
   if (bot && wanted.gemini) throw bad('Assistants don’t use Gemini in MKC Core.');
   const now = await partsOf([personId], db);
-  if (!now.ready) throw json(409, { error: 'The switches need MKC Core’s sql/055.', code: 'not_ready' });
+  if (!now.ready) throw json(409, { error: 'The switches need MKC Core’s sql/058.', code: 'not_ready' });
   const was = now.of(personId);
   const touches = SWITCHES.some((p) => p in wanted && wanted[p] !== was[p]);
   const parts = touches ? await save(session, personId, was, wanted, db) : was;

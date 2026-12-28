@@ -1,4 +1,4 @@
--- sql/055 on a throwaway database with every MKC Core function in it, and made-up people. Never the live project.
+-- sql/058 on a throwaway database with every MKC Core function in it, and made-up people. Never the live project.
 -- Each line raises if it isn't so.
 create function pg_temp.ok(p boolean, what text) returns void language plpgsql as $$ begin if p is not true then raise exception 'NOT SO: %', what; end if; end $$;
 create function pg_temp.refused(q text, needle text) returns void language plpgsql as $$

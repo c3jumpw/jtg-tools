@@ -54,7 +54,7 @@ export async function viewAccess(main, seq, x) {
     const save = async (wanted, box) => {
       tr.querySelectorAll('input, select').forEach((el) => { el.disabled = true; });
       try {
-        // Team Chat's switch alone goes its own way, so it works before sql/055 and on your own row.
+        // Team Chat's switch alone goes its own way, so it works before sql/058 and on your own row.
         const chatAlone = Object.keys(wanted).length === 1 && 'chat' in wanted;
         const r = await x.api(`/api/team?personId=${w.personId}`, { method: 'PATCH', body: chatAlone ? { chat: wanted.chat } : { parts: wanted } });
         w.chat = r.chat;
@@ -97,7 +97,7 @@ export async function viewAccess(main, seq, x) {
   const bots = (d.assistants || []).map((a) => ({ personId: a.personId, name: a.name, sub: a.title || a.code, bot: true, parts: a.parts || {}, chat: a.chat, ...(a.byKey ? { why: 'What its key opens', chatToo: true } : {}) }));
 
   fill(main, head,
-    d.switches ? null : h('div', { class: 'note info', role: 'status' }, 'Only Team Chat’s switch works so far. The others wait for a change to MKC Core’s database (sql/055); until then a role opens everything it allows.'),
+    d.switches ? null : h('div', { class: 'note info', role: 'status' }, 'Only Team Chat’s switch works so far. The others wait for a change to MKC Core’s database (sql/058); until then a role opens everything it allows.'),
     h('section', { class: 'card', 'data-tour': 'team-access' }, [
       h('h2', {}, 'People'),
       h('p', { class: 'sub' }, 'The role says what they may do; a switch says which parts they open. Both have to say yes, so a switch never adds to a role. Nobody changes their own, and super admins always open everything.'),

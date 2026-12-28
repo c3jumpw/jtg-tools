@@ -1,4 +1,4 @@
--- Made-up people and assistants for sql/055's checks. Never the live project.
+-- Made-up people and assistants for sql/058's checks. Never the live project.
 insert into core.people (id, email, full_name) values
   ('00000000-0000-4000-8000-000000000002', 'dana@example.com', 'Dana Ortiz'),
   ('00000000-0000-4000-8000-000000000003', 'lee@example.com', 'Lee Park') on conflict do nothing;

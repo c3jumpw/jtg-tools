@@ -1,7 +1,7 @@
 import { select, insert, remove, json, UUID_RE } from './core.js';
 import { SWITCHES } from '../js/parts.js';
 
-/* Access switches (sql/055): which parts of MKC Core a person may open.
+/* Access switches (sql/058): which parts of MKC Core a person may open.
  *
  * Two questions, and both have to say yes. The switches say which parts
  * someone opens (Tasks, CRM, Clients, Gemini); the role says what they may do
@@ -140,7 +140,7 @@ const COLS = SWITCHES.join(',');
 const notApplied = (e) => Boolean(e && (e.status === 404 || e.status === 400) && /PGRST20[45]|42P01|does not exist/i.test(String(e.body || e.message || '')));
 const shape = (r) => Object.fromEntries(SWITCHES.map((p) => [p, Boolean(r && r[p] === true)]));
 
-/** What a person opens. Before sql/055 is applied there are no switches and the role decides alone, as it always did.
+/** What a person opens. Before sql/058 is applied there are no switches and the role decides alone, as it always did.
  *  After it, no row means nothing is on. Any other trouble reading them throws: never open by accident. */
 export async function partsFor(personId, role, db = DB) {
   if (role === 'super_admin') return everything();

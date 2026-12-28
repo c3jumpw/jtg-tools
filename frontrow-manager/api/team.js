@@ -20,7 +20,7 @@ import { teamProfiles, personDetail, saveByAdmin, quoLines, listRequests, decide
  *                            chosen); role 'chat' is Team Chat and nothing else
  *   PATCH ?personId= {role}  their role
  *   PATCH ?personId= {chat}  their Team Chat switch, on or off (sql/051), yours included
- *   PATCH ?personId= {parts}  which parts of MKC Core they open, or an assistant works in (lib/switches.js, sql/055)
+ *   PATCH ?personId= {parts}  which parts of MKC Core they open, or an assistant works in (lib/switches.js, sql/058)
  *   PATCH ?personId= {op:'profile', …}  their profile, organizations and accounts
  * Bootstrap super admins come from an env var and are
  * shown as such — they can't be removed here because the next sign-in would
@@ -61,7 +61,7 @@ export default route(async (request) => {
     const chat = await select('core', 'people',
       `select=id,full_name,email,active,tool_access!inner(role,tool)&tool_access.tool=eq.chat&order=full_name.asc`) || [];
     const on = new Set(chat.map((p) => p.id));
-    // Which parts of MKC Core each opens (sql/055), and each assistant.
+    // Which parts of MKC Core each opens (sql/058), and each assistant.
     const switches = await partsOf(team.map((p) => p.personId));
     const top = (p) => p.bootstrap || p.role === 'super_admin';
     return json(200, {

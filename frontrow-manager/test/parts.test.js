@@ -1,4 +1,4 @@
-/* The access switches (lib/parts.js, lib/switches.js, sql/055): what each set of switches opens and refuses, and
+/* The access switches (lib/parts.js, lib/switches.js, sql/058): what each set of switches opens and refuses, and
  * that nothing of a part that's off shows anywhere else. Runs on the tour's invented sample data. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -214,7 +214,7 @@ test('super admins open everything, whatever their row says', async () => {
   assert.deepEqual((await get('boss', '/api/auth-me')).data.parts, { tasks: true, crm: true, clients: true, gemini: true });
 });
 
-test('before sql/055 a role opens what it did; after it, no row opens nothing, and trouble reading never opens', async () => {
+test('before sql/058 a role opens what it did; after it, no row opens nothing, and trouble reading never opens', async () => {
   const gone = { select: async () => { throw Object.assign(new Error('no'), { status: 404, body: '{"code":"PGRST205"}' }); } };
   assert.deepEqual(await partsFor(P.am.id, 'account_manager', gone), { tasks: true, crm: true, clients: true, gemini: true });
   assert.deepEqual(await partsFor(P.am.id, 'account_manager', { select: async () => [] }), { tasks: false, crm: false, clients: false, gemini: false });
