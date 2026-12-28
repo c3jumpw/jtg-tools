@@ -111,6 +111,7 @@ export const DATA = {
       ['core.api_keys', 'Fingerprints of the keys other MKC services and bots use to call MKC Core (CRM intake, forms, Team Chat).'],
       ['core.chat_rooms, core.chat_members', 'Team Chat: its rooms and direct messages, and who is in each with what they’ve read. Who may use the chat is a “chat” row in core.tool_access, apart from roles.'],
       ['core.chat_messages, core.chat_mentions', 'Team Chat’s messages and who each one tags. Talk only: nothing reads a message as a yes. A removed message loses its words.'],
+      ['core.chat_reactions, core.chat_presence', 'Team Chat’s reactions, never read as a yes; and when the chat and MKC Core were last in front of each person, one row each and no history.'],
       ['core.wake_main, core.wake_bots, core.wakes, core.wake_reasons', 'Wake-ups: the main switch, how each bot is woken and its switch, each call and what came of it, and which message asked. Each bot’s address and key are in the Supabase vault, never here.'],
       ['frontrow.staff_org_assignments', 'The organizations each person is part of.'],
       ['frontrow.staff_company_assignments', 'The client accounts each person is assigned.'],

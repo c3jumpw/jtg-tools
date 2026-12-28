@@ -333,7 +333,7 @@ export const GUIDE_STEPS = [
   {
     id: 'team-chat', deck: 'start', min: 4, parts: ['chat'], route: '#/dashboard', since: '2026-12-27', covers: ['team-chat'],
     title: 'Team Chat',
-    body: 'Team Chat, under Capture (in the top bar on a phone), is for talk and nudges between the team and the assistants. It opens over whatever page you’re on. Tag someone with @ and they get one notification for that room until they read it; everything else only raises the count. A message’s ⋯ menu replies, makes a task in Work, or asks a question on a linked task. Longer Text folds a prompt or a report under your message. A message is never a yes: decisions stay in the question cards. You see the button once a super admin switches Team Chat on for you.'
+    body: 'Team Chat, under Capture (in the top bar on a phone), is for talk and nudges between the team and the assistants. It opens over whatever page you’re on. Tag someone with @ and they get one notification for that room until they read it; everything else only raises the count. Rest on a message to reply or leave a reaction (on a phone, use its ⋯ menu); that menu also makes a task in Work, or asks a question on a linked task. A mark by each name says who’s here: green has the chat open, amber has MKC Core open, gray is out, and a purple ring is an assistant, which comes by on its own schedule. Tap the names at the top of a room to see everyone. Longer Text folds a prompt or a report under your message. A message or a reaction is never a yes: decisions stay in the question cards. You see the button once a super admin switches Team Chat on for you.'
   },
   {
     id: 'team-chat-access', deck: 'settings', min: 4, route: '#/team', since: '2026-12-27', covers: ['team-chat-access'],

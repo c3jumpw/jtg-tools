@@ -7,6 +7,7 @@ import { PARTS } from '../js/parts.js';
 import { geminiConfig, levelModels } from '../lib/gemini.js';
 import { getSettings } from '../lib/settings.js';
 import { seenNow } from '../lib/my-sessions.js';
+import { leave } from '../lib/chat.js';
 
 export default route(async (request) => {
   const action = (new URL(request.url).searchParams.get('action') || '').toLowerCase();
@@ -17,7 +18,10 @@ export default route(async (request) => {
     const token = readCookie(request, COOKIE_NAME);
     if (token) {
       // Expire rather than delete, so the session stays in the record.
-      try { await patch('core', 'sessions', `token_hash=eq.${hashToken(token)}`, { expires_at: new Date(Date.now() - 1000).toISOString() }); }
+      try {
+        const [gone] = await patch('core', 'sessions', `token_hash=eq.${hashToken(token)}`, { expires_at: new Date(Date.now() - 1000).toISOString() }) || [];
+        if (gone) await leave(gone.person_id);
+      }
       catch (e) { /* signing out still clears the cookie */ }
     }
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie('', { clear: true }) });
