@@ -2025,6 +2025,18 @@
       "slides": ["team-chat"]
     },
     {
+      "id": "office-yes-details",
+      "date": "2026-12-28",
+      "version": "3.93.1",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "A go-live request shows what will change",
+      "summary": "What a request will change is now open on the card in Needs Input, above Yes and No, instead of behind a line to tap. A note on a request stands out at the top.",
+      "slides": ["office-yes"]
+    },
+    {
       "id": "duet-wakes-pam",
       "date": "2026-12-28",
       "version": "3.95",
