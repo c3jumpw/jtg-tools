@@ -165,16 +165,4 @@ export async function partsOf(personIds, db = DB) {
   return { ready: true, of: (id) => by.get(id) || nothing() };
 }
 
-/* ---------- where a link leads ---------- */
-
-const PLACES = {
-  tasks: ['work', 'notebooks', 'notebook'],
-  crm: ['inbox', 'leads', 'pipeline', 'contacts', 'crm-tasks'],
-  clients: ['clients', 'compose', 'edit', 'companies', 'requests', 'accounts', 'prompts', 'add', 'dashboard'],
-  chat: ['chat']
-};
-/** The part a page belongs to ("/#/clients/…" → clients), or null for one everyone has. */
-export function partOfPage(link) {
-  const m = /#\/([a-z-]+)/.exec(String(link || ''));
-  return (m && Object.keys(PLACES).find((p) => PLACES[p].includes(m[1]))) || null;
-}
+export { partOfPage } from '../js/parts.js';

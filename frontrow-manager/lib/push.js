@@ -44,10 +44,10 @@ export const subscribe = (session, b, db = DB) => team.subscribe(me(session), b,
 export const unsubscribe = (session, b, db = DB) => team.unsubscribe(me(session), b, db);
 export const keepOnly = (session, endpoint, db = DB) => team.keepOnly(me(session), endpoint, db);
 export const saveChoices = (session, b, db = DB) => team.save(me(session), b, db).then(() => devices(session, db));
-/** The part a notification is about: where it leads, else what kind it is. Tests, meetings, profile requests and
- *  the chat (which only tells its members) belong to none. */
+/** The part a notification is about: where its link leads, or its kind's. Tests, meetings and profile requests
+ *  belong to none, and the chat only ever tells its own members. */
 const PART_OF_KIND = { input: 'tasks', work: 'tasks', due: 'tasks', inbox: 'crm' };
-const partOfNote = (n) => (PART_OF_KIND[n.kind] ? partOfPage(n.url) || PART_OF_KIND[n.kind] : null);
+const partOfNote = (n) => (['chat', 'meeting', 'test', 'requests'].includes(n.kind) ? null : partOfPage(n.url) || PART_OF_KIND[n.kind] || null);
 const canOpenNote = (session) => (r) => { const p = partOfNote(r); return !p || opens(session, p); };
 
 export async function notify(personIds, note, opts = {}) {

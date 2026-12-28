@@ -1986,6 +1986,26 @@
       "title": "Assistants can check Team Chat in one small step",
       "summary": "An assistant’s run can now ask for just the messages that tag it, answer it or are sent to it. With nothing waiting it costs next to nothing, and it never stops a run.",
       "slides": ["team-chat"]
+    },
+    {
+      "id": "access-switches",
+      "date": "2026-12-28",
+      "version": "3.91",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Choose which parts of MKC Core each person opens",
+      "summary": "Team has a new screen, Access: a switch for Chat, Tasks, CRM, Clients and Gemini on every person and assistant, with ready-made choices such as Chat Only or Sales. Everyone keeps what they have today until you change it.",
+      "details": [
+        "The role still says what someone may do. Both have to say yes, so a switch never adds to a role, and super admins always open everything.",
+        "A part that’s off is gone everywhere: the menu, search, counts, notifications, the calendar link and the names of linked records. It closes at once, even in the middle of something.",
+        "Someone new starts with only what you turn on. They land on the first part that’s open to them; with Chat alone, that’s the chat.",
+        "Demo and Testing previews any role with any set of parts.",
+        "For the Claude assistants the switches are a rule their functions keep, not a lock. A bot outside Claude has a key, and the key opens only what it says.",
+        "Every change is in the audit log: who, when, and what it was."
+      ],
+      "slides": ["team-access", "settings-demo"]
     }
   ]
 }

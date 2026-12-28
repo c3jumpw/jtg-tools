@@ -21,7 +21,7 @@ export const GUIDE_DECKS = [
 
 export const GUIDE_STEPS = [
   {
-    id: 'welcome', deck: 'start', min: 1, route: '#/clients', since: '2026-12-07', covers: [],
+    id: 'welcome', deck: 'start', min: 1, parts: [], route: '#/clients', since: '2026-12-07', covers: [],
     title: 'Welcome to MKC Core',
     body: 'MKC Core is the MKC team’s app: your work and projects, plus the updates clients see in their Frontrow portal. This short tour shows what your role can do. Open it again any time from Guides in the menu.'
   },
@@ -186,7 +186,7 @@ export const GUIDE_STEPS = [
     body: 'Fold at the foot of the menu folds it down to its icons, and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). Drag the edge of the spaces list to make it wider or narrower; double-click the edge to put it back. MKC Core remembers all three in this browser.'
   },
   {
-    id: 'mobile-more', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],
+    id: 'mobile-more', deck: 'start', min: 1, parts: [], route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],
     title: 'The menu on a phone',
     body: 'On a phone the menu is a row of icons at the bottom: My Work, Leads, Accounts and Search (what your role uses), and More for everything else, in its groups, with Admin Console and Sign Out.'
   },
@@ -221,7 +221,7 @@ export const GUIDE_STEPS = [
     body: 'Calendar link at the top of My Work makes a private link for Google, Apple or Outlook Calendar: your open items with a due date, each on its day and linking back here. It’s shown once; make a new one any time and the old one stops, or stop it. Anyone with the link can see those titles, so keep it to yourself.'
   },
   {
-    id: 'mywork-sales', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['mywork-sales'],
+    id: 'mywork-sales', deck: 'admin', min: 3, parts: ['tasks', 'crm'], route: '#/work', since: '2026-12-15', covers: ['mywork-sales'],
     title: 'Sales in My Work',
     body: 'My Work’s Today now has a Sales card, the CRM’s Today and Action Hub: the leads, contacts and deals assigned to you whose next action date has come (late ones in red, with their next action), and your CRM tasks due this week. Super admins also see the ones nobody is assigned to, so nothing falls through. Click one to open it.'
   },
@@ -251,12 +251,12 @@ export const GUIDE_STEPS = [
     body: 'Super admins: Lines & Quo, at the top of the Inbox, connects MKC Core to Quo (a webhook in your Quo account; its signing key stays on the server) and lists the account’s numbers. Each line belongs to whoever has it as the Quo line on their profile; Share lets other managers see a line and reply from it, such as a main office number. Send Test checks that Quo can reach MKC Core: the time of the last event updates when it lands.'
   },
   {
-    id: 'capture', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['capture'],
+    id: 'capture', deck: 'admin', min: 3, parts: ['crm', 'gemini'], route: '#/work', since: '2026-12-15', covers: ['capture'],
     title: 'Capture: say what happened',
     body: 'Capture, under the menu (the round button on a phone), is the CRM’s assistant and Quick Capture in one. Say or type what happened, like “Called Dana at Brightside, wants a quote for three sites, follow up Thursday”, and AI turns it into notes on the right records, CRM tasks, next action dates and new leads, or catches you up on someone. Each one shows the record it matched: change anything, untick what’s wrong, then Save. Nothing is saved before that, and a new lead who’s already in MKC Core is flagged so there are no duplicates.'
   },
   {
-    id: 'sales-summarize', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-summarize'],
+    id: 'sales-summarize', deck: 'admin', min: 3, parts: ['crm', 'gemini'], route: '#/leads', since: '2026-12-15', covers: ['sales-summarize'],
     title: 'Summarize a record',
     body: 'Summarize, beside a record’s Activity, catches you up in a few lines: where things stand, the last contact and what was said, anything promised, and the next step with its date. It reads only the record’s fields and history, so check anything important against the history itself.'
   },
@@ -326,7 +326,7 @@ export const GUIDE_STEPS = [
     body: 'When a manager or team member changes their own details, it waits at the top of Team for a super admin: each field, what it was and what they asked for. Approve saves it on their profile; Decline leaves it as it was, with a note if you like. Either way they’re told, by email and push. The number beside Team in the menu is how many are waiting.'
   },
   {
-    id: 'team-chat', deck: 'start', min: 4, route: '#/dashboard', since: '2026-12-27', covers: ['team-chat'],
+    id: 'team-chat', deck: 'start', min: 4, parts: ['chat'], route: '#/dashboard', since: '2026-12-27', covers: ['team-chat'],
     title: 'Team Chat',
     body: 'Team Chat, under Capture (in the top bar on a phone), is for talk and nudges between the team and the assistants. It opens over whatever page you’re on. Tag someone with @ and they get one notification for that room until they read it; everything else only raises the count. A message’s ⋯ menu replies, makes a task in Work, or asks a question on a linked task. Longer Text folds a prompt or a report under your message. A message is never a yes: decisions stay in the question cards. You see the button once a super admin switches Team Chat on for you.'
   },
@@ -334,6 +334,11 @@ export const GUIDE_STEPS = [
     id: 'team-chat-access', deck: 'settings', min: 4, route: '#/team', since: '2026-12-27', covers: ['team-chat-access'],
     title: 'Team Chat: rooms and access',
     body: 'Rooms and Access, at the top of Team Chat, has a switch for each person and each assistant, and the rooms with who is in them. The switch opens the chat and nothing else in MKC Core, and works at once both ways. An assistant sees only messages from after it joined a room. A Grok bot runs on a computer all Grok bots share, so it can only join a room marked “shared computer”, where client names are refused. A bot outside Claude gets its own key in Admin Console → MKC Core → Connections; that key opens the chat alone. Wake-Ups, the third tab, starts a bot’s run when it’s tagged; everything there is off until a super admin saves the bot’s address and key and switches it on. Plainly: the Claude assistants reach MKC Core through a database connection with full rights, so for them these limits are a rule they follow, not a wall.'
+  },
+  {
+    id: 'team-access', deck: 'settings', min: 4, route: '#/team/access', since: '2026-12-28', covers: ['team-access', 'preview-parts'],
+    title: 'Who opens what',
+    body: 'Access, on the Team page, has a row for each person and assistant and a switch for each part of MKC Core: Chat, Tasks, CRM, Clients and Gemini. Pick a ready-made choice (Chat Only, Tasks and Chat, Sales, Client Work, or everything the role allows) or set your own. The role still says what they may do, and both have to say yes. A part that’s off is gone everywhere, search and notifications included, and it closes at once. Someone new starts with only what you turn on. For the Claude assistants these are rules, not locks: they reach MKC Core through a database connection with full rights.'
   },
   {
     id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
@@ -368,7 +373,7 @@ export const GUIDE_STEPS = [
   {
     id: 'settings-demo', deck: 'settings', min: 4, route: '#/admin/demo', since: '2026-12-07', covers: ['settings:demo', 'preview-bar'],
     title: 'Demo and testing',
-    body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor; a bar at the top lets you stop.'
+    body: 'Set up the sample client and open its portal as the client in one click. Preview the Manager as a Manager, Account manager or Advisor, with any parts switched on or off; a bar at the top lets you stop.'
   },
   {
     id: 'settings-notify', deck: 'settings', min: 4, route: '#/admin/notify', since: '2026-12-07', covers: ['settings:notify'],

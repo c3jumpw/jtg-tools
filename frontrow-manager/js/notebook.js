@@ -551,7 +551,7 @@ function notebookView(x, box, d, at) {
         h('summary', {}, [h('b', {}, 'Transcript'), h('span', { class: 'muted' }, ` ${page.transcript.split(/\s+/).length.toLocaleString('en-US')} words`)]),
         h('div', { class: 'nb-transcript-t' }, page.transcript),
         h('div', { class: 'nb-transcript-b' }, [
-          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: (e) => draftDialog(e.currentTarget) }, withIcon('spark', 'Draft Notes From It')),
+          x.partOn('gemini') && h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: (e) => draftDialog(e.currentTarget) }, withIcon('spark', 'Draft Notes From It')),
           h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: write }, 'Change')
         ])
       ]);

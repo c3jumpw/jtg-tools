@@ -73,6 +73,9 @@ export function forgetChat() {
   C = fresh();
 }
 
+/** The chat was the whole page and now it isn't: its parts go, so the panel can open again. */
+export const forgetChatPage = () => { if (C.page) forgetChat(); };
+
 /* ---------- asking for news ---------- */
 
 function later() {
@@ -230,6 +233,8 @@ function build(page, signOut) {
         h('h2', {}, 'Team Chat'),
         h('div', { class: 'chat-tools' }, [
           h('button', { type: 'button', class: 'tool-btn chat-who', title: 'Rooms and Access', 'aria-label': 'Rooms and Access', hidden: true, onclick: () => chatAccess(C.x) }, C.x.icon('admin')),
+          // Someone with a role has a profile and settings too, though no other part is on.
+          page && C.x.me().role ? h('a', { class: 'btn btn-link btn-sm', href: '#/profile' }, 'My Profile') : null,
           page ? h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { forgetChat(); signOut(); } }, 'Sign Out')
             : h('button', { type: 'button', class: 'tool-btn', title: 'Close', 'aria-label': 'Close Team Chat', onclick: closeChat }, '×')
         ])

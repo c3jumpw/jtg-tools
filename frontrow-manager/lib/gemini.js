@@ -11,7 +11,7 @@
  * admin can fix it (Settings → AI drafting → Test the key).
  */
 
-import { opens } from './parts.js';
+import { opens, closed } from './parts.js';
 import { MODEL_LEVELS, modelLevel } from '../js/prompts.js';
 
 export const DEFAULT_MODEL = modelLevel('standard').model;
@@ -76,7 +76,7 @@ export function classifyFailure(status, bodyText) {
  * checks), and with the switch off nothing is sent to Google at all.
  */
 export async function askFor(session, prompt, opts = {}) {
-  if (!opens(session, 'gemini')) return { ok: false, paused: true, off: true, message: 'Gemini isn’t switched on for you. A super admin can switch it on in Team.' };
+  if (!opens(session, 'gemini')) throw closed('gemini');
   return askGemini(prompt, opts);
 }
 

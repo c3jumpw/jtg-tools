@@ -31,3 +31,21 @@ export const PRESETS = [
 export function presetOf(parts, only = PARTS.map((p) => p.id)) {
   return PRESETS.find((p) => only.every((id) => Boolean(parts[id]) === p.on.includes(id))) || null;
 }
+
+/** What a role can use at all, whatever its switches say (lib/access.js, lib/work.js), for the Team access screen. */
+const ROLE_PARTS = { super_admin: SWITCHES, manager: SWITCHES, account_manager: ['tasks', 'clients', 'gemini'], supervisor: ['tasks', 'clients'] };
+export const roleUses = (role, part) => part === 'chat' || (ROLE_PARTS[role] || []).includes(part);
+
+/* ---------- where a page belongs ---------- */
+
+const PLACES = {
+  tasks: ['work', 'notebooks', 'notebook'],
+  crm: ['inbox', 'leads', 'pipeline', 'contacts', 'crm-tasks'],
+  clients: ['clients', 'compose', 'edit', 'companies', 'requests', 'accounts', 'orgs', 'prompts', 'add', 'dashboard', 'assistants'],
+  chat: ['chat']
+};
+/** The part a page belongs to ("/#/clients/…" → clients), or null for one everyone has. */
+export function partOfPage(link) {
+  const m = /#\/([a-z-]+)/.exec(String(link || ''));
+  return (m && Object.keys(PLACES).find((p) => PLACES[p].includes(m[1]))) || null;
+}

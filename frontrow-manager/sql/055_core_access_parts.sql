@@ -101,8 +101,8 @@ begin
     ('hub_brief',  '  if o.agent is null and (me.acts_for', '  if (not me.is_agent or core.agent_opens(me.code, ''crm'')) and o.agent is null and (me.acts_for'),
     ('hub_brief',  E'  return out;\nend', E'  if me.is_agent and not core.agent_opens(me.code, ''clients'') then out := out #- ''{waiting_on_you,client_updates}'' #- ''{waiting_on_you,portfolio}''; end if;\n  return out;\nend'),
     -- An assistant can always start its run and see its own files and log; its tasks only with Tasks on.
-    ('agent_brief', 'select x from core.office_open(a.code) x', 'select x from (select 1 where core.agent_opens(a.code, ''tasks'')) ok cross join lateral core.office_open(a.code) x'),
-    ('agent_brief', 'from core.office_answers(a.code) x)', 'from (select 1 where core.agent_opens(a.code, ''tasks'')) ok cross join lateral core.office_answers(a.code) x)'),
+    ('agent_brief', 'select x from core.office_open(a.code) x', 'select x from (select a.code as c where core.agent_opens(a.code, ''tasks'')) ok cross join lateral core.office_open(ok.c) x'),
+    ('agent_brief', 'from core.office_answers(a.code) x)', 'from (select a.code as c where core.agent_opens(a.code, ''tasks'')) ok cross join lateral core.office_answers(ok.c) x)'),
     ('agent_brief', 'where w.person_id = a.person_id and not i.closed', 'where core.agent_opens(a.code, ''tasks'') and w.person_id = a.person_id and not i.closed'),
     ('agent_brief', '''hub'', case when a.reports_to', '''hub'', case when not core.agent_opens(a.code, ''tasks'') then null when a.reports_to')
   ) v (fn, was, now)
@@ -129,7 +129,7 @@ end $$;
 --       def := regexp_replace(def, 'core\.agent_gate\((\w+), ''\w+''\)', 'core.office_bot(\1)', 'g');
 --       def := replace(def, '(not me.is_agent or core.agent_opens(me.code, ''crm'')) and ', '');
 --       def := regexp_replace(def, '  if me\.is_agent and not core\.agent_opens\(me\.code, ''clients''\) then [^\n]*\n', '');
---       def := replace(def, '(select 1 where core.agent_opens(a.code, ''tasks'')) ok cross join lateral ', '');
+--       def := replace(replace(def, '(select a.code as c where core.agent_opens(a.code, ''tasks'')) ok cross join lateral ', ''), '(ok.c)', '(a.code)');
 --       def := replace(def, 'core.agent_opens(a.code, ''tasks'') and ', '');
 --       def := replace(def, 'not core.agent_opens(a.code, ''tasks'') then null when ', '');
 --       execute def;
