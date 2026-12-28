@@ -12,6 +12,7 @@ Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABAS
 const { KINDS, release } = await import('../lib/push.js');
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const SQL = file('../sql/045_core_office_call.sql');
+const CHAT_SQL = file('../sql/051_core_team_chat.sql');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const P = { boss: 'aaaaaaaa-0000-4000-8000-000000000001', mgr: 'aaaaaaaa-0000-4000-8000-000000000002' };
 const OFFICE = 'https://mkp-office.mkcworkspace.com';
@@ -42,7 +43,9 @@ const next = async (who) => (await send('/api/push', { method: 'POST', cookie: a
 
 test('Office call: the kinds match the database, and the function keeps the office functions’ permissions', () => {
   const kinds = /check \(kind in \(([^)]+)\)\)/.exec(SQL)[1].split(',').map((k) => k.trim().replace(/'/g, ''));
-  for (const k of Object.keys(KINDS)) assert.ok(kinds.includes(k), `${k} is allowed in core.notifications`);
+  // sql/051 adds "chat" to the same check, and drops none of them.
+  assert.match(CHAT_SQL, /replace\(d, '''test''::text', '''test''::text, ''chat''::text'\)/);
+  for (const k of Object.keys(KINDS)) assert.ok(k === 'chat' || kinds.includes(k), `${k} is allowed in core.notifications`);
   assert.equal(KINDS.meeting, 'Team meetings');
   assert.match(SQL, /security definer set search_path = ''/);
   assert.match(SQL, /revoke all on function core\.office_call\(text, text, text, text, timestamptz\) from public, anon, authenticated;/);

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { insert, json, clean, EMAIL_RE, rateLimited, clientIp, originAllowed, readJson, route, atLeast } from '../lib/core.js';
-import { hashToken, getAccessRole } from '../lib/auth.js';
+import { hashToken, maySignIn } from '../lib/auth.js';
 import { magicLinkEmail, sendEmail } from '../lib/emails.js';
 import { makeCode } from '../lib/signin-code.js';
 
@@ -22,7 +22,7 @@ export default route(async (request) => {
   // access, so this form cannot be used to discover who is on the team.
   const started = Date.now();
   const generic = async () => { await atLeast(1500, started); return json(200, { ok: true, message: 'If that email has MKC Core access, a sign-in email is on the way.' }); };
-  if (!(await getAccessRole(email))) return generic();
+  if (!(await maySignIn(email))) return generic();
 
   const raw = randomBytes(24).toString('base64url');
   // Token in the #fragment: never sent to a server, so it stays out of logs

@@ -123,7 +123,7 @@ test('Push choices: each kind on its own, private previews, the icon’s number,
   // Switching one off, then another, keeps both off.
   await choose('mgr', { notify: { inbox: false } });
   let r = await choose('mgr', { notify: { requests: false } });
-  assert.deepEqual(r.body.kinds.map((k) => [k.kind, k.on]), [['input', true], ['work', true], ['due', true], ['meeting', true], ['inbox', false], ['requests', false]]);
+  assert.deepEqual(r.body.kinds.map((k) => [k.kind, k.on]), [['input', true], ['work', true], ['due', true], ['meeting', true], ['inbox', false], ['requests', false], ['chat', true]]);
   assert.equal((await notify([P.mgr, P.boss], { kind: 'inbox', title: 'Text from Robin', url: '/#/inbox' })).told, 1);
   assert.ok(!b.db['core.notifications'].some((n) => n.person_id === P.mgr && n.kind === 'inbox'));
   assert.equal(pushed.length, 0);

@@ -1,5 +1,5 @@
 import { select, insert, patch, json, route, originAllowed, readJson } from '../lib/core.js';
-import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, previewCookie, PREVIEW_ROLES, PREVIEW_COOKIE } from '../lib/auth.js';
+import { readCookie, hashToken, sessionCookie, COOKIE_NAME, requireSession, requireChat, hasChat, previewCookie, PREVIEW_ROLES, PREVIEW_COOKIE } from '../lib/auth.js';
 import { audit } from '../lib/pipeline.js';
 import { CAN } from '../lib/access.js';
 import { geminiConfig, levelModels } from '../lib/gemini.js';
@@ -55,6 +55,8 @@ export default route(async (request) => {
     session = await requireSession(request);
   } catch (e) {
     if (e instanceof Response && (e.status === 401 || e.status === 403)) {
+      const only = e.status === 403 ? await chatOnly(request) : null;
+      if (only) return only;
       return json(200, { authenticated: false, revoked: e.status === 403 });
     }
     throw e;
@@ -91,6 +93,8 @@ export default route(async (request) => {
     badge: profile.badge,
     personId: session.personId,
     role: session.role,
+    // Team Chat has its own switch (lib/chat.js).
+    chat: await hasChat(session.email),
     can: CAN[session.role],
     gemini: { available: g.available, level: g.level, model: g.model, reason: g.reason, levels: levelModels() },
     defaults: { notifyOnPublish: teamSettings.notify_on_publish },
@@ -106,3 +110,11 @@ export default route(async (request) => {
   if (!session.previewing && readCookie(request, PREVIEW_COOKIE)) res.headers.append('Set-Cookie', previewCookie(''));
   return res;
 });
+
+/** Someone with Team Chat and no role: who they are, and nothing else of MKC Core (js/app.js opens the chat alone). */
+async function chatOnly(request) {
+  let s;
+  try { s = await requireChat(request); } catch (e) { if (e instanceof Response) return null; throw e; }
+  await seenNow(request);
+  return json(200, { authenticated: true, chat: true, chatOnly: true, email: s.email, fullName: s.fullName, personId: s.personId, role: null, realRole: null, can: {}, theme: 'sky', prefs: {} });
+}

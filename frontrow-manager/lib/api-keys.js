@@ -12,6 +12,7 @@ import { select, insert, patch, json } from './core.js';
  *   keysList     what the Admin Console shows: hint, dates, never the key
  *   revokeKey    stops a key working
  *   checkKey     a route's test of an Authorization: Bearer header
+ *   botOfKey     which bot a key belongs to, for a door made for bots (api/chat-connector.js)
  *
  * Every function takes an optional db ({ select, insert, patch }) so tests can pass a fake.
  */
@@ -28,6 +29,13 @@ export const PURPOSES = {
     label: 'Forms and booking pages',
     what: 'Lets the JTG sites’ forms and the booking system (start.befortune5.com) send leads and bookings to MKC Core and read its team list, once they point here instead of the CRM.',
     where: 'Each site’s and the booking system’s settings: their X-Form-Secret, with the address changed to https://core.mkcworkspace.com/api/… (lead-activity, booking-created, team-directory).'
+  },
+  // A bot outside Claude. `bot` is its code in core.agents; `opens` lists what the key opens, so more can be added without a new kind of key.
+  'chat-pam': {
+    label: 'Team Chat for Pam (Grok)',
+    what: 'Lets Pam read and post in Team Chat, in rooms marked “shared computer” only. Every Grok bot on the account shares one computer, so treat this as that computer’s key. It opens nothing else in MKC Core.',
+    where: 'Grok → Settings → Connectors → Custom: address https://core.mkcworkspace.com/api/chat-connector, header Authorization, value “Bearer ” and then the key.',
+    bot: 'relay', opens: ['chat']
   }
 };
 
@@ -91,6 +99,16 @@ const lastTouch = new Map();
 export async function checkKey(request, purpose, db = DB) {
   const m = /^Bearer\s+(mkc_[0-9a-f]{48})$/.exec(String(request.headers.get('authorization') || '').trim());
   return m ? keyMatches(m[1], purpose, db) : false;
+}
+
+/** The bot a key belongs to, if the key is live and opens this part of MKC Core: { code, personId }, or null. */
+export async function botOfKey(request, part, db = DB) {
+  for (const [purpose, p] of Object.entries(PURPOSES)) {
+    if (!p.bot || !(p.opens || []).includes(part) || !(await checkKey(request, purpose, db))) continue;
+    const [a] = await db.select('core', 'agents', `select=code,status,person_id&code=eq.${p.bot}`) || [];
+    return a && a.person_id && !['paused', 'retired'].includes(a.status) ? { code: a.code, personId: a.person_id } : null;
+  }
+  return null;
 }
 
 /** Whether a key (as given, e.g. in an X-Form-Secret header) is a live one for this purpose. */

@@ -326,6 +326,16 @@ export const GUIDE_STEPS = [
     body: 'When a manager or team member changes their own details, it waits at the top of Team for a super admin: each field, what it was and what they asked for. Approve saves it on their profile; Decline leaves it as it was, with a note if you like. Either way they’re told, by email and push. The number beside Team in the menu is how many are waiting.'
   },
   {
+    id: 'team-chat', deck: 'start', min: 4, route: '#/dashboard', since: '2026-12-27', covers: ['team-chat'],
+    title: 'Team Chat',
+    body: 'Team Chat, under Capture (in the top bar on a phone), is for talk and nudges between the team and the assistants. It opens over whatever page you’re on. Tag someone with @ and they get one notification for that room until they read it; everything else only raises the count. A message’s ⋯ menu replies, makes a task in Work, or asks a question on a linked task. Longer Text folds a prompt or a report under your message. A message is never a yes: decisions stay in the question cards. You see the button once a super admin switches Team Chat on for you.'
+  },
+  {
+    id: 'team-chat-access', deck: 'settings', min: 4, route: '#/team', since: '2026-12-27', covers: ['team-chat-access'],
+    title: 'Team Chat: rooms and access',
+    body: 'Rooms and Access, at the top of Team Chat, has a switch for each person and each assistant, and the rooms with who is in them. The switch opens the chat and nothing else in MKC Core, and works at once both ways. An assistant sees only messages from after it joined a room. A Grok bot runs on a computer all Grok bots share, so it can only join a room marked “shared computer”, where client names are refused. A bot outside Claude gets its own key in Admin Console → MKC Core → Connections; that key opens the chat alone. Plainly: the Claude assistants reach MKC Core through a database connection with full rights, so for them these limits are a rule they follow, not a wall.'
+  },
+  {
     id: 'team', deck: 'admin', min: 3, route: '#/team', since: '2026-12-07', covers: ['nav:team'],
     title: 'Team',
     body: 'Everyone who can use MKC Core: their position, role, main organization, phone and email. Super admins add people and change roles; everyone signs in with an emailed link.'

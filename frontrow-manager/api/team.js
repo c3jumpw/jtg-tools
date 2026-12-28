@@ -2,6 +2,7 @@ import { select, insert, patch, remove, json, clean, readJson, originAllowed, EM
 import { requireSession, bootstrapEmails, TOOL, ROLES } from '../lib/auth.js';
 import { requirePower, can } from '../lib/access.js';
 import { audit } from '../lib/pipeline.js';
+import { switchChat } from '../lib/chat.js';
 import { teamProfiles, personDetail, saveByAdmin, quoLines, listRequests, decideRequest } from '../lib/people.js';
 
 /* MKC Core's team. Listing is open to anyone who assigns staff to clients
@@ -13,7 +14,9 @@ import { teamProfiles, personDetail, saveByAdmin, quoLines, listRequests, decide
  *   GET ?op=quo-lines        the Quo account's numbers, to choose someone's line
  *   GET ?op=requests         profile changes people asked for (super admins)
  *   POST {op:'decide', id, decision: approve|decline, note}   one of them decided
+ *   POST {email, fullName, role}   adds someone; role 'chat' is Team Chat and nothing else
  *   PATCH ?personId= {role}  their role
+ *   PATCH ?personId= {chat}  their Team Chat switch, on or off (sql/051), yours included
  *   PATCH ?personId= {op:'profile', …}  their profile, organizations and accounts
  * Bootstrap super admins come from an env var and are
  * shown as such — they can't be removed here because the next sign-in would
@@ -47,7 +50,15 @@ export default route(async (request) => {
       bootstrap: boot.includes(String(p.email || '').toLowerCase()),
       ...profiles[p.id]
     }));
-    return json(200, { team });
+    // Team Chat's switch, for super admins: who has it, and who has it and nothing else.
+    if (!can(session.role, 'manageTeam')) return json(200, { team });
+    const chat = await select('core', 'people',
+      `select=id,full_name,email,active,tool_access!inner(role,tool)&tool_access.tool=eq.chat&order=full_name.asc`) || [];
+    const on = new Set(chat.map((p) => p.id));
+    return json(200, {
+      team: team.map((p) => ({ ...p, chat: on.has(p.personId) })),
+      chatOnly: chat.filter((p) => !/@assistants\.mkc\.invalid$/i.test(p.email || '') && !team.some((t) => t.personId === p.id)).map((p) => ({ personId: p.id, fullName: p.full_name, email: p.email }))
+    });
   }
 
   requirePower(session, 'manageTeam', 'Only super admins can change Frontrow Manager access.');
@@ -63,12 +74,13 @@ export default route(async (request) => {
     const email = clean(body.email, 200).toLowerCase();
     const fullName = clean(body.fullName, 120);
     if (!EMAIL_RE.test(email)) return json(400, { error: 'Enter a valid email address.' });
-    if (!ROLES.includes(body.role)) return json(400, { error: 'Choose a role.' });
+    if (!ROLES.includes(body.role) && body.role !== 'chat') return json(400, { error: 'Choose a role.' });
     const found = await select('core', 'people', `select=id,full_name,email&${emailFilter(email)}`);
     let person = (found || []).find((p) => sameEmail(p.email, email));
     if (!person) {
       person = (await insert('core', 'people', { email, full_name: fullName || email.split('@')[0] }))[0];
     }
+    if (body.role === 'chat') { await switchChat(session, person.id, true); return json(201, { personId: person.id, chatOnly: true }); }
     await insert('core', 'tool_access', { person_id: person.id, tool: TOOL, role: body.role }, { onConflict: 'person_id,tool' });
     await audit(session, 'team.grant', person.id, { email, role: body.role });
     return json(201, { personId: person.id });
@@ -81,6 +93,7 @@ export default route(async (request) => {
     const { body, error } = await readJson(request, 12000);
     if (error) return error;
     // Profiles can be edited for anyone, yourself included (not your own sign-in email).
+    if (typeof body.chat === 'boolean') return json(200, { chat: await switchChat(session, personId, body.chat) });
     if (body.op === 'profile') return json(200, { person: await saveByAdmin(session, personId, body) });
     request.parsedBody = body;
   }
@@ -99,7 +112,8 @@ export default route(async (request) => {
   }
 
   if (request.method === 'DELETE') {
-    await remove('core', 'tool_access', `person_id=eq.${personId}&tool=eq.${TOOL}`);
+    // Team Chat goes with it: someone removed must not keep reading the team's talk.
+    await remove('core', 'tool_access', `person_id=eq.${personId}&tool=in.(${TOOL},chat)`);
     await remove('frontrow', 'staff_company_assignments', `person_id=eq.${personId}`);
     await audit(session, 'team.revoke', personId, {});
     return json(200, { ok: true });

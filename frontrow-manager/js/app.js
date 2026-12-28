@@ -23,6 +23,7 @@ import { CORE_APP, pushOffer } from './my-settings.js';
 import { keepOn, turnOff, onTap, setBadge, isIos, isStandalone } from './push-client.js';
 import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
+import { mountChat, chatButton, chatTopButton, openChat, chatPage, forgetChat } from './chat.js';
 import { viewAssistants } from './assistants.js';
 import { tabPortfolio } from './portfolio.js';
 import { tabStatement } from './statements.js';
@@ -206,6 +207,7 @@ function fail(err) {
       toast('You’ve been signed out. Copy anything you need, then reload to sign in again.', 'err', 12000);
     } else {
       state.me = null;
+      forgetChat();
       renderLogin('Your session ended. Sign in again to continue.');
     }
     return;
@@ -347,6 +349,8 @@ async function boot() {
       applyTimeZone(me.timezone);
       applyClock((me.prefs || {}).clock);
       setWeekStart((me.prefs || {}).week);
+      // Team Chat and nothing else: the chat is the whole page (js/chat.js). The server refuses them everywhere else.
+      if (me.chatOnly) { renderChatOnly(); return; }
       await loadOrgs().catch(() => null);
       // Came from the CRM's "Add to Frontrow" while signed out: go there now.
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
@@ -467,6 +471,14 @@ function renderCode(email) {
   setTimeout(() => code.focus(), 0);
 }
 
+/** The page of someone who has Team Chat and no role in MKC Core. */
+function renderChatOnly() {
+  document.title = 'Team Chat · MKC Core';
+  const main = h('main', { class: 'chat-page', id: 'main' });
+  fill(app, main);
+  chatPage(WORK_KIT, main, signOut);
+}
+
 async function signOut() {
   if (state.dirty && !confirm('You have unsaved changes. Sign out anyway?')) return;
   state.dirty = false;
@@ -474,6 +486,7 @@ async function signOut() {
   await turnOff(api).catch(() => null);
   try { await api('/api/auth-me?action=logout', { method: 'POST' }); } catch { /* cookie is cleared server-side either way */ }
   state.me = null;
+  forgetChat();
   renderLogin('You’re signed out.');
 }
 
@@ -532,6 +545,9 @@ function activeNav() {
 }
 
 function renderApp() {
+  if (state.me.chatOnly) { renderChatOnly(); return; }
+  // A Team Chat notification opens the panel on its room, over the Dashboard.
+  if (current.route === 'chat') { const room = current.a; replaceRoute('#/dashboard'); setTimeout(() => openChat(WORK_KIT, room), 0); }
   const items = navItems();
   const inConsole = current.route === 'admin' && isSuper();
   if (!['add', 'profile', 'meeting'].includes(current.route) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
@@ -552,6 +568,8 @@ function renderApp() {
     rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-btn', 'data-tour': 'capture', title: mini ? 'Capture' : null, onclick: () => captureDialog(WORK_KIT) }, [
       h('span', { class: 'icon' }, icon('capture')), h('span', { class: 'nav-label' }, 'Capture')
     ]) : null,
+    // Team Chat: a panel over any page, for people with its switch on (js/chat.js).
+    chatButton(WORK_KIT, mini),
     h('div', { class: 'foot' }, [
       // Your name opens My Profile (js/people.js): your details and the theme.
       h('a', { class: 'me-link', href: '#/profile', 'data-tour': 'profile-link', 'aria-current': current.route === 'profile' ? 'page' : null, title: mini ? 'My Profile' : null }, [
@@ -581,7 +599,8 @@ function renderApp() {
   // On a phone: a bar of icons at the bottom (js/app.js tabBar) and a slim bar on top.
   const mobilenav = h('div', { class: 'mobilenav' }, [
     h('a', { class: 'mobile-brand', href: '#/clients', 'aria-label': 'MKC Core home' }, coreBrand(false)),
-    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : current.route === 'meeting' ? 'Team Meeting' : ((items.find((i) => i.id === active) || {}).label || ''))
+    h('span', { class: 'mobile-here' }, inConsole ? 'Admin Console' : current.route === 'profile' ? (['settings', 'appearance', 'notifications'].includes(current.a) ? 'Settings' : 'My Profile') : current.route === 'meeting' ? 'Team Meeting' : ((items.find((i) => i.id === active) || {}).label || '')),
+    chatTopButton(WORK_KIT)
   ]);
   const tabs = tabBar(items, active, inConsole);
 
@@ -595,6 +614,7 @@ function renderApp() {
   fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs, fab]));
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
   if (isSuper()) showTeamCount();
+  mountChat(WORK_KIT);
 
   const seq = ++state.renderSeq;
   const views = {
@@ -2301,6 +2321,21 @@ async function viewTeam(main, seq) {
     return s;
   };
 
+  // Team Chat's own switch: it opens the chat and nothing else, and works at once (sql/051).
+  const chatSwitch = (p) => {
+    const box = h('input', { type: 'checkbox', checked: Boolean(p.chat), 'aria-label': `Team Chat for ${p.fullName || p.email}`, onchange: async () => {
+      box.disabled = true;
+      try {
+        await api(`/api/team?personId=${p.personId}`, { method: 'PATCH', body: { chat: box.checked } });
+        p.chat = box.checked;
+        toast(p.chat ? 'Team Chat is on for them.' : 'Team Chat is off for them.');
+        // Yours: the button comes or goes with the switch.
+        if (p.personId === state.me.personId) { state.me.chat = p.chat; renderApp(); }
+      } catch (err) { box.checked = Boolean(p.chat); fail(err); } finally { box.disabled = false; }
+    } });
+    return h('span', { class: 'st-switch team-chat-switch' }, [box, h('span', { 'aria-hidden': 'true' })]);
+  };
+
   const rows = team.map((p) => {
     const self = p.personId === state.me.personId;
     const locked = !manage || self || p.bootstrap;
@@ -2330,6 +2365,7 @@ async function viewTeam(main, seq) {
       h('td', { 'data-label': 'Main Org' }, mainOrg ? mainOrg.name : h('span', { class: 'muted' }, '—')),
       h('td', { 'data-label': 'Phone' }, p.phone ? h('a', { href: `tel:${p.phone.replace(/[^\d+]/g, '')}` }, p.phone) : h('span', { class: 'muted' }, '—')),
       h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, h('a', { href: `mailto:${p.email}` }, p.email)),
+      manage ? h('td', { 'data-label': 'Team Chat' }, chatSwitch(p)) : null,
       manage ? h('td', { class: 'row-actions' }, locked ? (p.bootstrap ? h('span', { class: 'muted', title: 'Set in the PORTAL_ADMIN_EMAILS setting' }, 'Set in Vercel') : null) : h('button', {
         class: 'btn btn-danger btn-sm', type: 'button',
         onclick: async () => {
@@ -2347,8 +2383,9 @@ async function viewTeam(main, seq) {
       const email = h('input', { type: 'email', autocomplete: 'off' });
       const name = h('input', { type: 'text', maxlength: 120, autocomplete: 'off' });
       const role = roleSelect('account_manager');
+      role.appendChild(h('option', { value: 'chat' }, 'Team Chat Only'));
       const help = h('div', { class: 'hint' }, ROLE_HELP.account_manager);
-      role.addEventListener('change', () => { help.textContent = ROLE_HELP[role.value]; });
+      role.addEventListener('change', () => { help.textContent = ROLE_HELP[role.value] || 'Team Chat and nothing else: no menu, clients, tasks or team list.'; });
       modal({
         title: 'Add team member',
         sub: 'They sign in with a link sent to this email.',
@@ -2357,6 +2394,7 @@ async function viewTeam(main, seq) {
         onSubmit: async () => {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) { email.focus(); throw new Error('Enter a valid email address.'); }
           const d = await api('/api/team', { method: 'POST', body: { email: email.value, fullName: name.value, role: role.value } });
+          if (d.chatOnly) { toast('Added to Team Chat. Now put them in a room: Team Chat, Rooms and Access.'); renderApp(); return; }
           toast('Added. Now set their position, organizations and accounts.');
           location.hash = `#/team/${d.personId}/details`;
         }
@@ -2398,9 +2436,16 @@ async function viewTeam(main, seq) {
     pageHead('Team', isSuper() ? 'Who can use MKC Core and what each role can do. Open someone to edit their profile, organizations, accounts and HR details.' : 'Who can use MKC Core, and what each role can do.', actions),
     requestsCard,
     h('div', { class: 'card', style: 'padding:6px 8px' }, team.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data stackable' }, [
-      h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Role', 'Main Org', 'Phone', 'Email', manage ? 'Team Chat' : null, manage ? '' : null].filter((t) => t !== null).map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows)
     ])) : h('div', { class: 'empty' }, 'No one yet.')),
+    (data.chatOnly || []).length ? h('section', { class: 'card' }, [
+      h('h2', {}, 'Team Chat only'),
+      h('p', { class: 'sub' }, 'They sign in to the chat and see nothing else of MKC Core.'),
+      h('table', { class: 'data stackable' }, h('tbody', {}, data.chatOnly.map((p) => h('tr', {}, [
+        h('td', { class: 'primary-cell' }, p.fullName || p.email), h('td', { 'data-label': 'Email', style: 'overflow-wrap:anywhere' }, p.email), h('td', { 'data-label': 'Team Chat' }, chatSwitch({ ...p, chat: true }))
+      ]))))
+    ]) : null,
     h('section', { class: 'card' }, [
       h('h2', {}, 'Roles'),
       h('table', { class: 'data' }, h('tbody', {}, Object.entries(ROLE_LABELS).map(([k, l]) => h('tr', {}, [h('td', { style: 'font-weight:700;white-space:nowrap' }, l), h('td', {}, ROLE_HELP[k])]))))

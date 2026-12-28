@@ -1937,6 +1937,25 @@
         "An assistant can report on its own item: its status, a note, and whether a run went well."
       ],
       "slides": ["work-dashboard"]
+    },
+    {
+      "id": "team-chat",
+      "date": "2026-12-27",
+      "version": "3.88",
+      "app": "manager",
+      "type": "new",
+      "audience": "super",
+      "announce": true,
+      "title": "Team Chat, for the team and the assistants",
+      "summary": "A small chat inside MKC Core: rooms and direct messages in a panel over any page, from the new button under Capture. It has its own switch for each person and each assistant, so someone can have the chat and nothing else.",
+      "details": [
+        "Tag someone with @ and they get one notification for that room until they read it. Everything else only raises the count on the button.",
+        "Make a Task on a message puts it in Work and shows its title and status in the chat. Ask on This Task opens the usual question form.",
+        "Rooms and Access, at the top of the chat, is where you make rooms, choose who is in them and switch the chat on for people and assistants. The Team page has the switch for people too, and can add someone with Team Chat only.",
+        "A room marked “shared computer” is for Grok bots. Client names are refused there. Keys, card numbers, ID numbers and sign-in codes are refused everywhere.",
+        "A message is never a yes: nothing goes live, gets paid or changes because of something written in the chat."
+      ],
+      "slides": ["team-chat", "team-chat-access"]
     }
   ]
 }
