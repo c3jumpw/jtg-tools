@@ -1919,6 +1919,24 @@
       "title": "Assistants are held to their own items",
       "summary": "One of the ways assistants change items didn’t turn them away from items imported from ClickUp. Now it does. The log shows none of them had used it that way.",
       "details": ["Duet and Pia act for you, so they still see and change what you can.", "Every other assistant changes only what it recorded, what it’s assigned and what the office filed."]
+    },
+    {
+      "id": "project-dashboards",
+      "date": "2026-12-27",
+      "version": "3.87",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Dashboards for big projects",
+      "summary": "Any project in Work can have its own dashboard: the goal, the end date, how much is finished, what waits on MK, what’s blocked and what was finished lately.",
+      "details": [
+        "It’s off until a manager or super admin picks Add a Dashboard in the project’s ⋯ menu. The project then opens on it, with List, Board and Calendar beside it.",
+        "Pick up to six numbers. Core counts items, statuses, overdue work, hours and assistants’ runs by itself, or you type a number with the day it was true.",
+        "Whoever can open the project sees its dashboard, and nobody else.",
+        "An assistant can report on its own item: its status, a note, and whether a run went well."
+      ],
+      "slides": ["work-dashboard"]
     }
   ]
 }

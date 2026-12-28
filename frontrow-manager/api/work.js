@@ -5,6 +5,7 @@ import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
 import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
 import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
+import { dashboard, setDashboard } from '../lib/work-dashboard.js';
 import { filesFor, startFile, finishFile } from '../lib/work-files.js';
 import { openAsks, asksOnItem, answer, reopen, ask, makeLink, endLink, useReply } from '../lib/asks.js';
 import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems, itemDetail, myWork, teamPeople, createProject, archiveProject, archivedProjects, createItem, updateItem, duplicateItem, addComment, addLink, checklist, trackTime, watch, setProjectFields } from '../lib/work.js';
@@ -15,6 +16,7 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *
  *   GET ?view=spaces            spaces with their projects and workflows
  *   GET ?view=project&id=       a project's items
+ *   GET ?view=dashboard&id=     a project's dashboard: goal, progress, numbers, what waits, what's blocked, what's done (lib/work-dashboard.js)
  *   GET ?view=item&id=          one item: comments, links (CRM records named), sub-items, and the
  *                               pictures its text shows (files: id → an hour-long link)
  *   GET ?view=people            the team, for assignee pickers
@@ -47,6 +49,7 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   POST { op: 'time', id, action: add | remove, minutes?, note?, day?, entry? }
  *   POST { op: 'watch', id, on }
  *   POST { op: 'fields', project, fields: [{ key?, name, type, options? }] }
+ *   POST { op: 'dashboard', project, on?, goal?, ends_on?, metrics? }   turns it on or off and sets it up (managers and super admins, sql/052)
  *   POST { op: 'file_start', id, name, type, size }       a picture or PDF for the description: a one-time
  *                                                         address to PUT it to (lib/work-files.js, sql/034)
  *   POST { op: 'file_finish', id, file }                  it arrived: { file: { id, url, type, name } }
@@ -72,6 +75,7 @@ export default route(async (request) => {
     const id = url.searchParams.get('id');
     if (view === 'spaces') return json(200, { spaces: await spacesFor(session) });
     if (view === 'project') return json(200, await projectItems(session, id));
+    if (view === 'dashboard') return json(200, await dashboard(session, id));
     if (view === 'item') {
       const d = await itemDetail(session, id);
       const [files, input] = await Promise.all([filesFor(session, d.item, [d.item.body, ...d.comments.map((c) => c.body)]), asksOnItem(session, d.item, d.comments)]);
@@ -120,6 +124,7 @@ export default route(async (request) => {
   if (op === 'watch') return json(200, await watch(session, body));
   if (op === 'members') return json(200, await setSpaceMembers(session, body));
   if (op === 'fields') return json(200, { project: await setProjectFields(session, body) });
+  if (op === 'dashboard') return json(200, await setDashboard(session, body));
   if (op === 'color') return json(200, await setColor(session, body));
   if (op === 'status_color') return json(200, await setStatusColor(session, body));
   return json(400, { error: 'Unknown op.' });

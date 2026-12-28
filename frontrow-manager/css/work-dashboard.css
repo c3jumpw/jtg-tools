@@ -1,0 +1,63 @@
+/* A project's dashboard in Work (js/work-dashboard.js). */
+.toolbar.wd-only > :not(.view-seg) { display: none; }
+.wd { display: grid; gap: 16px; }
+.wd .card { margin: 0; }
+.wd h2 { margin: 0; font-size: 15px; }
+.wd p { margin: 0; }
+.wd-late { color: var(--danger); font-weight: 600; }
+
+.wd-top { display: grid; gap: 18px; }
+.wd-goal { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.wd-goal > div { display: grid; gap: 6px; min-width: 0; }
+.wd-goal-text { font-size: 18px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; }
+.wd-ends { font-size: 14px; color: var(--steel); }
+.wd-ends.wd-late { color: var(--danger); }
+.wd-progress { display: grid; gap: 10px; }
+.wd-progress p b { font-size: 18px; }
+.wd-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.wd-bar span { flex: 1 1 0; min-width: 4px; }
+.wd-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--steel); }
+.wd-key li { display: inline-flex; align-items: center; gap: 6px; }
+.wd-key b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.wd-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.wd-tiles:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wd-tile { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.wd-tile b { font-size: 28px; line-height: 1.1; overflow-wrap: anywhere; }
+.wd-label { font-size: 14px; color: var(--steel); }
+.wd-note { font-size: 13px; color: var(--steel); }
+.wd-meter { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--bar-off); overflow: hidden; }
+.wd-meter span { display: block; height: 100%; border-radius: 3px; background: var(--blue-deep); }
+
+.wd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.wd-cols > :last-child { grid-column: 1 / -1; }
+.wd-list { display: grid; gap: 8px; }
+.wd-list ul { list-style: none; margin: 0; padding: 0; }
+.wd-list li { padding: 10px 0; border-top: 1px solid var(--line-soft); display: grid; gap: 3px; font-size: 14px; }
+.wd-list li:first-child { border-top: 0; }
+.wd-list li:last-child { padding-bottom: 0; }
+.wd-list li a { font-weight: 600; overflow-wrap: anywhere; }
+.wd-list li.wk-open { box-shadow: inset 3px 0 0 var(--blue-deep); padding-left: 10px; }
+.wd-list li p { overflow-wrap: anywhere; }
+
+.wd-h { font-weight: 600; font-size: 14px; }
+.wd-edit { display: grid; gap: 10px; justify-items: start; }
+.wd-row { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+.wd-row-main { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 8px; align-items: center; }
+.wd-row-main select { grid-column: 1 / -1; }
+.wd-row input, .wd-row select { min-width: 0; width: 100%; }
+.wd-row input[type=checkbox] { width: auto; }
+.wd-statuses { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.wd-typed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+@media (max-width: 640px) {
+  .wd-tiles, .wd-tiles:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .wd-tile { padding: 12px; }
+  .wd-goal-text { font-size: 17px; }
+  .wd-row-main { grid-template-columns: minmax(0, 1fr) 76px auto; }
+  /* Dashboard, List, Board and Calendar on one line. */
+  .view-seg:has(> :nth-child(4)) { width: 100%; }
+  .view-seg:has(> :nth-child(4)) button { flex: 1; justify-content: center; padding: 6px 4px; }
+  .view-seg:has(> :nth-child(4)) .ico { display: none; }
+  .wd-list li a { padding: 4px 0; }
+}
