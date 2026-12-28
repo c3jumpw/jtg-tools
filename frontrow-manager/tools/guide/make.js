@@ -364,7 +364,7 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
+  for (const step of GUIDE_STEPS.filter((g) => ['work-big', 'work-dashboard'].includes(g.id))) {
     const shot = SHOTS[step.id];
     const access = app.backend.db['core.tool_access'];
     app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
@@ -388,6 +388,31 @@ try {
       failed++;
       console.error(`✗ ${step.id}: ${e.message}`);
     }
+    await ctx.close();
+  }
+  const EXTRA = [
+    ['big', '#/work/big', async (p) => { await p.waitForSelector('.wb-hints'); }],
+    ['tip', '#/work/big', async (p) => { await p.waitForSelector('.wb-hints'); await p.focus('button.wt-mark.wt-late, button.wt-mark.wt-pace'); }],
+    ['edit', '#/work/big', async (p) => { await p.waitForSelector('.wb-hints'); await p.click('.wb-head button'); await p.waitForSelector('.modal .wt-edit-main'); }, '.modal'],
+    ['idea', '#/work/big', async (p) => { await p.waitForSelector('.wb-hints'); await p.click('.wb-act .btn-secondary'); await p.waitForSelector('.modal .wt-edit-main, .modal'); await p.click('.modal >> text=Add a milestone'); }, '.modal'],
+    ['pick', '#/work/big', async (p) => { await p.click('[data-tour="work-big-add"]'); await p.waitForSelector('.modal select'); }],
+    ['list', `#/work/p/${WK.jtgTasks}`, async (p) => { await p.waitForSelector('.wk-prog'); }],
+    ['dash', `#/work/p/${WK.dash}`, async (p) => { await p.waitForSelector('.wt'); }]
+  ];
+  for (const theme of ['', 'midnight', 'sand']) for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['computer', { width: 1280, height: 800 }]]) for (const [name, hash, then] of theme ? EXTRA.slice(0, 1) : EXTRA) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1, colorScheme: 'light', timezoneId: 'America/New_York', locale: 'en-US', isMobile: size === 'phone', hasTouch: size === 'phone' });
+    await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: 'boss-token', url: app.url, httpOnly: true, sameSite: 'Lax' }]);
+    await ctx.addInitScript(() => { try { localStorage.setItem('push.nudge', '1'); } catch { /* fine */ } });
+    const page = await ctx.newPage(); const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    try {
+      await page.goto(`${app.url}/${hash}`, { waitUntil: 'networkidle' });
+      if (theme) await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await then(page); await page.waitForTimeout(350);
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, [...document.querySelectorAll('.wt *, .wb *, .wb-hints *, .modal *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 5).map((e) => e.className || e.tagName)]);
+      await page.screenshot({ path: `${OUT}_x-${name}-${size}${theme ? `-${theme}` : ''}.jpg`, type: 'jpeg', quality: 80, fullPage: !['tip', 'edit', 'idea', 'pick'].includes(name) });
+      console.log(`EXTRA ${name} ${size} ${theme} width ${wide[0]}/${wide[1]} out: ${JSON.stringify(wide[2])} errors: ${JSON.stringify(errors)}`);
+    } catch (e) { console.log(`EXTRA FAILED ${name} ${size} ${theme}: ${e.message} ${JSON.stringify(errors)}`); }
     await ctx.close();
   }
 } finally {
