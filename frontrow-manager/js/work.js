@@ -75,6 +75,7 @@ export async function viewWork(main, seq, x, a, b, c) {
   bar.addEventListener('dblclick', () => setW(NAV_W.normal, true));
   layout.append(sidebar(x, spaces, a, b), bar, x.h('div', { class: 'wk-content-wrap' }, [folded ? unfold : null, content].filter(Boolean)));
   x.fill(main, layout);
+  showHere(layout.querySelector('.wk-nav'));
   if (a === 'i' && b) { PANEL_FOR = null; return viewItem(content, seq, x, b); }
   // An item can open in a side panel beside a project (#/work/p/<project>/<item>),
   // a space (#/work/s/<space>/<item>) or My Work (#/work/m/<item>), as in ClickUp.
@@ -86,6 +87,14 @@ export async function viewWork(main, seq, x, a, b, c) {
   else await viewMyWork(content, seq, x, { tab: a === 't' ? b : 'today', openId: open });
   if (!open) { PANEL_FOR = null; return; }
   if (!x.stale(seq)) await openPanel(content, seq, x, open, back);
+}
+
+/** Scrolls the spaces list, and only it, to the list you're on when that is further down. */
+function showHere(nav) {
+  const at = nav && nav.querySelector('.wk-here');
+  if (!at || nav.scrollHeight <= nav.clientHeight) return;
+  const row = at.getBoundingClientRect(); const box = nav.getBoundingClientRect();
+  if (row.bottom > box.bottom || row.top < box.top) nav.scrollTop += row.top - box.top - box.height / 2;
 }
 
 let PANEL_FOR = null;
@@ -169,14 +178,42 @@ export function openSearch(x) {
   setTimeout(() => input.focus(), 0);
 }
 
+/** What someone folded or opened in the spaces list, by space or folder id: 1 open, 0 folded.
+ *  Only what differs from the normal state is kept. */
+function readFolds(x) {
+  try { const v = JSON.parse(x.readPref('work.folds') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+const saveFolds = (x, kept) => x.writePref('work.folds', Object.keys(kept).length ? JSON.stringify(kept) : '');
+
 /** The spaces this person can see, as in ClickUp's sidebar: Space › Folder › List.
  *  Lightbulb projects fold away under each space (they get their own tool). */
 function sidebar(x, spaces, a, b) {
   const { h, badge } = x;
   const here = (kind, id) => (a === kind && b === id ? 'page' : null);
   const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)').matches : true;
+  // Every space and folder folds from its own header (MK, Dec 28). Spaces start open and folders folded;
+  // whatever someone changes is remembered in this browser. A folded one still shows the list you're on.
+  const kept = readFolds(x);
+  const folds = [];
+  const isOpen = (key, normal) => (key in kept ? kept[key] === 1 : normal);
+  const foldable = (key, normal, el, button, body) => {
+    const set = (open, keep = true) => {
+      el.classList.toggle('is-folded', !open);
+      button.setAttribute('aria-expanded', String(open));
+      if (keep) { if (open === normal) delete kept[key]; else kept[key] = open ? 1 : 0; }
+    };
+    body.id = `wk-fold-${key.replace(/[^a-z0-9-]/gi, '-')}`;
+    button.setAttribute('aria-controls', body.id);
+    button.addEventListener('click', () => { set(button.getAttribute('aria-expanded') !== 'true'); saveFolds(x, kept); });
+    set(isOpen(key, normal), false);
+    folds.push(set);
+    return el;
+  };
+  const openIn = (list) => list.reduce((n, p) => n + (p.open || 0), 0);
+  const inside = (list) => `${list.length} list${list.length === 1 ? '' : 's'}, ${openIn(list)} open item${openIn(list) === 1 ? '' : 's'}`;
+  const total = (list, cls = '') => h('span', { class: `wk-nav-count${cls}`, title: inside(list) }, openIn(list) ? String(openIn(list)) : null);
   const spaceBlock = (s) => {
-    const proj = (p) => h('li', {}, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
+    const proj = (p) => h('li', { class: here('p', p.id) ? 'wk-here' : null }, h('a', { href: `#/work/p/${p.id}`, 'aria-current': here('p', p.id) }, [
       h('span', dot(listColor(p, s))), h('span', { class: 'wk-nav-name' }, p.name), p.open ? h('span', { class: 'wk-nav-count' }, String(p.open)) : null
     ]));
     const lists = s.projects.filter((p) => p.kind !== 'ideas');
@@ -184,21 +221,33 @@ function sidebar(x, spaces, a, b) {
     const folders = (s.folders || []).map((f) => ({ ...f, projects: lists.filter((p) => p.folder_id === f.id) }));
     const inFolder = new Set(folders.flatMap((f) => f.projects.map((p) => p.id)));
     const loose = lists.filter((p) => !inFolder.has(p.id));
-    const openFolder = (f) => f.projects.some((p) => here('p', p.id));
-    return h('div', { class: 'wk-nav-space' }, [
-      h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, s.name, s.private ? badge(s.members_only ? 'Members only' : 'Private', 'archived') : null]),
-      ...folders.map((f) => h('details', { class: 'wk-nav-folder', open: openFolder(f) || null }, [
-        h('summary', {}, [x.icon('folder', 15), h('span', { class: 'wk-nav-name' }, f.name), h('span', { class: 'wk-nav-count' }, `${f.projects.length} list${f.projects.length === 1 ? '' : 's'}`)]),
-        f.projects.length ? h('ul', {}, f.projects.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.')
-      ])),
+    const folder = (key, name, list, icon, cls = '') => {
+      const button = h('button', { class: 'wk-nav-folder-name', type: 'button', title: `${name}: ${inside(list)}` }, [
+        h('span', { class: 'wk-chev', 'aria-hidden': 'true' }), icon, h('span', { class: 'wk-nav-name' }, name), total(list)
+      ]);
+      const body = h('div', { class: 'wk-fold-body' }, list.length ? h('ul', {}, list.map(proj)) : h('p', { class: 'muted wk-nav-empty' }, 'Empty folder.'));
+      return foldable(key, false, h('div', { class: `wk-nav-folder${cls}` }, [button, body]), button, body);
+    };
+    const toggle = h('button', { class: 'wk-nav-chev', type: 'button', 'aria-label': `Lists in ${s.name}`, title: `Fold or open ${s.name}` }, h('span', { class: 'wk-chev', 'aria-hidden': 'true' }));
+    const body = h('div', { class: 'wk-fold-body' }, [
+      ...folders.map((f) => folder(f.id, f.name, f.projects, x.icon('folder', 15))),
       loose.length ? h('ul', {}, loose.map(proj)) : null,
-      bulbs.length ? h('details', { class: 'wk-nav-folder wk-nav-bulbs', open: bulbs.some((p) => here('p', p.id)) || null }, [
-        h('summary', {}, [h('span', { class: 'wk-nav-name' }, 'Lightbulbs'), h('span', { class: 'wk-nav-count' }, 'own tool soon')]),
-        h('ul', {}, bulbs.map(proj))
-      ]) : null,
+      bulbs.length ? folder(`${s.id}-bulbs`, 'Lightbulbs', bulbs, null, ' wk-nav-bulbs') : null,
       !lists.length && !bulbs.length ? h('p', { class: 'muted wk-nav-empty' }, 'No lists yet.') : null
-    ]);
+    ].filter(Boolean));
+    return foldable(s.id, true, h('div', { class: 'wk-nav-space' }, [
+      h('div', { class: 'wk-nav-space-row' }, [
+        toggle,
+        h('a', { class: 'wk-nav-space-name', href: `#/work/s/${s.id}`, 'aria-current': here('s', s.id) }, [
+          s.color ? h('span', { ...dot(s.color), class: 'wk-dot wk-dot-sq' }) : null, h('span', { class: 'wk-nav-space-text' }, s.name),
+          s.private ? badge(s.members_only ? 'Members only' : 'Private', 'archived') : null, total(s.projects, ' wk-nav-total')
+        ])
+      ]),
+      body
+    ]), toggle, body);
   };
+  const blocks = spaces.map(spaceBlock);
+  const foldAll = (open) => { folds.forEach((set) => set(open)); saveFolds(x, kept); };
   const foldersOn = spaces.some((s) => Array.isArray(s.folders));
   return h('details', { class: 'wk-nav', open: wide || null }, [
     h('summary', { class: 'wk-nav-title' }, withIcon('spaces', 'Spaces & Lists')),
@@ -210,7 +259,12 @@ function sidebar(x, spaces, a, b) {
       h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, withIcon('work', 'My Work')),
       h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, withIcon('ask', 'Needs Input')),
       h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, withIcon('clock', 'Unscheduled')),
-      ...spaces.map(spaceBlock),
+      blocks.length ? h('div', { class: 'wk-nav-all', role: 'group', 'aria-label': 'All spaces and folders', 'data-tour': 'work-fold-all' }, [
+        h('span', { class: 'wk-nav-all-name' }, 'Spaces'),
+        h('button', { type: 'button', title: 'Open every space and folder', onclick: () => foldAll(true) }, 'Open All'),
+        h('button', { type: 'button', title: 'Fold every space and folder', onclick: () => foldAll(false) }, 'Fold All')
+      ]) : null,
+      ...blocks,
       isLead(x) ? h('details', { class: 'wk-nav-newmenu' }, [
         h('summary', { class: 'btn btn-link wk-nav-new' }, '+ New'),
         h('div', { class: 'wk-nav-menu' }, [

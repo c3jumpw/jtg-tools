@@ -278,7 +278,7 @@ export async function spacesFor(session, db = REAL) {
   let folders = null;
   const color = await colorCol(db);
   try { folders = await db.select('core', 'work_folders', `select=id,space_id,name,sort${color}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc,name.asc`) || []; } catch { folders = null; }
-  const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived${folders ? ',folder_id' : ''}${color}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc`) || [];
+  const projects = await db.select('core', 'work_projects', `select=id,space_id,name,kind,statuses,sort,archived${folders ? ',folder_id' : ''}${color}&archived=eq.false&space_id=in.(${spaces.map((s) => s.id).join(',')})&order=sort.asc,name.asc`) || [];
   // How many open top-level items each project has, by status, for the Work sidebar and a space's page.
   const open = [];
   for (let i = 0; i < projects.length; i += 60) open.push(...await selectAll(db, 'core', 'work_items', `select=project_id,status&closed=eq.false&archived=eq.false&parent_id=is.null&project_id=in.(${projects.slice(i, i + 60).map((p) => p.id).join(',')})&order=id.asc`, { max: 20000 }));

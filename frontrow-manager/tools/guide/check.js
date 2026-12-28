@@ -72,6 +72,7 @@ const need = [
   ...['trash', 'leads-spam'].filter((n) => trash.includes(`'data-tour': '${n}'`)),
   ...['sales-spam', 'sales-delete'].filter((n) => sales.includes(`tour: '${n}'`)),
   ...(work.includes("tour: 'work-delete'") ? ['work-delete'] : []),
+  ...(work.includes("'data-tour': 'work-fold-all'") ? ['work-fold-all'] : []),
   ...['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit'].filter((n) => work.includes(`'${n}'`)),
   ...['core-leave-crm', 'portal-activate', 'portal-unlinked'].filter((n) => app.includes(`'data-tour': '${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),

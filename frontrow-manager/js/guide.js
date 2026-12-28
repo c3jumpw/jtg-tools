@@ -191,6 +191,11 @@ export const GUIDE_STEPS = [
     body: 'Fold at the foot of the menu folds it down to its icons, and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). Drag the edge of the spaces list to make it wider or narrower; double-click the edge to put it back. MKC Core remembers all three in this browser.'
   },
   {
+    id: 'work-fold-all', deck: 'admin', min: 1, route: '#/work', since: '2026-12-28', covers: ['work-fold-all'],
+    title: 'A shorter Spaces & Lists menu',
+    body: 'In Work’s Spaces & Lists menu, the arrow beside a space folds it to one line, and a folder folds from its name. Open All and Fold All do every one at once. A folded space or folder shows how many items are open inside, and the list you’re on always stays in view. MKC Core remembers what you folded in this browser.'
+  },
+  {
     id: 'mobile-more', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],
     title: 'The menu on a phone',
     body: 'On a phone the menu is a row of icons at the bottom: My Work, Leads, Accounts and Search (what your role uses), and More for everything else, in its groups, with Admin Console and Sign Out.'

@@ -151,6 +151,10 @@ const SHOTS = {
     as: 'manager', hash: '#/dashboard', viewport: { width: 760, height: 475 },
     then: async (page) => { await page.click('[data-tour="mobile-more"]'); await page.waitForSelector('.msheet'); await page.waitForTimeout(250); }
   },
+  'work-fold-all': {
+    as: 'boss', hash: '#/work',
+    then: async (page) => { await page.waitForSelector('.wk-nav-chev'); await page.locator('.wk-nav-chev').first().click(); await page.waitForTimeout(200); }
+  },
   'work-folders': {
     as: 'manager', hash: `#/work/s/${WK.jtg}`,
     then: async (page) => { await page.waitForSelector('.wk-folder'); await page.locator('.wk-nav-newmenu > summary').click(); await page.waitForTimeout(200); }

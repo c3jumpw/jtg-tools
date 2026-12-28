@@ -2004,6 +2004,24 @@
         "If the office can’t be reached, Needs Input says so instead of leaving them out quietly."
       ],
       "slides": ["office-yes"]
+    },
+    {
+      "id": "menu-folds",
+      "date": "2026-12-28",
+      "version": "3.92",
+      "app": "manager",
+      "type": "improved",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Fold spaces and folders in the Work menu",
+      "summary": "The Spaces & Lists menu in Work can be as short as you like: fold any space or folder from its own header, or all of them at once. It stays the way you left it.",
+      "details": [
+        "Open All and Fold All sit above the spaces.",
+        "A folded space or folder shows how many items are open inside.",
+        "The list you’re on always stays in view, also when its folder is folded.",
+        "Lists of the same rank are now in A to Z order, so they no longer change places."
+      ],
+      "slides": ["work-fold-all"]
     }
   ]
 }
