@@ -386,3 +386,32 @@ test('emails, pushes and the calendar link keep to what’s open', async () => {
   give('manager', ['tasks']);
   assert.equal(await feed(), 200);
 });
+
+test('a change can’t reach into a closed part either', async () => {
+  const tried = async (on, list) => {
+    give('manager', on);
+    const before = JSON.stringify([db['core.trash'], db['core.work_links'], db['core.work_items'].length, db['core.tasks'].length, db['core.task_comments'].length, db['core.task_links']]);
+    for (const [path, body] of list) {
+      const r = await send('manager', 'POST', path, body);
+      assert.ok(r.status >= 400 && r.status < 500, `${path} ${JSON.stringify(body)}: ${r.status} ${r.text.slice(0, 120)}`);
+      assert.ok(!/(TASKX|CRMX|CLIENTX) /.test(r.text), r.text.slice(0, 200));
+    }
+    assert.equal(JSON.stringify([db['core.trash'], db['core.work_links'], db['core.work_items'].length, db['core.tasks'].length, db['core.task_comments'].length, db['core.task_links']]), before);
+  };
+  const own = db['core.work_items'].find((i) => i.project_id === linked.project_id && i.id !== linked.id);
+  const inTrash = db['core.trash'].map((t) => t.id);
+  assert.ok(inTrash.length);
+  await tried(['tasks'], [
+    ['/api/work', { op: 'link', id: own.id, record: deal.id, relation: 'about' }], ['/api/work', { op: 'link', id: own.id, company: co.id, relation: 'about' }],
+    ['/api/trash', { op: 'delete', kind: 'record', refs: [lead.clickup_id] }], ['/api/trash', { op: 'keep', refs: [lead.clickup_id] }],
+    ['/api/notebooks', { op: 'create', kind: 'record', ref: deal.clickup_id, title: 'x', name: 'x' }]
+  ]);
+  const account = db['core.tasks'].find((t) => kindOf[t.list_id] === 'crm_accounts');
+  await tried(['crm'], [
+    ['/api/trash', { op: 'delete', kind: 'item', refs: [own.id] }], ['/api/trash', { op: 'delete', kind: 'record', refs: [account.clickup_id] }],
+    ['/api/sales', { op: 'note', id: account.clickup_id, tag: '#call', text: 'x' }], ['/api/sales', { op: 'link', id: lead.clickup_id, to: account.clickup_id }],
+    ['/api/inbox', { op: 'link', key: threads[0], record: account.clickup_id }]
+  ]);
+  give('manager', ['tasks', 'crm', 'clients']);
+  assert.equal((await send('manager', 'POST', '/api/work', { op: 'link', id: own.id, record: deal.id, relation: 'about' })).status, 200, 'with both on, it links');
+});
