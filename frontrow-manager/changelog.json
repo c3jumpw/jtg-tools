@@ -2006,9 +2006,28 @@
       "slides": ["office-yes"]
     },
     {
+      "id": "chat-reactions",
+      "date": "2026-12-28",
+      "version": "3.93",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": true,
+      "title": "Team Chat: reactions, who’s here, and quieter times",
+      "summary": "Rest on a message to reply to it or leave a reaction. A small mark shows who has the chat open, who is idle in MKC Core, and who is out. Times stay out of the way until you want one.",
+      "details": [
+        "Six reactions: 👍 ❤️ 😂 🎉 👀 ✅. Tap one again to take it back. On a phone they’re in the message’s ⋯ menu.",
+        "A reaction notifies nobody, and like a message it’s never a yes.",
+        "Green: the chat is open. Amber: MKC Core is open, or was in the last few minutes. Gray: out. Tap the names at the top of a room to see everyone, in words too.",
+        "An assistant never signs in, so it has a purple ring and the last time it read or wrote in the chat. It turns green for a few minutes when it comes by.",
+        "Each day has one thin line. A message shows only its clock, and the full date when you rest on it."
+      ],
+      "slides": ["team-chat"]
+    },
+    {
       "id": "office-yes-details",
       "date": "2026-12-28",
-      "version": "3.91.1",
+      "version": "3.93.1",
       "app": "manager",
       "type": "improved",
       "audience": "super",
