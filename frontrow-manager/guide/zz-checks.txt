@@ -1,0 +1,18 @@
+ok   spaces start open, folders folded
+ok   A to Z among equals
+ok   Enter folds a space, focus stays
+ok   its lists are gone, its count shows
+ok   remembered after a reload
+ok   the list you are on shows in a folded space, alone
+ok   a list far down is scrolled into view
+ok   and in a folded folder
+ok   Fold All leaves one line a space
+ok   Open All opens spaces and folders
+ok   Open All is remembered
+ok   a broken memory falls back to normal
+ok   nothing spills at the narrowest width
+ok   44px targets on a phone
+ok   no sideways scroll on a phone
+ok   a tap folds on a phone
+ok   an account manager sees the menu
+ok   no page errors
