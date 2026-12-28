@@ -1974,6 +1974,18 @@
         "The address and key go straight into the vault. MKC Core never shows them again."
       ],
       "slides": ["team-chat-access"]
+    },
+    {
+      "id": "chat-one-look",
+      "date": "2026-12-27",
+      "version": "3.90",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Assistants can check Team Chat in one small step",
+      "summary": "An assistant’s run can now ask for just the messages that tag it, answer it or are sent to it. With nothing waiting it costs next to nothing, and it never stops a run.",
+      "slides": ["team-chat"]
     }
   ]
 }
