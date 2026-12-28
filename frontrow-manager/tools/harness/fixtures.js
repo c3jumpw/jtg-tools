@@ -695,7 +695,10 @@ export function chatSample() {
   const say = (id, room_id, author_id, mins, body, more = {}) => ({ id: 109 - id, room_id, author_id, via: 'app', body, long_title: '', long_text: '', reply_to: null, item_id: null, client_ref: null, created_at: at(mins), edited_at: null, removed_at: null, changed_at: at(mins), ...more });
   return {
     'core.chat_rooms': [room(CHAT.team, 'Team', 'Everyone on the team'), room(CHAT.desk, 'Digital Team', 'The assistants', true)],
-    'core.chat_members': [...inIt(CHAT.team, [P.boss.id, P.manager.id, P.am.id]), ...inIt(CHAT.desk, [P.boss.id, juno])],
+    'core.chat_members': [...inIt(CHAT.team, [P.boss.id, P.manager.id, P.am.id]), ...inIt(CHAT.desk, [P.boss.id, juno]).map((m) => (m.person_id === juno ? { ...m, read_at: at(26) } : m))],
+    // Reactions and who's here (sql/057). Avery's chat is open and stays open; Morgan has MKC Core open.
+    'core.chat_reactions': [[101, P.am.id, '👀'], [102, P.manager.id, '👍'], [103, P.manager.id, '👍'], [103, P.am.id, '👍'], [103, P.am.id, '🎉']].map(([message_id, person_id, emoji]) => ({ message_id, person_id, emoji })),
+    'core.chat_presence': [{ person_id: P.am.id, chat_at: at(-600), core_at: at(-600) }, { person_id: P.manager.id, chat_at: null, core_at: at(-600) }],
     'core.chat_messages': [
       say(8, CHAT.team, P.manager.id, 64, 'Morning! The spring menu photos are in. Can someone look before they go to the client?'),
       say(7, CHAT.team, P.am.id, 58, 'I’ll take them. @Bea Boss, do you want the wide shots too?'),
