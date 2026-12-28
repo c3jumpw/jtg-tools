@@ -415,6 +415,40 @@ try {
     } catch (e) { console.log(`EXTRA FAILED ${name} ${size} ${theme}: ${e.message} ${JSON.stringify(errors)}`); }
     await ctx.close();
   }
+  { // Using it, on the sample data: turn down, set up a suggestion, add a list with copied milestones, a refusal, an edit.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', locale: 'en-US' });
+    await ctx.addCookies([{ name: 'harness_frontrow_mgr_sid', value: 'boss-token', url: app.url, httpOnly: true, sameSite: 'Lax' }]);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const db = app.backend.db; const step = async (n, f) => { try { console.log(`FLOW ${n}: ${JSON.stringify(await f())}`); } catch (e) { console.log(`FLOW FAILED ${n}: ${e.message.slice(0, 300)}`); } };
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const go = async () => { await p.goto(`${app.url}/#/work/big`, { waitUntil: 'networkidle' }); await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.wb'); await p.waitForTimeout(500); };
+    await step('idea', async () => {
+      await go(); await p.click('.wb-hints .wb-act .btn-secondary'); await p.waitForSelector('.modal');
+      await p.click('.modal button[type=submit]'); await p.waitForTimeout(600); const said = await p.textContent('.modal .form-err');
+      await p.fill('.modal input[type=date]', day(80));
+      for (let i = 0; i < 3; i++) { await p.click('.modal >> text=Add a milestone'); await p.locator('.wt-edit-main input[type=text]').nth(i).fill(`Step ${i + 1}`); await p.locator('.wt-edit-main input[type=date]').nth(i).fill(day(20 + i * 20)); }
+      await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
+      const made = db['core.work_projects'].filter((x) => x.name === 'Spring open house');
+      return { said, lists: made.length, big: made[0] && made[0].dashboard && made[0].dashboard.big, closed: db['core.work_items'].find((i) => i.title.startsWith('Big project?')).closed, cards: await p.locator('.wb').count(), hints: await p.locator('.wb-hints li').count() };
+    });
+    await step('add with copy', async () => {
+      await go(); await p.click('[data-tour="work-big-add"]'); await p.waitForSelector('.modal select');
+      await p.locator('.modal select').first().selectOption({ label: 'Content Strategy (JTG)' }); await p.locator('.modal select').nth(1).selectOption({ label: 'Client site refresh' });
+      await p.click('.modal button[type=submit]'); await p.waitForSelector('.modal .wt-edit-main'); const rows = await p.locator('.wt-edit-main').count();
+      await p.fill('.modal textarea', 'A steady plan'); await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
+      const d = db['core.work_projects'].find((x) => x.name === 'Content Strategy').dashboard; return { rows, big: d.big, ends: d.ends_on, ms: d.milestones.map((m) => m.due_on), metrics: d.metrics.length, cards: await p.locator('.wb').count() };
+    });
+    await step('edit', async () => {
+      await go(); await p.click('[aria-label="Edit Client site refresh"]'); await p.waitForSelector('.modal .wt-edit-main');
+      await p.locator('.wt-edit-by select').nth(3).selectOption('label'); await p.locator('.wt-edit-by input[type=text]').nth(2).fill('Wave-2'); await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
+      const d = db['core.work_projects'].find((x) => x.name === 'Client site refresh').dashboard; return { draft: d.dates_draft, ms: d.milestones.map((m) => m.counts || null), starts: d.starts_on };
+    });
+    await step('take off', async () => {
+      await go(); await p.click('[aria-label="Edit Content Strategy"]'); await p.waitForSelector('.modal'); await p.click('text=Show on Big Projects'); await p.click('.modal button[type=submit]'); await p.waitForTimeout(1200);
+      return { cards: await p.locator('.wb').count(), on: db['core.work_projects'].find((x) => x.name === 'Content Strategy').dashboard.on };
+    });
+    console.log(`FLOW page errors: ${JSON.stringify(errs)}`); await ctx.close();
+  }
 } finally {
   await browser.close();
   await app.close();
