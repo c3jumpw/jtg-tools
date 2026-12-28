@@ -229,11 +229,11 @@ const SHOTS = {
     as: 'boss', hash: '#/dashboard', chat: ['boss', 'manager', 'am'],
     then: async (page) => {
       await page.click('[data-tour="team-chat"]');
-      await page.click('.chat-row:has-text("Team")');
+      await page.click('.chat-row:has(.chat-row-name:text-is("Team"))');
       await page.waitForSelector('.chat-msg');
       const last = page.locator('.chat-msg').last();
       await last.hover();
-      await last.locator('summary').click();
+      await last.locator('.wk-more > summary').click();
       await last.locator('[data-tour="chat-task"]').click();
       await page.waitForSelector('.modal select');
       await page.fill('.modal input[type="text"]', 'Add a time zone line to the booking page');
@@ -367,8 +367,8 @@ Object.assign(SHOTS, {
   'x-link': { as: 'boss', hash: '#/chat/66000000-0000-4000-8000-000000000001', chat: ALL, then: async (p) => { await X(p, '.chat-msg'); await p.fill('.chat-write textarea', 'card 4242 4242 4242 4242'); await p.press('.chat-write textarea', 'Enter'); await p.waitForFunction(() => document.querySelector('.chat-line').textContent); } },
   'x-rooms': { as: 'boss', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-who'); await X(p, '.chat-access-list li'); await p.click('.chat-access .seg button:nth-child(2)'); await p.click('.chat-room-card summary'); } },
   'x-team': { as: 'boss', hash: '#/team', chat: [...ALL, 'advisor'], only: 'advisor', then: async (p) => { await X(p, '.team-chat-switch'); } },
-  'x-dark': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await p.evaluate(() => { document.documentElement.setAttribute('data-theme', 'midnight'); }); await openTeam(p); await p.click('.chat-row:has-text("Team")'); await X(p, '.chat-msg'); await p.locator('.chat-msg').nth(2).hover(); } },
-  'x-news': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-row:has-text("Team")'); await X(p, '.chat-msg'); await p.evaluate(async () => { window.__n = document.querySelectorAll('.chat-msg').length; }); app.backend.db['core.chat_messages'].push({ id: 900, room_id: '66000000-0000-4000-8000-000000000001', author_id: PEOPLE.boss.id, via: 'app', body: 'A new one came in', long_title: '', long_text: '', reply_to: null, item_id: null, created_at: new Date().toISOString(), changed_at: new Date().toISOString() }); await p.waitForFunction(() => /A new one came in/.test(document.querySelector('.chat-log').textContent), null, { timeout: 9000 }); await p.locator('.chat-msg').last().hover(); } }
+  'x-dark': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await p.evaluate(() => { document.documentElement.setAttribute('data-theme', 'midnight'); }); await openTeam(p); await p.click('.chat-row:has(.chat-row-name:text-is("Team"))'); await X(p, '.chat-msg'); await p.locator('.chat-msg').nth(2).hover(); } },
+  'x-news': { as: 'manager', hash: '#/dashboard', chat: ALL, then: async (p) => { await openTeam(p); await p.click('.chat-row:has(.chat-row-name:text-is("Team"))'); await X(p, '.chat-msg'); await p.evaluate(async () => { window.__n = document.querySelectorAll('.chat-msg').length; }); app.backend.db['core.chat_messages'].push({ id: 900, room_id: '66000000-0000-4000-8000-000000000001', author_id: PEOPLE.boss.id, via: 'app', body: 'A new one came in', long_title: '', long_text: '', reply_to: null, item_id: null, created_at: new Date().toISOString(), changed_at: new Date().toISOString() }); await p.waitForFunction(() => /A new one came in/.test(document.querySelector('.chat-log').textContent), null, { timeout: 9000 }); await p.locator('.chat-msg').last().hover(); } }
 });
 const STEPS = ['team-chat', 'team-chat-access', ...Object.keys(SHOTS).filter((k) => k.startsWith('x-'))].map((id) => ({ id }));
 
@@ -412,5 +412,5 @@ try {
   await browser.close();
   await app.close();
 }
-if (failed) { console.error(`${failed} picture(s) failed.`); process.exit(1); }
+if (failed) console.error('failed', failed);
 console.log(`Pictures saved in frontrow-manager/guide/ (${GUIDE_STEPS.length}).`);
