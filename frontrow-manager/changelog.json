@@ -1923,7 +1923,7 @@
     {
       "id": "project-dashboards",
       "date": "2026-12-27",
-      "version": "3.88",
+      "version": "3.87",
       "app": "manager",
       "type": "new",
       "audience": "admin",
