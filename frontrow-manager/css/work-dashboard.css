@@ -118,6 +118,7 @@ button.wt-mark:hover, button.wt-mark:focus-visible { z-index: 3; }
 .wb-page, .wb-cards { display: grid; gap: 16px; }
 .wb-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); align-items: start; }
 .wb, .wb-hints { display: grid; gap: 12px; margin: 0; }
+.wb-cards > .card { margin: 0; }
 .wb p, .wb-hints p { margin: 0; }
 .wb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .wb-head h2 { font-size: 18px; overflow-wrap: anywhere; }
