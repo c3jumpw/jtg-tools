@@ -11,7 +11,7 @@ const q = (v) => (v === null || v === undefined ? 'null' : typeof v === 'number'
 export function realChat(seed) {
   psql('postgres', `drop database if exists ${DB}; create database ${DB} template team_chat_check;`);
   psql(DB, `set session_replication_role = replica;
-    truncate core.chat_mentions, core.chat_messages, core.chat_members, core.chat_rooms, core.tool_access, core.agents, core.people, core.audit_log, frontrow.companies, core.tasks cascade;
+    truncate core.chat_reactions, core.chat_presence, core.chat_mentions, core.chat_messages, core.chat_members, core.chat_rooms, core.tool_access, core.agents, core.people, core.audit_log, frontrow.companies, core.tasks cascade;
     ${seed['core.people'].map((p) => `insert into core.people (id, email, full_name, active) values (${q(p.id)}, ${q(p.email)}, ${q(p.full_name)}, ${q(p.active)});`).join('\n')}
     ${seed['core.agents'].map((a) => `insert into core.agents (code, name, title, status, platform, person_id, acts_for) values (${[a.code, a.name, a.title, a.status, a.platform, a.person_id, a.acts_for || null].map(q).join(', ')});`).join('\n')}
     ${seed['core.tool_access'].map((t) => `insert into core.tool_access (person_id, tool, role) values (${q(t.person_id)}, ${q(t.tool)}, ${q(t.role)});`).join('\n')}

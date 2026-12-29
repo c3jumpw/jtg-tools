@@ -110,7 +110,8 @@ export const DATA = {
       ['core.api_keys', 'Fingerprints of the keys other MKC services and bots use to call MKC Core (CRM intake, forms, Team Chat).'],
       ['core.chat_rooms, core.chat_members', 'Team Chat: its rooms and direct messages, and who is in each with what they’ve read. Who may use the chat is a “chat” row in core.tool_access, apart from roles.'],
       ['core.chat_messages, core.chat_mentions', 'Team Chat’s messages and who each one tags. Talk only: nothing reads a message as a yes. A removed message loses its words.'],
-      ['core.wake_main, core.wake_bots, core.wakes, core.wake_reasons', 'Wake-ups: the main switch, how each bot is woken and its switch, each call and what came of it, and which message asked. Each bot’s address and key are in the Supabase vault, never here.'],
+      ['core.chat_reactions, core.chat_presence', 'Team Chat’s reactions, never read as a yes; and when the chat and MKC Core were last in front of each person, one row each and no history.'],
+      ['core.wake_main, core.wake_bots, core.wakes, core.wake_reasons', 'Wake-ups: the main switch, how each bot is woken and its switch, whether Duet can wake it any time (sql/059, only Pam), each call and what came of it, and which message asked. Each bot’s address and key are in the Supabase vault, never here.'],
       ['frontrow.staff_org_assignments', 'The organizations each person is part of.'],
       ['frontrow.staff_company_assignments', 'The client accounts each person is assigned.'],
       ['frontrow.staff_seen', 'Which tour and change-log entries each person has seen.']
@@ -140,7 +141,7 @@ export const DATA = {
       ['core.blocked_senders', 'Addresses and numbers marked as spam: a new lead from one goes straight to the Trash. The spam check also catches Gmail addresses broken up with dots, links for names, and crowds from one form.']
     ] },
     { title: 'Work', tables: [
-      ['core.work_spaces, core.work_space_members, core.work_folders, core.work_projects', 'Work’s spaces (shared, private, or members-only: seen by their members alone), who is in them, folders and projects (with their statuses, fields and, for a big one, its dashboard’s goal and numbers).'],
+      ['core.work_spaces, core.work_space_members, core.work_folders, core.work_projects', 'Work’s spaces (shared, private, or members-only: seen by their members alone), who is in them, folders and projects (with their statuses, fields and, for one with a dashboard, its goal, numbers, milestones and whether it’s on Big Projects).'],
       ['core.work_items, core.work_assignees, core.work_watchers', 'Work items, who they’re assigned to, and who follows them.'],
       ['core.work_checklist, core.work_comments, core.work_links, core.work_time_entries', 'Checklists, comments, links (to records, clients, other items) and time tracked.'],
       ['core.ask_links', 'A question passed to someone outside by private link (ask.html): the words they see, when they opened it, and their reply. Only the link’s fingerprint is kept. The question itself is a comment in core.work_comments (options: choices to tap; ask_person_id or ask_name: who it waits on, MK when empty). Assistants ask with core.hub_ask; answers go in through core.ask_answer and come out with core.ask_reopen.'],

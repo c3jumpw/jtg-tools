@@ -1757,10 +1757,11 @@ html[data-text="largest"] :is(.main, .modal, .msheet, .sidebar nav, .login-card)
 .ask-mail input, .ask-mail textarea { width: 100%; margin-bottom: 8px; background: var(--surface); }
 .ask-mail-trouble { color: var(--danger); font-weight: 600; font-size: 14px; margin: 12px 0 0; }
 .ask-mail-trouble[hidden] { display: none; }
-.ask-gate-detail { margin: 12px 0 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
-p.ask-gate-detail, .ask-gate-detail p { white-space: pre-wrap; }
-.ask-gate-detail summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-.ask-gate-detail p { margin: 0; }
+.ask-gate-detail { margin: 14px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.ask-gate-detail h3 { margin: 0 0 6px; font-size: 14px; }
+.ask-gate-detail p { margin: 0 0 8px; }
+.ask-gate-detail p:last-child { margin-bottom: 0; }
+.ask-gate-note { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-tint); color: var(--ink); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .ask-gate-hard { display: inline-block; margin: 10px 0 0; padding: 1px 8px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); font-size: 13px; font-weight: 700; }
 .ask-yesno + .ask-hint { margin-top: 10px; }
 .ask-office { grid-column: 1 / -1; }

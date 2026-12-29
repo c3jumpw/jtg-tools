@@ -2006,9 +2006,77 @@
       "slides": ["office-yes"]
     },
     {
-      "id": "menu-folds",
+      "id": "chat-reactions",
       "date": "2026-12-28",
-      "version": "3.92",
+      "version": "3.93",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": true,
+      "title": "Team Chat: reactions, who’s here, and quieter times",
+      "summary": "Rest on a message to reply to it or leave a reaction. A small mark shows who has the chat open, who is idle in MKC Core, and who is out. Times stay out of the way until you want one.",
+      "details": [
+        "Six reactions: 👍 ❤️ 😂 🎉 👀 ✅. Tap one again to take it back. On a phone they’re in the message’s ⋯ menu.",
+        "A reaction notifies nobody, and like a message it’s never a yes.",
+        "Green: the chat is open. Amber: MKC Core is open, or was in the last few minutes. Gray: out. Tap the names at the top of a room to see everyone, in words too.",
+        "An assistant never signs in, so it has a purple ring and the last time it read or wrote in the chat. It turns green for a few minutes when it comes by.",
+        "Each day has one thin line. A message shows only its clock, and the full date when you rest on it."
+      ],
+      "slides": ["team-chat"]
+    },
+    {
+      "id": "office-yes-details",
+      "date": "2026-12-28",
+      "version": "3.93.1",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "A go-live request shows what will change",
+      "summary": "What a request will change is now open on the card in Needs Input, above Yes and No, instead of behind a line to tap. A note on a request stands out at the top.",
+      "slides": ["office-yes"]
+    },
+    {
+      "id": "duet-wakes-pam",
+      "date": "2026-12-28",
+      "version": "3.95",
+      "app": "manager",
+      "type": "improved",
+      "audience": "super",
+      "announce": false,
+      "title": "Duet can wake Pam without you in between",
+      "summary": "When Duet tags Pam in Team Chat, Pam can start right away, as often as Duet needs, up to 8 times a day. Before, the third time in a row waited until a person wrote. It starts working once Pam’s wake-up is set up and switched on.",
+      "details": [
+        "Only for Duet and Pam. Between other assistants, the third wake-up in a row still waits for a person.",
+        "Still at most one every 10 minutes, and 20 a day for all bots together.",
+        "A wake-up says only that something is waiting. It’s never a yes."
+      ],
+      "slides": ["team-chat"]
+    },
+    {
+      "id": "big-projects",
+      "date": "2026-12-29",
+      "version": "3.96",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Big Projects: the few that matter most, on one timeline",
+      "summary": "Work has a Big Projects page: up to five projects, each with a goal, an end date and three to five milestones, on one timeline that shows what’s done, on pace or late today.",
+      "details": [
+        "A big project is a list you already have, with one switch in its dashboard settings. Nothing is moved, renamed or copied.",
+        "A milestone can count a list, or everything with one label in the same space. When that work is finished, the milestone is too. Others are ticked by hand.",
+        "A new big project can start from another one’s milestones.",
+        "Core and the assistants suggest what looks like a big project, by one short test, and never the same one twice. A person says yes or no.",
+        "Every list of tasks now shows how much of it is finished.",
+        "Each project shows only to those who can already open its list."
+      ],
+      "slides": ["work-big", "work-dashboard"]
+    },
+    {
+      "id": "menu-folds",
+      "date": "2026-12-29",
+      "version": "3.98",
       "app": "manager",
       "type": "improved",
       "audience": "everyone",
