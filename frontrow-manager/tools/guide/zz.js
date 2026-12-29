@@ -40,6 +40,7 @@ try {
 
   const now = await boot(HERE.replace(/\/$/, '')); const { app, staff } = now;
   p = await open(b, app, '#/work/t/upcoming'); await shot(p, 'after-release-wide');
+  await p.locator('[data-tour="work-big-nav"]').click(); await p.waitForTimeout(500); ok('Big Projects opens from the menu, folds beside it', p.url().endsWith('#/work/big') && await p.locator('.wk-nav-chev').count() > 1); await shot(p, 'after-big'); await p.goto(`${app.url}/#/work/t/upcoming`); await p.waitForTimeout(500);
   const space = p.locator('.wk-nav-chev').first(); const folder = p.locator('.wk-nav-folder-name', { hasText: 'Digital Team' });
   ok('spaces start open, folders folded', await space.getAttribute('aria-expanded') === 'true' && await folder.getAttribute('aria-expanded') === 'false');
   ok('A to Z among equals', (await seen(p)).filter((t) => t.startsWith('Staff')).slice(0, 2).join() === 'Staff · AUDIT,Staff · BULBS');
