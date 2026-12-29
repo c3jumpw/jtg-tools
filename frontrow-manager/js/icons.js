@@ -48,6 +48,7 @@ const PATHS = {
   next: 'M9 6l6 6l-6 6',
   // Tabs, menu lines and section titles (MK, Dec 23: "add icons … before section titles").
   spaces: 'M12 3.5l8.5 4.5L12 12.5L3.5 8zM3.5 12l8.5 4.5l8.5-4.5M3.5 16l8.5 4.5l8.5-4.5',
+  flag: 'M6 21V4M6 4.5h12l-2.5 4l2.5 4H6',
   folder: 'M3.5 6h6l2 2.5h9v10.5h-17z',
   ask: 'M4 4.5h16v12h-8.5L7 20.5v-4H4zM9.8 8.9a2.3 2.3 0 1 1 3 2.2c-.6.2-.8.6-.8 1.1M12 14.2h.01',
   today: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4',

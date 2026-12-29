@@ -156,9 +156,14 @@ export const GUIDE_STEPS = [
     body: 'A description shows formatted: headings, bold, bullets, numbers, checklists you can tick, tables, separators, and links as short names like “Canva design”. Tap the text, or Edit, to change it. The buttons above add the formatting for you; it saves when you click away, or with Done, and Cancel puts it back. Add pictures with the picture button, by pasting a screenshot or by dropping files in; tap one to see it large, and again for full size. PDFs can be added the same way. Only people who can see the item can open its pictures. Assistants write in the same format.'
   },
   {
-    id: 'work-dashboard', deck: 'admin', min: 3, route: '#/work', since: '2026-12-27', covers: ['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit'],
+    id: 'work-dashboard', deck: 'admin', min: 3, route: '#/work', since: '2026-12-27', covers: ['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit', 'work-milestones', 'work-timeline', 'work-progress'],
     title: 'A dashboard for a big project',
-    body: 'A project can have its own dashboard: the goal and end date, how much is finished, what waits on MK, what’s blocked and what was finished lately, all read from the project’s own items. A manager or super admin turns it on with Add a Dashboard in the project’s ⋯ menu and picks up to six numbers. Core counts most of them, or you type one with the day it was true. The project then opens on it, with List, Board and Calendar beside it. Everyone who can open the project sees it, and other projects stay as they were.'
+    body: 'A project can have its own dashboard: the goal and end date, how much is finished, what waits on MK, what’s blocked and what was finished lately, all read from the project’s own items. A manager or super admin turns it on with Add a Dashboard in the project’s ⋯ menu and picks up to six numbers. Core counts most of them, or you type one with the day it was true. The project then opens on it, with List, Board and Calendar beside it. Everyone who can open the project sees it. Up to five milestones put it on a timeline. Any other list shows how much of it is finished, above its items.'
+  },
+  {
+    id: 'work-big', deck: 'admin', min: 3, route: '#/work/big', since: '2026-12-29', covers: ['work-big', 'work-big-nav', 'work-big-add', 'work-big-suggested'],
+    title: 'Big Projects',
+    body: 'The few projects that matter most, five at most, on one timeline against today. Each has a goal, an end date and three to five milestones. A milestone can count the work in a list or everything with one label: when that work is finished, so is the milestone, and nobody updates it by hand. Done, On pace and Late come from the days and the work. Add a Big Project picks a list you already have; nothing moves, and you can start from another project’s milestones. Under them, Core and your assistants suggest what looks like a big project, by one short test, and you say yes or no.'
   },
   {
     id: 'notebook', deck: 'admin', min: 1, route: '#/work', since: '2026-12-23', covers: ['tab:notebook', 'notebook-tab', 'notebook-start', 'notebook-add', 'notebook-old'],
@@ -189,6 +194,11 @@ export const GUIDE_STEPS = [
     id: 'work-room', deck: 'admin', min: 3, route: '#/work', since: '2026-12-15', covers: ['work-fold', 'work-resize'],
     title: 'More room on a desktop',
     body: 'Fold at the foot of the menu folds it down to its icons, and « at the top of Work’s spaces list hides it (☰ Spaces & Lists brings it back). Drag the edge of the spaces list to make it wider or narrower; double-click the edge to put it back. MKC Core remembers all three in this browser.'
+  },
+  {
+    id: 'work-fold-all', deck: 'admin', min: 1, route: '#/work', since: '2026-12-29', covers: ['work-fold-all'],
+    title: 'A shorter Spaces & Lists menu',
+    body: 'In Work’s Spaces & Lists menu, the arrow beside a space folds it to one line, and a folder folds from its name. Open All and Fold All do every one at once. A folded space or folder shows how many items are open inside, and the list you’re on always stays in view. MKC Core remembers what you folded in this browser.'
   },
   {
     id: 'mobile-more', deck: 'start', min: 1, route: '#/dashboard', since: '2026-12-15', covers: ['mobile-more'],

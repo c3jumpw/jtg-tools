@@ -144,6 +144,11 @@ test('projects and items: workflow statuses, closing, sub-items, assignees, audi
   const sa = (await res.json()).spaces.find((s) => s.slug === 'super-admin').projects.find((p) => p.id === project.id);
   assert.deepEqual([sa.open, sa.by_status], [1, { 'to do': 1 }], 'the sidebar counts open top-level items only, by status');
   assert.equal(listed.project.id, project.id);
+  // The menu's order: by rank, then A to Z, so lists of the same rank (the assistants' own) stay put.
+  const model = b.db['core.work_projects'].find((p) => p.id === project.id);
+  for (const [n, name] of ['Staff · VIDEO', 'Staff · AUDIT'].entries()) b.db['core.work_projects'].push({ ...model, id: `3f000000-0000-4000-8000-00000000000${n}`, name, sort: 120 });
+  res = await call(h, '/api/work?view=spaces', { cookie: as('boss') });
+  assert.deepEqual((await res.json()).spaces.find((s) => s.slug === 'super-admin').projects.filter((p) => p.sort === 120).map((p) => p.name), ['Staff · AUDIT', 'Staff · VIDEO']);
 
   res = await call(h, `/api/work?view=project&id=${project.id}`, { cookie: as('mgr') });
   assert.equal(res.status, 404, 'a manager can’t open a Super Admin project');

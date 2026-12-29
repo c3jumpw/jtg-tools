@@ -61,3 +61,85 @@
   .view-seg:has(> :nth-child(4)) .ico { display: none; }
   .wd-list li a { padding: 4px 0; }
 }
+
+/* Milestones on a timeline (js/work-timeline.js) and Big Projects (js/work-big.js).
+ * A state is never colour alone: done is a tick, late is square, coming up is hollow, and each is named. */
+.wk-prog { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-size: 14px; color: var(--steel); }
+.wk-prog[hidden] { display: none; }
+.wk-prog b { color: var(--ink); }
+.wk-prog .wd-meter { flex: 1; max-width: 320px; margin: 0; }
+.wt { display: grid; gap: 14px; margin: 0; }
+.wt h2, .wb h2, .wb-hints h2 { margin: 0; font-size: 16px; }
+.wt-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.wt-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.wt-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.wt-legend .wt-pill { font-weight: 500; color: var(--steel); }
+.wt-key { width: 11px; height: 11px; flex: none; border-radius: 50%; box-sizing: border-box; }
+.wt-done { background: var(--btn-go); color: #fff; }
+.wt-pace { background: var(--btn-primary); color: #fff; }
+.wt-late { background: var(--btn-danger); color: #fff; }
+.wt-next { background: var(--surface); color: var(--ink); border: 2px solid var(--dim); }
+.wt-key.wt-late { border-radius: 2px; }
+.wt-rows { display: grid; gap: 4px; }
+.wt-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.wt-row:has(> .wt-name) { grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 16px; }
+.wt-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.wt-track { position: relative; height: 44px; margin: 0 14px; }
+.wt-now .wt-track, .wt-axis .wt-track { height: 20px; }
+.wt-line { position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--bar-off); }
+.wt-gone { background: var(--bar); }
+.wt-today { position: absolute; top: -2px; bottom: -2px; border-left: 2px dashed var(--steel); transform: translateX(-1px); }
+.wt-now-text { position: absolute; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.wt-now-l { transform: translateX(-2px); }
+.wt-now-r { transform: translateX(calc(-100% + 2px)); }
+.wt-axis .wt-track { border-top: 1px solid var(--line); }
+.wt-axis .wt-track > span { position: absolute; top: 4px; padding-left: 5px; font-size: 12px; color: var(--steel); white-space: nowrap; }
+.wt-axis .wt-track > span::before { content: ''; position: absolute; left: 0; top: -4px; height: 8px; border-left: 1px solid var(--line-dark); }
+.wt-mark { width: 24px; height: 24px; flex: none; box-sizing: border-box; border-radius: 50%; display: inline-grid; place-items: center; font: 700 12px/1 var(--font-body); padding: 0; }
+.wt-mark.wt-late { border-radius: 6px; }
+button.wt-mark { position: absolute; top: 50%; transform: translate(-50%, -50%); cursor: pointer; border-width: 0; box-shadow: 0 0 0 2px var(--surface); }
+button.wt-mark.wt-next { border-width: 2px; }
+button.wt-mark::after { content: ''; position: absolute; inset: -9px -1px; }
+button.wt-mark:hover, button.wt-mark:focus-visible { z-index: 3; }
+.wt-tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 230px; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font: 400 13px/1.4 var(--font-body); text-align: left; visibility: hidden; pointer-events: none; }
+.wt-tip b { display: block; }
+.wt-tip-l { left: -6px; transform: none; }
+.wt-tip-r { left: auto; right: -6px; transform: none; }
+.wt-mark:hover > .wt-tip, .wt-mark:focus > .wt-tip { visibility: visible; }
+.wt-list { list-style: none; margin: 0; padding: 0; }
+.wt-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line-soft); }
+.wt-list li:first-child { border-top: 0; }
+.wt-list p { margin: 0; font-size: 14px; }
+.wt-title { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.wt-list .wt-pill { padding-top: 3px; }
+.wt-edit-main { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 8px; align-items: center; }
+.wt-edit-by { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
+
+.wb-page, .wb-cards { display: grid; gap: 16px; }
+.wb-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); align-items: start; }
+.wb, .wb-hints { display: grid; gap: 12px; margin: 0; }
+.wb-cards > .card { margin: 0; }
+.wb p, .wb-hints p { margin: 0; }
+.wb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.wb-head h2 { font-size: 18px; overflow-wrap: anywhere; }
+.wb-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px !important; font-size: 14px; color: var(--steel); }
+.wb-goal { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.wb-facts { margin: 0; display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 14px; }
+.wb-facts dt { font-weight: 600; color: var(--steel); margin-bottom: 2px; }
+.wb-facts dd { margin: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.wb-hints { margin-top: 16px; }
+.wb-hints > ul { list-style: none; margin: 0; padding: 0; }
+.wb-hints > ul > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 11px 0; border-top: 1px solid var(--line-soft); font-size: 14px; }
+.wb-hints > ul > li > div:first-child { flex: 1 1 260px; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.wb-act { display: flex; align-items: center; gap: 8px; }
+.wb-hints summary { cursor: pointer; font-size: 14px; color: var(--link); }
+.wb-test { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+
+@media (max-width: 640px) {
+  .wt-row:has(> .wt-name) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .wt-row > span.wt-name { display: none; }
+  .wt-name { padding-top: 8px; }
+  .wt-edit-main { grid-template-columns: minmax(0, 1fr) auto; }
+  .wt-edit-main input[type=text] { grid-column: 1 / -1; }
+  .wt-edit-by { grid-template-columns: minmax(0, 1fr); }
+}

@@ -763,14 +763,32 @@ tr:hover .wk-rename, .wk-rename:focus-visible { opacity: 1; }
 .wk-arch-row:last-child { border-bottom: 0; }
 
 /* ---------- Work sidebar: folders, Lightbulbs, + New ---------- */
+/* Spaces and folders fold from their own header (js/work.js, sidebar); a folded one keeps the list you're on. */
+.wk-chev { flex: none; width: 7px; height: 7px; margin: 0 3px 0 1px; border: solid var(--steel); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.is-folded > .wk-nav-folder-name .wk-chev, .is-folded > .wk-nav-space-row .wk-chev { transform: rotate(-45deg); }
+.wk-nav-all { display: flex; align-items: center; gap: 4px; margin: 12px 0 0; padding: 8px 0 0 8px; border-top: 1px solid var(--line); }
+.wk-nav-all-name { flex: 1; min-width: 0; font-size: 12px; color: var(--steel); }
+.wk-nav-all button { flex: none; background: none; border: 0; border-radius: 6px; padding: 4px; font: 600 12px var(--font-body); color: var(--link); cursor: pointer; }
+.wk-nav-all button:hover { background: var(--fill-2); }
+.wk-nav-space-row { display: flex; align-items: center; }
+.wk-nav-chev { flex: none; display: grid; place-items: center; width: 24px; height: 28px; padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.wk-nav-chev:hover { background: var(--fill-2); }
+.wk-nav-space-row > .wk-nav-space-name { flex: 1; min-width: 0; flex-wrap: wrap; padding-left: 4px; }
+.wk-nav-space-text { flex: 1 1 0; min-width: min-content; }
+.wk-nav-space-name .wk-nav-total { margin-left: auto; }
+.wk-nav-space:not(.is-folded) .wk-nav-total { display: none; }
 .wk-nav-folder { margin: 2px 0 0 6px; }
-.wk-nav-folder > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.wk-nav-folder > summary::-webkit-details-marker { display: none; }
-.wk-nav-folder > summary::before { content: '▸'; width: 10px; color: var(--steel); font-size: 11px; }
-.wk-nav-folder[open] > summary::before { content: '▾'; }
-.wk-nav-folder > summary:hover { background: var(--fill-2); }
+.wk-nav-folder-name { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; background: none; border: 0; border-radius: 8px; font: 600 14px var(--font-body); color: var(--steel); text-align: left; cursor: pointer; }
+.wk-nav-folder-name:hover { background: var(--fill-2); }
 .wk-nav-folder ul { padding-left: 14px; }
-.wk-nav-bulbs > summary { font-weight: 500; color: var(--steel); }
+.wk-nav-bulbs > .wk-nav-folder-name { font-weight: 500; }
+.is-folded > .wk-fold-body li:not(.wk-here), .is-folded > .wk-fold-body .wk-nav-folder-name, .is-folded > .wk-fold-body .wk-nav-empty, .is-folded > .wk-fold-body:not(:has(.wk-here)) { display: none; }
+@media (max-width: 900px) {
+  .wk-nav-chev { width: 44px; height: 44px; margin-left: -8px; }
+  .wk-nav-space-row > .wk-nav-space-name, .wk-nav-folder-name { min-height: 44px; }
+  .wk-nav ul a { min-height: 40px; }
+  .wk-nav-all button { min-height: 44px; padding: 4px 10px; font-size: 14px; }
+}
 .wk-nav-newmenu { position: relative; margin-top: 10px; }
 .wk-nav-newmenu > summary { list-style: none; cursor: pointer; display: inline-block; }
 .wk-nav-newmenu > summary::-webkit-details-marker { display: none; }

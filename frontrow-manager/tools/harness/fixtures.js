@@ -66,7 +66,9 @@ export const WK = {
   // A space brought in from ClickUp, members-only (lib/space-import.js). Invented.
   studio: '30000000-0000-4000-8000-000000000004', studioList: '31000000-0000-4000-8000-000000000010', studioFolder: '36000000-0000-4000-8000-000000000002', studioImport: '37000000-0000-4000-8000-000000000001',
   // A project with a dashboard (sql/052). Invented.
-  dash: '31000000-0000-4000-8000-000000000011'
+  dash: '31000000-0000-4000-8000-000000000011',
+  // A second big project (lib/work-big.js). Invented.
+  sites: '31000000-0000-4000-8000-000000000012'
 };
 export const UP = {
   results: '50000000-0000-4000-8000-000000000001', task: '50000000-0000-4000-8000-000000000002',
@@ -598,6 +600,15 @@ function workSeed() {
   helper(10, 'Tess: checks every site each night', 'planned', 'open', { due_at: rel(4) });
   helper(11, 'Gus: orders the supplies', 'planned', 'open');
   helper(12, 'June: thanks new clients', 'planned', 'open');
+  // Big Projects: a second one, whose milestones count labels, and one an assistant suggests (sql/060). Invented.
+  const site = (n, title, label, status, type, extra = {}) => items.push({ ...item(200 + n, WK.sites, title, status, type, { tags: [label], ...extra }), sort: n });
+  ['Sunrise Bakery', 'Harbor Bakery', 'Sunrise Yoga'].forEach((t, n) => site(n + 1, `New site for ${t}`, 'wave-1', 'done', 'closed', { completed_at: rel(-16 + n) }));
+  site(4, 'New site for Pinecrest HOA', 'wave-2', 'done', 'closed', { completed_at: rel(-4) });
+  site(5, 'New site for Harbor Fitness', 'wave-2', 'done', 'closed', { completed_at: rel(-1) });
+  site(6, 'New site for Mill Street Dental', 'wave-2', 'in progress', 'active', { due_at: rel(6) });
+  site(7, 'New site for Oak Lane Realty', 'wave-2', 'to do', 'open', { due_at: rel(12) });
+  site(8, 'Pick the photos for Oak Lane Realty', 'wave-2', 'to do', 'open', { tags: ['wave-2', 'waiting-on-mk'], due_at: rel(3) });
+  items.push(item(220, WK.saTasks, 'Big project? Spring open house', 'to do', 'open', { tags: ['big-project-idea'], recorded_by: 'juno', came_from: 'big-project', came_ref: 'open-house', fields: { big: { name: 'Spring open house', goal: 'Fifty local owners walk in, and ten ask for a proposal.', weeks: 5, tasks: 8, waiting: 'The venue' } } }));
   const dashItem = (n) => items.find((i) => i.id === `32000000-0000-4000-8000-${String(100 + n).padStart(12, '0')}`).id;
   // A task written the way the assistants are asked to: formatted, with pictures (invented; tools/harness/samples/).
   const WF = (n) => `39000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -677,10 +688,23 @@ A one-page proposal Pinecrest’s board can read on a phone before the **January
       // Archived, to show JTG › Archived. Invented.
       { ...proj('31000000-0000-4000-8000-000000000009', WK.jtg, 'Holiday campaign 2025', 'tasks', tasks, 5), archived: true, updated_at: day(3) },
       { ...proj(WK.studioList, WK.studio, 'Spring launch', 'tasks', tasks, 0), folder_id: WK.studioFolder, clickup_list_id: '80000001' },
+      { ...proj(WK.sites, WK.jtg, 'Client site refresh', 'tasks', tasks, 2), dashboard: {
+        on: true, big: true, goal: 'Every client’s site is new, fast and easy to read on a phone.', starts_on: rel(-30).slice(0, 10), ends_on: rel(90).slice(0, 10), dates_draft: true, metrics: [],
+        milestones: [
+          { id: 's1', title: 'First three sites are live', due_on: rel(-12).slice(0, 10), counts: { label: 'wave-1' } },
+          { id: 's2', title: 'The next five are live', due_on: rel(20).slice(0, 10), counts: { label: 'wave-2' } },
+          { id: 's3', title: 'Every client had a walk-through', due_on: rel(55).slice(0, 10) },
+          { id: 's4', title: 'The old servers are off', due_on: rel(88).slice(0, 10) }
+        ] } },
       { ...proj(WK.dash, WK.sa, 'Digital helpers 1.0', 'tasks', [
         { name: 'planned', type: 'open', color: '#87909e' }, { name: 'built', type: 'active', color: '#3e63dd' }, { name: 'waits on MK', type: 'active', color: '#f76808' },
         { name: 'tried', type: 'closed', color: '#12a594' }, { name: 'live', type: 'closed', color: '#008844' }], 1), dashboard: {
-        on: true, goal: 'Twelve assistants doing one job each, tried by a person before they count.', ends_on: rel(13).slice(0, 10), metrics: [
+        on: true, goal: 'Twelve assistants doing one job each, tried by a person before they count.', ends_on: rel(62).slice(0, 10), big: true, title: 'The digital helpers', starts_on: rel(-40).slice(0, 10),
+        milestones: [
+          { id: 's1', title: 'Every helper has one clear job', due_on: rel(-18).slice(0, 10), done_on: rel(-20).slice(0, 10) },
+          { id: 's2', title: 'All twelve tried by a person', due_on: rel(12).slice(0, 10), counts: { list: WK.dash } },
+          { id: 's3', title: 'All twelve live and on schedule', due_on: rel(62).slice(0, 10), counts: { list: WK.dash, status: 'live' } }
+        ], metrics: [
           { id: 'm1', label: 'Built', source: 'status', statuses: ['built', 'waits on mk', 'tried', 'live'], target: 12 },
           { id: 'm2', label: 'Tried', source: 'status', statuses: ['tried', 'live'], target: 12 },
           { id: 'm3', label: 'Runs in the last day', source: 'runs_day' },
