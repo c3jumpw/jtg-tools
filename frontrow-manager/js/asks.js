@@ -149,7 +149,11 @@ function gateCard(x, a, { onDone, onChange } = {}) {
   const big = (label, action) => { const b = h('button', { class: 'ask-choice', type: 'button' }, label); b.addEventListener('click', () => act(action, b)); return b; };
   const hint = h('p', { class: 'ask-hint', role: 'status', hidden: true }, 'This is hard to undo. Tap Yes again to confirm.');
   const why = h('button', { class: 'ask-small', type: 'button', onclick: () => { noteRow.hidden = false; why.remove(); note.focus(); } }, 'Add a Note');
-  const detail = !g.detail ? null : g.detail.length > 280 ? h('details', { class: 'ask-gate-detail' }, [h('summary', {}, 'What will change'), h('p', {}, g.detail)]) : h('p', { class: 'ask-gate-detail' }, g.detail);
+  // Always open: a yes is only worth something when what it covers is in view. "Why:", "Tested:" and the like stand out.
+  const detail = !g.detail ? null : h('div', { class: 'ask-gate-detail' }, [h('h3', {}, 'What will change'), ...g.detail.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [, lead, rest] = /^([A-Z][^:\n]{1,40}:)\s+(.+)$/.exec(l) || [];
+    return h('p', {}, lead ? [h('b', {}, lead), ` ${rest}`] : l);
+  })]);
   const due = dueText(a.deadline);
   const card = h('section', { class: 'ask-card', 'data-tour': 'ask-gate', 'aria-label': `Needs your yes: ${a.question}` }, [
     h('div', { class: 'ask-top' }, [
@@ -160,8 +164,8 @@ function gateCard(x, a, { onDone, onChange } = {}) {
     h('h2', { class: 'ask-q' }, a.question),
     a.about ? h('p', { class: 'ask-about' }, `Where: ${a.about}`) : null,
     hard ? h('p', { class: 'ask-gate-hard' }, 'Hard to undo') : null,
+    g.note ? h('p', { class: 'ask-gate-note' }, `Note: ${g.note}`) : null,
     detail,
-    g.note ? h('p', { class: 'ask-about' }, `Note: ${g.note}`) : null,
     g.proof ? h('a', { class: 'ask-small', href: g.proof, target: '_blank', rel: 'noopener noreferrer' }, 'Open the preview') : null,
     trouble,
     h('div', { class: 'ask-choices ask-yesno', role: 'group', 'aria-label': 'Yes or no' }, [big('Yes, Go Ahead', 'approve'), big('No', 'deny')]),

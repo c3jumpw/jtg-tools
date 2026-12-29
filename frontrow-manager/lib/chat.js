@@ -20,8 +20,9 @@ import { notify, superAdminIds } from './push.js';
  *   count(session)                    { unread, tagged } for the button
  *   readRoom(session, { room, before, since })   messages, and the rooms again while the panel asks
  *   wakeLines / wakeAdmin             wake-ups (sql/053): what happened under a tag, and the switches
+ *   here(session, place) / leave(personId)       who's here (sql/057): 'chat', 'core' or 'out', and an assistant's last look
  *   act(session, body)                everything that changes something (see api/chat.js)
- *   postAs(personId, …) / unreadFor(personId)    for a bot with its own key (api/chat-connector.js) */
+ *   postAs / reactAs / unreadFor (personId, …)   for a bot with its own key (api/chat-connector.js) */
 
 const DB = { select, insert, patch, rpc };
 const bad = (error, status = 400) => json(status, { error });
@@ -65,25 +66,41 @@ export async function withTasks(session, messages, db = DB) {
   return messages.map((m) => (m.item ? { ...m, item: seen.get(m.item) || { locked: true } } : m));
 }
 
-export async function overview(session, db = DB) {
+/** Where this person is now, 'chat' or 'core', written down, and how everyone they share a room with is:
+ *  [{ id, in: 'chat' | 'core' | 'out' | 'bot', at? }]. Null before sql/057, or when it fails: the chat goes on without. */
+async function here(session, place, db) {
+  try { return await ask(db, 'chat_here', { p_me: session.personId, p_in: place === 'core' ? 'core' : 'chat' }); } catch (e) {
+    if (!(e instanceof Response && [403, 503].includes(e.status))) console.error('who is here failed', e && e.message);
+    return null;
+  }
+}
+
+/** Signed out: gray at once, instead of a few minutes later. Never in the way of signing out. */
+export async function leave(personId, db = DB) {
+  if (!personId) return;
+  try { await ask(db, 'chat_here', { p_me: personId, p_in: 'out' }); } catch { /* it turns gray by itself */ }
+}
+
+export async function overview(session, db = DB, place = 'chat') {
   const rooms = await ask(db, 'chat_rooms_for', { p_me: session.personId });
   return {
-    me: session.personId, rooms,
+    me: session.personId, rooms, here: await here(session, place, db),
     people: await ask(db, 'chat_people', { p_me: session.personId, p_admin: isChatAdmin(session) }),
     can: { admin: isChatAdmin(session), work: canOpenWork(session) }
   };
 }
 
 export async function count(session, db = DB) {
-  const rooms = await ask(db, 'chat_rooms_for', { p_me: session.personId });
+  const [rooms] = await Promise.all([ask(db, 'chat_rooms_for', { p_me: session.personId }), here(session, 'core', db)]);
   return { unread: rooms.reduce((n, r) => n + r.unread, 0), tagged: rooms.reduce((n, r) => n + (r.kind === 'dm' ? r.unread : r.mentions), 0) };
 }
 
-export async function readRoom(session, { room, before = null, since = null }, db = DB) {
+export async function readRoom(session, { room, before = null, since = null, place = 'chat' }, db = DB) {
   id(room, 'a room');
   if (since && Number.isNaN(Date.parse(since))) throw bad('That isn’t a time.');
   const d = await ask(db, 'chat_read', { p_me: session.personId, p_room: room, p_before: before ? msg(before) : null, p_since: since || null, p_limit: since ? 100 : 50 });
-  const out = { ...d, messages: await withTasks(session, d.messages, db), wakes: await wakeLines(session, room, db) };
+  const [messages, wakes, who] = await Promise.all([withTasks(session, d.messages, db), wakeLines(session, room, db), before ? null : here(session, place, db)]);
+  const out = { ...d, messages, wakes, here: who };
   // The panel asks every few seconds with `since`: one answer keeps the room list right too.
   if (since) out.rooms = await ask(db, 'chat_rooms_for', { p_me: session.personId });
   return out;
@@ -148,6 +165,11 @@ export async function act(session, b, db = DB) {
       return { message };
     }
     case 'remove': return { message: await ask(db, 'chat_change', { p_me: me, p_message: msg(b.message), p_text: null, p_admin: isChatAdmin(session) }) };
+    // One of the six in sql/057. It tells nobody, and it is never a yes.
+    case 'react': {
+      const [message] = await withTasks(session, [await ask(db, 'chat_react', { p_me: me, p_message: msg(b.message), p_emoji: String(b.emoji || '').slice(0, 16), p_on: b.on !== false })], db);
+      return { message };
+    }
     case 'dm': {
       const other = id(b.person, 'someone');
       // Only someone they already share a room with; anyone in the chat for a super admin.
@@ -187,6 +209,7 @@ export async function switchChat(session, person, on, db = DB) {
 export const unreadFor = (person, db = DB) => ask(db, 'chat_unread_for', { p_me: person });
 export const recentFor = (person, room, limit, db = DB) => ask(db, 'chat_recent_for', { p_me: person, p_room: room, p_limit: limit });
 export const seenFor = (person, room, upto, db = DB) => ask(db, 'chat_seen', { p_me: person, p_room: room, p_upto: upto });
+export const reactAs = (person, message, emoji, on, db = DB) => ask(db, 'chat_react', { p_me: person, p_message: msg(message), p_emoji: String(emoji || '').slice(0, 16), p_on: on !== false });
 export async function postAs(person, { room, text, long = '', longTitle = '', reply = null, ref = null }, db = DB, opts = null) {
   const d = await ask(db, 'chat_send', { p_me: person, p_room: room, p_text: text, p_long: long, p_long_title: longTitle, p_reply: reply, p_item: null, p_via: 'key', p_ref: ref });
   await tell(d, room, db, opts);

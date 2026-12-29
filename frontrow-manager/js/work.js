@@ -19,6 +19,7 @@ import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
 import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
 import { deleteEntries } from './trash.js';
 import { drawDashboard, editDashboard, startDashboard } from './work-dashboard.js';
+import { viewBig } from './work-big.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -82,7 +83,8 @@ export async function viewWork(main, seq, x, a, b, c) {
   // My Work's other tabs are #/work/t/<tab> (js/mywork.js).
   const open = a === 'm' ? b : (a === 'p' || a === 's') ? c : null;
   const back = a === 'p' && b ? `#/work/p/${b}` : a === 's' && b ? `#/work/s/${b}` : '#/work';
-  if (a === 'p' && b) await viewProject(content, seq, x, b, open);
+  if (a === 'big') await viewBig(content, seq, x);
+  else if (a === 'p' && b) await viewProject(content, seq, x, b, open);
   else if (a === 's' && b) await viewSpace(content, seq, x, spaces, b, open);
   else await viewMyWork(content, seq, x, { tab: a === 't' ? b : 'today', openId: open });
   if (!open) { PANEL_FOR = null; return; }
@@ -259,6 +261,7 @@ function sidebar(x, spaces, a, b) {
       h('a', { class: 'wk-nav-home', href: '#/work', 'aria-current': !a || a === 'm' || (a === 't' && b !== 'inbox' && b !== 'input') ? 'page' : null }, withIcon('work', 'My Work')),
       h('a', { class: 'wk-nav-home', href: '#/work/t/input', 'aria-current': a === 't' && b === 'input' ? 'page' : null }, withIcon('ask', 'Needs Input')),
       h('a', { class: 'wk-nav-home', href: '#/work/t/inbox', 'aria-current': a === 't' && b === 'inbox' ? 'page' : null }, withIcon('clock', 'Unscheduled')),
+      h('a', { class: 'wk-nav-home', href: '#/work/big', 'aria-current': a === 'big' ? 'page' : null, 'data-tour': 'work-big-nav' }, withIcon('flag', 'Big Projects')),
       blocks.length ? h('div', { class: 'wk-nav-all', role: 'group', 'aria-label': 'All spaces and folders', 'data-tour': 'work-fold-all' }, [
         h('span', { class: 'wk-nav-all-name' }, 'Spaces'),
         h('button', { type: 'button', title: 'Open every space and folder', onclick: () => foldAll(true) }, 'Open All'),
@@ -753,9 +756,10 @@ async function viewProject(main, seq, x, id, openId) {
 
   function draw() {
     tools.classList.toggle('wd-only', mode === 'dashboard');
+    if (bar) bar.hidden = mode === 'dashboard';
     if (mode === 'dashboard') {
       picked.clear(); drawBulk();
-      drawDashboard(body, x, { pid, openId, stale: () => x.stale(seq) || mode !== 'dashboard', href: (itemId) => `#/work/p/${pid}/${itemId}`, onEdit: (now) => editDashboard(x, d.project, now) });
+      drawDashboard(body, x, { pid, openId, stale: () => x.stale(seq) || mode !== 'dashboard', href: (itemId) => `#/work/p/${pid}/${itemId}`, onEdit: (now) => editDashboard(x, now) });
       return;
     }
     const items = shown();
@@ -951,6 +955,12 @@ async function viewProject(main, seq, x, id, openId) {
       groupSel.value = v.group || 'status'; if (!groupSel.value) groupSel.value = 'status'; sortSel.value = v.sort || '';
       remember(); draw();
     });
+  // How far along the list is. Its dashboard says the same, in more detail.
+  const p = d.progress;
+  const share = p && p.total ? Math.round((p.finished / p.total) * 100) : 0;
+  const bar = p && p.total ? h('div', { class: 'wk-prog', 'data-tour': 'work-progress' }, [
+    h('span', {}, [h('b', {}, `${p.finished} of ${p.total}`), ` finished (${share}%)`]), h('span', { class: 'wd-meter', 'aria-hidden': 'true' }, h('span', { style: `width:${share}%` }))
+  ]) : null;
   const seg = viewSwitch(x, [...(hasDash ? ['dashboard'] : []), 'list', 'board', 'calendar'], mode, (m) => {
     mode = m;
     if (m !== 'dashboard') { VIEW.mode = m; localStorage.setItem('work.mode', m); }
@@ -964,7 +974,7 @@ async function viewProject(main, seq, x, id, openId) {
         // Off until someone turns it on; needs sql/052.
         d.project.dashboard === undefined ? null : { label: hasDash ? 'Dashboard Settings' : 'Add a Dashboard', tour: 'work-dashboard-on', onClick: async () => {
           if (!hasDash) { savePrefs(pid, { ...prefs(pid), view: undefined }); await startDashboard(x, d.project); return; }
-          try { await editDashboard(x, d.project, await x.api(`/api/work?view=dashboard&id=${encodeURIComponent(pid)}`)); } catch (e) { x.fail(e); }
+          try { await editDashboard(x, await x.api(`/api/work?view=dashboard&id=${encodeURIComponent(pid)}`)); } catch (e) { x.fail(e); }
         } },
         { label: 'Custom Fields', onClick: () => editFields(x, d.project) },
         spaceOf(d.space.id) && Array.isArray(spaceOf(d.space.id).folders) ? { label: 'Move to a Folder', onClick: () => chooseFolder(x, d.project, spaceOf(d.space.id)) } : null,
@@ -972,6 +982,7 @@ async function viewProject(main, seq, x, id, openId) {
       ]) : null,
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newItem(x, d.project) }, 'New Item')
     ], [h('a', { href: '#/work' }, 'Work'), ' › ', h('a', { href: `#/work/s/${d.space.id}` }, d.space.name)]),
+    bar,
     tools,
     bulk,
     body
