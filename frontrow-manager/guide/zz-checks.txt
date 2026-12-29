@@ -1,3 +1,4 @@
+ok   Big Projects opens from the menu, folds beside it
 ok   spaces start open, folders folded
 ok   A to Z among equals
 ok   Enter folds a space, focus stays
