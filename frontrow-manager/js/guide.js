@@ -431,6 +431,11 @@ export const GUIDE_STEPS = [
     body: 'Set Up walks you through a new sending domain, a Resend account or a Systeme.io sub-account, one step at a time. For a domain, MKC Core adds it to the Resend account with the most room, gives you each DNS record to copy, looks for them in the domain’s own DNS, and marks each one found. Then you choose who clients see and send yourself a test. Keys are pasted in Vercel, never here; the page tells you the exact name and checks that the key works. Stop whenever you like: Not Finished lists what’s left, and each page picks up where things stand.'
   },
   {
+    id: 'setup-systeme', deck: 'settings', min: 4, route: '#/admin/setup', since: '2026-12-29', covers: ['setup-systeme-connect'],
+    title: 'Connect Systeme.io, and see what comes back',
+    body: 'In Set Up, open one of MKC’s own Systeme.io accounts and choose Connect: from then on its sign-ups, sales and cancellations show in Funnels. With a key set, MKC Core does it for you. Without one, it shows an address and a secret, once, to paste in Systeme.io. Disconnect stops new events right away and keeps what came in. Only MKC’s own accounts can be connected, never a client’s.'
+  },
+  {
     id: 'google-calendar', deck: 'settings', min: 4, route: '#/profile/settings/calendars', since: '2026-12-23', covers: ['settings-calendars', 'settings-routes'],
     title: 'Google Calendar and MKC Core, in step',
     body: 'My Profile → Settings → Calendars connects your Google Calendar. MKC Core makes a first guess from each calendar’s name; tap one to choose how it works (both ways, into Core only, or off) and who sees its events. Where New Things Go says which calendar gets personal, client and other events. Nothing moves until you press Start. After that the two are compared every five minutes: a change in one shows in the other, an event deleted in Google is cancelled here, and your tasks with a time show in Google as free. If both changed, MKC Core’s version stays. Someone else’s meeting is only changed in Google.'
@@ -469,6 +474,11 @@ export const GUIDE_STEPS = [
     id: 'themes', deck: 'start', min: 1, route: '#/profile/appearance', since: '2026-12-15', covers: ['themes'],
     title: 'The look: themes and text size',
     body: 'Settings has three looks: Sky (bright, the default), Midnight (dark navy) and Sand (warm, with teal). Match My Device uses Sky by day and Midnight when your phone or computer goes dark. Make the text larger there too, for the device you’re on.'
+  },
+  {
+    id: 'funnels', deck: 'admin', min: 3, route: '#/funnels', since: '2026-12-29', covers: ['nav:funnels', 'funnels', 'funnels-questions'],
+    title: 'Funnels: sign-ups and sales',
+    body: 'Funnels, in the menu, has one line for each funnel: its brand and state, sign-ups in the last 7 days and in all, sales, and the last sign-up. Check It marks a live one that’s been quiet for 14 days. A person counts once for a brand, however often they sign up, and form robots are kept aside. Super admins also see amounts, and answer “Which brand is this?” when something comes in from a page MKC Core doesn’t know.'
   },
   {
     id: 'trash', deck: 'start', min: 1, route: '#/trash', since: '2026-12-24', covers: ['nav:trash', 'trash', 'sales-delete', 'work-delete'],

@@ -19,6 +19,7 @@ const myCalendars = readFileSync(`${ROOT}js/my-calendars.js`, 'utf8');
 const setup = readFileSync(`${ROOT}js/setup.js`, 'utf8');
 const notebook = readFileSync(`${ROOT}js/notebook.js`, 'utf8');
 const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
+const funnels = readFileSync(`${ROOT}js/funnels.js`, 'utf8');
 const work = readFileSync(`${ROOT}js/work.js`, 'utf8') + readFileSync(`${ROOT}js/work-dashboard.js`, 'utf8');
 const statements = readFileSync(`${ROOT}js/statements.js`, 'utf8');
 const chat = readFileSync(`${ROOT}js/chat.js`, 'utf8');
@@ -75,6 +76,8 @@ const need = [
   ...['work-dashboard', 'work-dashboard-on', 'work-dashboard-edit'].filter((n) => work.includes(`'${n}'`)),
   ...['core-leave-crm', 'portal-activate', 'portal-unlinked'].filter((n) => app.includes(`'data-tour': '${n}'`)),
   ...(setup.includes("'data-tour': 'setup-google'") ? ['setup-google'] : []),
+  ...(setup.includes("'data-tour': 'setup-systeme-connect'") ? ['setup-systeme-connect'] : []),
+  ...['funnels', 'funnels-questions'].filter((n) => funnels.includes(`'data-tour': '${n}'`)),
   ...(statements.includes("'data-tour': 'client-statement'") ? ['client-statement'] : []),
   ...(statements.includes("'data-tour': 'deal-statement'") ? ['deal-statement'] : []),
   ...(chat.includes("'data-tour': 'team-chat'") ? ['team-chat', 'team-chat-access'] : []),

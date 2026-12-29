@@ -8,6 +8,7 @@
  */
 import { viewNotebook, viewNotebooks, openNotebook } from './notebook.js';
 import { viewTrash } from './trash.js';
+import { viewFunnels } from './funnels.js';
 import { viewMeeting } from './meeting.js';
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
@@ -518,6 +519,8 @@ function navItems() {
     rank() >= RANK.manager ? { id: 'pipeline', label: 'Pipeline', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'contacts', label: 'Contacts', group: 'sales' } : null,
     rank() >= RANK.manager ? { id: 'crm-tasks', label: 'CRM Tasks', group: 'sales' } : null,
+    // Sign-ups and sales from MKC's own Systeme.io accounts (js/funnels.js).
+    rank() >= RANK.manager ? { id: 'funnels', label: 'Funnels', group: 'sales' } : null,
     { id: 'clients', label: 'Accounts', group: 'clients' },
     { id: 'prompts', label: 'Templates & Prompts', group: 'clients' },
     can('manageClients') ? { id: 'requests', label: 'Access Requests', group: 'frontrow' } : null,
@@ -637,6 +640,7 @@ function renderApp() {
     notebooks: () => viewNotebooks(main, seq, WORK_KIT),
     notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
     trash: () => viewTrash(main, seq, WORK_KIT, current.a),
+    funnels: () => viewFunnels(main, seq, WORK_KIT),
     assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
     meeting: () => viewMeeting(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),

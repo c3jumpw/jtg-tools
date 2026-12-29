@@ -108,6 +108,31 @@ const UA = {
   mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15'
 };
 
+/** The Funnels page's sample rows: every funnel, address and amount is made up. */
+function funnelSamples() {
+  // Counted back from today, as the page counts its last 7 days.
+  const day = (n) => new Date(Date.now() - n * 864e5 - 36e5).toISOString();
+  const id = (n) => `6f000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+  const base = { systeme_name: null, pages: [], live_at: null, owner_person_id: null, work_item_id: null, created_by: null };
+  const signs = (funnel, brand, from, dates, more = {}) => dates.map((d, i) => ({
+    id: id(from + i), email: `guest${from + i}@example.com`, brand, funnel_id: id(funnel), funnels: { [id(funnel)]: { first: day(d), latest: day(d) } }, first_at: day(d), latest_at: day(d),
+    times: 1, counted: [], via: 'opt-in', status: 'active', why: '', nameless: false, asked_again_at: null, person_task_id: null, version: 1, updated_at: day(d), ...more
+  }));
+  const sale = (n, funnel, amount, d, status = 'paid') => ({ id: id(n), workspace: 'JTG', order_ref: String(9000 + n), email: `guest${n}@example.com`, product: 'Starter Kit', amount_minor: amount, currency: 'USD', status, sold_at: day(d), changed_at: null, items: {}, funnel_id: id(funnel), systeme_funnel_id: null, person_task_id: null, version: 1, updated_at: day(d) });
+  return {
+    'core.systeme_hooks': [{ workspace: 'JTG', webhook_id: '900', door: 'sample', how: 'api', signed: true, connected_at: day(40), connected_by: null, disconnected_at: null, last_event_at: day(0), checked_at: day(0), check_note: '2 newly unsubscribed.', funnels: [{ id: '41', name: 'Founders newsletter' }, { id: '42', name: 'Launch checklist' }] }],
+    'core.funnels': [
+      { ...base, id: id(1), name: 'Founders newsletter', brand: 'F5', workspace: 'JTG', systeme_funnel_id: '41', sign_up_tag: 'Founders-Subscriber', page_address: 'studio.example.com/founders', state: 'live', live_at: day(40), created_at: day(60), updated_at: day(40) },
+      { ...base, id: id(2), name: 'Launch checklist', brand: 'BMS', workspace: 'JTG', systeme_funnel_id: '42', sign_up_tag: 'Checklist', page_address: 'studio.example.com/checklist', state: 'live', live_at: day(50), created_at: day(60), updated_at: day(50) },
+      { ...base, id: id(3), name: 'Craft notes', brand: 'CRAFT', workspace: 'MAMBAYCO', systeme_funnel_id: null, sign_up_tag: 'Notes-Subscriber', page_address: null, state: 'building', created_at: day(5), updated_at: day(5) }
+    ],
+    'core.funnel_signups': [...signs(1, 'F5', 10, [0, 1, 2, 4, 6, 9, 15, 22, 30]), ...signs(2, 'BMS', 30, [21, 24, 33, 39]), ...signs(1, 'F5', 40, [3], { status: 'suspect', why: 'A web address where the name goes' }), ...signs(2, 'BMS', 41, [1], { status: 'unsubscribed', asked_again_at: day(1) })],
+    'core.funnel_sales': [sale(50, 1, 4900, 2), sale(51, 1, 4900, 8), sale(52, 1, 4900, 12, 'refunded'), sale(53, 2, 12900, 23)],
+    'core.systeme_events': [1, 2, 3].map((n) => ({ id: id(60 + n), workspace: 'JTG', kind: 'opt-in', message_key: `id:sample-${n}`, happened_at: day(0), received_at: day(0), status: 'question', reason: '', place: 'page:studio.example.com/winter-guide', place_name: 'studio.example.com/winter-guide', order_ref: null, tries: 0, lease_until: null, done_at: null,
+      body: JSON.stringify({ contact: { email: `guest${70 + n}@example.com`, sourceURL: 'https://studio.example.com/winter-guide', fields: [], tags: [] } }) }))
+  };
+}
+
 export function seed() {
   const P = PEOPLE;
   return {
@@ -178,6 +203,8 @@ export function seed() {
       { slug: 'jtg', name: 'Jump Tech Group', organization_id: O.jtg, branch_id: null, from_name: 'Pia at Jump Tech Group', from_email: 'pia@j-tgroup.com', reply_to: 'inbox@example.com', mailing_address: '', is_default: true, active: true }
     ],
     'core.email_consents': [],
+    // Funnels (sql/061): invented funnels, sign-ups and sales. One account is connected.
+    ...funnelSamples(),
     'core.messages': [{ id: '1d000000-0000-4000-8000-000000000001', clickup_id: null, person_id: null, sender_name: 'Pia at Fortune 5', channel: 'email', to_addr: 'dana@brightside.example', from_addr: 'pia@befortune5.com', reply_to: 'inbox@example.com', subject: 'Your January photos', body: 'Hi Dana,\n\nThe new photos for the January menu are ready. Could you pick your three favorites by Friday? We’ll build the flyer around them.\n\nThank you,\nPia', label: 'Written by an assistant', status: 'draft', brand: 'f5', purpose: 'personal', drafted_by: 'design', about: 'The January flyer needs its photos by Friday.', send_at: new Date().toISOString(), created_at: new Date(Date.now() - 3600000).toISOString() }],
     'core.notifications': [
       { id: '1e000000-0000-4000-8000-000000000001', person_id: P.am.id, kind: 'input', title: 'Sloane needs your input', body: 'Which photo should lead the January flyer?', url: '/#/work/t/input', created_at: day(0), ready_at: day(0), sent_at: day(0), shown_at: day(0) },

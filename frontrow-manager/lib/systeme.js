@@ -9,7 +9,8 @@
  *   Jump Tech Group   SYSTEME_API_KEY_JTG  (the CRM's name, SYSTEME_API_KEY, works too)
  *   Unywebs           SYSTEME_API_KEY_UNYWEBS
  *   Mambay Co         SYSTEME_API_KEY_MAMBAYCO
- * Never the main account's key: it would tag into the wrong workspace, so a
+ * Never the main account's key: it would tag into the wrong workspace (it may only
+ * be read from and connected, in lib/systeme-hook.js), so a
  * 401/403 is "wrong or missing key" and is never retried. Best effort:
  * runSysteme() returns a result and never throws. */
 
@@ -88,14 +89,19 @@ async function ensureTag(call, name) {
   return found || call('POST', '/tags', { name });
 }
 
-/** The "Last action" contact field, made on first use. null when ready, else why not (reported, not thrown). */
-async function ensureLastActionField(call) {
+// Contact fields every sub-account comes with. Others, like website, are there only where someone added them.
+const BUILT_IN = ['first_name', 'surname', 'phone_number', 'company_name'];
+
+/** The sub-account's contact fields, with "Last action" made on first use:
+ *  { has(slug), error }. error: why "Last action" can't be written (reported, not thrown). */
+async function contactFields(call) {
+  let slugs = null;
   try {
-    if ((await listAll(call, '/contact_fields', 3)).some((f) => f.slug === LAST_ACTION.slug)) return null;
-    await call('POST', '/contact_fields', { fieldName: LAST_ACTION.name, slug: LAST_ACTION.slug });
-    return null;
+    slugs = new Set((await listAll(call, '/contact_fields', 3)).map((f) => f.slug));
+    if (!slugs.has(LAST_ACTION.slug)) await call('POST', '/contact_fields', { fieldName: LAST_ACTION.name, slug: LAST_ACTION.slug });
+    return { has: (s) => slugs.has(s) || BUILT_IN.includes(s), error: null };
   } catch (e) {
-    return (e && e.message) || 'could not create the field';
+    return { has: (s) => (slugs || new Set()).has(s) || BUILT_IN.includes(s), error: (e && e.message) || 'could not create the field' };
   }
 }
 
@@ -105,12 +111,13 @@ async function findContact(call, email) {
   return items.find((c) => String(c.email || '').toLowerCase() === email) || null;
 }
 
-/** Fills blanks only: never overwrites what someone typed in Systeme.io. The last action is always written. */
-function fieldList(p, lastAction, existing) {
+/** Fills blanks only: never overwrites what someone typed in Systeme.io. The last action is always written.
+ *  A field the sub-account doesn't have is left out: Systeme.io refuses the whole person over one (error 422). */
+function fieldList(p, lastAction, existing, has) {
   const have = new Map();
   for (const f of (existing && existing.fields) || []) if (f && f.slug) have.set(f.slug, String(f.value ?? ''));
   const out = [];
-  const fill = (slug, value) => { if (value && !have.get(slug)) out.push({ slug, value }); };
+  const fill = (slug, value) => { if (value && has(slug) && !have.get(slug)) out.push({ slug, value }); };
   fill('first_name', p.firstName);
   fill('surname', p.lastName);
   fill('phone_number', p.phone);
@@ -129,24 +136,28 @@ export async function runSysteme(input, { env = process.env, fetchImpl = fetch, 
   if (!email) return { ok: false, error: 'No email address, so nothing to add to Systeme.io.' };
   const call = caller(key, fetchImpl, wait);
   try {
-    const [tag, fieldError] = await Promise.all([ensureTag(call, input.tag), ensureLastActionField(call)]);
+    const [tag, known] = await Promise.all([ensureTag(call, input.tag), contactFields(call)]);
+    const fieldError = known.error;
     const lastAction = fieldError ? null : input.lastAction;
     let contact = await findContact(call, email);
     let created = false;
     if (!contact) {
       try {
-        contact = await call('POST', '/contacts', { email, locale: 'en', fields: fieldList(input.person, lastAction) });
+        contact = await call('POST', '/contacts', { email, locale: 'en', fields: fieldList(input.person, lastAction, null, known.has) });
         created = true;
       } catch (e) {
         // Made by a parallel request a moment ago: look it up again.
         if (!e || e.status !== 422) throw e;
         contact = await findContact(call, email);
-        if (!contact) throw e;
+        // Or one of the details was refused: the person matters more than the details.
+        if (!contact) { contact = await call('POST', '/contacts', { email, locale: 'en', fields: [] }); created = true; }
       }
     }
     if (!created) {
-      const fields = fieldList(input.person, lastAction, contact);
-      if (fields.length) await call('PATCH', `/contacts/${contact.id}`, { fields }, 'application/merge-patch+json');
+      const fields = fieldList(input.person, lastAction, contact, known.has);
+      if (fields.length) {
+        try { await call('PATCH', `/contacts/${contact.id}`, { fields }, 'application/merge-patch+json'); } catch (e) { if (!e || e.status !== 422) throw e; }
+      }
     }
     if (!(contact.tags || []).some((t) => String(t.id) === String(tag.id))) {
       try { await call('POST', `/contacts/${contact.id}/tags`, { tagId: tag.id }); } catch (e) { if (!e || e.status !== 422) throw e; }

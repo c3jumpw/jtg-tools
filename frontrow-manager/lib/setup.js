@@ -1,9 +1,10 @@
 import { promises as nodeDns, Resolver } from 'node:dns';
-import { select, insert, patch, remove, json, clean, esc } from './core.js';
+import { select, insert, patch, remove, rpc, json, clean, esc } from './core.js';
 import { accounts, configuredKeys, saveSender, clearSenderCache, DOMAIN_RE } from './senders.js';
 import { brands } from './brand-mail.js';
 import { BRANDS } from './forms-catalog.js';
-import { SYSTEME_ACCOUNTS, allSystemeAccounts, brandsFor, systemeKey } from './systeme.js';
+import { allSystemeAccounts, brandsFor, systemeKey } from './systeme.js';
+import { OURS, hookRows, openDoor, shutDoor } from './systeme-hook.js';
 import { sendEmail } from './mail.js';
 import { googleReady, callbackOf, siteOf } from './google.js';
 
@@ -15,14 +16,18 @@ import { googleReady, callbackOf, siteOf } from './google.js';
  *                       copy, a check that sees each record in the domain's own
  *                       DNS, the brand's sender, and a test email
  *   a Resend account    the next letter, the key's name in Vercel, and a check
- *   a Systeme.io sub-account   the same, and which brands go to it
+ *   a Systeme.io sub-account   the same, and which brands go to it; and for MKC's
+ *                       own accounts, Connect, so what happens there comes back
+ *                       (lib/systeme-hook.js)
  *   Google Calendar    MKC's own app at Google, once, so people can connect theirs
  *
  * Nothing here remembers a step: what is done is read each time from Resend,
  * the domain's DNS and Vercel's settings (set or not). Close the page and it
- * picks up where things stand. A key is never typed, shown or returned. */
+ * picks up where things stand. A key is never typed, shown or returned. The one
+ * exception is Systeme.io connected by hand: the address and the secret made
+ * for it are shown that once, to paste there. */
 
-const DB = { select, insert, patch, remove };
+const DB = { select, insert, patch, remove, rpc };
 const API = 'https://api.resend.com';
 /** What Resend's free plan holds (resend.com/pricing, Dec 23, 2026). A paid account holds more; Resend decides. */
 export const FREE_DOMAINS = 3;
@@ -208,7 +213,8 @@ async function saveSysteme(session, b, { env, db }) {
   if (!name) throw bad('Name the sub-account, as Systeme.io shows it.');
   const id = String(b.id || '') || name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 20);
   if (!/^[A-Z]{2,20}$/.test(id)) throw bad('Use a name with at least two letters.');
-  if (SYSTEME_ACCOUNTS[id]) throw bad(`${SYSTEME_ACCOUNTS[id].name} is there already.`, 409);
+  // MAIN too: contacts must never be sent with the main account's key.
+  if (OURS[id]) throw bad(`${OURS[id].name} is there already.`, 409);
   const rows = await allSystemeAccounts(db);
   if (!b.id && rows[id]) throw bad(`${rows[id].name} is there already.`, 409);
   const list = [...new Set((Array.isArray(b.brands) ? b.brands : []).map(brandKey).filter(Boolean))];
@@ -242,13 +248,13 @@ async function audit(db, session, action, id, detail) {
 
 export async function setupHome(session, { env = process.env, db = DB, fetchImpl = fetch } = {}) {
   requireSuper(session);
-  const [rows, systeme, senders, orgs, branches] = await Promise.all([resendAccounts(env, db, fetchImpl), systemeRows(env, db), brands(db),
+  const [rows, systeme, back, senders, orgs, branches] = await Promise.all([resendAccounts(env, db, fetchImpl), systemeRows(env, db), hookRows(env, db), brands(db),
     db.select('frontrow', 'organizations', 'select=id,name&active=eq.true&order=name.asc'), db.select('frontrow', 'branches', 'select=id,name,organization_id&active=eq.true&order=name.asc')]);
   const letter = nextLetter(rows);
   const domains = rows.flatMap((a) => a.domains.map((d) => ({ name: d.name, status: d.status, account: a.letter, senders: senders.filter((b) => b.from_email.endsWith(`@${d.name}`)).map((b) => b.name) }))).sort((x, y) => x.name.localeCompare(y.name));
   return {
     free: FREE_DOMAINS, accounts: rows.map(({ domains: ds, ...a }) => ({ ...a, domains: ds.map((d) => d.name) })), domains,
-    next: letter ? { letter, variable: `RESEND_API_KEY_${letter}` } : null, systeme, brands: Object.entries(BRANDS).map(([key, b]) => ({ key, name: b.name })),
+    next: letter ? { letter, variable: `RESEND_API_KEY_${letter}` } : null, systeme, back, brands: Object.entries(BRANDS).map(([key, b]) => ({ key, name: b.name })),
     orgs: orgs || [], branches: branches || [],
     // Google Calendar (lib/google.js): whether its two settings are in Vercel, and what to paste into Google.
     google: { ready: googleReady(env), callback: callbackOf(env), site: siteOf(env) }
@@ -270,5 +276,7 @@ export async function setupAction(session, b, { env = process.env, db = DB, fetc
   if (b.op === 'systeme-save') return saveSysteme(session, b, o);
   if (b.op === 'systeme-check') return checkSysteme(b, o);
   if (b.op === 'systeme-delete') { await db.remove('core', 'systeme_accounts', `id=eq.${/^[A-Z]{2,20}$/.test(b.id) ? b.id : 'none'}`); await audit(db, session, 'setup.systeme_remove', b.id, {}); return setupHome(session, o); }
+  if (b.op === 'systeme-connect') { const r = await openDoor(session, String(b.id || ''), { byHand: b.byHand === true, ...o }); return { ...r, back: await hookRows(env, db) }; }
+  if (b.op === 'systeme-disconnect') { const r = await shutDoor(session, String(b.id || ''), o); return { ...r, back: await hookRows(env, db) }; }
   throw bad('Unknown action.');
 }

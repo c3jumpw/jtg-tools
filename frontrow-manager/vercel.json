@@ -30,6 +30,12 @@
     },
     "api/trash.js": {
       "maxDuration": 60
+    },
+    "api/funnels.js": {
+      "maxDuration": 300
+    },
+    "api/systeme-webhook.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
