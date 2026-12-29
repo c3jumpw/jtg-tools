@@ -2090,6 +2090,23 @@
         "Lists of the same rank are now in A to Z order, so they no longer change places."
       ],
       "slides": ["work-fold-all"]
+    },
+    {
+      "id": "call-alerts-right",
+      "date": "2026-12-29",
+      "version": "3.98.1",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "admin",
+      "announce": false,
+      "title": "Call alerts say whether you answered",
+      "summary": "A call you answered now alerts as “Call from”, not “Missed call from”. And calls nobody answered can now reach the Inbox and alert as missed.",
+      "details": [
+        "Before, every incoming call alerted as missed, because MKC Core looked for a word Quo doesn’t use for answered calls.",
+        "Quo tells apps about missed calls separately, and MKC Core never asked for them. To start: a super admin opens the Inbox, then Lines & Quo, and presses Reconnect once.",
+        "A missed call with a voicemail alerts twice: once for the call, then with what the voicemail says."
+      ],
+      "slides": ["inbox", "inbox-lines"]
     }
   ]
 }

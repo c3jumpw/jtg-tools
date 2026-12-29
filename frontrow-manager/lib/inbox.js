@@ -29,7 +29,7 @@ import { notify } from './push.js';
 const DB = { select, insert, patch, remove };
 const QUO = 'https://api.quo.com';
 const VERSION = '2026-03-30';
-export const EVENTS = ['message.received', 'message.delivered', 'call.completed', 'call.summary.completed', 'call.voicemail.completed'];
+export const EVENTS = ['message.received', 'message.delivered', 'call.completed', 'call.missed', 'call.summary.completed', 'call.voicemail.completed'];
 const bad = (error) => json(400, { error });
 const isSuper = (session) => session.realRole === 'super_admin' && !session.previewing;
 const digits = (s) => String(s || '').replace(/\D/g, '').slice(-10);
@@ -163,6 +163,13 @@ async function lineOf(ctx, fallback, db) {
   return l ? l.number : '';
 }
 
+/* How Quo says nobody picked up. Its events say 'unanswered', 'abandoned' or 'failed'; its call list says 'missed' or
+ * 'no-answer'. A call somebody (or Quo's AI) took is 'answered', 'forwarded', 'ai-handled' or, in the older API,
+ * 'completed', which it also uses for a call nobody answered: those have no length. */
+const NOT_ANSWERED = ['unanswered', 'missed', 'no-answer', 'abandoned', 'failed'];
+/** Whether an incoming call was missed. Only when Quo says so: a status Core doesn't know is a call, not a missed one. */
+export const missedCall = (i) => NOT_ANSWERED.includes(i.call_status) || (i.call_status === 'completed' && !i.duration);
+
 const minutes = (s) => (s >= 60 ? `${Math.round(s / 60)} min` : `${s} sec`);
 
 /** One verified Quo event → an inbox item, or an update to one. Sample (test) events only mark the time. */
@@ -195,6 +202,13 @@ export async function ingest(event, db = DB) {
     const dur = Number.isFinite(Number(r.duration)) ? Number(r.duration) : null;
     const body = `${out ? 'Outgoing' : 'Incoming'} call · ${status}${dur ? ` · ${minutes(dur)}` : ''}${r.hasVoicemail ? ' · voicemail' : ''}`;
     return store({ quo_id: String(r.id), kind: 'call', direction: out ? 'out' : 'in', line, contact, body, call_status: status, duration: dur, occurred_at: r.completedAt || r.createdAt || now, state: out ? 'done' : 'new' }, db);
+  }
+  if (type === 'call.missed') {
+    // Quo's own event for an incoming call nobody answered: who called which line, and when. A voicemail follows by itself.
+    const contact = e164(pick(((ctx.participants || {}).external || [])[0]) || sender);
+    const line = await lineOf(ctx, pick(((ctx.participants || {}).workspace || [])[0]) || recipient, db);
+    if (!contact || !line || !r.id) return { stored: false };
+    return store({ quo_id: String(r.id), kind: 'call', direction: 'in', line, contact, body: 'Incoming call · missed', call_status: 'missed', duration: null, occurred_at: r.createdAt || now, state: 'new' }, db);
   }
   if (type === 'call.summary.completed') {
     if (!r.callId || !Array.isArray(r.summary)) return { stored: false };
@@ -260,7 +274,7 @@ async function tellPeople(item, db) {
     if (!allowed.length) return;
     const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(item.contact);
     const who = name || (m ? `(${m[1]}) ${m[2]}-${m[3]}` : item.contact);
-    const title = item.kind === 'text' ? `Text from ${who}` : item.kind === 'voicemail' ? `Voicemail from ${who}` : `${item.call_status === 'completed' ? 'Call' : 'Missed call'} from ${who}`;
+    const title = item.kind === 'text' ? `Text from ${who}` : item.kind === 'voicemail' ? `Voicemail from ${who}` : `${missedCall(item) ? 'Missed call' : 'Call'} from ${who}`;
     const body = String((item.kind === 'text' ? item.body : item.summary || item.body) || '').replace(/^Voicemail: /, '').slice(0, 200);
     await notify(allowed, { kind: 'inbox', title, body, url: `/#/inbox/new/${threadKey(item.line, item.contact)}` }, { db });
   } catch (e) { console.error('inbox push failed', e && e.message); }
