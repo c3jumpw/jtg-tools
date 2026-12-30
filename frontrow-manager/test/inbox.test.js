@@ -120,7 +120,7 @@ test('Inbox: a super admin connects Quo; signed texts, calls, summaries and voic
   const { b } = await connected();
   const hook = b.sent.texts.find((t) => /\/webhooks$/.test(t.url));
   assert.equal(hook.body.url, 'https://manager.test/api/quo-webhook');
-  assert.deepEqual(hook.body.events, ['message.received', 'message.delivered', 'call.completed', 'call.summary.completed', 'call.voicemail.completed']);
+  assert.deepEqual(hook.body.events, ['message.received', 'message.delivered', 'call.completed', 'call.missed', 'call.summary.completed', 'call.voicemail.completed']);
   assert.deepEqual(b.db['core.inbox_lines'].map((l) => l.number).sort(), ['+14045550100', '+14045550101']);
   assert.equal(b.db['core.inbox_settings'][0].webhook_id, 'WH1');
   assert.equal((await send('inbox', '/api/inbox', post('mgr', { op: 'connect' }))).status, 403, 'super admins only');
@@ -156,6 +156,46 @@ test('Inbox: a super admin connects Quo; signed texts, calls, summaries and voic
   await send('quo-webhook', '/api/quo-webhook', signed(delivered('MSG8', 'Sent from the Quo app')));
   const [m7, m8] = ['MSG7', 'MSG8'].map((q) => b.db['core.inbox_items'].find((i) => i.quo_id === q));
   assert.deepEqual([m7.direction, m7.state, Boolean(m7.logged_at), Boolean(m8.logged_at)], ['out', 'done', true, false]);
+});
+
+test('Inbox: a missed call alerts as missed, an answered one not at all', async () => {
+  const { b } = await connected();
+  b.db['core.person_profiles'] = [{ person_id: P.mgr, quo_line: '+14045550100' }];
+  const people = (from) => ({ phoneNumberId: 'PN1', participants: { workspace: ['+14045550100'], external: [from] } });
+  const SAM = '+14045550177';
+  const quo = async (type, resource, context = people(SAM)) => {
+    const had = (b.db['core.notifications'] || []).length;
+    const r = await send('quo-webhook', '/api/quo-webhook', signed(ev(type, resource, context)));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return (b.db['core.notifications'] || []).slice(had).map((n) => [n.title, n.body]);
+  };
+  const ended = (id, status, duration, extra = {}) => quo('call.completed', { id, direction: 'incoming', status, duration, completedAt: new Date().toISOString(), ...extra });
+  const from = (word) => `${word} from (404) 555-0177`;
+
+  // Answered: no alert, and still in the Inbox.
+  assert.deepEqual(await ended('A1', 'answered', 142), []);
+  assert.deepEqual(await ended('A2', 'completed', 142), []);
+  assert.deepEqual(['A1', 'A2'].map((q) => { const i = b.db['core.inbox_items'].find((x) => x.quo_id === q); return [i.body, i.state]; }), [['Incoming call · answered · 2 min', 'new'], ['Incoming call · completed · 2 min', 'new']]);
+  // Taken by someone or something else, or not known: a plain call.
+  assert.deepEqual(await ended('A3', 'forwarded', 60), [[from('Call'), 'Incoming call · forwarded · 1 min']]);
+  assert.deepEqual(await ended('A4', 'ai-handled', 60), [[from('Call'), 'Incoming call · ai-handled · 1 min']]);
+  assert.deepEqual(await ended('A5', 'unknown', null), [[from('Call'), 'Incoming call · unknown']], 'not called missed on a guess');
+
+  // Missed: Quo's own event for it, and each way a finished call says so.
+  assert.deepEqual(await quo('call.missed', { id: 'M1', createdAt: '2026-12-29T17:00:00.000Z', updatedAt: '2026-12-29T17:00:35.000Z' }), [[from('Missed call'), 'Incoming call · missed']]);
+  const m1 = b.db['core.inbox_items'].find((i) => i.quo_id === 'M1');
+  assert.deepEqual([m1.kind, m1.direction, m1.line, m1.contact, m1.call_status, m1.state, m1.occurred_at], ['call', 'in', '+14045550100', SAM, 'missed', 'new', '2026-12-29T17:00:00.000Z']);
+  assert.deepEqual(await ended('M1', 'unanswered', null), [], 'the same call told twice alerts once');
+  for (const s of ['unanswered', 'abandoned', 'failed']) assert.deepEqual((await ended(`M-${s}`, s, null))[0][0], from('Missed call'), s);
+  assert.equal((await ended('M5', 'completed', 0))[0][0], from('Missed call'), 'finished with no length: nobody answered');
+
+  // A missed call with a voicemail: the call becomes the voicemail, and says so.
+  assert.deepEqual(await quo('call.voicemail.completed', { id: 'VM1', callId: 'M1', from: SAM, to: '+14045550100', transcript: 'It’s Sam about payroll.', duration: 40 }), [[from('Voicemail'), 'It’s Sam about payroll.']]);
+  assert.equal(b.db['core.inbox_items'].filter((i) => i.contact === SAM && i.kind === 'voicemail').length, 1);
+
+  // A text is a text, and a call MKC made alerts nobody.
+  assert.deepEqual(await quo('message.received', { id: 'T1', direction: 'incoming', text: 'Running late', media: [], createdAt: new Date().toISOString() }, { phoneNumberId: 'PN1', senderIdentifier: SAM, recipientIdentifiers: ['+14045550100'] }), [[from('Text'), 'Running late']]);
+  for (const s of ['answered', 'unanswered']) assert.deepEqual(await quo('call.completed', { id: `O-${s}`, direction: 'outgoing', status: s, duration: s === 'answered' ? 90 : null }), [], `outgoing ${s}`);
 });
 
 test('Inbox: each person sees their lines and their records; logging, replying, AI and new leads', async () => {

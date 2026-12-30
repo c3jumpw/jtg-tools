@@ -227,7 +227,7 @@ async function viewLines(main, seq, x) {
   const connect = h('section', { class: 'card', 'data-tour': 'inbox-quo', 'aria-labelledby': 'ib-quo' }, [
     h('h2', { id: 'ib-quo' }, 'Quo'),
     h('p', {}, status),
-    h('p', { class: 'muted' }, 'Connecting makes a webhook in your Quo account that sends Core every text, call, call summary and voicemail on your lines. Its signing key stays on the server.'),
+    h('p', { class: 'muted' }, 'Connecting makes a webhook in your Quo account that sends Core every text, call, missed call, call summary and voicemail on your lines. Its signing key stays on the server.'),
     s.quo_key ? h('div', { class: 'ib-actions' }, [
       h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async (e) => { e.target.disabled = true; try { const r = await post({ op: 'connect' }); x.toast(`Connected. ${r.lines} ${r.lines === 1 ? 'line' : 'lines'} from Quo.`); } catch (err) { x.toast(err.message, 'err'); e.target.disabled = false; } } }, s.connected ? 'Reconnect' : 'Connect Quo'),
       s.connected ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => { try { await post({ op: 'test' }, 'Asked Quo for a test event. The time above updates when it lands.'); } catch (err) { x.toast(err.message, 'err'); } } }, 'Send Test') : null,

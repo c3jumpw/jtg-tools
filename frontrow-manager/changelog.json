@@ -2092,8 +2092,25 @@
       "slides": ["work-fold-all"]
     },
     {
+      "id": "call-alerts-right",
+      "date": "2026-12-30",
+      "version": "3.98.1",
+      "app": "manager",
+      "type": "fixed",
+      "audience": "admin",
+      "announce": false,
+      "title": "Call alerts only for calls you missed",
+      "summary": "A call you answered no longer sends an alert; it’s still in the Inbox. And calls nobody answered can now reach the Inbox and alert as missed.",
+      "details": [
+        "Before, every incoming call alerted as missed, because MKC Core looked for a word Quo doesn’t use for answered calls.",
+        "Quo tells apps about missed calls separately, and MKC Core never asked for them. To start: a super admin opens the Inbox, then Lines & Quo, and presses Reconnect once.",
+        "A missed call with a voicemail alerts twice: once for the call, then with what the voicemail says."
+      ],
+      "slides": ["inbox", "inbox-lines"]
+    },
+    {
       "id": "funnels-systeme-back",
-      "date": "2026-12-29",
+      "date": "2026-12-30",
       "version": "3.99",
       "app": "manager",
       "type": "new",
