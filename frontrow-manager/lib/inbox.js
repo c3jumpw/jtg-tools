@@ -169,6 +169,8 @@ async function lineOf(ctx, fallback, db) {
 const NOT_ANSWERED = ['unanswered', 'missed', 'no-answer', 'abandoned', 'failed'];
 /** Whether an incoming call was missed. Only when Quo says so: a status Core doesn't know is a call, not a missed one. */
 export const missedCall = (i) => NOT_ANSWERED.includes(i.call_status) || (i.call_status === 'completed' && !i.duration);
+/** A call somebody answered alerts nobody (MK, Dec 30, 2026: missed calls only). It still lands in the Inbox. */
+const answeredCall = (i) => i.kind === 'call' && !missedCall(i) && ['answered', 'completed'].includes(i.call_status);
 
 const minutes = (s) => (s >= 60 ? `${Math.round(s / 60)} min` : `${s} sec`);
 
@@ -248,7 +250,7 @@ async function store(item, db) {
     if (sent.some((m) => item.body.startsWith(String(m.body).trim().slice(0, 200)))) item.logged_at = new Date().toISOString();
   }
   try { await db.insert('core', 'inbox_items', { ...item, ...(match || {}) }); } catch (e) { if (!/duplicate|23505|409/i.test(String(e && (e.message || e.status)))) throw e; return { stored: false, duplicate: true }; }
-  if (item.direction === 'in') await tellPeople({ ...item, ...(match || {}) }, db);
+  if (item.direction === 'in' && !answeredCall(item)) await tellPeople({ ...item, ...(match || {}) }, db);
   return { stored: true, matched: Boolean(match) };
 }
 

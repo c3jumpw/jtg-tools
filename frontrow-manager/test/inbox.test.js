@@ -158,7 +158,7 @@ test('Inbox: a super admin connects Quo; signed texts, calls, summaries and voic
   assert.deepEqual([m7.direction, m7.state, Boolean(m7.logged_at), Boolean(m8.logged_at)], ['out', 'done', true, false]);
 });
 
-test('Inbox: only a call nobody answered alerts as missed', async () => {
+test('Inbox: a missed call alerts as missed, an answered one not at all', async () => {
   const { b } = await connected();
   b.db['core.person_profiles'] = [{ person_id: P.mgr, quo_line: '+14045550100' }];
   const people = (from) => ({ phoneNumberId: 'PN1', participants: { workspace: ['+14045550100'], external: [from] } });
@@ -172,9 +172,11 @@ test('Inbox: only a call nobody answered alerts as missed', async () => {
   const ended = (id, status, duration, extra = {}) => quo('call.completed', { id, direction: 'incoming', status, duration, completedAt: new Date().toISOString(), ...extra });
   const from = (word) => `${word} from (404) 555-0177`;
 
-  // Answered, in each way Quo says it.
-  assert.deepEqual(await ended('A1', 'answered', 142), [[from('Call'), 'Incoming call · answered · 2 min']]);
-  assert.deepEqual(await ended('A2', 'completed', 142), [[from('Call'), 'Incoming call · completed · 2 min']]);
+  // Answered: no alert, and still in the Inbox.
+  assert.deepEqual(await ended('A1', 'answered', 142), []);
+  assert.deepEqual(await ended('A2', 'completed', 142), []);
+  assert.deepEqual(['A1', 'A2'].map((q) => { const i = b.db['core.inbox_items'].find((x) => x.quo_id === q); return [i.body, i.state]; }), [['Incoming call · answered · 2 min', 'new'], ['Incoming call · completed · 2 min', 'new']]);
+  // Taken by someone or something else, or not known: a plain call.
   assert.deepEqual(await ended('A3', 'forwarded', 60), [[from('Call'), 'Incoming call · forwarded · 1 min']]);
   assert.deepEqual(await ended('A4', 'ai-handled', 60), [[from('Call'), 'Incoming call · ai-handled · 1 min']]);
   assert.deepEqual(await ended('A5', 'unknown', null), [[from('Call'), 'Incoming call · unknown']], 'not called missed on a guess');
