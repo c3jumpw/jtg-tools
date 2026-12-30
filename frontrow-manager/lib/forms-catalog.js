@@ -26,7 +26,9 @@ export const BRANDS = {
   MBC: { code: 'MBC', name: 'Media BC', branch: 'JTG', subBranch: 'MBC', site: 'media-bc.j-tgroup.com' },
   JW: { code: 'JW', name: 'Jumpwebs', branch: 'JTG', subBranch: null, site: 'jumpwebs.j-tgroup.com' },
   JTG: { code: 'JTG', name: 'Jump Tech Group', branch: 'JTG', subBranch: null, site: 'j-tgroup.com' },
-  ANVIL: { code: 'Anvil', name: 'The Anvil', branch: 'MCO', subBranch: 'Anvil', site: 'mambaykanu.com', systeme: 'MAMBAYCO' }
+  ANVIL: { code: 'Anvil', name: 'The Anvil', branch: 'MCO', subBranch: 'Anvil', site: 'mambaykanu.com', systeme: 'MAMBAYCO' },
+  CRAFT: { code: 'Brand Craftsman', name: 'Brand Craftsman', branch: 'MCO', subBranch: null, site: '', systeme: 'MAMBAYCO' },
+  UNY: { code: 'UNY', name: 'Unywebs', branch: 'UNY', subBranch: null, site: 'unywebs.com', systeme: 'UNYWEBS' }
 };
 
 export const ACTIONS = {
@@ -40,6 +42,21 @@ export const ACTIONS = {
   design_request: { label: 'Design request', description: 'Requested a design from {brand} through the "Tell us about it" form.', leadSource: 'inquiry', contactType: 'potential client' },
   updates_signup: { label: 'Updates sign-up', description: 'Signed up for {brand} updates and news.', leadSource: 'opted-in', contactType: 'supporter' }
 };
+
+/* Which consent a brand's sign-ups are recorded under in core.email_consents:
+ * the slug of its sender (core.brand_senders, Admin Console → Keys & Domains).
+ * A brand with no sender of its own gets a slug of its own, never a wider
+ * brand's: a yes to The Anvil isn't a yes to all of Mambay Co. Such a yes
+ * lets nothing out until that brand has a sender with this slug. */
+const CONSENT = { F5: 'f5', F5CEO: 'f5ceo', BMS: 'bms', PD: 'pd', JTG: 'jtg', UNY: 'uny', CRAFT: 'craftsman' };
+export const isBrand = (key) => typeof key === 'string' && Object.hasOwn(BRANDS, key);
+export const consentSlug = (key) => (isBrand(key) ? CONSENT[key] || key.toLowerCase() : null);
+
+/** A tag MKC Core writes itself: "<BRAND> · <Action>". */
+export function ownTag(name) {
+  const t = String(name || '').trim().toLowerCase();
+  return Object.values(BRANDS).some((b) => Object.values(ACTIONS).some((a) => tagName(b, a).toLowerCase() === t));
+}
 
 /** The Systeme.io sub-account a brand's contacts go to. */
 export const systemeAccountOf = (brand) => brand.systeme || 'JTG';
@@ -58,7 +75,9 @@ const BRAND_ACTIONS = {
   F5: ['booked_call', 'requested_time', 'discovery_form', 'contact_form'],
   BMS: ['booked_call', 'requested_time', 'start_form', 'brand_brief_started', 'brand_brief_complete', 'contact_form'],
   'F5 CEO': ['updates_signup', 'contact_form'],
-  PD: ['design_request', 'contact_form']
+  PD: ['design_request', 'contact_form'],
+  'Brand Craftsman': ['updates_signup'],
+  UNY: ['updates_signup', 'contact_form']
 };
 export function actionApplies(brand, action) {
   const list = BRAND_ACTIONS[brand.code];

@@ -12,7 +12,9 @@ import { setupHome, setupAction } from '../lib/setup.js';
  *   POST { op: 'domain-test', slug }             a test email to yourself
  *   POST { op: 'account-save', letter, label, notes }
  *   POST { op: 'systeme-save', id?, name, brands, notes }
- *   POST { op: 'systeme-check', id } · { op: 'systeme-delete', id } */
+ *   POST { op: 'systeme-check', id } · { op: 'systeme-delete', id }
+ *   POST { op: 'systeme-connect', id, byHand? } · { op: 'systeme-disconnect', id }
+ *                                                MKC's own four accounts only (lib/systeme-hook.js) */
 
 export default route(async (request) => {
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });

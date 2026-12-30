@@ -35,6 +35,7 @@ const PATHS = {
   fold: 'M11 7l-5 5l5 5M18 7l-5 5l5 5',
   unfold: 'M13 7l5 5l-5 5M6 7l5 5l-5 5',
   plus: 'M12 5v14M5 12h14',
+  funnels: 'M4 5h16l-6.2 7.3v6.2l-3.6 1.7v-7.9z',
   trash: 'M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6',
   download: 'M12 4v11M7.5 11l4.5 4.5l4.5-4.5M5 19.5h14',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',

@@ -135,6 +135,11 @@ const UNIQUE = {
   'core.email_senders': [['letter']],
   'core.brand_senders': [['slug']],
   'core.email_consents': [['email', 'brand']],
+  'core.systeme_hooks': [['workspace']],
+  'core.systeme_events': [['workspace', 'message_key']],
+  'core.funnels': [['workspace', 'systeme_funnel_id'], ['workspace', 'sign_up_tag:lower']],
+  'core.funnel_signups': [['email', 'brand']],
+  'core.funnel_sales': [['workspace', 'order_ref']],
   'core.inbox_settings': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
@@ -491,6 +496,11 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     if (table === 'core.work_folders') Object.assign(d, { sort: 0, archived: false, created_by: null });
     if (table === 'core.work_lineup') Object.assign(d, { sort: 0, added_at: now });
     if (table === 'core.api_keys') Object.assign(d, { label: '', key_hint: '', created_by: null, last_used_at: null, revoked_at: null, revoked_by: null });
+    if (table === 'core.systeme_hooks') Object.assign(d, { webhook_id: null, door: null, how: 'api', signed: false, connected_at: now, connected_by: null, disconnected_at: null, last_event_at: null, checked_at: null, check_note: '', funnels: [] });
+    if (table === 'core.systeme_events') Object.assign(d, { received_at: now, happened_at: now, status: 'new', reason: '', place: null, place_name: null, order_ref: null, tries: 0, lease_until: null, done_at: null, body: null });
+    if (table === 'core.funnels') Object.assign(d, { brand: null, systeme_funnel_id: null, systeme_name: null, sign_up_tag: null, page_address: null, pages: [], state: 'writing', live_at: null, owner_person_id: null, work_item_id: null, created_by: null });
+    if (table === 'core.funnel_signups') Object.assign(d, { funnel_id: null, funnels: {}, times: 1, counted: [], via: 'opt-in', status: 'active', why: '', nameless: false, asked_again_at: null, person_task_id: null, version: 1 });
+    if (table === 'core.funnel_sales') Object.assign(d, { email: null, product: '', amount_minor: null, currency: null, status: 'paid', sold_at: null, changed_at: null, items: {}, funnel_id: null, systeme_funnel_id: null, person_task_id: null, version: 1 });
     if (table === 'core.clickup_strays') Object.assign(d, { task_id: null, event: '', times: 1, first_seen_at: now, last_seen_at: now, resolved_at: null, resolved_by: null, resolution: null });
     return { ...d, ...row };
   }

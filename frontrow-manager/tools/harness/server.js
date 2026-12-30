@@ -97,7 +97,15 @@ export async function start({ port = 0 } = {}) {
   // The office's go-live asks (sql/055): one invented request, answered in memory.
   rpc['core.office_gate_key'] = () => 'sample-gate-key';
   const gates = [{ id: 1, bot: 'dev', name: 'Juno', title: 'Builder', action: 'Put the new booking page live', target: 'studio.example.com', detail: 'Why: visitors have to call to book today.\nWho sees a change: visitors can pick a time and get a confirmation by email. The old page stays reachable for a week.\nKnow before a yes: bookings made by phone still have to be added by hand.\nTested: ten made-up bookings on a phone and a computer.', proof: 'https://preview.example.com/', risk: 'high', note: '', created_at: new Date(Date.now() - 5 * 36e5).toISOString(), expires_at: new Date(Date.now() + 2 * 864e5).toISOString() }];
+  // Systeme.io (Set Up, Connect): takes the webhook and lists nothing.
+  rpc['core.systeme_hook_open'] = ({ p_workspace: w, p_how }, db) => {
+    const rows = db['core.systeme_hooks'], next = { workspace: w, webhook_id: null, door: 'sample', how: p_how, signed: false, connected_at: new Date().toISOString(), connected_by: null, disconnected_at: null, last_event_at: null, checked_at: null, check_note: '', funnels: [] };
+    rows.splice(rows.findIndex((h) => h.workspace === w) < 0 ? rows.length : rows.findIndex((h) => h.workspace === w), 1, next);
+    return { knock: '0'.repeat(64), secret: 'sample'.padEnd(64, '0') };
+  };
+  rpc['core.systeme_hook_close'] = ({ p_workspace: w }, db) => { Object.assign(db['core.systeme_hooks'].find((h) => h.workspace === w), { disconnected_at: new Date().toISOString(), door: null, webhook_id: null }); return null; };
   const other = async (href, init = {}) => {
+    if (String(href).startsWith('https://api.systeme.io/')) return init.method === 'POST' ? Response.json({ id: 901 }) : init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ items: [], hasMore: false });
     const fn = (String(href).match(/^https:\/\/gnhrdsndmjswkmcmoamr\.supabase\.co\/rest\/v1\/rpc\/(\w+)$/) || [])[1];
     if (!fn) return google.handle(href, init);
     if (fn === 'office_core_gates') return Response.json(gates);
@@ -124,7 +132,7 @@ export async function start({ port = 0 } = {}) {
   };
   const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/(?:work|notebook)-files\//g;
   install(backend, {
-    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
+    PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', SYSTEME_API_KEY_JTG: 'sample', SYSTEME_API_KEY_MAMBAYCO: 'sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
     // Invented, so Settings → MKC Core shows the office door as set up.
     OFFICE_CORE_KEY: 'sample-office-door-key-not-a-real-secret-0000',

@@ -4,7 +4,7 @@
  *   #/admin/setup                    what to add, and what is unfinished
  *   #/admin/setup/domain[/<domain>]  a sending domain, step by step
  *   #/admin/setup/resend/<letter>    a Resend account
- *   #/admin/setup/systeme[/<id>]     a Systeme.io sub-account
+ *   #/admin/setup/systeme[/<id>]     a Systeme.io sub-account; MKC's own can be connected
  *   #/admin/setup/google             MKC Core's app at Google, for Google Calendar
  *
  * Each step shows done or not from what the server finds in Resend, the
@@ -105,6 +105,8 @@ function home(x, d) {
       card('phone', 'A Phone Line', 'Which Quo lines come in, and who sees each.', '#/inbox/lines'),
       card('orgs', 'An Organization or Brand', 'Its name, logo and portal look.', '#/admin/orgs')
     ]),
+    d.back && d.back.length ? h('section', { class: 'card' }, [h('h2', { class: 'has-ico' }, withIcon('funnels', 'Systeme.io accounts', 18)), h('p', { class: 'sub' }, 'Connected ones show their sign-ups and sales in Funnels.'),
+      h('ul', { class: 'su-list' }, d.back.map((a) => line({ href: `${root}/systeme/${a.id}`, title: a.name, text: a.on ? `Connected${a.lastEventAt ? ` · last heard from ${x.fmtDate(a.lastEventAt, false)}` : ' · nothing yet'}` : 'Not connected' })))]) : null,
     open.length ? h('section', { class: 'card' }, [h('h2', { class: 'has-ico' }, withIcon('clock', `Not finished (${open.length})`, 18)), h('ul', { class: 'su-list' }, open.map(line))]) : null,
     ready.length ? h('details', { class: 'card su-ready' }, [h('summary', {}, `Domains that send now (${ready.length})`), h('ul', { class: 'su-list' }, ready.map((s) => line({ href: `${root}/domain/${s.name}`, title: s.name, text: `${s.senders.join(', ')} · account ${s.account}` })))]) : null
   ]);
@@ -234,8 +236,53 @@ function resendPage(body, x, d, letter) {
 
 /* ---------- a Systeme.io sub-account ---------- */
 
+const EVENTS = 'Contact created, Contact tag added, Contact tag removed, Opt-In, New sale and Sale canceled';
+/** What happens there, shown here (lib/systeme-hook.js): Connect and Disconnect, for MKC's own accounts only. */
+function comesBack(x, d, a) {
+  const { h, fill } = x;
+  const box = h('section', { class: 'card su-back-in', 'data-tour': 'setup-systeme-connect' });
+  const send = (body) => x.api('/api/setup', { method: 'POST', body: { id: a.id, ...body } });
+  const main = a.id === 'MAIN';
+  // Made for this connection and shown this once: closing the page is the end of them.
+  const once = (hand) => fill(box, [h('h2', {}, 'Paste these in Systeme.io'), h('p', { class: 'su-tip' }, 'They’re shown this once. If you leave before pasting them, choose Disconnect and start again.'),
+    h('ol', { class: 'su-how' }, [
+      h('li', {}, [`In Systeme.io, inside ${a.name}, open Settings, then Webhooks, and choose Create. `, out(x, 'https://systeme.io/dashboard', 'Open Systeme.io')]),
+      h('li', {}, ['Name it:', copyBox(x, 'MKC Core', 'the name')]), h('li', {}, ['The address:', copyBox(x, hand.url, 'the address')]), h('li', {}, ['The secret:', copyBox(x, hand.secret, 'the secret')]),
+      h('li', {}, `Tick these events: ${EVENTS}. Then save.`)
+    ]), h('div', { class: 'su-go' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: () => x.renderApp() }, 'I’ve Saved It'))]);
+  const connect = (byHand) => x.modal({
+    title: `Connect ${a.name}?`, submitLabel: 'Connect',
+    body: [h('p', {}, byHand ? 'MKC Core makes an address and a secret for you to paste in Systeme.io. They’re shown once.' : 'MKC Core adds a webhook named MKC Core in that account. Nothing else changes there.'),
+      h('p', {}, main ? 'From this account, only UnyBase’s sales are shown. UnyBase keeps looking after its customers.' : 'From then on, new sign-ups, sales and cancellations show in Funnels. A sign-up records a yes to email for its brand only. Nobody gets a message because of it.')],
+    onSubmit: async () => { const r = await send({ op: 'systeme-connect', byHand }); if (r.byHand) once(r.byHand); else { x.toast(`${a.name} is connected.`); x.renderApp(); } }
+  });
+  const disconnect = () => x.modal({
+    title: `Disconnect ${a.name}?`, sub: 'New events stop right away. What came in stays.', body: [], submitLabel: 'Disconnect', submitClass: 'btn-danger',
+    onSubmit: async () => { const r = await send({ op: 'systeme-disconnect' }); x.toast(r.left ? 'Disconnected here. Also remove the webhook named MKC Core in Systeme.io (Settings, Webhooks).' : 'Disconnected, and its webhook is gone from Systeme.io.', 'ok', 9000); x.renderApp(); }
+  });
+  const btn = (label, onclick, kind = 'btn-secondary') => h('button', { class: `btn ${kind}`, type: 'button', onclick }, label);
+  fill(box, [
+    h('div', { class: 'su-title' }, [h('h2', {}, 'Sign-ups and sales, back here'), h('span', { class: `su-chip ${a.on ? 'ok' : ''}` }, a.on ? 'Connected' : 'Not connected')]),
+    ...(!a.ready ? [h('p', { class: 'sub' }, 'This switches on once its database change is applied.')] : a.on ? [
+      h('p', {}, a.lastEventAt ? `Last heard from it ${x.fmtDate(a.lastEventAt)}.` : 'Nothing has come in yet. Sign up once on one of its pages to try it.'),
+      a.how === 'hand' && !a.lastEventAt ? h('p', { class: 'hint' }, 'Connected by hand: it works once the webhook is saved in Systeme.io.') : null,
+      a.checkedAt ? h('p', { class: 'hint' }, `Checked ${x.fmtDate(a.checkedAt)}: ${a.checkNote || 'All in step.'}`) : a.key ? h('p', { class: 'hint' }, 'Each night MKC Core also looks for unsubscribes and missed sign-ups there.') : h('p', { class: 'hint' }, `With no key set (${a.variable}), there’s no nightly check.`),
+      h('div', { class: 'su-go' }, [main ? null : h('a', { class: 'btn btn-secondary', href: '#/funnels' }, 'Open Funnels'), btn('Disconnect', disconnect)])
+    ] : [
+      h('p', {}, main ? 'Shows UnyBase’s sales in Funnels, and nothing more.' : 'Connect it, and new sign-ups, sales and cancellations show in Funnels.'),
+      a.disconnectedAt ? h('p', { class: 'hint' }, `Disconnected ${x.fmtDate(a.disconnectedAt)}. What came in before is kept.`) : null,
+      h('div', { class: 'su-go' }, [a.key ? btn('Connect', () => connect(false), 'btn-primary') : null, btn('Connect by Hand', () => connect(true), a.key ? 'btn-link' : 'btn-primary')]),
+      a.key ? null : h('p', { class: 'hint' }, `By hand, because MKC Core has no key for this account.${main ? ' It doesn’t need one.' : ''}`)
+    ])
+  ]);
+  return box;
+}
+
 function systemePage(body, x, d, id) {
   const { h, fill, field } = x;
+  const mine = (d.back || []).find((a) => a.id === id) || null;
+  // The main account sends nothing here and gets nothing from here, so it has only this.
+  if (id === 'MAIN' && mine) { fill(body, h('div', { class: 'su' }, [back(x), h('h2', {}, `Systeme.io: ${mine.name}`), comesBack(x, d, mine)])); return; }
   const row = d.systeme.find((s) => s.id === id) || null;
   if (id && !row) { location.hash = root; return; }
   const custom = !row || row.custom;
@@ -256,6 +303,7 @@ function systemePage(body, x, d, id) {
       { title: 'Put the key in Vercel', done: Boolean(row && row.set), said: row && row.set ? row.variable : '', body: row ? vercelSteps(x, row.variable) : null, open: Boolean(row) },
       { title: 'Check it', done: false, body: row ? [h('div', { class: 'su-go' }, test), said] : null, open: Boolean(row) }
     ]),
+    mine ? comesBack(x, d, mine) : null,
     row && row.custom ? h('div', { class: 'su-go' }, h('button', { class: 'btn btn-link', type: 'button', onclick: () => x.modal({ title: `Take ${row.name} off?`, sub: 'Its brands’ contacts go back to where they went before. Nothing changes in Systeme.io, and its key stays in Vercel until you remove it there.', body: [], submitLabel: 'Take It Off', submitClass: 'btn-danger', onSubmit: async () => { await x.api('/api/setup', { method: 'POST', body: { op: 'systeme-delete', id: row.id } }); location.hash = root; } }) }, 'Take It Off')) : null
   ]));
 }

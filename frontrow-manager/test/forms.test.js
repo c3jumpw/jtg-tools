@@ -184,3 +184,29 @@ test('Cut-over checklist: says what MKC Core can see done, and never shows a sec
   assert.equal(ready.steps.find((s) => s.id === 'senders').state, 'done');
   assert.ok(!JSON.stringify([r, ready]).match(/shh-very-secret|re_a|"jtg"|"mc"/));
 });
+
+test('A contact field the sub-account doesn’t have is left out, and the person is still added (error 422)', async () => {
+  const { runSysteme } = await import('../lib/systeme.js');
+  const person = { email: 'sam@sample.test', firstName: 'Sam', lastName: 'Sample', website: 'https://sample.test' };
+  const go = async (has, refuse = () => false) => {
+    const sys = systeme();
+    sys.fields = has.map((slug) => ({ slug }));
+    const strict = async (href, init = {}) => {
+      const body = init.body && /\/contacts(\/\d+)?$/.test(new URL(href).pathname) ? JSON.parse(init.body) : null;
+      // As Systeme.io does: one field it doesn't know, and the whole person is refused.
+      if (body && ['POST', 'PATCH'].includes(init.method) && (body.fields || []).some((f) => !sys.fields.some((x) => x.slug === f.slug) || refuse(f))) return new Response('{"detail":"fields[3].slug: This field does not exist"}', { status: 422 });
+      return sys.handle(href, init);
+    };
+    const r = await runSysteme({ person, tag: 'JTG · Contact form', lastAction: 'Wrote to us' }, { env: { SYSTEME_API_KEY_JTG: 'k' }, fetchImpl: strict });
+    return { r, sys };
+  };
+  const base = ['first_name', 'surname', 'phone_number', 'company_name'];
+  const no = await go(base);
+  assert.deepEqual([no.r.ok, no.r.created, no.sys.contacts.length, no.sys.contacts[0].fields.map((f) => f.slug), no.sys.contacts[0].tags.length], [true, true, 1, ['first_name', 'surname', 'last_action'], 1]);
+  assert.ok(!no.sys.calls.some((c) => c.path === '/contact_fields' && c.method === 'POST' && c.body.slug === 'website'), 'no field is added there for it');
+  const has = await go([...base, 'website']);
+  assert.equal(has.sys.contacts[0].fields.find((f) => f.slug === 'website').value, 'https://sample.test', 'kept where the field exists');
+  // A value it won't take, like a phone number it can't read: the person is added without the details.
+  const odd = await go(base, (f) => f.slug === 'surname');
+  assert.deepEqual([odd.r.ok, odd.sys.contacts.length, odd.sys.contacts[0].tags.length], [true, 1, 1]);
+});

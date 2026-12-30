@@ -2107,6 +2107,26 @@
         "A missed call with a voicemail alerts twice: once for the call, then with what the voicemail says."
       ],
       "slides": ["inbox", "inbox-lines"]
+    },
+    {
+      "id": "funnels-systeme-back",
+      "date": "2026-12-30",
+      "version": "3.99",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "Funnels: sign-ups and sales from Systeme.io",
+      "summary": "Funnels, in the menu, shows each funnel’s sign-ups, sales and last sign-up, for MKC’s own Systeme.io accounts. A person counts once for a brand, form robots are kept aside, and a live funnel that goes quiet for 14 days is marked Check It. It fills in once a super admin connects the accounts in Set Up.",
+      "details": [
+        "A sign-up records a yes to email for its brand only. A no always stays; if someone signs up again after a no, a super admin decides.",
+        "A sign-up or sale from a page MKC Core doesn’t know is kept, and counts once a super admin says which brand it is.",
+        "A refund or cancellation changes the sale. It doesn’t add another.",
+        "At night MKC Core also looks for people who unsubscribed in Systeme.io and sign-ups it missed. It only reads there.",
+        "Amounts are for super admins only. No customer gets a message because of any of this, and no lead or contact is made.",
+        "Fixed on the way: people who gave a website on a Jump Tech Group form weren’t added to Systeme.io. Now they are."
+      ],
+      "slides": ["funnels", "setup-systeme"]
     }
   ]
 }
