@@ -66,6 +66,21 @@ const VIEWS = {
         last_published_at: pub.length ? pub[pub.length - 1] : null
       };
     })
+  },
+  'frontrow.request_months': {
+    cols: ['company_id', 'month', 'small_used', 'live', 'undone'],
+    rows: (db) => {
+      const out = new Map();
+      for (const r of (db['frontrow.requests'] || []).filter((x) => x.confirmed_at)) {
+        const month = `${new Date(r.confirmed_at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 7)}-01`, k = `${r.company_id} ${month}`;
+        const m = out.get(k) || { company_id: r.company_id, month, small_used: 0, live: 0, undone: 0 };
+        if (r.size === 'small' && r.status !== 'closed') m.small_used++;
+        if (r.status === 'live') m.live++;
+        if (r.undone_at) m.undone++;
+        out.set(k, m);
+      }
+      return [...out.values()];
+    }
   }
 };
 
@@ -140,6 +155,8 @@ const UNIQUE = {
   'core.funnels': [['workspace', 'systeme_funnel_id'], ['workspace', 'sign_up_tag:lower']],
   'core.funnel_signups': [['email', 'brand']],
   'core.funnel_sales': [['workspace', 'order_ref']],
+  'frontrow.sites': [['company_id', 'url']],
+  'frontrow.site_pages': [['site_id', 'path']],
   'core.inbox_settings': [['id']],
   'frontrow.update_reads': [['update_id', 'contact_id']],
   'frontrow.settings': [['key']],
@@ -397,6 +414,44 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
+/** frontrow.request_guard() of sql/062, in short: the same order of steps, for tests. The real one is checked on Postgres. */
+function requestGuard(next, old, db) {
+  const no = (m) => { throw Object.assign(new Error(`request: ${m}`), { guard: true }); };
+  const site = next.site_id && db['frontrow.sites'].find((s) => s.id === next.site_id), page = next.page_id && db['frontrow.site_pages'].find((p) => p.id === next.page_id);
+  if (next.site_id && (!site || site.company_id !== next.company_id)) no('that site belongs to another company');
+  if (next.page_id && (!page || page.site_id !== next.site_id)) no('that page is not on that site');
+  if (!old) {
+    if (next.status !== 'received' || ['readback_at', 'confirmed_at', 'start_ok_at', 'preview_ref', 'checked_ref', 'approved_ref', 'release_ok_ref', 'live_ref'].some((k) => next[k] != null)) no('a new request starts as received, with nothing approved');
+    if (!db['frontrow.companies'].some((c) => c.id === next.company_id && c.requests_on)) no('requests are not switched on for this company');
+    next.number = 1 + Math.max(0, ...db['frontrow.requests'].filter((r) => r.company_id === next.company_id).map((r) => r.number || 0));
+    return next;
+  }
+  if (['live', 'closed'].includes(old.status) && next.status !== old.status) no('it is finished; open a new one');
+  if ((next.readback !== old.readback || next.question !== old.question) && old.confirmed_at) {
+    if (old.status !== 'confirmed') no('work has started on the confirmed words');
+    Object.assign(next, { confirmed_at: null, confirmed_by: null, start_ok_at: null, start_ok_by: null, status: 'received' });
+  }
+  if (old.start_ok_at && old.status === 'confirmed' && next.status === 'confirmed' && (next.ask_first.some((k) => !old.ask_first.includes(k)) || (next.size === 'new_work' && old.size !== 'new_work'))) Object.assign(next, { start_ok_at: null, start_ok_by: null });
+  if (next.preview_ref !== old.preview_ref && next.status === 'ready') Object.assign(next, { status: 'in_progress', waiting_on: 'team' });
+  if (next.preview_ref !== old.preview_ref || (old.status === 'ready' && next.status === 'in_progress')) for (const k of ['checked', 'approved', 'release_ok']) Object.assign(next, { [`${k}_ref`]: null, [`${k}_at`]: null, [`${k}_by`]: null });
+  if (next.checked_ref && next.checked_ref !== next.preview_ref) no('only the version that is there can be checked');
+  if (next.approved_ref && next.approved_ref !== old.approved_ref && (!['ready', 'live'].includes(next.status) || next.approved_ref !== next.checked_ref)) no('the client approves the version we checked');
+  if (next.release_ok_ref && next.release_ok_ref !== old.release_ok_ref && next.release_ok_ref !== next.approved_ref) no('the client approves first, then MK');
+  if (next.undone_at && next.status !== 'live') no('only a live change can be undone');
+  if (next.status === 'closed' && old.status !== 'closed' && !String(next.closed_why || '').trim()) no('say why it is closed');
+  if (next.status !== old.status && next.status !== 'closed') {
+    if (!['received confirmed', 'confirmed received', 'confirmed in_progress', 'in_progress ready', 'ready in_progress', 'ready live'].includes(`${old.status} ${next.status}`)) no(`${old.status} cannot go to ${next.status}`);
+    if (next.status === 'confirmed' && !(next.readback_at && next.confirmed_at)) no('the client has to say yes to the read-back first');
+    if (next.status === 'in_progress' && old.status === 'confirmed') {
+      if (next.size === 'unsorted') no('say if it is small or new work first');
+      if ((next.size === 'new_work' || next.ask_first.length || (page && page.always_ask)) && !next.start_ok_at) no('this one needs MK\'s yes before work starts');
+    }
+    if (next.status === 'ready' && (!next.preview_ref || next.checked_ref !== next.preview_ref)) no('this version has not been checked');
+    if (next.status === 'live' && (!next.live_ref || next.live_ref !== next.preview_ref || next.approved_ref !== next.live_ref || next.release_ok_ref !== next.live_ref)) no('the client and MK both have to approve this exact version');
+  }
+  return next;
+}
+
 export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {}, maxRows = 1000, maxUrl = 8000 } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
@@ -496,6 +551,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     if (table === 'core.work_folders') Object.assign(d, { sort: 0, archived: false, created_by: null });
     if (table === 'core.work_lineup') Object.assign(d, { sort: 0, added_at: now });
     if (table === 'core.api_keys') Object.assign(d, { label: '', key_hint: '', created_by: null, last_used_at: null, revoked_at: null, revoked_by: null });
+    if (table === 'frontrow.companies') Object.assign(d, { requests_on: false, billed: false, small_per_month: null, max_open: 3, request_bot: null, trust_step: 1 });
+    if (table === 'frontrow.sites') Object.assign(d, { repo: null, folder: null, active: true, sort: 0 });
+    if (table === 'frontrow.site_pages') Object.assign(d, { safe: '', ask_first: '', always_ask: false, shot_path: null, shot_at: null, active: true, sort: 0 });
+    if (table === 'frontrow.requests') Object.assign(d, { ...Object.fromEntries(schema[table].map((c) => [c, null])), id: d.id, created_at: now, updated_at: now, title: '', instead: '', urgent: false, status: 'received', waiting_on: 'team', size: 'unsorted', ask_first: [], readback: '', question: '', choices: [], answer: '', closed_why: '' });
+    if (table === 'frontrow.request_events') Object.assign(d, { id: db[table].length + 1, from_status: null, to_status: null, body: '', contact_id: null, person_id: null, bot: null, client_sees: false, at: now });
+    if (table === 'frontrow.files') Object.assign(d, { ...Object.fromEntries(schema[table].map((c) => [c, null])), id: d.id, created_at: now, category: 'general', state: 'ready' });
     if (table === 'core.systeme_hooks') Object.assign(d, { webhook_id: null, door: null, how: 'api', signed: false, connected_at: now, connected_by: null, disconnected_at: null, last_event_at: null, checked_at: null, check_note: '', funnels: [] });
     if (table === 'core.systeme_events') Object.assign(d, { received_at: now, happened_at: now, status: 'new', reason: '', place: null, place_name: null, order_ref: null, tries: 0, lease_until: null, done_at: null, body: null });
     if (table === 'core.funnels') Object.assign(d, { brand: null, systeme_funnel_id: null, systeme_name: null, sign_up_tag: null, page_address: null, pages: [], state: 'writing', live_at: null, owner_person_id: null, work_item_id: null, created_by: null });
@@ -551,7 +612,8 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
         for (const row of list) {
           const err = checkCols(table, Object.keys(row));
           if (err) return fail(400, err);
-          const full = defaults(table, row);
+          let full = defaults(table, row);
+          if (table === 'frontrow.requests') full = requestGuard(full, null, db);
           let clash = uniqueClash(table, full);
           // PostgREST merges only on the on_conflict columns; any other
           // unique clash is still an error.
@@ -573,8 +635,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
         const changes = JSON.parse(init.body);
         const err = checkCols(table, Object.keys(changes));
         if (err) return fail(400, err);
-        if (table === 'core.audit_log') return fail(403, 'core.audit_log is append-only');
+        if (['core.audit_log', 'frontrow.request_events'].includes(table)) return fail(403, `${table} is append-only`);
         const { rows } = filterRows(table, params, []);
+        if (table === 'frontrow.requests') {
+          for (const r of rows) Object.assign(r, requestGuard({ ...r, ...changes }, { ...r }, db), { updated_at: new Date(Date.now() + 1).toISOString() });
+          return ok(rows.map((r) => ({ ...r })));
+        }
         for (const r of rows) {
           const next = { ...r, ...changes };
           const clash = uniqueClash(table, next, r);
@@ -584,13 +650,14 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
         return ok(rows.map((r) => ({ ...r })));
       }
       if (method === 'DELETE') {
-        if (table === 'core.audit_log') return fail(403, 'core.audit_log is append-only');
+        if (['core.audit_log', 'frontrow.request_events'].includes(table)) return fail(403, `${table} is append-only`);
         const { rows } = filterRows(table, params, []);
         db[table] = db[table].filter((r) => !rows.includes(r));
         return ok(rows);
       }
     } catch (e) {
       if (e instanceof Response) return e;
+      if (e && e.guard) return fail(400, e.message);
       throw e;
     }
     return fail(405, 'method');

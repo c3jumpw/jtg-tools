@@ -26,6 +26,7 @@
  */
 
 import { renderPortfolio } from './portfolio-gallery.js';
+import { requestsView } from './site-requests.js';
 import { renderStatement, renderStatementList } from './statement-page.js';
 import { settingsKit, notifySettings, notifyNudge, installCard as appCard, deviceName } from './notify-settings.js';
 import { keepOn, turnOff, onTap, pushState, askInstall, canInstall, isIos, isStandalone } from './push-client.js';
@@ -86,13 +87,15 @@ const store = {
  * in, also by way of a sign-in email (which opens the portal afresh). Kept an
  * hour, on this device. */
 const STATEMENT = /^#\/statement(?:\/([0-9a-f-]{36}))?$/i;
+// Site requests: the list, a new one, or one of them. An email's button lands here too.
+const REQUESTS = /^#\/requests(?:\/(new|[0-9a-f-]{36}))?$/i;
 const NEXT = 'fr_next';
-const keepPlace = () => { if (STATEMENT.test(location.hash)) store.set(NEXT, JSON.stringify({ hash: location.hash, at: Date.now() })); };
+const keepPlace = () => { if (STATEMENT.test(location.hash) || REQUESTS.test(location.hash)) store.set(NEXT, JSON.stringify({ hash: location.hash, at: Date.now() })); };
 function backToPlace() {
   let next = null;
   try { next = JSON.parse(store.get(NEXT) || 'null'); } catch { next = null; }
   store.drop(NEXT);
-  if (next && !location.hash && STATEMENT.test(next.hash) && Date.now() - next.at < 3600000) history.replaceState(null, '', location.pathname + next.hash);
+  if (next && !location.hash && (STATEMENT.test(next.hash) || REQUESTS.test(next.hash)) && Date.now() - next.at < 3600000) history.replaceState(null, '', location.pathname + next.hash);
 }
 
 function fmtDate(iso) {
@@ -531,9 +534,23 @@ function companyHead(view) {
   const tabs = h('nav', { class: 'views', 'aria-label': 'Sections' }, [
     h('a', { href: '#/', 'aria-current': view === 'updates' ? 'page' : null }, 'Updates'),
     h('a', { href: '#/portfolio', 'aria-current': view === 'portfolio' ? 'page' : null }, 'Portfolio'),
-    company.statement ? h('a', { href: '#/statement', 'aria-current': view === 'statement' ? 'page' : null }, 'Statement') : null
+    company.statement ? h('a', { href: '#/statement', 'aria-current': view === 'statement' ? 'page' : null }, 'Statement') : null,
+    // One list for every account they have, so it shows whichever is chosen here.
+    asksHere() ? h('a', { href: '#/requests', 'aria-current': view === 'requests' ? 'page' : null }, 'Requests') : null
   ]);
   return { company, switcher, tabs };
+}
+
+const asksHere = () => (state.me.companies || []).some((c) => c.requests);
+
+/* Site requests (js/site-requests.js): what that page needs from this one. */
+function requestsPage(id) {
+  requestsView({
+    h, put, api, field, fmtDate, toast, problem,
+    tabs: () => companyHead('requests').tabs,
+    frame: (kids, title) => { document.title = `${title} · ${ORG ? ORG.name : 'Client portal'}`; shell(kids); },
+    failed: (err, box, above = []) => { if (err.status === 401) { keepPlace(); return signInView('Your session has ended. Sign in again to continue.'); } return put(box, ...above, h('p', { class: 'error', role: 'alert' }, err.message)); }
+  }, id);
 }
 
 async function portfolioView() {
@@ -780,7 +797,7 @@ function settingsView() {
 function route() {
   if (!state.me) return;
   const m = location.hash.match(/^#\/u\/([0-9a-f-]{36})$/i);
-  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else if (STATEMENT.test(location.hash)) statementView((location.hash.match(STATEMENT) || [])[1]); else if (location.hash === '#/settings') settingsView(); else listView();
+  if (m) viewerView(m[1]); else if (location.hash === '#/portfolio') portfolioView(); else if (REQUESTS.test(location.hash) && asksHere()) requestsPage((location.hash.match(REQUESTS) || [])[1]); else if (STATEMENT.test(location.hash)) statementView((location.hash.match(STATEMENT) || [])[1]); else if (location.hash === '#/settings') settingsView(); else listView();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => { if (state.me && !/^#(setup|reset|request)=/.test(location.hash)) route(); });
@@ -803,7 +820,7 @@ async function start() {
   state.me = me;
   const companies = me.companies || [];
   if (!companies.length) return signInView('Your account isn’t linked to an active client right now. Contact your account manager.');
-  if (!ORG || !companies.some((c) => c.org === ORG.slug)) { location.replace(orgPath(companies[0].org) + (STATEMENT.test(location.hash) ? location.hash : '')); return; }
+  if (!ORG || !companies.some((c) => c.org === ORG.slug)) { location.replace(orgPath(companies[0].org) + (STATEMENT.test(location.hash) || REQUESTS.test(location.hash) ? location.hash : '')); return; }
   backToPlace();
   route();
   keepOn(api, pushKit().app);

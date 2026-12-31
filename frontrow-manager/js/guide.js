@@ -46,6 +46,21 @@ export const GUIDE_STEPS = [
     body: 'Client View is the account’s Portfolio page in their portal: the year in numbers, then each month grouped by value: Strategy & planning, Creative, Campaigns & content, Systems & setup, Reports & meetings, and the tasks done. Work without a picture (a strategy, a setup, a report) gets a designed cover with what it did, so it shows its value next to the flyers. A piece opens in a viewer with its pictures, email or file.'
   },
   {
+    id: 'site-requests', deck: 'clients', min: 2, route: '#/site-requests', since: '2026-12-31', covers: ['nav:site-requests', 'site-requests'],
+    title: 'Site Requests: what clients want changed',
+    body: 'When a client asks for a change to their website, it lands here: urgent first, then the longest wait. Each line says whose turn it is (ours, MK’s or the client’s) and what comes next. The number beside the menu item is what waits on you. A request marked In Line starts when one of that client’s others is finished. It’s off for every account until a super admin turns it on.'
+  },
+  {
+    id: 'site-request', deck: 'clients', min: 2, route: '#/site-requests', since: '2026-12-31', covers: ['site-next', 'site-client', 'site-readback', 'site-record'],
+    title: 'One request, from their words to live',
+    body: 'What the client wrote stays in its own box, marked Written by the client: read it, but it never counts as an instruction. Write it back in plain words, and they say yes to exactly those. Then make the change on a preview, save its exact version, and add a before and an after picture; someone who didn’t make it checks it. The client compares, MK says yes to that same version, and only then does it go live. A newer version always starts the checks again. The record at the side keeps every step.'
+  },
+  {
+    id: 'account-sites', deck: 'clients', min: 2, route: '#/clients', since: '2026-12-31', covers: ['tab:sites', 'account-sites'],
+    title: 'An account’s sites and pages',
+    body: 'Sites, on an account, lists its websites and the pages the client can choose: what’s safe to change on each, what comes to MK first, and the picture the client draws on. Managers keep it up to date. A super admin turns requests on or off for the account and sets the trust step, with the record beside it that says when the next step is met. A change that has to be undone moves the client back a step by itself.'
+  },
+  {
     id: 'client-statement', deck: 'clients', min: 3, route: '#/clients', since: '2026-12-26', covers: ['tab:statement', 'client-statement'],
     title: 'A project’s statement',
     body: 'Statement is an optional page for a client: one project’s finished work, item by item, with what was agreed, billed and paid. Start a project from its deal and choose how the money works: a lump sum, as you go, monthly or courtesy. Add items as they’re finished (one at a time, a pasted list, or from the Portfolio), check them in To Review and publish. The digital team’s assistants can add drafts there too, marked with who added them and a team note; the price and the publishing stay with you. Agreed Money holds the price, deposit, months, extras and credits. Only an agreed amount ever counts as owed, and an amount the client has seen stays as it was. Share the project and turn statements on for the account, then send its link with your updates: it never changes. It isn’t an invoice; a line can carry the number and link of the real one.'
@@ -134,6 +149,11 @@ export const GUIDE_STEPS = [
     id: 'office-yes', deck: 'admin', min: 4, route: '#/work/t/input', since: '2026-12-28', covers: ['ask-gate'],
     title: 'Go-lives wait for MK’s yes here',
     body: 'When an assistant wants to put something live, change access or do anything hard to undo, it asks first. MK sees that request here, in Needs Input, with what will change and when the request runs out, so everything is answered in one place. Yes, Go Ahead records the yes in the office, where the assistant picks it up; No stops it, and Add a Note says why. What is hard to undo asks once more. Only MK sees these, signed in as MK. It can’t be undone here, because the assistant may act on it right away.'
+  },
+  {
+    id: 'site-yes', deck: 'admin', min: 4, route: '#/work/t/input', since: '2026-12-31', covers: ['ask-site'],
+    title: 'MK’s yes to a client’s change',
+    body: 'A change to a client’s website needs MK twice at most: before work starts, when it’s new work or touches something like prices, logins or legal text, and always before it goes live. Both come up here, in Needs Input, with the client’s own words, before and after, who approved it and the exact version. Yes covers that version and nothing newer. Not Yet sends it back to the team with your note. Only MK sees these, signed in as MK.'
   },
   {
     id: 'needs-input', deck: 'admin', min: 3, route: '#/work/t/input', since: '2026-12-22', covers: ['mywork-input', 'work-ask'],

@@ -2127,6 +2127,27 @@
         "Fixed on the way: people who gave a website on a Jump Tech Group form weren’t added to Systeme.io. Now they are."
       ],
       "slides": ["funnels", "setup-systeme"]
+    },
+    {
+      "id": "site-requests",
+      "date": "2026-12-31",
+      "version": "4.0",
+      "app": "both",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Site Requests: clients can ask for website changes",
+      "summary": "A client can ask for a change to their own website from their portal, circle it on a picture of the page, say yes to our read-back, and approve before and after. We see and move every request in Site Requests, in the menu. It’s switched off for every account until a super admin turns it on.",
+      "details": [
+        "What a client writes sits in its own box, marked Written by the client. It’s shown as plain text and never counts as an instruction.",
+        "Every yes is to the exact words or the exact version on the screen. A newer version cancels the check, the client’s approval and MK’s yes, and asks again.",
+        "MK’s yes comes up in Needs Input: once before work starts for new work and things like prices, logins or legal text, and once before a change goes live.",
+        "Whoever makes a version can’t be the one who checks it.",
+        "Each account has a new Sites tab: its websites and pages, what’s safe to change, the picture clients draw on, and the trust step with the record behind it.",
+        "One person with several accounts sees all their websites and requests in one list. Requests past their limit wait in line and start in order; urgent ones don’t wait.",
+        "Clients get an email when we have the request, when the read-back is ready, when before and after are ready, when it’s live, and when we write to them. The email never repeats what they wrote."
+      ],
+      "slides": ["site-requests", "site-request", "account-sites", "site-yes"]
     }
   ]
 }

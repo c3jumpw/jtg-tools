@@ -5,6 +5,7 @@ import { filesFor } from './work-files.js';
 import { notify } from './push.js';
 import { brands } from './brand-mail.js';
 import { gateAsks } from './office-gate.js';
+import { requestAsks } from './site-requests.js';
 
 /* Questions that need someone's input (sql/037_core_asks.sql).
  *
@@ -150,12 +151,13 @@ export async function openAsks(session, { db = DB, now = Date.now(), gates = gat
       waits_on: { name: 'MK' }, link: null, notes: notes.filter((n) => n.item_id === i.id).slice(0, 6).map((n) => ({ body: n.body, created_at: n.created_at }))
     };
   });
-  const [emails, office] = await Promise.all([draftEmails(sa, session, db), gate]);
+  // Client site requests that need MK's yes: to start, or to go live (lib/site-requests.js).
+  const [emails, office, sites] = await Promise.all([draftEmails(sa, session, db), gate, sa ? requestAsks(session, { db: db.rpc ? db : { ...db, rpc } }).catch((e) => { console.error('site requests not read', e && e.message); return []; }) : []]);
   // Replies from outside first, then what has a date, soonest first, then the oldest.
   const when = (a) => (a.link && a.link.replied_at ? 0 : a.deadline ? Date.parse(a.deadline) : 8e15 + Date.parse(a.asked_at));
   return {
     office_down: office.down,
-    asks: [...mine.filter(live).map(card), ...older, ...emails, ...office.asks].sort((a, b) => when(a) - when(b)),
+    asks: [...mine.filter(live).map(card), ...older, ...emails, ...office.asks, ...sites].sort((a, b) => when(a) - when(b)),
     later: later.filter(live).map(card).sort((a, b) => Date.parse(a.until) - Date.parse(b.until)),
     others: others.filter(live).map(card).sort((a, b) => when(a) - when(b)),
     recent: done.filter(live).slice(0, 12).map((c) => ({ ...card(c), state: c.state, answer: c.answer, answered_by: c.answered_by, answered_at: c.answered_at, taken: c.taken_item_id || null, can_change: !c.acted_at }))

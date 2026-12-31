@@ -145,6 +145,13 @@ To get a weekly summary instead, or no emails, open your portal and choose under
   return { subject, html: layout(org, inner, env), text };
 }
 
+/** One step of a client's site request. Fixed wording: never what the client wrote (lib/request-kit.js). */
+export function siteRequestEmail({ org, title, lines, label, url }, env) {
+  const inner = h1(title) + lines.map((l) => p(esc(l))).join('') + button(org, url, label) +
+    small('You get this email because you asked for a change to your website. To stop these, open your portal, then Settings.');
+  return { subject: title, html: layout(org, inner, env), text: `${title}\n\n${lines.join('\n\n')}\n\n${label}: ${url}\n\nTo stop these, open your portal, then Settings.` };
+}
+
 /** New pieces in an account's portfolio, for people who chose an email for every update.
  *  items: [{ title, kind }]; kinds: lib/portfolio-view.js KINDS, for the words. */
 export function portfolioEmail({ org, companyName, items, portalUrl, kinds = [] }, env) {

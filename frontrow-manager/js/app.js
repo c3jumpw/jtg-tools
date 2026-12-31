@@ -9,6 +9,7 @@
 import { viewNotebook, viewNotebooks, openNotebook } from './notebook.js';
 import { viewTrash } from './trash.js';
 import { viewFunnels } from './funnels.js';
+import { viewSiteRequests, tabSites, siteCount } from './site-requests.js';
 import { viewMeeting } from './meeting.js';
 import { FORMATS, buildPrompt, formatById, PROMPT_VERSION, MODEL_LEVELS, VISUALS, DEPTHS, DEFAULT_OPTIONS, MAX_REQUESTS } from './prompts.js';
 import { GUIDE_STEPS, GUIDE_DECKS, RANK, POWERS } from './guide.js';
@@ -522,6 +523,8 @@ function navItems() {
     // Sign-ups and sales from MKC's own Systeme.io accounts (js/funnels.js).
     rank() >= RANK.manager ? { id: 'funnels', label: 'Funnels', group: 'sales' } : null,
     { id: 'clients', label: 'Accounts', group: 'clients' },
+    // What clients asked us to change on their websites (js/site-requests.js). 'requests' is people asking for portal access.
+    can('edit') ? { id: 'site-requests', label: 'Site Requests', group: 'clients' } : null,
     { id: 'prompts', label: 'Templates & Prompts', group: 'clients' },
     can('manageClients') ? { id: 'requests', label: 'Access Requests', group: 'frontrow' } : null,
     { id: 'accounts', label: 'Portal Users', group: 'frontrow' },
@@ -616,6 +619,7 @@ function renderApp() {
   const fab = rank() >= RANK.manager ? h('button', { type: 'button', class: 'capture-fab', 'aria-label': 'Capture', onclick: () => captureDialog(WORK_KIT) }, icon('capture', 24)) : null;
   fill(app, h('div', { class: `app-shell${mini ? ' nav-mini' : ''}` }, [sidebar, h('div', {}, [previewBar, mobilenav, main]), tabs, fab]));
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
+  if (items.some((i) => i.id === 'site-requests')) showSiteCount();
   if (isSuper()) showTeamCount();
   mountChat(WORK_KIT);
 
@@ -641,6 +645,7 @@ function renderApp() {
     notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
     trash: () => viewTrash(main, seq, WORK_KIT, current.a),
     funnels: () => viewFunnels(main, seq, WORK_KIT),
+    'site-requests': () => viewSiteRequests(main, seq, WORK_KIT, current.a),
     assistants: () => viewAssistants(main, seq, WORK_KIT, current.a),
     meeting: () => viewMeeting(main, seq, WORK_KIT, current.a),
     ...Object.fromEntries(SALES_KEYS.map((k) => [k, () => viewSales(main, seq, WORK_KIT, k, current.a, current.b)])),
@@ -670,6 +675,21 @@ function showTeamCount() {
   paintTeamCount();
   if (Date.now() - teamBadge.at < 120000 || teamBadge.asking) return;
   teamBadge.asking = api('/api/team?op=requests').then((d) => { teamBadge.n = (d.requests || []).length; }).catch(() => null).finally(() => { teamBadge.at = Date.now(); teamBadge.asking = null; paintTeamCount(); });
+}
+
+/* Site Requests' count beside its menu item: what waits on this person, MK's own for MK. */
+const siteBadge = { at: 0, n: 0, asking: null };
+function showSiteCount() {
+  const paint = () => {
+    for (const a of document.querySelectorAll('[data-nav="site-requests"]')) {
+      const old = a.querySelector('.nav-count');
+      if (old) old.remove();
+      if (siteBadge.n) a.appendChild(h('span', { class: 'nav-count', 'aria-label': `${siteBadge.n} waiting on you` }, String(siteBadge.n)));
+    }
+  };
+  paint();
+  if (Date.now() - siteBadge.at < 60000 || siteBadge.asking) return;
+  siteBadge.asking = siteCount(WORK_KIT).then((n) => { siteBadge.n = n; }).catch(() => null).finally(() => { siteBadge.at = Date.now(); siteBadge.asking = null; paint(); });
 }
 
 /* The Inbox's count beside its menu item: threads waiting on you, asked for at most once a minute. */
@@ -724,6 +744,7 @@ function moreSheet(items, active, inConsole) {
   document.body.appendChild(back);
   document.addEventListener('keydown', onKey);
   if (items.some((i) => i.id === 'inbox')) showInboxCount();
+  if (items.some((i) => i.id === 'site-requests')) showSiteCount();
   if (isSuper()) showTeamCount();
   const first = sheet.querySelector('a[aria-current=page]') || sheet.querySelector('a');
   if (first) first.focus();
@@ -1064,6 +1085,8 @@ async function viewClient(main, seq, companyId, tab) {
     { id: 'portfolio', label: 'Portfolio' },
     // Optional for each account (lib/statements.js): managers always have the tab; the rest of the team once it's in use.
     c.statements || can('manageClients') ? { id: 'statement', label: 'Statement' } : null,
+    // Their websites, and the switch for site requests (js/site-requests.js).
+    can('edit') ? { id: 'sites', label: 'Sites' } : null,
     { id: 'people', label: 'People' },
     { id: 'staff', label: 'Staff' },
     can('manageClients') ? { id: 'settings', label: 'Settings' } : null
@@ -1092,6 +1115,7 @@ async function viewClient(main, seq, companyId, tab) {
   if (tab === 'updates') return tabUpdates(body, seq, c);
   if (tab === 'portfolio') return tabPortfolio(body, seq, c, WORK_KIT);
   if (tab === 'statement') return tabStatement(body, seq, c, WORK_KIT);
+  if (tab === 'sites') return tabSites(body, seq, WORK_KIT, c);
   if (tab === 'people') return tabPeople(body, seq, c);
   if (tab === 'staff') return tabStaff(body, c, detail.staff);
   if (tab === 'settings') return tabSettings(body, c, detail.statuses);

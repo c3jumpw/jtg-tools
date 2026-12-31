@@ -1,6 +1,7 @@
 import { json, readJson, originAllowed, route } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { checkKey } from '../lib/api-keys.js';
+import { requestPass } from '../lib/site-requests.js';
 import { messageSetup, draftMessage, sendMessage, cancelMessage, decideEmail, consent, tick, templatesFor, saveTemplate, deleteTemplate } from '../lib/messages.js';
 
 /* Message: sending from a Sales record (lib/messages.js).
@@ -17,7 +18,9 @@ export default route(async (request) => {
   if (url.searchParams.get('op') === 'tick') {
     if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
     if (!(await checkKey(request, 'core-tick'))) return json(401, { error: 'Unauthorized.' });
-    return json(200, await tick());
+    // Client site requests share this timer: emails for what assistants did, and Work items (lib/site-requests.js).
+    const [messages, requests] = await Promise.all([tick(), requestPass()]);
+    return json(200, { ...messages, requests });
   }
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
   const session = await requireSession(request);

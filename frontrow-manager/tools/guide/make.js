@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { start } from '../harness/server.js';
-import { CO, UP, SALE, WK, NB, PEOPLE } from '../harness/fixtures.js';
+import { CO, UP, SALE, WK, NB, PEOPLE, SR } from '../harness/fixtures.js';
 import { GUIDE_STEPS } from '../../js/guide.js';
 
 const OUT = new URL('../../guide/', import.meta.url).pathname;
@@ -126,6 +126,11 @@ const SHOTS = {
     as: 'manager', hash: `#/notebook/${NB.deal}`,
     then: async (page) => { await page.waitForSelector('.nb-card'); await page.click('[data-tour="notebook-more"] summary'); await page.click('[data-tour="notebook-export"]'); await page.waitForSelector('.nb-form'); await page.waitForTimeout(250); }
   },
+  // Site requests: the demo client's invented garden shop.
+  'site-requests': { as: 'manager', hash: '#/site-requests', then: async (page) => { await page.waitForSelector('.rq-row'); await page.waitForTimeout(200); } },
+  'site-request': { as: 'manager', hash: `#/site-requests/${SR.q(1)}`, then: async (page) => { await page.waitForSelector('.rq-pair img'); await page.waitForFunction(() => [...document.querySelectorAll('.rq-pair img')].every((i) => i.complete && i.naturalWidth)); await page.waitForTimeout(200); } },
+  'account-sites': { as: 'boss', hash: (demo) => `#/clients/${demo.company.id}/sites`, then: async (page) => { await page.waitForSelector('.rq-sites'); await page.waitForTimeout(300); } },
+  'site-yes': { as: 'boss', hash: '#/work/t/input', viewport: { width: 1280, height: 1000 }, then: async (page) => { await page.waitForSelector('.ask-card'); for (let i = 0; i < 14 && !(await page.$('.rq-approved')); i++) { await page.click('.ask-step:last-child'); await page.waitForTimeout(80); } await page.waitForFunction(() => [...document.querySelectorAll('.rq-pair img')].every((i) => i.complete && i.naturalWidth)); await page.waitForTimeout(200); } },
   funnels: { as: 'boss', hash: '#/funnels', then: async (page) => { await page.waitForSelector('.fn-row'); await page.waitForTimeout(200); } },
   'setup-systeme': { as: 'boss', hash: '#/admin/setup/systeme/MAMBAYCO', settle: 400, then: async (page) => { const box = await page.waitForSelector('[data-tour="setup-systeme-connect"]'); await box.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); } },
   trash: { as: 'boss', hash: '#/trash', then: async (page) => { await page.waitForSelector('.tr-list li'); await page.waitForTimeout(200); } },
@@ -383,7 +388,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     try {
-      await page.goto(`${app.url}/${shot.hash}`, { waitUntil: 'networkidle' });
+      await page.goto(`${app.url}/${typeof shot.hash === 'function' ? shot.hash(app.demo) : shot.hash}`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => !document.querySelector('#main .loading') && !document.querySelector('#app > .loading'), null, { timeout: 10000 });
       if (shot.then) await shot.then(page);
       await page.waitForTimeout(shot.settle || 250);

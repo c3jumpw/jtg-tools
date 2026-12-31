@@ -23,7 +23,7 @@ function requireSuper(session) {
 
 async function describe() {
   const { company, contact } = await findDemo();
-  if (!company) return { demo: null, email: DEMO.email };
+  if (!company || company.active === false) return { demo: null, email: DEMO.email };
   const updates = await select('frontrow', 'updates', `select=id&company_id=eq.${company.id}&status=eq.published`) || [];
   return {
     demo: { companyId: company.id, name: company.name, organizationId: company.organization_id, contactName: contact ? contact.full_name : null, updates: updates.length },
@@ -54,7 +54,7 @@ export default route(async (request) => {
 
   if (body.action === 'open') {
     const { company, contact } = await findDemo();
-    if (!company || !contact) return json(400, { error: 'Set up the demo client first.' });
+    if (!company || company.active === false || !contact) return json(400, { error: 'Set up the demo client first.' });
     const orgs = await select('frontrow', 'organizations', `select=id,slug,name&id=eq.${company.organization_id}`);
     const org = orgs && orgs[0];
     const raw = await issueAccountToken(contact.id, 'signin', { orgId: org ? org.id : null, createdBy: session.personId, ttlMs: TTL.signin });
