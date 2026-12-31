@@ -70,6 +70,8 @@ export default route(async (request) => {
   for (const o of orgs) organizations.push(publicOrg(o, await branchesFor(o.id)));
   const slugById = new Map(orgs.map((o) => [o.id, o.slug]));
   const statements = await companiesWithStatements(companies.map((c) => c.id));
+  // The Requests tab shows only where it's switched on (lib/client-requests.js).
+  const asking = new Set((companies.length ? await select('frontrow', 'companies', `select=id&id=in.(${companies.map((c) => c.id).join(',')})&requests_on=eq.true`) || [] : []).map((c) => c.id));
   const prefs = await select('frontrow', 'notification_prefs', `select=email_mode,email_enabled&contact_id=eq.${client.contactId}`) || [];
   const emailMode = prefs[0] ? (prefs[0].email_enabled === false ? 'off' : prefs[0].email_mode || 'each') : 'each';
   return json(200, {
@@ -77,7 +79,7 @@ export default route(async (request) => {
     email: client.email,
     fullName: client.fullName,
     emailMode,
-    companies: companies.map((c) => ({ id: c.id, name: c.name, org: slugById.get(c.organizationId) || null, accent: c.accent, statement: statements.has(c.id) })),
+    companies: companies.map((c) => ({ id: c.id, name: c.name, org: slugById.get(c.organizationId) || null, accent: c.accent, statement: statements.has(c.id), requests: asking.has(c.id) })),
     organizations
   });
 });

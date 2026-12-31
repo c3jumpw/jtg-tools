@@ -295,3 +295,12 @@ export const VIEW_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'private, no-store'
 };
+
+/* Headers for a client's request files that open as a page: the marked-up
+ * picture our server wrote. Stricter than VIEW_HEADERS: no links out, no
+ * styles, and pictures only from inside the page itself, so nothing can tell
+ * a sender when we opened their file. */
+export const SEALED_HEADERS = {
+  ...VIEW_HEADERS,
+  'Content-Security-Policy': "sandbox; default-src 'none'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+};

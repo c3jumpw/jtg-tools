@@ -40,7 +40,7 @@
   },
   "headers": [
     {
-      "source": "/((?!api/view|api/portfolio).*)",
+      "source": "/((?!api/view|api/portfolio|api/request-view).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",

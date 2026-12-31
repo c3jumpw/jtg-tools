@@ -63,7 +63,7 @@ export const DEMO_UPDATES = [
 const DEFAULT_DB = { select, insert, patch, remove };
 
 export async function findDemo(db = DEFAULT_DB) {
-  const companies = await db.select('frontrow', 'companies', 'select=id,name,organization_id,active&demo=eq.true&order=created_at.asc') || [];
+  const companies = await db.select('frontrow', 'companies', 'select=id,name,organization_id,active&demo=eq.true&order=active.desc,created_at.asc') || [];
   const contacts = await db.select('frontrow', 'contacts', `select=id,email,full_name&email=eq.${encodeURIComponent(DEMO.email)}`) || [];
   return { company: companies[0] || null, contact: contacts[0] || null };
 }
@@ -101,9 +101,17 @@ export async function setupDemo(organizationId, personId, db = DEFAULT_DB) {
   return { company: { ...company, organization_id: organizationId }, contact };
 }
 
-/** Removes the demo client and everything hanging off it. */
+/** Removes the demo client and everything hanging off it. Once it has a site request, whose record is never deleted (sql/062), it's switched off instead. */
 export async function removeDemo(db = DEFAULT_DB) {
   const { company, contact } = await findDemo(db);
+  if (company && (await db.select('frontrow', 'requests', `select=id&company_id=eq.${company.id}&limit=1`) || []).length) {
+    await db.patch('frontrow', 'companies', `id=eq.${company.id}&demo=eq.true`, { active: false, requests_on: false });
+    if (contact) {
+      for (const t of ['account_tokens', 'client_sessions', 'accounts']) await db.remove('frontrow', t, `contact_id=eq.${contact.id}`);
+      await db.patch('frontrow', 'contacts', `id=eq.${contact.id}`, { active: false });
+    }
+    return true;
+  }
   if (company) {
     for (const t of ['updates', 'contact_companies', 'staff_company_assignments']) {
       await db.remove('frontrow', t, `company_id=eq.${company.id}`);

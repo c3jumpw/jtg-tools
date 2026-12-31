@@ -15,7 +15,7 @@ import { Resolver } from 'node:dns';
 import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
 import { fakeChat } from '../../test/fake-chat.js';
 import { fakeGoogle } from '../../test/fake-google.js';
-import { seed, PEOPLE, ORG_IDS, WK, googleSample } from './fixtures.js';
+import { seed, PEOPLE, ORG_IDS, WK, googleSample, siteSamples } from './fixtures.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SQL = join(ROOT, 'sql/001_frontrow_foundation.sql');
@@ -125,12 +125,16 @@ export async function start({ port = 0 } = {}) {
     const path = decodeURIComponent(at.slice(base.length).split('?')[0]);
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
     const m = path.match(/^sign\/(work-files|notebook-files)$/);
+    // Site requests (lib/request-kit.js): one link at a time, and the server reads what arrived.
+    if (path.startsWith('sign/request-files/')) return Response.json({ signedURL: `/object/${path}?token=t` });
+    if (path.startsWith('upload/sign/request-files/')) return Response.json({ url: `/object/${path}?token=u` });
+    if (path.startsWith('request-files/')) return kept.has(path.slice(14)) ? new Response(kept.get(path.slice(14)).bytes) : new Response('{}', { status: 404 });
     if (m) return Response.json(body.paths.map((p) => ({ path: p, signedURL: `/object/sign/${m[1]}/${p}?token=t` })));
     if (/^upload\/sign\/(work|notebook)-files\//.test(path)) return Response.json({ url: `/object/${path}?token=u` });
     if (path === 'list/work-files' || path === 'list/notebook-files') return Response.json([...kept].filter(([p]) => p === `${body.prefix}/${body.search}`).map(([p, f]) => ({ name: p.split('/').pop(), metadata: { size: f.bytes.length, mimetype: f.type } })));
     return new Response('{}', { status: 404 });
   };
-  const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/(?:work|notebook)-files\//g;
+  const LOCAL = /https:\/\/fake\.supabase\.test\/storage\/v1\/object\/(?:upload\/)?sign\/(?:work|notebook|request)-files\//g;
   install(backend, {
     PORTAL_ADMIN_EMAILS: PEOPLE.boss.email, CLICKUP_API_TOKEN: 'pk_sample', SYSTEME_API_KEY_JTG: 'sample', SYSTEME_API_KEY_MAMBAYCO: 'sample', GEMINI_API_KEY: 'sample-key', RESEND_API_KEY: '', QUO_API_KEY: 'sample-quo',
     FRONTROW_URL: 'https://frontrow.mkcworkspace.com',
@@ -148,6 +152,7 @@ export async function start({ port = 0 } = {}) {
   // The demo client, made the same way Settings makes it.
   const { setupDemo } = await import('../../lib/demo.js');
   const demo = await setupDemo(ORG_IDS.jtg, PEOPLE.boss.id);
+  siteSamples(backend.db, demo);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -168,9 +173,10 @@ export async function start({ port = 0 } = {}) {
         r.headers.forEach((v, k) => { if (k !== 'set-cookie') headers[k] = v; });
         const cookies = r.headers.getSetCookie().map((c) => c.replace(/^__Host-/, 'harness_').replace(/; Secure/i, ''));
         if (cookies.length) headers['set-cookie'] = cookies;
+        if (headers.location) headers.location = headers.location.replace(LOCAL, '/harness-files/');
         res.writeHead(r.status, headers);
         const out = Buffer.from(await r.arrayBuffer());
-        res.end(['work', 'notebooks'].includes(m[1]) ? out.toString('utf8').replace(LOCAL, '/harness-files/') : out);
+        res.end(['work', 'notebooks', 'site-requests'].includes(m[1]) ? out.toString('utf8').replace(LOCAL, '/harness-files/') : out);
         return;
       }
       if (url.pathname.startsWith('/harness-files/')) {

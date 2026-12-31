@@ -10,6 +10,7 @@ import { parse, render } from './richtext.js';
 import { readAsk, needOf, plainTitle, waited, dueText, whenText } from './notes.js';
 import { icon, withIcon } from './icons.js';
 import { avatarColor } from './people.js';
+import { siteCard } from './site-requests.js';
 
 /* ---------- days ---------- */
 
@@ -182,6 +183,7 @@ function gateCard(x, a, { onDone, onChange } = {}) {
 export function askCard(x, a, { onDone, onChange, showTask = false, canAnswer = true } = {}) {
   if (a.kind === 'email') return mailCard(x, a, { onDone });
   if (a.kind === 'gate') return gateCard(x, a, { onDone, onChange });
+  if (a.kind === 'site') return siteCard(x, a, { onDone, onChange });
   const { h, toast } = x;
   const older = a.kind === 'waiting';
   const need = older ? needOf(a.notes) : null;
@@ -427,8 +429,8 @@ export async function viewAsks(body, x, isStale) {
     const done = (r) => {
       list.splice(at, 1);
       if (r.action === 'later') { (d.later = d.later || []).push({ ...a, until: `${r.until}T13:00:00Z` }); draw(); return; }
-      // An email that went, or a yes to the office, can't be taken back here, so it isn't offered under Answered lately.
-      if (!['email', 'gate'].includes(a.kind)) d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved', mine: 'answered' }[r.action], answer: r.text || '', taken: r.task || null, answered_at: new Date().toISOString(), can_change: true });
+      // An email that went, or a yes to the office or a site request, can't be taken back here, so it isn't offered under Answered lately.
+      if (!['email', 'gate', 'site'].includes(a.kind)) d.recent.unshift({ ...a, id: r.id, state: { answer: 'answered', approve: 'approved', deny: 'denied', skip: 'skipped', resolve: 'resolved', mine: 'answered' }[r.action], answer: r.text || '', taken: r.task || null, answered_at: new Date().toISOString(), can_change: true });
       draw();
       const next = body.querySelector('.ask-card .ask-q');
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
