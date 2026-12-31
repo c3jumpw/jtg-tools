@@ -114,6 +114,14 @@ test('Trust step 1: every read-back waits for MK. Step 2: the team’s goes out,
   const b = await two.ask(), c = await two.ask(), d = await two.ask({ page: G.rates }), e = await two.ask();
   await two.readback('am', b); await two.readback('am', c, { size: 'new_work' }); await two.readback('am', d); await two.readback('am', e, { askFirst: ['payments'] });
   assert.deepEqual([b, c, d, e].map((x) => two.row(x).waiting_on), ['client', 'mk', 'mk', 'mk']);
+  // Nobody but MK takes back what made it his: not by wording it again, twice, or by changing the size after the client's yes.
+  for (let i = 0; i < 2; i++) { await two.readback('mgr', c, { readback: `Smaller now ${i}.` }); assert.deepEqual([two.row(c).waiting_on, two.row(c).readback_at], ['mk', null]); }
+  await is(two.act('mgr', { op: 'facts', id: e, size: 'small', askFirst: [] }), 403, /Only MK/);
+  await two.readback('mk', e, { size: 'new_work', askFirst: ['payments'] }); await two.confirm(e, true);
+  await is(two.act('mgr', { op: 'facts', id: e, size: 'small', askFirst: ['payments'] }), 403, /Only MK/);
+  await is(two.act('mgr', { op: 'facts', id: e, size: 'new_work', askFirst: ['payments', 'legal'] }), 200);
+  await is(two.act('mk', { op: 'facts', id: e, size: 'small', askFirst: [] }), 200);
+  assert.equal(two.row(e).waiting_on, 'team');
 });
 
 test('MK’s yes: his alone, to the words or the exact version on screen, in Needs Input beside the go-live asks', async () => {
@@ -168,6 +176,10 @@ test('Whoever made a version can’t check it, and a check needs before and afte
   await is(w.act('am', { op: 'checked', id: a, version: 'old' }), 409);
   await is(w.act('am', { op: 'checked', id: a, version: key() }), 200);
   assert.deepEqual([w.row(a).status, w.row(a).waiting_on], ['ready', 'client']);
+  // A picture started before the check can't land after it.
+  w.t('files').push({ id: id('7', 9), company_id: C.one, request_id: a, kind: 'after', type: 'image/png', storage_path: 'late.png', name: 'late.png', state: 'pending', removed_at: null, created_at: new Date().toISOString() });
+  w.files.set('late.png', png());
+  await is(w.act('mgr', { op: 'file-done', id: a, fileId: id('7', 9) }), 409);
   // The next version needs its own after picture.
   await new Promise((r) => { setTimeout(r, 5); });
   await w.act('mgr', { op: 'preview', id: a, ref: V2, mine: false, maker: 'The site’s builder chat' });

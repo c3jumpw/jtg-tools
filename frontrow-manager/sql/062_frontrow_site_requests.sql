@@ -332,7 +332,7 @@ end $$;
 create or replace function core.request_draft(p_bot text, p_request uuid, p_title text, p_readback text, p_question text default '', p_choices text[] default '{}',
   p_size text default 'small', p_ask_first text[] default '{}') returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare a record; r frontrow.requests; c frontrow.companies; shown boolean; k text[];
+declare a record; r frontrow.requests; c frontrow.companies; shown boolean; k text[]; asks text[]; sized text;
 begin
   select * into a from core.hub_actor(p_bot);
   select * into r from frontrow.requests x where x.id = p_request for update;
@@ -347,13 +347,16 @@ begin
   k := coalesce((select array_agg(btrim(x) order by n) from unnest(p_choices) with ordinality u(x, n) where btrim(x) <> ''), '{}');
   if exists (select 1 from unnest(k) x where length(x) > 60) then raise exception 'request: keep each choice under 60 characters'; end if;
   if cardinality(k) > 0 and length(btrim(coalesce(p_question, ''))) = 0 then raise exception 'request: choices need a question'; end if;
-  shown := c.trust_step >= 2 and p_size <> 'new_work' and cardinality(coalesce(p_ask_first, '{}')) = 0
+  -- An assistant can add to what makes it MK's, never take away, and what waits on MK stays with MK.
+  asks := array(select distinct x from unnest(r.ask_first || coalesce(p_ask_first, '{}')) x where x is not null order by x);
+  sized := case when r.size = 'new_work' then r.size else p_size end;
+  shown := c.trust_step >= 2 and sized <> 'new_work' and cardinality(asks) = 0 and r.waiting_on is distinct from 'mk'
     and not exists (select 1 from frontrow.site_pages p where p.id = r.page_id and p.always_ask);
   update frontrow.requests x set title = btrim(p_title), readback = btrim(p_readback), question = btrim(coalesce(p_question, '')), choices = k, answer = '',
-    size = p_size, ask_first = coalesce(p_ask_first, '{}'), readback_by = a.code, readback_at = case when shown then now() end,
+    size = sized, ask_first = asks, readback_by = a.code, readback_at = case when shown then now() end,
     waiting_on = case when shown then 'client' else 'mk' end where x.id = r.id;
   insert into frontrow.request_events (request_id, kind, bot, body, client_sees) values (r.id, 'readback', a.code, btrim(p_readback), shown);
-  perform core.hub_audit(a.code, 'request.draft', 'request', r.id, jsonb_build_object('company_id', c.id, 'shown', shown, 'size', p_size, 'ask_first', to_jsonb(p_ask_first)));
+  perform core.hub_audit(a.code, 'request.draft', 'request', r.id, jsonb_build_object('company_id', c.id, 'shown', shown, 'size', sized, 'ask_first', to_jsonb(asks)));
   return jsonb_build_object('saved', true, 'client_sees_it', shown, 'waiting_on', case when shown then 'client' else 'mk' end);
 end $$;
 

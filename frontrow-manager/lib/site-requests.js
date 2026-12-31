@@ -147,6 +147,8 @@ async function move(db, r, changes) {
   if (!row) throw changed();
   return row;
 }
+/** Whether `next` drops something that made it MK's. */
+const eases = (was, next) => was.ask_first.some((k) => !next.ask_first.includes(k)) || (was.size === 'new_work' && next.size !== 'new_work');
 const readAsk = (v) => { const a = [...new Set(Array.isArray(v) ? v.map(String) : [])]; if (a.some((k) => !Object.hasOwn(ASK_FIRST, k))) throw bad('Choose from the list what MK sees first.'); return a; };
 const readRef = (v) => { const s = String(v || '').trim().toLowerCase(); if (!REF.test(s)) throw bad('Paste the exact version: the commit’s 40 characters.'); return s; };
 
@@ -169,7 +171,8 @@ export async function act(session, b, { db = DB, storage = STORAGE, env = proces
     const ask = readAsk(b.askFirst), next = { ...r, size: b.size, ask_first: ask };
     if (r.status === 'confirmed' && readback === r.readback && question === r.question) throw bad('The client said yes to these words already. Change the size below instead.', 409);
     // Step 1: MK sees each read-back first. Later, only what is always his.
-    const may = await isMk(session, db) || (company.trust_step >= 2 && !needsMk(next, page));
+    // What waits on him stays with him, also when someone else words it again.
+    const may = await isMk(session, db) || (company.trust_step >= 2 && !needsMk(next, page) && !eases(r, next) && r.waiting_on !== 'mk');
     const show = b.show === true && may;
     if (b.show === true && r.readback_at && r.waiting_on === 'client' && b.words !== wordsKey(r)) throw changed();
     await move(db, r, { title, readback, question, choices, answer: '', size: b.size, ask_first: ask, readback_at: show ? iso(now) : null, waiting_on: show ? 'client' : 'mk', ...(r.readback !== readback || !r.readback_by ? { readback_by: null } : {}) });
@@ -180,7 +183,8 @@ export async function act(session, b, { db = DB, storage = STORAGE, env = proces
     open();
     if (!Object.hasOwn(SIZES, String(b.size))) throw bad('Say if it’s a small change, new work or our own fix.');
     const ask = readAsk(b.askFirst), next = { ...r, size: b.size, ask_first: ask };
-    const more = ask.some((k) => !r.ask_first.includes(k)) || (b.size === 'new_work' && r.size !== 'new_work');
+    if (eases(r, next) && !(await isMk(session, db))) throw bad('Only MK takes something off this list, or calls new work a small change.', 403);
+    const more = eases(next, r);
     await move(db, r, { size: b.size, ask_first: ask, ...(r.status === 'confirmed' ? { waiting_on: needsMk(next, page) && (more || !r.start_ok_at) ? 'mk' : 'team' } : {}) });
     await note(`${SIZES[b.size]}${ask.length ? `. MK sees first: ${ask.map((k) => ASK_FIRST[k]).join(', ')}` : ''}.`);
     return done('facts', { size: b.size, ask_first: ask });
@@ -210,6 +214,8 @@ export async function act(session, b, { db = DB, storage = STORAGE, env = proces
   if (b.op === 'file-done') {
     const [f] = isId(b.fileId) ? await db.select('frontrow', 'files', `select=id,kind,storage_path,type,state&id=eq.${b.fileId}&request_id=eq.${r.id}&kind=in.(before,after)`) || [] : [];
     if (!f) throw bad('That file isn’t there.', 404);
+    // Never once the client or MK has it in front of them: their yes is to what they saw.
+    if (!['confirmed', 'in_progress'].includes(r.status)) throw bad('Add before and after while the work is going.', 409);
     await finishFile(f, { db, storage, refuse });
     // The newest one counts; the one before it makes way.
     await db.patch('frontrow', 'files', `request_id=eq.${r.id}&kind=eq.${f.kind}&id=neq.${f.id}&removed_at=is.null`, { removed_at: iso(now) });

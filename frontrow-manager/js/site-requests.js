@@ -109,7 +109,7 @@ async function one(main, seq, x, id) {
   const run = async (body, said) => {
     if (busy) return false;
     busy = true;
-    try { d = await post(x, { id: d.id, ...body }); if (said) toast(said); if (!x.stale(seq)) draw(); return true; } catch (e) {
+    try { d = await post(x, { id: d.id, ...body }); if (said) toast(typeof said === 'function' ? said() : said); if (!x.stale(seq)) draw(); return true; } catch (e) {
       x.fail(e);
       if (e.data && e.data.changed) await reload().catch(() => null);
       return false;
@@ -135,11 +135,11 @@ async function one(main, seq, x, id) {
     const words = h('textarea', { rows: 5, maxlength: 2000 }); words.value = d.readback.text;
     const q = h('input', { type: 'text', maxlength: 500, value: d.readback.question });
     const ch = h('textarea', { rows: 2 }); ch.value = d.readback.choices.join('\n');
-    const mayShow = () => d.mk || (d.company.trustStep >= 2 && f.size.value !== 'new_work' && f.size.value && !f.ask().length && !(d.page && d.page.alwaysAsk));
-    const sync = () => { go.textContent = mayShow() ? 'Send to the Client' : 'Save for MK’s OK'; why.textContent = mayShow() ? 'The client gets it now and says yes, or what to fix.' : d.company.trustStep < 2 ? 'At trust step 1, MK sees each read-back before the client does.' : 'New work, and anything on the list above, goes to MK before the client.'; };
+    const mayShow = () => d.mk || (d.company.trustStep >= 2 && d.waitingOn !== 'mk' && f.size.value !== 'new_work' && f.size.value && !f.ask().length && !(d.page && d.page.alwaysAsk));
+    const sync = () => { go.textContent = mayShow() ? 'Send to the Client' : 'Save for MK’s OK'; why.textContent = mayShow() ? 'The client gets it now and says yes, or what to fix.' : d.company.trustStep < 2 ? 'At trust step 1, MK sees each read-back before the client does.' : d.waitingOn === 'mk' ? 'This one is with MK, so it goes back to him.' : 'New work, and anything on the list above, goes to MK before the client.'; };
     const f = factFields(() => sync());
     const why = h('p', { class: 'hint' });
-    const go = btn('', () => run({ op: 'readback', title: title.value, readback: words.value, question: q.value, choices: ch.value.split('\n').map((s) => s.trim()).filter(Boolean), size: f.size.value, askFirst: f.ask(), show: mayShow(), words: d.readback.words }, mayShow() ? 'Sent to the client.' : 'Saved. It’s waiting for MK’s OK.'), 'btn-primary');
+    const go = btn('', () => run({ op: 'readback', title: title.value, readback: words.value, question: q.value, choices: ch.value.split('\n').map((s) => s.trim()).filter(Boolean), size: f.size.value, askFirst: f.ask(), show: mayShow(), words: d.readback.words }, () => (d.waitingOn === 'client' ? 'Sent to the client.' : 'Saved. It’s waiting for MK’s OK.')), 'btn-primary');
     sync();
     return h('div', { class: 'rq-form', 'data-tour': 'site-readback' }, [
       d.readback.by && !d.readback.shownAt ? h('p', { class: 'rq-draft' }, `Drafted by ${d.readback.by}. Check it against what the client wrote.`) : null,
