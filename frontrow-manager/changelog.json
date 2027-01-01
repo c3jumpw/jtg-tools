@@ -2139,8 +2139,9 @@
       "title": "Tell the client when a deal closes",
       "summary": "Closing a deal now opens a text or email to the client, already drafted, with a reason like “We waived the cost”. Nothing goes out unless you press Send.",
       "details": [
-        "Won and lost each start from their own message. Change any of the words, or press Don’t Send.",
-        "Void the Deal is new, for one that’s called off or not being charged. It’s archived, and the client hears nothing unless you tick the box.",
+        "Won, finished and lost each start from their own message. Change any of the words, or press Don’t Send.",
+        "Ready drafts for a booked call, a proposal being written and not the right fit are in Templates & Prompts too.",
+        "Void the Deal is new, for one that’s called off or not being charged. It’s archived, and starts with no message to the client.",
         "Moving a deal to Closed from the list or the board offers the message too. Changing several at once never does.",
         "No contact on the deal? Type a phone number or an email right there.",
         "Super admins choose which other statuses offer a message, for deals, leads, contacts and accounts, in Templates & Prompts.",

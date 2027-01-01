@@ -17,7 +17,7 @@ import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
 import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
-import { SUBJECTS, REASONS, CLOSE_TEMPLATES, closeKind, offerFor, putReason, asSentence, swapReason } from './status-message.js';
+import { SUBJECTS, REASONS, CLOSE_MESSAGES, closeKind, offerFor, putReason, asSentence, swapReason } from './status-message.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
 function statusTint(statuses, name) {
@@ -877,8 +877,16 @@ function closeDialog(x, r, outcome, offers) {
   const won = outcome === 'won', voided = outcome === 'void';
   // The message this close offers: what Templates & Prompts says for its status. A void stays quiet until you tick it.
   const set = Object.entries(offers || {}).find(([name, t]) => t && closeKind(name) === outcome);
-  const tell = h('input', { type: 'checkbox', checked: Boolean(set) });
-  const tellRow = h('label', { class: 'check-row', 'data-tour': 'deal-message' }, [tell, ' Write the client a message next']);
+  const choices = CLOSE_MESSAGES[outcome];
+  const tell = h('select', { 'data-tour': 'deal-message' }, [
+    ...choices.map(([id, words]) => h('option', { value: id }, words)),
+    set && !choices.some(([id]) => id === set[1]) ? h('option', { value: set[1] }, 'Your own choice in Templates & Prompts') : null,
+    h('option', { value: '' }, 'No message')
+  ]);
+  tell.value = set ? set[1] : '';
+  let chosen = false;
+  tell.addEventListener('change', () => { chosen = true; });
+  const tellRow = field('Message to the client', tell, 'You read it and press Send next. Nothing goes out by itself.');
   const made = h('input', { type: 'checkbox' });
   const deposit = h('input', { type: 'text', inputmode: 'decimal', maxlength: 40, placeholder: '$' });
   const depositRow = field('Deposit amount', deposit, null, '(optional)');
@@ -892,6 +900,8 @@ function closeDialog(x, r, outcome, offers) {
   // The CRM's Log Job: when the work was done, and where the invoice stands.
   const service = h('input', { type: 'date' });
   const invoice = h('select', {}, ['', 'Pending', 'Sent', 'Paid', 'Overdue'].map((v) => h('option', { value: v }, v || 'Not invoiced yet')));
+  // Paid, or with a date of service, the work is done: that message fits better than the welcome.
+  [service, invoice].forEach((el) => el.addEventListener('change', () => { if (!chosen && tell.value === 'deal_won_start' && (service.value || invoice.value === 'Paid')) tell.value = 'deal_won_done'; }));
   modal({
     title: `${won ? 'Closed won' : voided ? 'Void the deal' : 'Closed lost'}: ${r.name}`,
     sub: won ? 'Logged on the deal as the CRM logs it. Amounts, the date of service and the invoice status go in the deal’s own fields where it has them.' : voided ? 'For a deal that’s called off or not being charged. It’s logged as voided and archived.' : 'Logged on the deal as the CRM logs it.',
@@ -916,11 +926,7 @@ function closeDialog(x, r, outcome, offers) {
         : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
       x.toast(res.state === 'failed' ? `Saved here, but the old CRM refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
       x.renderApp();
-      if (!tell.checked) return;
-      // Paid, or with a date of service, the work is done: start from that message rather than “we’re starting”.
-      let template = set ? set[1] : CLOSE_TEMPLATES[outcome];
-      if (won && template === CLOSE_TEMPLATES.won && (service.value || invoice.value === 'Paid')) template = 'deal_won_done';
-      offerMessage(x, r, res.status, offers, { template, close: outcome });
+      offerMessage(x, r, res.status, offers, { template: tell.value, close: outcome });
     }
   });
 }

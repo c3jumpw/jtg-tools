@@ -288,7 +288,7 @@ export const GUIDE_STEPS = [
   {
     id: 'deal-message', deck: 'admin', min: 3, route: '#/pipeline', since: '2027-01-01', covers: ['deal-message'],
     title: 'Tell the client when a deal closes',
-    body: 'Closing a deal as won or lost opens a message to the client, already drafted. Choose a text or an email, pick a reason if there is one, like “We waived the cost”, and change any of the words. Nothing goes out unless you press Send; Don’t Send leaves the deal closed and tells nobody. A voided deal stays quiet unless you tick “Write the client a message next”. Moving a deal to Closed from the list or the board offers it too. Changing several at once never does.'
+    body: 'Closing a deal as won or lost opens a message to the client, already drafted. Choose a text or an email, pick a reason if there is one, like “We waived the cost”, and change any of the words. Nothing goes out unless you press Send; Don’t Send leaves the deal closed and tells nobody. Message to the client, in the close window, picks which message, or none. A voided deal starts on none. Moving a deal to Closed from the list or the board offers it too. Changing several at once never does.'
   },
   {
     id: 'status-messages', deck: 'admin', min: 4, route: '#/prompts', since: '2027-01-01', covers: ['status-messages'],

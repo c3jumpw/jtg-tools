@@ -1,5 +1,4 @@
 import { select, insert, json } from './core.js';
-import { CLOSE_TEMPLATES } from '../js/status-message.js';
 
 /* MKC Core: which status changes offer the client a message (MK, Jan 1, 2027).
  *
@@ -20,7 +19,7 @@ const LISTS = { pipeline: { kind: 'crm_pipeline', label: 'Pipeline', templates: 
 const low = (s) => String(s || '').trim().toLowerCase();
 
 /** Until someone chooses: a deal won or lost offers a message; called-off deals and every other step stay quiet. */
-export const STATUS_DEFAULTS = { pipeline: { 'closed / won': CLOSE_TEMPLATES.won, 'closed / lost': CLOSE_TEMPLATES.lost }, leads: {}, contacts: {}, companies: {} };
+export const STATUS_DEFAULTS = { pipeline: { 'closed / won': 'deal_won_start', 'closed / lost': 'deal_lost' }, leads: {}, contacts: {}, companies: {} };
 
 async function saved(db) {
   try {
