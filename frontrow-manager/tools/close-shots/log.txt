@@ -21,7 +21,7 @@
 ✓ void, with a message: its own words
 ✓ a step that isn’t chosen stays quiet
 ✓ the list’s status menu offers it
-✗ list locator.check: Timeout 8000ms exceeded.
+✗ list locator.click: Timeout 8000ms exceeded.
 ✓ a lead’s status offers what was chosen
 ✓ and has no close reason
 ✓ no page errors
