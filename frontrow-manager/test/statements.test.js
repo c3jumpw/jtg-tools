@@ -220,7 +220,8 @@ test('an assistant’s draft shows who proposed it; its note is for managers, an
   await ok('mgr', { op: 'item-status', projectId: id, ids: [(await item('mgr')).id], status: 'published' });
   const seen = JSON.stringify((await read('mgr', `&preview=${id}`)).body);
   assert.match(seen, /Booking page/);
-  assert.doesNotMatch(seen, /450|Ada|sample@1|team_note|drafted/);
+  // Without the ids: a random one can hold “450” by itself.
+  assert.doesNotMatch(seen.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z/g, ''), /450|Ada|sample@1|team_note|drafted/);
 });
 
 test('typed amounts and pasted lines', () => {
