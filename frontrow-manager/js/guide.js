@@ -241,9 +241,14 @@ export const GUIDE_STEPS = [
     body: 'My Work’s Today now has a Sales card, the CRM’s Today and Action Hub: the leads, contacts and deals assigned to you whose next action date has come (late ones in red, with their next action), and your CRM tasks due this week. Super admins also see the ones nobody is assigned to, so nothing falls through. Click one to open it.'
   },
   {
+    id: 'sales-changes', deck: 'admin', min: 3, route: '#/pipeline', since: '2027-01-01', covers: ['sales-changes'],
+    title: 'See what a change was',
+    body: 'Each save on a deal, lead, contact or account is one line in its activity, and the line says what matters: amounts, statuses, the close date and the next action date, old to new. Smaller edits are grouped, like “Contact info updated (phone, email)”. Open the line for every field it changed, with what it said before. Long text, like Details, says only that it was edited. Lines from before this was added still say “Profile updated”. Clients never see any of it.'
+  },
+  {
     id: 'sales-edit', deck: 'admin', min: 3, route: '#/contacts', since: '2026-12-15', covers: ['sales-edit'],
     title: 'Edit a record',
-    body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. It’s logged as “Profile updated”. Emptying a field clears it.'
+    body: 'Edit on a record changes its name, any of its fields (with their choices) and its details, as the CRM’s entry window does. The activity gets one line that says what changed, like “Opportunity $500 → $750 · Contact info updated (3 fields)”. Open the line for every field, old to new. Emptying a field clears it.'
   },
   {
     id: 'sales-message', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-message'],

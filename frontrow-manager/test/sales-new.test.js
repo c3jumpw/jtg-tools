@@ -224,7 +224,7 @@ test('editing a record: saved in MKC Core first, each change sent to ClickUp by 
   assert.deepEqual(rel('f-src'), ['o-web'], 'a dropdown goes by its choice id');
   assert.deepEqual(rel('f-branch'), [['b-atl', 'b-nyc']]);
   assert.deepEqual(rel('f-email'), [null], 'an emptied field is cleared');
-  assert.ok(b.clickup.comments.some((c) => c.taskId === 'lead1' && /^\[LOG\] Profile updated — Bea Boss \| /.test(c.text)));
+  assert.ok(b.clickup.comments.some((c) => c.taskId === 'lead1' && /^\[LOG\] Lead info updated \(name, lead source, branch\) · Contact info updated \(email\) · Details edited — Bea Boss \| /.test(c.text)), 'one line says what changed');
   assert.ok(b.db['core.outbox'].every((e) => e.state === 'sent'));
 
   res = await send(r.sales, '/api/sales', post('boss', { op: 'edit', id: 'lead1', name: 'Kim Lee at Acme', fields: { 'f-src': 'Website' } }));

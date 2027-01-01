@@ -2202,6 +2202,25 @@
         "A deal without an amount has a link to add it."
       ],
       "slides": ["sales-record"]
+    },
+    {
+      "id": "activity-changes",
+      "date": "2027-01-01",
+      "version": "3.104",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "The activity says what changed, old to new",
+      "summary": "A change to a deal, lead, contact or account used to say only “Profile updated”. Now the line says what matters, like “Opportunity $500 → $750 · Next action Jan 4 → Jan 8”. Open it for every field, old to new.",
+      "details": [
+        "Always spelled out: the Opportunity amount, deposit, remaining balance, close date, next action date, and deal, invoice and account status. At most three on a line; the rest is behind “+2 more”.",
+        "Everything else is grouped by kind, like “Contact info updated (phone, email)”. Long text says only “Details edited”.",
+        "The old and new phone number or email shows only when you open the line in MKC Core.",
+        "A status now says what it was, and changing the next action date on a record leaves a line too. A date you set while logging a call shows with that note.",
+        "Client updates and message drafts leave these lines out. Older lines still say “Profile updated”: their old values weren’t saved."
+      ],
+      "slides": ["sales-changes", "sales-edit"]
     }
   ]
 }

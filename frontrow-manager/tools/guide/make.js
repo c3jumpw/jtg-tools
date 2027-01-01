@@ -206,6 +206,7 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'sales-changes': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.click('.sl-changed:nth-of-type(2) > summary'); await page.waitForTimeout(200); await page.evaluate(() => document.querySelector('.sl-changed[open]').scrollIntoView({ block: 'center' })); await page.waitForTimeout(200); } },
   'sales-edit': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

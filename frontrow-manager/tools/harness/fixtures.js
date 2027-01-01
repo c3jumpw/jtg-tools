@@ -355,6 +355,7 @@ export function seed() {
     'core.blocked_senders': [{ id: '1f200000-0000-4000-8000-000000000001', kind: 'email', value: 'dealsdaily@example.com', shown: 'deals.daily@example.com', blocked_by: P.manager.id, blocked_at: day(6), hits: 3, last_hit_at: day(1) }],
     'core.notebook_imports': [],
     'core.task_comments': salesActivity(),
+    'core.audit_log': DEAL_SAVES.map((s, i) => ({ id: 8000 + i, at: day(s.ago), actor_person_id: PEOPLE.manager.id, tool: 'sales', action: 'sales.edit', entity: 'task', entity_id: SALE.deal, detail: { line: salesActivity().find((c) => c.log_what === s.what).body, changes: s.changes } })),
     'core.task_links': salesLinks(),
     // One Sales change ClickUp refused (Admin Console → MKC Core), on a deal no other picture opens.
     'core.outbox': [{ id: '36000000-0000-4000-8000-000000000001', task_id: salesRecords().find((r) => r.clickup_id === 'smpl-deal-3').id, change: 'status', payload: { value: 'on hold' }, state: 'failed', tries: 1, last_error: '“on hold” isn’t a status on Pipeline in ClickUp.', next_try_at: day(1), actor_person_id: PEOPLE.boss.id, created_at: day(1), sent_at: null }],
@@ -457,6 +458,13 @@ function salesRecords() {
     .map(([name, status, type, due], n) => rec(4, n, `smpl-task-${n}`, name, status, type, n ? [] : [f('Related Account', 'list_relationship', [SALE.account]), f('Related Deal', 'list_relationship', [SALE.deal])], { due_at: day(due) }));
   return [...leads, ...deals, ...contacts, ...accounts, ...tasks];
 }
+/** Two saves on the sample deal: five mixed changes, then one amount, as lib/edit-line.js words them. */
+const DEAL_SAVES = [
+  { ago: 1.2, what: 'Opportunity $3,600 → $4,200 · Next action Dec 3 → Dec 8 · Contact info updated (2 fields) · Details edited', changes: [
+    { field: 'Opportunity', type: 'currency', from: '$3,600', to: '$4,200' }, { field: 'Next Action Date', type: 'date', from: '2026-12-03', to: '2026-12-08' },
+    { field: 'Primary Contact Phone', type: 'phone', from: '(678) 555-0199', to: '(678) 555-0210' }, { field: 'Primary Contact Email', type: 'email', from: '', to: 'jamie@sunrise.example.com' }, { field: 'Details', long: true }] },
+  { ago: 1, what: 'Opportunity $4,200 → $4,800', changes: [{ field: 'Opportunity', type: 'currency', from: '$4,200', to: '$4,800' }] }
+];
 function salesActivity() {
   const lead = salesRecords()[0].id;
   const deal = salesRecords().find((r) => r.clickup_id === SALE.deal).id;
@@ -469,7 +477,8 @@ function salesActivity() {
     c(2, lead, '[LOG] Status → initial contact made — Morgan Lee | 12/05/2026 | 3:40 PM', 'Morgan Lee', day(2), ['Status → initial contact made', 'Morgan Lee']),
     c(3, lead, '#email Sent the welcome email and the case study. — Morgan Lee | 12/04/2026 | 9:05 AM', 'Morgan Lee', day(3)),
     c(4, lead, '[LOG] Lead created from the website form — Nova (AI assistant) | 12/03/2026 | 8:00 AM', 'MKC Admin', day(4), ['Lead created from the website form', 'Nova', true]),
-    c(5, deal, '#meeting Walked through the three page designs. — Morgan Lee | 12/05/2026 | 1:00 PM', 'Morgan Lee', day(2))
+    c(5, deal, '#meeting Walked through the three page designs. — Morgan Lee | 12/05/2026 | 1:00 PM', 'Morgan Lee', day(2)),
+    ...DEAL_SAVES.map((s, i) => c(6 + i, deal, `[LOG] ${s.what} — Morgan Lee | 12/06/2026 | 2:1${i} PM`, 'Morgan Lee', day(s.ago), [s.what, 'Morgan Lee']))
   ];
 }
 /** Project statements (sql/047): Northwind Logistics' fixed-price tracking pages, from its won deal, and some courtesy help. Invented. */

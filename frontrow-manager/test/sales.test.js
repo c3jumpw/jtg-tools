@@ -175,7 +175,7 @@ test('a status change saves in Core first, reaches ClickUp, and is logged as the
   assert.equal(b.clickup.store.get('lead1').status.status, 'pre-engagement', 'and ClickUp has it');
   assert.deepEqual(b.db['core.outbox'].map((e) => [e.change, e.state]), [['status', 'sent'], ['note', 'sent']]);
   assert.equal(b.db['core.task_comments'].filter((c) => c.clickup_comment_id.startsWith('core:')).length, 0, 'the log line has ClickUp’s own id now');
-  assert.match(b.clickup.comments.at(-1).text, /^\[LOG\] Status → pre-engagement — Morgan Manager \| \d\d\/\d\d\/\d{4} \| \d{1,2}:\d\d [AP]M$/);
+  assert.match(b.clickup.comments.at(-1).text, /^\[LOG\] Status Nurturing → Pre-Engagement — Morgan Manager \| \d\d\/\d\d\/\d{4} \| \d{1,2}:\d\d [AP]M$/);
   const audit = b.db['core.audit_log'].at(-1);
   assert.deepEqual([audit.tool, audit.action, audit.entity_id], ['sales', 'sales.status', 'lead1']);
 
