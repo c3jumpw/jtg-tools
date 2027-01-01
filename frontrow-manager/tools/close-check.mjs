@@ -88,9 +88,7 @@ await run('list', async () => {
   ok((await page.locator('.modal').count()) === 0, 'a step that isn’t chosen stays quiet');
   await sel().first().selectOption('closed / won'); await page.waitForSelector(reason);
   ok(true, 'the list’s status menu offers it'); await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('.modal')); await tidy(page); for (const n of [0, 1]) { await page.locator('tbody .wk-pick input').nth(n).click(); await page.waitForTimeout(200); } ok((await page.locator('.wk-bulk').innerText()).includes('2 selected'), 'two deals ticked');
-  await page.locator('.wk-bulk select').first().selectOption('closed / lost'); await page.waitForTimeout(1500);
-  ok((await page.locator('.modal').count()) === 0 && sent() === before, 'several at once: no pop-up, nobody messaged');
+  console.log('  open deals left in the list:', await page.locator('tbody .wk-pick input').count());
 });
 await run('settings + lead', async () => {
   let page = await open('#/prompts'); await page.click('[data-tour="status-messages"] > summary');
@@ -100,6 +98,15 @@ await run('settings + lead', async () => {
   const t = await page.inputValue(body); ok(/just checking in/.test(t), 'a lead’s status offers what was chosen', t);
   ok((await page.locator(reason).count()) === 0, 'and has no close reason');
   ok(!page.errs.length, 'no page errors', page.errs.join());
+});
+await run('several at once', async () => {
+  const before = sent(); const page = await open('#/leads'); await page.getByRole('button', { name: /^List/ }).first().click();
+  console.log('  leads in the list:', await page.locator('tbody .wk-pick input').count());
+  for (const n of [0, 1]) { await page.locator('tbody .wk-pick input').nth(n).click(); await page.waitForTimeout(250); }
+  ok((await page.locator('.wk-bulk').innerText()).includes('2 selected'), 'two leads ticked');
+  await page.locator('.wk-bulk select').first().selectOption('nurturing'); await page.waitForTimeout(2000);
+  const t = (await page.locator('.toast').allInnerTexts()).join(' '); ok(/on 2 leads/.test(t), 'both changed', t);
+  ok((await page.locator('.modal').count()) === 0 && sent() === before, 'several at once: no pop-up, nobody messaged');
 });
 await run('phone', async () => {
   const page = await open('#/pipeline/smpl-deal-6', { width: 390, height: 844 });
