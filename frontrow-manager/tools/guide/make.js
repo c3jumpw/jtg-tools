@@ -330,6 +330,31 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'deal-message': {
+    as: 'boss', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => {
+      await page.click('[data-tour="sales-more"] > summary');
+      await page.click('[data-tour="sales-close"]');
+      await page.waitForSelector('.modal [data-tour="deal-message"]');
+      await page.selectOption('.modal [data-tour="deal-message"]', 'deal_won_done');
+      // The harness's ClickUp has no deals, so for the picture the close is answered here and the sample deal stays open for the others.
+      await page.route('**/api/sales', (r) => (r.request().method() === 'POST' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ done: true, outcome: 'won', status: 'closed / won', state: 'sent' }) }) : r.continue()));
+      await page.click('.modal button[type="submit"]');
+      await page.waitForSelector('.modal select[aria-label="Reason"]');
+      await page.selectOption('.modal select[aria-label="Reason"]', 'waived');
+      await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+      await page.waitForTimeout(200);
+    }
+  },
+  'status-messages': {
+    as: 'boss', hash: '#/prompts',
+    then: async (page) => {
+      await page.click('[data-tour="status-messages"] > summary');
+      await page.waitForSelector('.stm-row select');
+      await page.evaluate(() => { const el = document.querySelector('[data-tour="status-messages"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); });
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-new': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

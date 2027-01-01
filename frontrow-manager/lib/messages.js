@@ -9,6 +9,7 @@ import { audit } from './pipeline.js';
 import { release as releaseTeam } from './push.js';
 import { clientPush } from './client-push.js';
 import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordConsent } from './brand-mail.js';
+import { statusChoices, saveStatusChoice } from './status-messages.js';
 
 /* MKC Core — Message (MK, Dec 15, 2026): the MKC CRM's CRM Actions, Message
  * Templates, Follow Up Based on Last Activity, Write Custom Message and
@@ -22,6 +23,7 @@ import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordCon
  *   consent(session, b)         reads or records someone's yes or no to marketing email
  *   tick()                      the timer (sql/023, every 5 minutes) sends what is due, and pushes that waited (lib/web-push.js)
  *   templatesFor / saveTemplate / deleteTemplate   Templates & Prompts → Message Templates
+ *   setStatusMessage(session, b)   which status changes offer a message (lib/status-messages.js)
  *
  * A sent message is logged on the record, as the CRM did: "[LOG] Text sent:
  * <template> — <sender> | <when>", then who it went to and the message.
@@ -30,6 +32,7 @@ import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordCon
 
 const DB = { select, insert, patch, remove, rpc };
 const BRACKET = /\[[^\]\n]{2,80}\]/;
+const FIELD_LEFT = /\{\{\s*[a-zA-Z]+\s*\}\}/;
 const MAX_BODY = 1600;
 const MAX_EMAIL = 6000;
 
@@ -39,8 +42,8 @@ function requireSales(session) {
 }
 const bad = (error) => json(400, { error });
 
-/** Which templates fit a record: Leads and Contacts take lead templates, the Pipeline deal ones. */
-const KIND_OF = { crm_leads: 'lead', crm_contacts: 'lead', crm_pipeline: 'deal' };
+/** Which templates fit a record: Leads and Contacts take lead templates, the Pipeline and Accounts deal ones. */
+const KIND_OF = { crm_leads: 'lead', crm_contacts: 'lead', crm_pipeline: 'deal', crm_accounts: 'deal' };
 
 /* ---------- what a record says about the person ---------- */
 
@@ -55,16 +58,17 @@ async function recordContext(row, db) {
   const fields = (row.custom_fields || []).map((f) => ({ ...showField(f, refs), raw: f.value }));
   const field = (re) => { const f = fields.find((x) => re.test(norm(x.name)) && x.text); return f ? f.text : ''; };
   // People linked to this record (a deal's main contact, an account's contacts).
-  const linked = relIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,custom_fields,list_id&gone=eq.false&clickup_id=in.(${[...new Set(relIds.map(String))].map(encodeURIComponent).join(',')})`) || [] : [];
+  const linked = relIds.length ? await db.select('core', 'tasks', `select=id,clickup_id,name,custom_fields,list_id&gone=eq.false&clickup_id=in.(${[...new Set(relIds.map(String))].map((v) => encodeURIComponent(`"${v}"`)).join(',')})`) || [] : [];
   const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
   const people = linked.filter((r) => ['crm_contacts', 'crm_leads'].includes(kindOf.get(r.list_id)));
   return { fields, field, people };
 }
 
-function firstNameOf(row) {
+/** A person's first name; a deal or account with nobody linked has none, since its own name isn't a person's. */
+function firstNameOf(row, isPerson = true) {
   const fs = row.custom_fields || [];
   const get = (n) => { const f = fs.find((x) => norm(x.name) === n && typeof x.value === 'string' && x.value.trim()); return f ? f.value.trim() : ''; };
-  return get('knownas') || get('firstname') || firstWord(row.name);
+  return get('knownas') || get('firstname') || (isPerson ? firstWord(row.name) : '');
 }
 
 /** Phone numbers and emails on a record: [{ label, channel, to }]. */
@@ -89,11 +93,12 @@ const FIELD_LABEL = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.t
 async function varsFor(session, row, list, ctx, db) {
   const [prof] = session.personId ? await db.select('core', 'person_profiles', `select=known_as,intro_call_link,discovery_call_link,walkthrough_call_link&person_id=eq.${session.personId}`) || [] : [];
   const p = prof || {};
-  const deal = list.kind === 'crm_pipeline';
-  const person = deal && ctx.people[0] ? ctx.people[0] : row;
+  // A deal or an account isn't a person: its message greets the contact linked to it.
+  const deal = list.kind === 'crm_pipeline', org = deal || list.kind === 'crm_accounts';
+  const person = org && ctx.people[0] ? ctx.people[0] : row;
   const name = String(session.fullName || '').includes('@') ? '' : String(session.fullName || '');
   return {
-    firstName: firstNameOf(person),
+    firstName: firstNameOf(person, !org || person !== row),
     senderFirstName: p.known_as || firstWord(name),
     senderName: name,
     recentOptIn: ctx.field(/^recentoptin/),
@@ -102,10 +107,12 @@ async function varsFor(session, row, list, ctx, db) {
     opportunity: ctx.field(/^opportunity$/),
     nextActionDate: ctx.field(/^nextactiondate$/),
     nextActionLink: ctx.field(/^nextactionlink$/),
-    companyName: ctx.field(/^companyaccountname$/) || (deal ? String(row.name || '').split(':')[0].trim() : ''),
+    companyName: ctx.field(/^companyaccountname$/) || (org ? String(row.name || '').split(':')[0].trim() : ''),
     introCallLink: p.intro_call_link || '',
     discoveryCallLink: p.discovery_call_link || '',
-    walkthroughCallLink: p.walkthrough_call_link || ''
+    walkthroughCallLink: p.walkthrough_call_link || '',
+    // Filled in by the pop-up from the reason picked there, or taken out (js/status-message.js).
+    closeReason: '{{closeReason}}'
   };
 }
 
@@ -260,6 +267,7 @@ export async function sendMessage(session, b, db = DB, env = process.env, fetchI
   if (!body) throw bad('Write the message first.');
   if (body.length > most) throw bad(`Keep it under ${most} characters.`);
   if (BRACKET.test(body)) throw bad('Fill in the [bracketed] parts first.');
+  if (FIELD_LEFT.test(body)) throw bad('Fill in or take out the {{ }} parts first.');
   let to, from = '';
   if (channel === 'text') {
     to = e164(b.to);
@@ -406,7 +414,9 @@ export async function templatesFor(session, db = DB) {
   const rows = await db.select('core', 'message_templates', 'select=*&order=kind.desc,sort.asc') || [];
   return {
     can_edit: isSuper(session),
-    fields: ['firstName', 'senderFirstName', 'senderName', 'companyName', 'leadSource', 'recentOptIn', 'plan', 'opportunity', 'nextActionDate', 'nextActionLink', 'introCallLink', 'discoveryCallLink', 'walkthroughCallLink'],
+    fields: templatesFieldNames,
+    // Which status changes offer one of these (lib/status-messages.js).
+    statuses: isSuper(session) ? await statusChoices(db) : [],
     templates: rows.filter((t) => t.active || isSuper(session)).map((t) => ({ id: t.id, kind: t.kind, group: t.group_name, label: t.label, body: t.body, active: t.active, sort: t.sort }))
   };
 }
@@ -438,4 +448,12 @@ export async function deleteTemplate(session, id, db = DB) {
   return { ok: true };
 }
 
-const templatesFieldNames = ['firstName', 'senderFirstName', 'senderName', 'companyName', 'leadSource', 'recentOptIn', 'plan', 'opportunity', 'nextActionDate', 'nextActionLink', 'introCallLink', 'discoveryCallLink', 'walkthroughCallLink'];
+/** One status of a Sales list: offer a template, an empty message ('own'), or stay quiet (''). */
+export async function setStatusMessage(session, b, db = DB) {
+  if (!isSuper(session)) throw json(403, { error: 'Only super admins choose which status changes offer a message.' });
+  const r = await saveStatusChoice(session, b, db);
+  await audit(session, 'message.status', null, r, db);
+  return r;
+}
+
+const templatesFieldNames = ['firstName', 'senderFirstName', 'senderName', 'companyName', 'leadSource', 'recentOptIn', 'plan', 'opportunity', 'nextActionDate', 'nextActionLink', 'introCallLink', 'discoveryCallLink', 'walkthroughCallLink', 'closeReason'];

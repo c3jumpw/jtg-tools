@@ -283,7 +283,17 @@ export const GUIDE_STEPS = [
   {
     id: 'sales-close', deck: 'admin', min: 3, route: '#/pipeline', since: '2026-12-15', covers: ['sales-close'],
     title: 'Close a deal won or lost',
-    body: 'Closed Won, in a deal’s ⋯ menu, logs the CRM’s Closed/Won line (deposit, remaining balance, terms, date of service, invoice status, notes), fills its Deposit Amount, Remaining Balance and Invoice Status and sets it to Closed / Won. Closed Lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead.'
+    body: 'Closed Won, in a deal’s ⋯ menu, logs the CRM’s Closed/Won line (deposit, remaining balance, terms, date of service, invoice status, notes), fills its Deposit Amount, Remaining Balance and Invoice Status and sets it to Closed / Won. Closed Lost logs the reason and sets Closed / Lost. Tick Archive to archive the deal instead. Void the Deal is for one that’s called off or not being charged: it’s logged as voided and archived.'
+  },
+  {
+    id: 'deal-message', deck: 'admin', min: 3, route: '#/pipeline', since: '2027-01-01', covers: ['deal-message'],
+    title: 'Tell the client when a deal closes',
+    body: 'Closing a deal as won or lost opens a message to the client, already drafted. Choose a text or an email, pick a reason if there is one, like “We waived the cost”, and change any of the words. Nothing goes out unless you press Send; Don’t Send leaves the deal closed and tells nobody. Message to the client, in the close window, picks which message, or none. A voided deal starts on none. Moving a deal to Closed from the list or the board offers it too. Changing several at once never does.'
+  },
+  {
+    id: 'status-messages', deck: 'admin', min: 4, route: '#/prompts', since: '2027-01-01', covers: ['status-messages'],
+    title: 'Choose which statuses offer a message',
+    body: 'When a Status Changes, in Templates & Prompts under Message Templates, lists every status of your deals, leads, contacts and accounts. Each one stays quiet, or offers a message that starts from a template you pick. It starts with Closed / Won and Closed / Lost. An offer only opens the message: someone still reads it and presses Send.'
   },
   {
     id: 'sales-export', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-export'],

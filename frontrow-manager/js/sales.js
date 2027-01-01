@@ -18,6 +18,7 @@ import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
 import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
+import { SUBJECTS, REASONS, CLOSE_MESSAGES, closeKind, offerFor, putReason, asSentence, swapReason } from './status-message.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
 function statusTint(statuses, name) {
@@ -149,6 +150,8 @@ async function viewList(main, seq, x, key, openId = null) {
       }
     }
     if (redraw) draw();
+    // One record moved by hand can offer its client a message; several at once never do.
+    if (res && redraw && what === 'status') offerMessage(x, r, value, d.offers);
     return res;
   }
   const statusSelect = (r) => h('select', { class: 'wk-status', style: statusTint(statuses, r.status), 'aria-label': `Status of ${r.name}`, value: r.status, onchange: (e) => change(r, 'status', e.target.value, 'Status changed and logged.') },
@@ -433,7 +436,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   const can = d.can_write;
   const upd = async (change, value, msg = 'Saved.') => { const res = await send(x, { op: 'update', id: r.clickup_id, change, value }, msg); if (res) x.renderApp(); return res; };
 
-  const status = h('select', { class: 'wk-status', style: statusTint(d.statuses, r.status), disabled: !can, value: r.status, onchange: (e) => upd('status', e.target.value, 'Status changed and logged.') },
+  const status = h('select', { class: 'wk-status', style: statusTint(d.statuses, r.status), disabled: !can, value: r.status, onchange: async (e) => { const to = e.target.value; if (await upd('status', to, 'Status changed and logged.')) offerMessage(x, r, to, d.offers); } },
     (d.statuses.length ? d.statuses : [{ name: r.status }]).map((s) => h('option', { value: s.name }, s.name)));
   const pri = h('select', { disabled: !can, value: r.priority || 'none', onchange: (e) => upd('priority', e.target.value) }, [h('option', { value: 'none' }, 'None'), ...PRI.map((p) => h('option', { value: p }, p))]);
   const nextField = r.fields.find((f) => f.name === 'Next Action Date');
@@ -536,9 +539,10 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     key !== 'crm-tasks' ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', 'data-tour': 'sales-message', onclick: () => messageDialog(x, r) }, 'Message') : null,
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
     moreMenu(x, 'More actions for this record', [
-      key === 'leads' ? { label: 'Move to Contacts', tour: 'sales-move', onClick: () => moveDialog(x, r) } : null,
-      key === 'pipeline' && !r.closed ? { label: 'Closed Won', tour: 'sales-close', onClick: () => closeDialog(x, r, 'won') } : null,
-      key === 'pipeline' && !r.closed ? { label: 'Closed Lost', onClick: () => closeDialog(x, r, 'lost') } : null,
+      key === 'leads' ? { label: 'Move to Contacts', tour: 'sales-move', onClick: () => moveDialog(x, r, d.offers) } : null,
+      key === 'pipeline' && !r.closed ? { label: 'Closed Won', tour: 'sales-close', onClick: () => closeDialog(x, r, 'won', d.offers) } : null,
+      key === 'pipeline' && !r.closed ? { label: 'Closed Lost', onClick: () => closeDialog(x, r, 'lost', d.offers) } : null,
+      key === 'pipeline' && !r.closed ? { label: 'Void the Deal', onClick: () => closeDialog(x, r, 'void', d.offers) } : null,
       panel ? { label: 'Open Full Page', href: `#/${key}/${encodeURIComponent(r.clickup_id)}` } : null,
       key === 'leads' ? { label: 'Mark as Spam', danger: true, tour: 'sales-spam', onClick: () => remove(true) } : null,
       { label: 'Delete', danger: true, tour: 'sales-delete', onClick: () => remove() }
@@ -624,15 +628,19 @@ const controlValue = ({ fd, el }) => (fd.type === 'labels' ? [...el.querySelecto
  * Pick who to send to (a text for a phone, an email for an address), start from a template or AI, edit,
  * then send now or later. The message is logged on the record once it goes.
  */
-async function messageDialog(x, r) {
+async function messageDialog(x, r, offer = null) {
   const { h, api } = x;
   let d;
   try { d = await api(`/api/messages?record=${encodeURIComponent(r.clickup_id)}`); } catch (e) { x.fail(e); return; }
-  if (!d.recipients.length) { x.toast('This record has no phone number or email yet. Add one with Edit, then try again.', 'err'); return; }
+  if (!offer && !d.recipients.length) { x.toast('This record has no phone number or email yet. Add one with Edit, then try again.', 'err'); return; }
   const usable = d.recipients.filter((p) => (p.channel === 'text' ? d.can_text : d.can_email));
-  if (!usable.length) { x.toast(d.can_text || d.can_email ? 'This record’s only contact can’t be reached from here yet: texting needs your Quo line, set on your Team page.' : 'Texting and email aren’t set up for you yet. A super admin sets your Quo line on your Team page.', 'err'); return; }
+  if (offer ? !d.can_text && !d.can_email : !usable.length) { x.toast(d.can_text || d.can_email ? 'This record’s only contact can’t be reached from here yet: texting needs your Quo line, set on your Team page.' : 'Texting and email aren’t set up for you yet. A super admin sets your Quo line on your Team page.', 'err'); return; }
   const toSel = h('select', { 'aria-label': 'Send to' }, d.recipients.map((p) => h('option', { value: `${p.channel}|${p.to}`, disabled: !(p.channel === 'text' ? d.can_text : d.can_email) }, `${p.channel === 'text' ? 'Text' : 'Email'} · ${p.label} · ${p.to}`)));
-  if (usable[0]) toSel.value = `${usable[0].channel}|${usable[0].to}`;
+  // Offered after a status change: a record with nobody reachable on it can still take a number or email.
+  const other = h('input', { type: 'text', maxlength: 200, placeholder: 'A phone number or an email address', 'aria-label': 'Their phone number or email' });
+  if (offer) toSel.append(h('option', { value: 'other' }, usable.length ? 'Another number or email…' : 'Type a number or email…'));
+  toSel.value = usable[0] ? `${usable[0].channel}|${usable[0].to}` : 'other';
+  const target = () => (toSel.value === 'other' ? [other.value.includes('@') ? 'email' : 'text', other.value.trim()] : toSel.value.split('|'));
   const groups = [...new Set(d.templates.map((t) => t.group))];
   const tplSel = h('select', { 'aria-label': 'Start from' }, [
     h('option', { value: '' }, 'Write my own'),
@@ -647,14 +655,15 @@ async function messageDialog(x, r) {
   const list0 = d.brands || [];
   const fromSel = h('select', { 'aria-label': 'From' }, [...list0.map((b) => h('option', { value: b.slug, disabled: !b.ready || null }, `${b.name}: ${b.from}${b.ready ? '' : ' (can’t send yet)'}`)), h('option', { value: '' }, 'Me, in my own name')]);
   const mine = list0.find((b) => b.slug === d.brand && b.ready);
-  fromSel.value = mine ? mine.slug : '';
+  // A closing message speaks as the sender (“this is Mo”), so it starts in their own name, not the brand's.
+  fromSel.value = mine && !offer ? mine.slug : '';
   const fromField = x.field('From', fromSel);
   const purposeSel = h('select', { 'aria-label': 'What kind of email' }, [h('option', { value: 'personal' }, 'Personal: written to them'), h('option', { value: 'marketing' }, 'Marketing: a promotion, offer or newsletter')]);
   const purposeField = x.field('Kind of email', purposeSel);
   const consentBox = h('div', { class: 'msg-consent', hidden: true, role: 'status' });
   let consentFor = '';
   const drawConsent = async () => {
-    const [ch, to] = toSel.value.split('|');
+    const [ch, to] = target();
     const b = list0.find((y) => y.slug === fromSel.value);
     const want = ch === 'email' && b && purposeSel.value === 'marketing';
     consentBox.hidden = !want;
@@ -682,13 +691,31 @@ async function messageDialog(x, r) {
   const when = h('input', { type: 'datetime-local', 'aria-label': 'When to send it' });
   const whenWrap = h('div', { class: 'msg-when' }, [h('label', { class: 'check' }, [later, ' Send later']), when]);
   const how = h('p', { class: 'hint' });
-  let templateId = '', label = '', sendBtn = null;
-  const channel = () => toSel.value.split('|')[0];
+  let templateId = '', label = '', sendBtn = null, ownSubject = '';
+  const channel = () => target()[0];
+  // Why it closed, in words the client reads: picked here, and changed in the message without undoing your edits.
+  const reasons = offer ? REASONS[offer.close] || [] : [];
+  const reasonSel = h('select', { 'aria-label': 'Reason' }, [h('option', { value: '' }, 'No reason given'), ...reasons.map((y) => h('option', { value: y.id }, y.label)), h('option', { value: 'own' }, 'Something else…')]);
+  const reasonOwn = h('input', { type: 'text', maxlength: 300, placeholder: 'In your words, as they’ll read it', 'aria-label': 'The reason, in your words', hidden: true });
+  let reason = '';
+  const pickReason = () => {
+    const hit = reasons.find((y) => y.id === reasonSel.value);
+    const now = hit ? hit.text : reasonSel.value === 'own' ? asSentence(reasonOwn.value) : '';
+    reasonOwn.hidden = reasonSel.value !== 'own';
+    if (now !== reason) {
+      const t = d.templates.find((y) => y.id === templateId);
+      // Still the template as it came: put the reason where the template wants it. Edited: change only the reason.
+      body.value = t && body.value === putReason(t.text, reason) ? putReason(t.text, now) : swapReason(body.value, reason, now);
+      reason = now;
+    }
+    sync();
+  };
   const sync = () => {
     const ch = channel();
+    other.hidden = toSel.value !== 'other';
     subjectField.hidden = ch !== 'email';
     fromField.hidden = ch !== 'email' || !list0.length;
-    purposeField.hidden = ch !== 'email' || !fromSel.value;
+    purposeField.hidden = Boolean(offer) || ch !== 'email' || !fromSel.value;
     body.maxLength = ch === 'email' ? 6000 : 1600;
     drawConsent();
     const brand = list0.find((b) => b.slug === fromSel.value);
@@ -704,7 +731,11 @@ async function messageDialog(x, r) {
   tplSel.addEventListener('change', () => {
     const t = d.templates.find((y) => y.id === tplSel.value);
     templateId = t ? t.id : ''; label = t ? t.label : (tplSel.value === 'ai' ? 'AI message' : '');
-    if (t) { body.value = t.text; if (!subject.value) subject.value = t.label; }
+    if (t) {
+      body.value = putReason(t.text, reason);
+      // A subject the client can read, never the template's own name; one you typed stays.
+      if (!subject.value || subject.value === ownSubject) { ownSubject = SUBJECTS[t.id] || ''; subject.value = ownSubject; }
+    }
     sync();
   });
   aiBtn.addEventListener('click', () => busy(aiBtn, async () => {
@@ -715,6 +746,9 @@ async function messageDialog(x, r) {
     const res = await api('/api/messages', { method: 'POST', body: { op: 'draft', record: r.clickup_id, mode: 'tailor', text: body.value, channel: channel() } });
     body.value = res.text;
   }));
+  other.addEventListener('input', sync);
+  reasonSel.addEventListener('change', pickReason);
+  reasonOwn.addEventListener('change', pickReason);
   [toSel, body, later, fromSel, purposeSel].forEach((el) => el.addEventListener(el === body ? 'input' : 'change', sync));
   const list = (items, title) => items.length ? h('details', { class: 'msg-list', open: title === 'Scheduled' }, [h('summary', {}, `${title} (${items.length})`), h('ul', {}, items.map((m) => h('li', {}, [
     h('b', {}, `${m.channel === 'text' ? 'Text' : 'Email'} · ${m.label || 'Message'}`), ` to ${m.to} · `,
@@ -722,16 +756,19 @@ async function messageDialog(x, r) {
     m.status === 'scheduled' ? h('button', { class: 'btn btn-link', type: 'button', onclick: async (e) => { try { await api('/api/messages', { method: 'POST', body: { op: 'cancel', id: m.id } }); e.target.closest('li').remove(); x.toast('Cancelled.'); } catch (err) { x.fail(err); } } }, 'Cancel') : null
   ])))]) : null;
   const close = x.modal({
-    title: `Message ${r.name}`,
-    sub: d.can_text ? null : 'You can email from here. To text, a super admin sets your Quo line on your Team page.',
+    title: offer ? `Message the client about ${r.name}?` : `Message ${r.name}`,
+    cancelLabel: offer ? 'Don’t Send' : 'Cancel',
+    sub: offer ? `${offer.done} Nothing goes to them unless you press Send.` : d.can_text ? null : 'You can email from here. To text, a super admin sets your Quo line on your Team page.',
     body: [
-      x.field('Send to', toSel), fromField, purposeField, consentBox, x.field('Start from', tplSel), aiRow, h('div', { class: 'msg-tailor' }, tailorBtn), subjectField,
+      x.field('Send to', toSel), offer ? other : null, fromField, purposeField, consentBox, x.field('Start from', tplSel),
+      offer && offer.close ? h('div', { class: 'msg-reason' }, [x.field('Reason', reasonSel, null, '(optional)'), reasonOwn]) : null, aiRow, h('div', { class: 'msg-tailor' }, tailorBtn), subjectField,
       h('div', { class: 'field' }, [h('label', {}, 'Message'), body, h('div', { class: 'msg-meta' }, [count, warn])]),
       whenWrap, how, list(d.scheduled, 'Scheduled'), list(d.sent, 'Sent from Core')
     ],
     submitLabel: 'Send',
     onSubmit: async () => {
-      const [ch, to] = toSel.value.split('|');
+      const [ch, to] = target();
+      if (!to) { other.focus(); throw new Error('Type who it goes to: a phone number or an email address.'); }
       if (later.checked && !when.value) { when.focus(); throw new Error('Choose when to send it.'); }
       const res = await api('/api/messages', { method: 'POST', body: { op: 'send', record: r.clickup_id, channel: ch, to, subject: subject.value, body: body.value, ...(ch === 'email' && fromSel.value ? { brand: fromSel.value, purpose: purposeSel.value } : {}), template: templateId || null, label, send_at: later.checked ? zonedToIso(when.value) : null } });
       x.toast(res.status === 'scheduled' ? `Scheduled for ${new Date(res.send_at).toLocaleString()}.` : `${ch === 'text' ? 'Texted' : 'Emailed'} ${to}. Logged on the record.`);
@@ -740,8 +777,19 @@ async function messageDialog(x, r) {
   });
   // The dialog's own Send button: its words follow "Send later".
   sendBtn = document.querySelector('.modal .modal-actions button[type=submit]');
+  if (offer && d.templates.some((t) => t.id === offer.template)) { tplSel.value = offer.template; tplSel.dispatchEvent(new Event('change')); }
   sync();
   return close;
+}
+
+/**
+ * After a status change: opens the message as an offer when that status has one (lib/status-messages.js),
+ * or when the close itself asked for it. The change is already saved; closing the pop-up sends nothing.
+ */
+function offerMessage(x, r, status, offers, { template = offerFor(offers, status), close = closeKind(status) } = {}) {
+  if (!template) return;
+  // Once the dialog that made the change has closed.
+  setTimeout(() => messageDialog(x, r, { template, close, done: `${r.name} is saved as ${titleCase(status)}.` }), 0);
 }
 
 async function editRecordDialog(x, key, r) {
@@ -783,7 +831,7 @@ async function editRecordDialog(x, key, r) {
  * Move to Contacts (lib/sales-move.js): say what the person is and the record
  * moves with its history; or mark the lead as not a fit, and it stays in Leads.
  */
-async function moveDialog(x, r) {
+async function moveDialog(x, r, offers) {
   const { h, field, modal } = x;
   let f;
   try { f = await x.api(`/api/sales?view=move&id=${encodeURIComponent(r.clickup_id)}`); } catch (e) { x.fail(e); return; }
@@ -821,14 +869,27 @@ async function moveDialog(x, r) {
       x.toast(junk ? `Marked as not a fit: ${res.status}.${tail}` : `Moved to ${f.to} as ${picked.join(', ')}.${tail}`, res.state === 'failed' ? 'err' : undefined);
       if (junk) x.renderApp();
       else location.hash = `#/contacts/${encodeURIComponent(r.clickup_id)}`;
+      offerMessage(x, r, res.status, junk ? offers : res.offers);
     }
   });
 }
 
-/** Closed won / Closed lost (lib/sales-move.js), logged as the CRM logs them. */
-function closeDialog(x, r, outcome) {
+/** Closed won, Closed lost or Void (lib/sales-move.js), logged as the CRM logs them, then the client's message if it's wanted. */
+function closeDialog(x, r, outcome, offers) {
   const { h, field, modal } = x;
-  const won = outcome === 'won';
+  const won = outcome === 'won', voided = outcome === 'void';
+  // The message this close offers: what Templates & Prompts says for its status. A void stays quiet until you tick it.
+  const set = Object.entries(offers || {}).find(([name, t]) => t && closeKind(name) === outcome);
+  const choices = CLOSE_MESSAGES[outcome];
+  const tell = h('select', { 'data-tour': 'deal-message' }, [
+    ...choices.map(([id, words]) => h('option', { value: id }, words)),
+    set && !choices.some(([id]) => id === set[1]) ? h('option', { value: set[1] }, 'Your own choice in Templates & Prompts') : null,
+    h('option', { value: '' }, 'No message')
+  ]);
+  tell.value = set ? set[1] : '';
+  let chosen = false;
+  tell.addEventListener('change', () => { chosen = true; });
+  const tellRow = field('Message to the client', tell, 'You read it and press Send next. Nothing goes out by itself.');
   const made = h('input', { type: 'checkbox' });
   const deposit = h('input', { type: 'text', inputmode: 'decimal', maxlength: 40, placeholder: '$' });
   const depositRow = field('Deposit amount', deposit, null, '(optional)');
@@ -842,9 +903,11 @@ function closeDialog(x, r, outcome) {
   // The CRM's Log Job: when the work was done, and where the invoice stands.
   const service = h('input', { type: 'date' });
   const invoice = h('select', {}, ['', 'Pending', 'Sent', 'Paid', 'Overdue'].map((v) => h('option', { value: v }, v || 'Not invoiced yet')));
+  // Paid, or with a date of service, the work is done: that message fits better than the welcome.
+  [service, invoice].forEach((el) => el.addEventListener('change', () => { if (!chosen && tell.value === 'deal_won_start' && (service.value || invoice.value === 'Paid')) tell.value = 'deal_won_done'; }));
   modal({
-    title: `${won ? 'Closed won' : 'Closed lost'}: ${r.name}`,
-    sub: won ? 'Logged on the deal as the CRM logs it. Amounts, the date of service and the invoice status go in the deal’s own fields where it has them.' : 'Logged on the deal as the CRM logs it.',
+    title: `${won ? 'Closed won' : voided ? 'Void the deal' : 'Closed lost'}: ${r.name}`,
+    sub: won ? 'Logged on the deal as the CRM logs it. Amounts, the date of service and the invoice status go in the deal’s own fields where it has them.' : voided ? 'For a deal that’s called off or not being charged. It’s logged as voided and archived.' : 'Logged on the deal as the CRM logs it.',
     body: won ? [
       h('label', { class: 'check-row' }, [made, ' A deposit was made']),
       depositRow,
@@ -852,18 +915,21 @@ function closeDialog(x, r, outcome) {
       field('Balance terms', terms, null, '(optional)'),
       h('div', { class: 'form-grid' }, [field('Date of service', service, null, '(optional)'), field('Invoice status', invoice, null, '(optional)')]),
       field('Notes', notes, null, '(optional)'),
-      h('label', { class: 'check-row' }, [archive, ' Archive the deal too'])
+      h('label', { class: 'check-row' }, [archive, ' Archive the deal too']),
+      tellRow
     ] : [
-      field('Reason', reason, null, '(optional)'),
-      h('label', { class: 'check-row' }, [archive, ' Archive the deal too'])
+      field('Reason', reason, 'For your own records. The client doesn’t see it.', '(optional)'),
+      voided ? null : h('label', { class: 'check-row' }, [archive, ' Archive the deal too']),
+      tellRow
     ],
-    submitLabel: won ? 'Close as won' : 'Close as lost',
+    submitLabel: won ? 'Close as won' : voided ? 'Void the Deal' : 'Close as lost',
     onSubmit: async () => {
       const res = await x.api('/api/sales', { method: 'POST', body: won
         ? { op: 'close', id: r.clickup_id, outcome, deposit_made: made.checked, deposit: deposit.value, balance: balance.value, terms: terms.value, service_date: service.value, invoice: invoice.value, notes: notes.value, archive: archive.checked }
         : { op: 'close', id: r.clickup_id, outcome, reason: reason.value, archive: archive.checked } });
       x.toast(res.state === 'failed' ? `Saved here, but the old CRM refused it: ${res.error || 'no reason given'}` : `Logged. The deal is ${res.status} now.`, res.state === 'failed' ? 'err' : undefined);
       x.renderApp();
+      offerMessage(x, r, res.status, offers, { template: tell.value, close: outcome });
     }
   });
 }

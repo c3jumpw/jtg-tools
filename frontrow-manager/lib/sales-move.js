@@ -6,6 +6,7 @@ import { localPatch } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
 import { requireSales, recordOf, fieldsOf, signer } from './sales-edit.js';
+import { offersFor } from './status-messages.js';
 
 /* MKC Core — a lead's way out of Leads, and a deal's close, as the old CRM
  * does them.
@@ -21,7 +22,8 @@ import { requireSales, recordOf, fieldsOf, signer } from './sales-edit.js';
  * Closed Won / Closed Lost: a deal gets the CRM's log line (deposit, balance,
  * terms, notes; or the reason), its Deposit and Remaining Balance amounts,
  * and the Closed / Won or Closed / Lost status (or Archived), all through the
- * Sales queue like any other change.
+ * Sales queue like any other change. A voided deal (called off, nothing owed)
+ * is logged as Voided with its reason and goes to Archived.
  *
  * Managers and super admins, as for the rest of Sales. Audited (sales.move,
  * sales.close).
@@ -177,7 +179,7 @@ export async function moveRecord(session, body, db = DB, env = process.env) {
   }
   const last = await logLine(session, moved, `[LOG] Moved from ${list.name} to ${dest.name} as ${types.join(', ')} — ${who} | ${logStamp()}`, db);
   await audit(db, session, 'sales.move', row, { outcome: 'contact', types, from: list.kind, to: dest.kind, home: born ? 'core' : home });
-  return { done: true, to: 'contacts', status: landing.name, types, ...(await sendNow(db, env, moved, last, n + 1)) };
+  return { done: true, to: 'contacts', status: landing.name, types, offers: await offersFor('contacts', db), ...(await sendNow(db, env, moved, last, n + 1)) };
 }
 
 /** "$1,500" → 1500, as the CRM reads an amount; null when there's none. */
@@ -188,21 +190,23 @@ export function amount(v) {
 }
 
 /**
- * body: { id, outcome: 'won'|'lost', archive?, deposit_made?, deposit?, balance?, terms?, notes?, reason? }.
- * Logs the CRM's Closed/Won or Closed/Lost line, sets the amounts and the status.
+ * body: { id, outcome: 'won'|'lost'|'void', archive?, deposit_made?, deposit?, balance?, terms?, notes?, reason? }.
+ * Logs the CRM's Closed/Won or Closed/Lost line (or Voided), sets the amounts and the status.
  */
 export async function closeDeal(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Closing deals needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
   const { row, list, key, home } = await recordOf(body.id, db);
-  if (key !== 'pipeline') throw bad('Only a deal is closed won or lost.');
+  if (key !== 'pipeline') throw bad('Only a deal is closed won or lost, or voided.');
   const won = body.outcome === 'won';
-  if (!won && body.outcome !== 'lost') throw bad('Say whether the deal was won or lost.');
-  const archive = Boolean(body.archive);
+  const voided = body.outcome === 'void';
+  if (!won && !voided && body.outcome !== 'lost') throw bad('Say whether the deal was won, lost or voided.');
+  // There's no Void status: a voided deal is archived, and its log line says why.
+  const archive = voided || Boolean(body.archive);
   const st = archive ? statusLike(list, /^archived$/i) : statusLike(list, won ? /closed\s*\/?\s*won/i : /closed\s*\/?\s*lost/i);
   if (!st) throw bad(`${list.name} has no ${archive ? 'Archived' : won ? 'Closed / Won' : 'Closed / Lost'} status.`);
   const who = signer(session);
-  const lines = [`[LOG] ${won ? 'Closed/Won' : 'Closed/Lost'} — ${who} | ${logStamp()}`];
+  const lines = [`[LOG] ${won ? 'Closed/Won' : voided ? 'Voided' : 'Closed/Lost'} — ${who} | ${logStamp()}`];
   const changes = [];
   if (won) {
     const depositMade = Boolean(body.deposit_made);
