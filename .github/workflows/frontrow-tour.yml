@@ -51,11 +51,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Remake the tour pictures
         working-directory: frontrow-manager/tools
-        run: node guide/make.js
+        run: mkdir -p close-shots && node guide/make.js; (node close-check.mjs 2>&1 | tee close-shots/log.txt || true)
       - name: Commit new pictures (main only)
         if: github.event_name != 'pull_request'
         run: |
-          git add frontrow-manager/guide
+          git add -f frontrow-manager/guide frontrow-manager/tools/close-shots
           if git diff --cached --quiet; then echo "Pictures already current."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
