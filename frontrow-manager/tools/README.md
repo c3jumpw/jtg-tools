@@ -10,6 +10,7 @@ invented sample data only.
 | The real Manager on sample data | `harness/server.js` | `npm run serve`, then open the address it prints |
 | Tour and Guide pictures | `guide/make.js` → `../guide/<step>.jpg` | `node guide/make.js` |
 | Tour check | `guide/check.js` | `npm test` |
+| Phone check: every pop-up and panel can be closed on a phone | `guide/phone.js` | `npm test` |
 | Change-log check | `changelog/check.js` | `npm test` |
 
 Setup once: `npm install && npx playwright install chromium`.

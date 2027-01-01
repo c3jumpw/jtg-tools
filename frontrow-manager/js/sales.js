@@ -17,7 +17,7 @@ import { loadChats } from './client-chats.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
-import { moreMenu, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
+import { moreMenu, statusPill, itemHead, isPhone, panelBar, toolButton, viewSwitch } from './ui.js';
 import { SUBJECTS, REASONS, CLOSE_MESSAGES, closeKind, offerFor, putReason, asSentence, swapReason } from './status-message.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
@@ -77,7 +77,7 @@ let PANEL_FOR = null;
 async function openPanel(main, seq, x, key, id) {
   const { h } = x;
   const back = `#/${key}`;
-  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  const body = h('div', {}, [panelBar(x, back), h('div', { class: 'loading' }, 'Loading…')]);
   const windowed = x.readPref('work.panel') === 'window';
   const panel = h('aside', { class: `wk-panel${windowed ? ' wk-window' : ''}`, 'aria-label': 'Record', 'data-close': back }, body);
   if (windowed) main.appendChild(h('div', { class: 'wk-window-back', onclick: () => { location.hash = back; } }));
@@ -428,10 +428,10 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   const { h, fill, pageHead, field, badge, fmtDate } = x;
   let d;
   try { d = await x.api(`/api/sales?view=record&id=${encodeURIComponent(id)}`); }
-  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  catch (e) { if (!x.stale(seq)) { x.showError(main, e); if (panel) main.prepend(panelBar(x, panel.back)); } return; }
   if (x.stale(seq)) return;
   const r = d.record;
-  if (!r) { fill(main, h('div', { class: 'empty' }, 'MKC Core hasn’t copied this account’s CRM record yet.')); return; }
+  if (!r) { fill(main, panel ? panelBar(x, panel.back) : null, h('div', { class: 'empty' }, 'MKC Core hasn’t copied this account’s CRM record yet.')); return; }
   if (!embedded) document.title = `${r.name} · ${d.label} · MKC Core`;
   const can = d.can_write;
   const upd = async (change, value, msg = 'Saved.') => { const res = await send(x, { op: 'update', id: r.clickup_id, change, value }, msg); if (res) x.renderApp(); return res; };
@@ -533,9 +533,8 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   const windowed = x.readPref('work.panel') === 'window';
   const crumbs = [h('a', { href: key === 'companies' ? '#/clients' : `#/${key}` }, key === 'companies' ? 'Accounts' : titleCase(d.label)), ' › ', r.name];
   const remove = (spam = false) => deleteEntries(x, { kind: 'record', key, refs: [r.clickup_id], one: d.one, name: r.name, spam }, () => { location.hash = key === 'companies' ? '#/clients' : `#/${key}`; });
-  // Tools in the top right corner, all one size: previous/next, Edit, ⋯ for the rest, expand, close.
+  // Tools in the top right corner, all one size: previous/next, Edit, ⋯ for the rest, expand, close. A phone fills the screen already, so there's nothing to expand.
   const tools = [
-    nav,
     key !== 'crm-tasks' ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', 'data-tour': 'sales-message', onclick: () => messageDialog(x, r) }, 'Message') : null,
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-edit', onclick: () => editRecordDialog(x, key, r) }, 'Edit'),
     moreMenu(x, 'More actions for this record', [
@@ -547,9 +546,9 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       key === 'leads' ? { label: 'Mark as Spam', danger: true, tour: 'sales-spam', onClick: () => remove(true) } : null,
       { label: 'Delete', danger: true, tour: 'sales-delete', onClick: () => remove() }
     ], 'sales-more'),
-    panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null,
-    panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
+    panel && !isPhone() ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null
   ];
+  const close = panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null;
   const page = h('div', { class: 'wk-item' }, [
     h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
     h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
@@ -566,7 +565,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   fill(main,
     embedded
       ? h('div', { class: 'sl-embed-head' }, [h('div', { class: 'sub' }, statusLine), h('div', { class: 'wk-head-tools' }, tools.filter(Boolean))])
-      : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
+      : itemHead(x, { crumbs: isPhone() ? crumbs.slice(0, 1) : crumbs, nav, tools, close, title: r.name, under: statusLine }),
     embedded ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
   );
   if (key !== 'crm-tasks') { loadConversations(x, convos, r); loadChats(x, chats, r); }

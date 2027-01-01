@@ -6,7 +6,7 @@
   "scripts": {
     "guide": "node guide/make.js",
     "serve": "node harness/server.js",
-    "test": "node guide/check.js && node changelog/check.js"
+    "test": "node guide/check.js && node changelog/check.js && node guide/phone.js"
   },
   "devDependencies": {
     "playwright": "^1.48.0"

@@ -16,7 +16,7 @@ import { askCard, askDialog, face, words } from './asks.js';
 import { withIcon } from './icons.js';
 import { withNotebook } from './notebook.js';
 import { readNote, foldLog, plainTitle, whenText, dueText } from './notes.js';
-import { moreMenu, statusStyle, statusPill, itemHead, toolButton, viewSwitch } from './ui.js';
+import { moreMenu, statusStyle, statusPill, itemHead, isPhone, panelBar, toolButton, viewSwitch } from './ui.js';
 import { deleteEntries } from './trash.js';
 import { drawDashboard, editDashboard, startDashboard } from './work-dashboard.js';
 import { viewBig } from './work-big.js';
@@ -104,7 +104,7 @@ let PANEL_FOR = null;
 /** The item beside the page, ClickUp's side panel. The page stays as it is behind it. */
 async function openPanel(content, seq, x, id, back) {
   const { h } = x;
-  const body = h('div', {}, h('div', { class: 'loading' }, 'Loading…'));
+  const body = h('div', {}, [panelBar(x, back), h('div', { class: 'loading' }, 'Loading…')]);
   // A side panel, or a window in the middle of the page (⤢ in the item; remembered per browser).
   const windowed = x.readPref('work.panel') === 'window';
   const panel = h('aside', { class: `wk-panel${windowed ? ' wk-window' : ''}`, 'aria-label': 'Item', 'data-close': back }, body);
@@ -137,6 +137,11 @@ if (typeof document !== 'undefined') {
   });
   // A click outside an open assignee menu closes it (and saves it).
   document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.wk-assign[open], details.wk-more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+  });
+  // An iPhone sends no click for a tap on plain text or empty space, so a menu there closes on the touch itself.
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
     document.querySelectorAll('details.wk-assign[open], details.wk-more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
   });
 }
@@ -173,7 +178,7 @@ export function openSearch(x) {
       pages.length ? [h('h3', {}, 'Notebooks'), h('ul', { class: 'sr-list' }, pages.map((p) => row(`#/notebook/${p.notebook_id}/${p.id}`, p.title || 'Untitled', `${p.entry.name} · ${p.notebook}`)))] : null);
   }
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
-  const box = h('div', { class: 'modal sr-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' }, [input, out]);
+  const box = h('div', { class: 'modal sr-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' }, [h('div', { class: 'sr-head' }, [input, toolButton(x, 'close', 'Close Search', { onclick: close })]), out]);
   const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) close(); } }, box);
   document.body.appendChild(back);
   document.addEventListener('keydown', onKey, true);
@@ -1153,7 +1158,7 @@ async function viewItem(main, seq, x, id, panel = null) {
   const { h, fill, pageHead, badge, field, fmtDate } = x;
   let d;
   try { d = await x.api(`/api/work?view=item&id=${encodeURIComponent(id)}`); }
-  catch (e) { if (!x.stale(seq)) x.showError(main, e); return; }
+  catch (e) { if (!x.stale(seq)) { x.showError(main, e); if (panel) main.prepend(panelBar(x, panel.back)); } return; }
   if (x.stale(seq)) return;
   const i = d.item;
   if (!panel) document.title = `${i.title} · Work · MKC Core`;
@@ -1290,12 +1295,12 @@ async function viewItem(main, seq, x, id, panel = null) {
         panel ? { label: 'Open Full Page', href: `#/work/i/${i.id}` } : null,
         { label: 'Delete', danger: true, tour: 'work-delete', onClick: () => deleteEntries(x, { kind: 'item', refs: [i.id], one: 'task', name: i.title }, () => { location.hash = panel ? panel.back : `#/work/p/${d.project.id}`; }) }
       ], 'work-item-more'),
-        panel ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', {
+        panel && !isPhone() ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', {
           'data-tour': 'work-item-expand', 'aria-pressed': String(windowed),
           onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); }
-        }) : null,
-        panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null
+        }) : null
       ],
+      close: panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null,
       title: titleEl,
       under: [status, h('span', { class: 'wk-facts' }, facts)]
     }),

@@ -57,14 +57,35 @@ export function toolButton(x, name, label, attrs = {}) {
   return x.h(tag, { class: 'tool-btn', ...(tag === 'button' ? { type: 'button' } : {}), 'aria-label': label, title: label, ...attrs }, x.icon(name));
 }
 
+/** A phone, where a side panel or a window fills the screen. */
+export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches;
+
+/** × alone, for a panel that is still loading or couldn't load: a phone has nothing beside it to tap. */
+export const panelBar = (x, back) => x.h('div', { class: 'wk-head-bar wk-head-stay wk-head-only' }, toolButton(x, 'close', 'Close (Esc)', { href: back, class: 'tool-btn wk-panel-close' }));
+
 /** The header of an item or a record: where it is on the left and its tools in the
- *  top right corner; the title beneath; then a line for its status and the like. */
-export function itemHead(x, { crumbs, tools, title, under }) {
+ *  top right corner; the title beneath; then a line for its status and the like.
+ *  `nav` (previous and next) and `close` are apart because a phone has no room for
+ *  one row of everything: there they get a bar of their own that stays at the top
+ *  while the rest scrolls, so × is always on the screen. */
+export function itemHead(x, { crumbs, nav = null, tools, close = null, title, under }) {
   const { h } = x;
+  if ((nav || close) && isPhone()) {
+    // A lone ⋯ fits in the bar; buttons go under the title, big enough for a thumb.
+    const all = (tools || []).filter(Boolean), few = all.length < 2, rest = few ? [] : all;
+    return [
+      h('div', { class: `wk-head-bar${close ? ' wk-head-stay' : ''}` }, [h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, crumbs), nav, ...(few ? all : []), close]),
+      h('header', { class: 'wk-head' }, [
+        h('h1', {}, title),
+        under && under.filter(Boolean).length ? h('div', { class: 'wk-head-under' }, under.filter(Boolean)) : null,
+        rest.length ? h('div', { class: 'wk-head-acts' }, rest) : null
+      ])
+    ];
+  }
   return h('header', { class: 'wk-head' }, [
     h('div', { class: 'wk-head-top' }, [
       h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, crumbs),
-      h('div', { class: 'wk-head-tools' }, (tools || []).filter(Boolean))
+      h('div', { class: 'wk-head-tools' }, [nav, ...(tools || []), close].filter(Boolean))
     ]),
     h('h1', {}, title),
     under && under.filter(Boolean).length ? h('div', { class: 'wk-head-under' }, under.filter(Boolean)) : null

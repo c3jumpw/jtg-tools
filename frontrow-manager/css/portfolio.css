@@ -85,7 +85,9 @@
   .pf-impact-made { display: block; }
   .pf-body { padding: 8px 10px 10px; }
   .pf-title { font-size: 14px; }
-  .pf-viewer { grid-template-columns: 1fr; max-height: calc(100vh - 24px); overflow: auto; }
+  .pf-viewer { grid-template-columns: 1fr; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
+  /* × stays in the corner while the picture and its words scroll. */
+  .pf-x { position: sticky; top: 10px; justify-self: end; width: 44px; height: 44px; margin: 10px 10px -54px 0; }
   .pf-stage, .pf-side { max-height: none; }
   .pf-frame { height: 70vh; }
   .pf-back { padding: 12px; }

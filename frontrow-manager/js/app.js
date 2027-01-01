@@ -783,6 +783,8 @@ function modal({ title, sub, body, submitLabel = 'Save', submitClass = 'btn-prim
       }
     }
   }, [
+    // Cancel sits under everything else; on a long pop-up this is the one way out that's always in sight.
+    h('button', { class: 'modal-x', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', onclick: close }, icon('close', 20)),
     h('h2', { id: 'modal-title' }, title),
     sub ? h('p', { class: 'sub' }, sub) : null,
     h('div', { class: 'form-body' }, body),
