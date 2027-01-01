@@ -166,7 +166,7 @@ export const DATA = {
       ['core.space_imports, core.space_import_items', 'ClickUp spaces brought into Work: where each import is up to and its counts, and for each item how it was when it came in, so edits made in MKC Core are kept. core.work_assigned is a view of each person’s assigned items.']
     ] },
     { title: 'Messages, Inbox and notifications', tables: [
-      ['core.message_templates, core.messages', 'Message templates (from the CRM), and every text and email sent or scheduled from a record.'],
+      ['core.message_templates, core.messages', 'Message templates (from the CRM), and every text and email sent or scheduled from a record. Which status changes offer one: frontrow.settings, status_messages.'],
       ['core.inbox_lines, core.inbox_line_people', 'MKC’s Quo lines, and who else sees each one.'],
       ['core.inbox_items', 'Texts, calls and voicemails from Quo, matched to records, with whether they were logged.'],
       ['core.inbox_settings', 'The Quo webhook MKC Core made, and its signing key.'],

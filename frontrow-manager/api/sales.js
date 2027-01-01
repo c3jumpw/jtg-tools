@@ -30,7 +30,7 @@ import { onPortals, syncPortals } from '../lib/sync.js';
  *   GET ?view=edit&id=   the Edit form: name, details and fields with their values (lib/sales-edit.js)
  *   GET ?view=move&id=   the Move to Contacts form (lib/sales-move.js)
  *   POST { op: 'move', id, outcome: contact | not_fit, types? }   a lead to Contacts, or not a fit
- *   POST { op: 'close', id, outcome: won | lost, … }   a deal closed, as the CRM logs it
+ *   POST { op: 'close', id, outcome: won | lost | void, … }   a deal closed, as the CRM logs it, or voided
  *   POST { op: 'link' | 'unlink', id, to }   two records joined through the CRM's relationship field (lib/sales-link.js)
  *   GET ?view=export&key=   the whole list as CSV: { filename, count, csv } (lib/sales-export.js)
  *

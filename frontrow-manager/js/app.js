@@ -2256,12 +2256,34 @@ function messageTemplates(d, reload) {
     ]) : null
   ]);
   const kinds = ['lead', 'deal'].map((k) => ({ k, items: d.templates.filter((t) => t.kind === k) })).filter((g) => g.items.length);
+  // Which status changes offer a message (lib/status-messages.js): saved as each one is chosen.
+  const choice = (l, s) => {
+    const sel = h('select', { 'aria-label': `${l.label}: when it becomes ${s.name}` }, [
+      h('option', { value: '' }, 'Stay quiet'), h('option', { value: 'own' }, 'Offer an empty message'),
+      ...d.templates.filter((t) => t.kind === l.templates && t.active).map((t) => h('option', { value: t.id }, `Offer: ${t.label}`))
+    ]);
+    sel.value = s.template;
+    // A template that was switched off or deleted since reads as an empty message, which is what it offers.
+    if (sel.value !== s.template) sel.value = 'own';
+    let was = sel.value;
+    sel.addEventListener('change', async () => {
+      sel.disabled = true;
+      try { await api('/api/messages', { method: 'POST', body: { op: 'status-message', list: l.key, status: s.name, template: sel.value } }); was = sel.value; toast(sel.value ? `${titleCase(s.name)} offers a message now.` : `${titleCase(s.name)} stays quiet now.`); } catch (e) { sel.value = was; fail(e); } finally { sel.disabled = false; }
+    });
+    return h('div', { class: 'stm-row' }, [h('span', {}, titleCase(s.name)), sel]);
+  };
+  const statuses = d.can_edit && (d.statuses || []).length ? h('details', { class: 'card msg-kind', 'data-tour': 'status-messages' }, [
+    h('summary', {}, [h('b', {}, 'When a Status Changes'), h('span', { class: 'muted' }, ` · ${d.statuses.flatMap((l) => l.statuses).filter((s) => s.template).length} offer a message`)]),
+    h('p', { class: 'sub' }, 'Choose which statuses open a message to the client, and what it starts from. It’s only offered: nothing goes out until someone presses Send.'),
+    h('div', { class: 'stm-lists' }, d.statuses.map((l) => h('section', {}, [h('div', { class: 'pick-label' }, l.label), ...l.statuses.map((s) => choice(l, s))])))
+  ]) : null;
   return [
     h('div', { class: 'org-admin-head' }, [
       h('h2', { class: 'section-h', style: 'margin:0' }, 'Message Templates'),
       d.can_edit ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => edit(null) }, '+ New Template') : null
     ]),
     h('p', { class: 'sub' }, 'What the Message button on a lead, contact or deal starts from. Fields in {{ }} fill in from the record and your profile.'),
+    statuses,
     ...kinds.map(({ k, items }) => h('details', { class: 'card msg-kind', open: k === 'lead' }, [
       h('summary', {}, [h('b', {}, KIND[k]), h('span', { class: 'muted' }, ` · ${items.length}`)]),
       ...[...new Set(items.map((t) => t.group))].map((g) => h('div', { class: 'tpl-msg-group' }, [h('div', { class: 'pick-label' }, g), h('div', { class: 'tpl-msg-list' }, items.filter((t) => t.group === g).map(card))]))

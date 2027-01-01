@@ -326,6 +326,29 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'deal-message': {
+    as: 'boss', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => {
+      await page.click('[data-tour="sales-more"] > summary');
+      await page.click('[data-tour="sales-close"]');
+      await page.waitForSelector('.modal [data-tour="deal-message"] input:checked');
+      await page.locator('.modal input[type="date"]').fill('2026-12-05');
+      await page.click('.modal button[type="submit"]');
+      await page.waitForSelector('.modal select[aria-label="Reason"]');
+      await page.selectOption('.modal select[aria-label="Reason"]', 'waived');
+      await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+      await page.waitForTimeout(200);
+    }
+  },
+  'status-messages': {
+    as: 'boss', hash: '#/prompts',
+    then: async (page) => {
+      await page.click('[data-tour="status-messages"] > summary');
+      await page.waitForSelector('.stm-row select');
+      await page.evaluate(() => { const el = document.querySelector('[data-tour="status-messages"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); });
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-new': {
     as: 'boss', hash: '#/contacts',
     then: async (page) => {

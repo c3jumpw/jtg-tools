@@ -56,6 +56,8 @@ const need = [
   ...(app.includes("Note for the email") ? ['publish-dialog'] : []),
   ...(app.includes("href: '#/profile'") ? ['my-profile'] : []),
   ...(sales.includes("'data-tour': 'sales-message'") ? ['sales-message'] : []),
+  ...(sales.includes("'data-tour': 'deal-message'") ? ['deal-message'] : []),
+  ...(app.includes("'data-tour': 'status-messages'") ? ['status-messages'] : []),
   ...(app.includes("'data-tour': 'message-templates'") ? ['message-templates'] : []),
   ...(app.includes("'data-tour': 'capture'") ? ['capture'] : []),
   ...(sales.includes("'data-tour': 'sales-summarize'") ? ['sales-summarize'] : []),

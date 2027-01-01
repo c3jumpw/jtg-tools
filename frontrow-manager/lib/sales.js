@@ -7,6 +7,7 @@ import { nyMidnight, localPatch, statusOn } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
 import { dealProjects, dealCompanies } from './statements.js';
+import { offersFor } from './status-messages.js';
 
 export { nyMidnight };
 
@@ -174,7 +175,7 @@ export async function salesList(session, key, db = REAL) {
   // Rows can be changed right in the list when a change can be saved (as on a record).
   // A list that lives in MKC Core (sql/015) keeps its changes here; ClickUp isn't needed to make them.
   const home = l.home === 'core' ? 'core' : 'clickup';
-  return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, home, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, records };
+  return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, home, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, offers: await offersFor(key, db), records };
 }
 
 async function findRecord(clickupId, db) {
@@ -244,6 +245,8 @@ export async function salesRecord(session, clickupId, db = REAL) {
       fields: (row.custom_fields || []).map((f) => showField(f, refs)).filter((f) => f.text || (f.refs && f.refs.length))
     },
     statuses: list.statuses || [],
+    // The statuses that offer a message to the client (lib/status-messages.js).
+    offers: await offersFor(key, db),
     related: [...related.values()].sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)),
     activity: comments.map((c) => ({
       at: c.posted_at, author: c.author_name || '', log: c.is_log === true, ai: c.log_ai === true,

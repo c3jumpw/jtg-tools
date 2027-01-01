@@ -1765,6 +1765,11 @@ html[data-text="largest"] :is(.main, .modal, .msheet, .sidebar nav, .login-card)
 .ask-gate-hard { display: inline-block; margin: 10px 0 0; padding: 1px 8px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); font-size: 13px; font-weight: 700; }
 .ask-yesno + .ask-hint { margin-top: 10px; }
 .ask-office { grid-column: 1 / -1; }
+/* The message offered after a status change, and which statuses offer one (Templates & Prompts). */
+.msg-reason { display: grid; gap: 8px; }
+.stm-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px 28px; margin-top: 12px; }
+.stm-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.stm-row select { width: 100%; }
 .msg-consent { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); font-size: 14px; }
 .msg-consent[hidden] { display: none; }
 .msg-consent p { margin: 0 0 8px; }
