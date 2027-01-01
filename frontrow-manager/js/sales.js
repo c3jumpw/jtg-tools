@@ -424,6 +424,12 @@ async function send(x, body, msg) {
   } catch (e) { x.fail(e); return null; }
 }
 
+/** Each field a save changed, old to new. Long text says only that it was edited. */
+const changeList = ({ h }, changes) => h('dl', { class: 'sl-changes' }, changes.flatMap((c) => [
+  h('dt', {}, c.field),
+  h('dd', {}, c.long ? 'Edited' : [h('span', { class: 'sl-was' }, c.from), h('span', { class: 'sl-to', 'aria-label': 'changed to' }, ' → '), h('b', {}, c.to)])
+]));
+
 async function viewRecord(main, seq, x, key, id, { embedded = false, panel = null } = {}) {
   const { h, fill, pageHead, field, badge, fmtDate } = x;
   let d;
@@ -461,7 +467,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       const res = await send(x, { op: 'note', id: r.clickup_id, tag: tag.value, day: day.value, text: note.value, response: reply.value }, follow.value ? null : 'Activity logged.');
       let next = null;
       if (res && follow.value) {
-        next = await send(x, { op: 'update', id: r.clickup_id, change: key === 'crm-tasks' ? 'due' : 'next_action', value: follow.value }, null);
+        next = await send(x, { op: 'update', id: r.clickup_id, change: key === 'crm-tasks' ? 'due' : 'next_action', value: follow.value, with_note: true }, null);
         x.toast(next ? `Activity logged and ${followWord.toLowerCase()} set.` : 'Activity logged, but the date didn’t save.', next ? undefined : 'err');
       }
       btn.disabled = false;
@@ -486,10 +492,18 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     ]),
     // On a phone the form folds into one line, so the history isn't a screen further down.
     can && isPhone() ? h('details', { class: 'sl-log-add' }, [h('summary', {}, 'Log Activity'), logForm]) : logForm,
-    d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
-      h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, ` · ${fmtDate(a.at)}`]),
-      h('div', { class: 'sl-text' }, a.log ? a.what : a.text)
-    ]))) : h('p', { class: 'muted' }, 'No activity yet.')
+    d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => {
+      const who = h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, ` · ${fmtDate(a.at)}`]);
+      const list = a.changes && a.changes.length ? changeList(x, a.changes) : null;
+      // A save says what changed in one line; opened, it lists every field, old to new (lib/edit-line.js).
+      if (a.log && list) return h('details', { class: 'tmsg sl-log sl-changed' }, [h('summary', { 'data-tour': 'sales-changes' }, [
+        who,
+        // Each part stays whole, so an arrow never ends up on another row than its amount.
+        h('div', { class: 'sl-text' }, a.what.split(' · ').flatMap((p, i) => [i ? ' · ' : null, h('span', { class: 'sl-part' }, p)])),
+        a.changes.length > 1 ? h('span', { class: 'sl-open' }, [h('span', { class: 'sl-more' }, `See all ${a.changes.length} changes`), h('span', { class: 'sl-less' }, 'Hide the changes')]) : null
+      ]), list]);
+      return h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [who, h('div', { class: 'sl-text' }, a.log ? a.what : a.text), list]);
+    })) : h('p', { class: 'muted' }, 'No activity yet.')
   ]);
 
   const details = h('section', { class: 'card', 'aria-labelledby': 'sl-det' }, [
@@ -553,7 +567,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   // What the deal is worth and the last thing that happened come first (MK, Jan 1).
   const worth = key === 'pipeline' ? r.fields.find((f) => f.name === 'Opportunity') : null;
   const plan = key === 'pipeline' ? r.fields.find((f) => f.name === 'Plan') : null;
-  // The newest thing somebody wrote; a line MKC Core logged by itself (“Profile updated”) only when there's nothing else.
+  // The newest thing somebody wrote; a line MKC Core logged by itself (what a save changed) only when there's nothing else.
   const last = d.activity.find((a) => !a.log) || d.activity[0];
   const facts = h('section', { class: 'card sl-facts' }, [
         key === 'pipeline' ? h('div', { class: 'sl-worth' }, [

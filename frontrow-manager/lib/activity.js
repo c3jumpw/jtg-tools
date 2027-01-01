@@ -1,6 +1,7 @@
 import { select } from './core.js';
 import { selectIn } from './paging.js';
 import { clickupConfig } from './clickup.js';
+import { isEditLine } from './edit-line.js';
 
 /* What happened with a client recently, from the CRM's records in MKC Core, to
  * start an update's notes ("Pull From the CRM" in the composer, and monthly
@@ -12,7 +13,8 @@ import { clickupConfig } from './clickup.js';
  *   open      CRM tasks for the account still open, with due dates
  *
  * Read only, and the same whether the lists live in MKC Core or still in
- * ClickUp: its copy here has both. Status-change and task-created lines and
+ * ClickUp: its copy here has both. Lines that say a record was changed (a
+ * status, an amount, a phone number; lib/edit-line.js), task-created lines and
  * the portal's own [FRONTROW] notes are left out; messages and actions logged
  * as [LOG] lines stay, without the tag. A client with no account record
  * (manual or demo) has nothing. */
@@ -45,7 +47,7 @@ export async function companyActivity(company, { days = 30, db = { select }, now
     const from = new Map(rows.map((r) => [r.id, r === account ? 'Account' : (people.find((p) => p.clickup_contact_id === r.clickup_id) || {}).full_name || r.name || 'Contact']));
     const said = await selectIn(db, 'core', 'task_comments', `select=id,task_id,author_name,body,posted_at&posted_at=gte.${encodeURIComponent(since)}`, 'task_id', rows.map((r) => r.id), { order: 'id.asc' });
     result.activity = said.map((c) => ({ at: c.posted_at, who: c.author_name || '', text: String(c.body || '').trim(), source: from.get(c.task_id) }))
-      .filter((c) => c.text && !NOISE.test(c.text)).map((c) => ({ ...c, text: c.text.replace(/^\[LOG\]\s*/i, '') }))
+      .filter((c) => c.text && !NOISE.test(c.text) && !isEditLine(c.text)).map((c) => ({ ...c, text: c.text.replace(/^\[LOG\]\s*/i, '') }))
       .sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, MAX_ITEMS);
   }
   if (account) {

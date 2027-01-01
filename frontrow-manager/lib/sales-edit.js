@@ -5,7 +5,8 @@ import { canUseWork } from './work.js';
 import { localPatch } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId } from './outbox.js';
 import { isCoreRecord } from './list-home.js';
-import { SALES, KEY_OF } from './sales.js';
+import { SALES, KEY_OF, showField, nyDayOf } from './sales.js';
+import { describeEdit } from './edit-line.js';
 import { FORM_TYPES, fieldsFromClickUp, fieldsFromCopy, fieldValue, formField } from './sales-new.js';
 
 /* MKC Core — changing a Sales record's name, details and any of its fields,
@@ -15,8 +16,9 @@ import { FORM_TYPES, fieldsFromClickUp, fieldsFromCopy, fieldValue, formField } 
  * changes at once, each change is queued, and lib/outbox.js sends it to
  * ClickUp while the list lives there (choices by ClickUp's own ids, read off
  * the list as it sends), or keeps it once the list lives in MKC Core
- * (sql/015). One "[LOG] Profile updated — Name | date | time" line records
- * the edit, as the CRM writes it.
+ * (sql/015). One "[LOG] what — Name | date | time" line records the edit and
+ * says what changed (lib/edit-line.js); every old and new value is kept with
+ * the save in core.audit_log.
  *
  * Managers and super admins, as for the rest of Sales. Audited (sales.edit).
  */
@@ -74,6 +76,8 @@ export async function editForm(session, id, db = DB, env = process.env) {
   };
 }
 
+/** A value as the page shows it; a date as its day. */
+const shown = (f, v) => (v === null || v === undefined || v === '' ? '' : f.type === 'date' ? nyDayOf(v) : showField({ name: f.name, type: f.type, value: v }).text);
 const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
 
 /**
@@ -83,16 +87,16 @@ const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.strin
 export async function editRecord(session, body, db = DB, env = process.env) {
   requireSales(session);
   if (!(await outboxReady(db))) throw json(409, { error: 'Editing records needs MKC Core’s Sales queue (sql/010).', code: 'not_ready' });
-  const { row, list, home } = await recordOf(body.id, db);
+  const { row, list, key, home } = await recordOf(body.id, db);
   const changes = [];
   if (body.name !== undefined) {
     const name = clean(body.name, 300);
     if (!name) throw bad('Give the record a name.');
-    if (name !== row.name) changes.push({ change: 'name', payload: { value: name }, label: 'Name' });
+    if (name !== row.name) changes.push({ change: 'name', payload: { value: name }, label: 'Name', say: { name: 'Name', type: 'short_text', from: row.name, to: name } });
   }
   if (body.description !== undefined) {
     const d = cleanBlock(body.description || '', 20000);
-    if (d !== String(row.description || '')) changes.push({ change: 'description', payload: { value: d }, label: 'Details' });
+    if (d !== String(row.description || '')) changes.push({ change: 'description', payload: { value: d }, label: 'Details', say: { name: 'Details', type: 'details', long: true } });
   }
   const given = body.fields && typeof body.fields === 'object' ? Object.entries(body.fields) : [];
   if (given.length) {
@@ -107,8 +111,11 @@ export async function editRecord(session, body, db = DB, env = process.env) {
       }
       const v = fieldValue(f, raw);
       const value = v ? v.core : null;
+      const say = { name: f.name, type: f.type, from: shown(f, now.get(fid)), to: shown(f, value) };
       if (same(value, now.get(fid) ?? null) || (value === null && !now.has(fid))) continue;
-      changes.push({ change: 'field', payload: { field_id: f.id, name: f.name, type: f.type, value }, label: f.name });
+      // ClickUp keeps an amount as text and a date at its own hour: the same amount or day isn't a change.
+      if (['currency', 'number', 'date'].includes(f.type) && say.from && say.from === say.to) continue;
+      changes.push({ change: 'field', payload: { field_id: f.id, name: f.name, type: f.type, value }, label: f.name, say });
     }
   }
   if (!changes.length) return { done: true, saved: 'core', state: 'sent', changed: [] };
@@ -123,8 +130,9 @@ export async function editRecord(session, body, db = DB, env = process.env) {
   let last = null;
   for (const c of changes) last = await queue({ task: row, change: c.change, payload: c.payload, personId: session.personId || null }, db);
 
-  // One activity line, as the CRM writes it.
-  const line = `[LOG] Profile updated — ${signer(session)} | ${logStamp()}`;
+  // One activity line for the save, in the CRM's shape: what changed, in short.
+  const said = describeEdit(SALES[key].one, changes.map((c) => c.say));
+  const line = `[LOG] ${said.what || 'Profile updated'} — ${signer(session)} | ${logStamp()}`;
   const log = parseLog(line);
   const commentId = localCommentId();
   const at = new Date().toISOString();
@@ -136,7 +144,7 @@ export async function editRecord(session, body, db = DB, env = process.env) {
   await queue({ task: row, change: 'note', payload: { text: line, comment_id: commentId }, personId: session.personId || null }, db);
 
   try {
-    await db.insert('core', 'audit_log', { actor_person_id: session.personId || null, tool: 'sales', action: 'sales.edit', entity: 'task', entity_id: row.clickup_id, detail: { list: list.kind, changed: changes.map((c) => c.label), home } });
+    await db.insert('core', 'audit_log', { actor_person_id: session.personId || null, tool: 'sales', action: 'sales.edit', entity: 'task', entity_id: row.clickup_id, detail: { list: list.kind, changed: changes.map((c) => c.label), home, line, changes: said.changes } });
   } catch (e) { console.error('sales audit failed', e && e.message); }
 
   try { await flush({ db, env, taskId: row.id, limit: changes.length + 2, deadline: Date.now() + 15_000 }); } catch (e) { console.error('sales edit: send failed', e && e.message); }

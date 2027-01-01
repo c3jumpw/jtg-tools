@@ -760,7 +760,8 @@ test('Pull from the CRM: recent conversations and CRM tasks, without status nois
     ],
     'core.task_comments': [
       said(1, T1(1), '[LOG] Status → Active — Avery | Nov 30', 2), said(2, T1(1), 'Called Pat about holiday hours.', 3), said(3, T1(1), '[FRONTROW] Published to the client portal: “October”.', 3),
-      said(4, T1(1), 'Ancient history', 60), said(5, T1(2), '[LOG] Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', 1), said(6, T1(5), 'Not this client', 1)
+      said(4, T1(1), 'Ancient history', 60), said(5, T1(2), '[LOG] Custom Message (Outgoing, text) — Avery | Dec 1\n\nHi Pat, photos are up.', 1), said(6, T1(5), 'Not this client', 1),
+      said(7, T1(1), '[LOG] Account status Active → Paused · Contact info updated (2 fields) — Avery | 12/30/2026 | 9:00 AM', 1), said(8, T1(2), '[LOG] Contact info updated (phone, email) — Avery | 12/30/2026 | 9:05 AM', 1), said(9, T1(1), '[LOG] Next action Jan 4 → Jan 8 — Avery | 12/30/2026 | 9:06 AM', 1)
     ]
   });
   const r = await load16();
@@ -774,6 +775,7 @@ test('Pull from the CRM: recent conversations and CRM tasks, without status nois
   assert.match(a.notes, /Work completed:\n- Set up holiday hours/);
   assert.match(a.notes, /Coming up:\n- Send December photos \(due /);
   assert.ok(!/Status →|FRONTROW|Ancient/.test(a.notes));
+  assert.ok(!/ → |updated \(/.test(a.notes), 'nor what a record used to say (lib/edit-line.js)');
   assert.equal((await call(r.activity, `/api/activity?companyId=${C.globex}`, { cookie: as('am') })).status, 404, 'not their client');
 });
 

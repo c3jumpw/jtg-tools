@@ -8,6 +8,7 @@ import { resendKeyFor } from './senders.js';
 import { audit } from './pipeline.js';
 import { release as releaseTeam } from './push.js';
 import { clientPush } from './client-push.js';
+import { isEditLine } from './edit-line.js';
 import { brands, brandForRecord, senderReady, sendAsBrand, consentFor, recordConsent } from './brand-mail.js';
 import { statusChoices, saveStatusChoice } from './status-messages.js';
 
@@ -177,10 +178,11 @@ export async function draftMessage(session, b, db = DB, env = process.env, fetch
   const channel = b.channel === 'email' ? 'email' : 'text';
   const ctx = await recordContext(row, db);
   const vars = await varsFor(session, row, list, ctx, db);
-  const comments = await db.select('core', 'task_comments', `select=body,posted_at,author_name&task_id=eq.${row.id}&order=posted_at.desc&limit=10`) || [];
+  const comments = await db.select('core', 'task_comments', `select=body,posted_at,author_name&task_id=eq.${row.id}&order=posted_at.desc&limit=30`) || [];
   const facts = ['Lead Source', 'Recent Opt-in Action', 'Lead/Contact Type', 'Next Action', 'Next Action Date', 'Plan', 'Opportunity', 'Industry', 'Company/Account Name']
     .map((n) => { const f = ctx.fields.find((x) => norm(x.name) === norm(n) && x.text); return f ? `${n}: ${f.text}` : null; }).filter(Boolean);
-  const history = comments.reverse().map((c) => `- ${String(c.posted_at || '').slice(0, 10)} ${String(c.body || '').replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
+  // What a field used to be (an old price, a changed number) is ours, not something to write to a client about.
+  const history = comments.filter((c) => !isEditLine(c.body)).slice(0, 10).reverse().map((c) => `- ${String(c.posted_at || '').slice(0, 10)} ${String(c.body || '').replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
   const about = clean(b.about, 400);
   const given = cleanBlock(b.text, MAX_BODY);
   if (b.mode === 'tailor' && !given.trim()) throw bad('Choose a template or write something to tailor first.');

@@ -8,6 +8,7 @@ import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox
 import { isCoreRecord } from './list-home.js';
 import { dealProjects, dealCompanies } from './statements.js';
 import { offersFor } from './status-messages.js';
+import { describeEdit, changesFor, statusWords } from './edit-line.js';
 
 export { nyMidnight };
 
@@ -21,7 +22,7 @@ export { nyMidnight };
  * same thing and nothing is lost while ClickUp is slow or down. Until 010
  * is applied, writes go the old way: to ClickUp first, then copied back.
  * Activity lines use the CRM's own
- * formats ("#note … — Name | 12/10/2026 | 4:05 PM", "[LOG] Status → x — Name | …"),
+ * formats ("#note … — Name | 12/10/2026 | 4:05 PM", "[LOG] Status Old → New — Name | …"),
  * so a note added here reads the same in the CRM.
  *
  * Who may use it (this slice): super admins and managers, as for Work.
@@ -212,6 +213,15 @@ export async function salesRecord(session, clickupId, db = REAL) {
 
   const comments = await db.select('core', 'task_comments', `select=clickup_comment_id,author_name,body,posted_at,is_log,log_what,log_who,log_ai&task_id=eq.${row.id}&order=posted_at.desc&limit=100`) || [];
 
+  // What each save changed, old to new, for the lines that say so (lib/edit-line.js).
+  let changed = new Map();
+  if (comments.length) {
+    try {
+      const since = new Date(Date.parse(comments[comments.length - 1].posted_at) - 864e5).toISOString();
+      changed = changesFor(comments, await db.select('core', 'audit_log', `select=at,detail&tool=eq.sales&action=in.(sales.edit,sales.status,sales.next_action)&entity_id=eq.${encodeURIComponent(row.clickup_id)}&at=gte.${encodeURIComponent(since)}&order=at.desc&limit=200`));
+    } catch (e) { console.error('sales: what changed not read', e && e.message); }
+  }
+
   // Work items in MKC Core that point at this record, in spaces this person can see.
   const links = await db.select('core', 'work_links', `select=item_id,relation&core_task_id=eq.${row.id}`) || [];
   let work = [];
@@ -253,7 +263,8 @@ export async function salesRecord(session, clickupId, db = REAL) {
       // Saved in MKC Core, not in ClickUp yet.
       waiting: String(c.clickup_comment_id || '').startsWith('core:'),
       what: c.is_log ? c.log_what : null, who: c.is_log ? c.log_who : null,
-      text: String(c.body || '').slice(0, 4000)
+      text: String(c.body || '').slice(0, 4000),
+      changes: changed.get(c)
     })),
     work,
     statements,
@@ -351,7 +362,8 @@ async function stateOf(entry, db) {
 
 /**
  * A change to a record: { id, change: status | priority | due | next_action, value }.
- * A status change also posts the CRM's "[LOG] Status → x" line, as the CRM does.
+ * A status or a next action date also posts a "[LOG] …" line that says what it was and what it is now.
+ * with_note: the date was set while logging activity, so it's shown with that note instead of on a line of its own.
  * Saved in MKC Core first, then sent to ClickUp (or, before sql/010, the old way).
  */
 export async function updateRecord(session, body, db = REAL) {
@@ -365,19 +377,34 @@ export async function updateRecord(session, body, db = REAL) {
   const cols = localPatch(row, list, change, value);
   if (cols) await db.patch('core', 'tasks', `id=eq.${row.id}`, { ...cols, updated_at: new Date().toISOString() });
   const entry = await queue({ task: row, change, payload: { value }, personId: session.personId || null }, db);
-  let logged = null;
-  if (change === 'status') {
-    const line = `[LOG] Status → ${value} — ${signer(session)} | ${logStamp()}`;
+  let logged = null, kept = {};
+  const before = (row.custom_fields || []).find((f) => /^next action date$/i.test(String(f.name || '').trim()));
+  const say = change === 'status' ? { name: 'Status', type: 'status', from: statusWords(row.status), to: statusWords(value) }
+    : change === 'next_action' ? { name: 'Next Action Date', type: 'date', from: before ? nyDayOf(before.value) : '', to: value } : null;
+  const said = say && describeEdit(SALES[KEY_OF[list.kind]].one, [say]);
+  const note = said && said.what && body.with_note === true ? await ownNote(row, session, db) : null;
+  if (note) kept = { line: String(note.body).split('\n')[0], changes: said.changes };
+  else if (said && said.what) {
+    const line = `[LOG] ${said.what} — ${signer(session)} | ${logStamp()}`;
     const commentId = await localComment(row, line, session, db);
     await queue({ task: row, change: 'note', payload: { text: line, comment_id: commentId }, personId: session.personId || null }, db);
     logged = true;
+    kept = { line, changes: said.changes };
   }
-  await audit(db, session, `sales.${change}`, row.clickup_id, { value, list: list.kind, saved: 'core' });
+  await audit(db, session, `sales.${change}`, row.clickup_id, { value, list: list.kind, saved: 'core', ...kept });
   await sendOn(row, db);
 
   const { state, error } = await stateOf(entry, db);
   const [now] = await db.select('core', 'tasks', `select=status&id=eq.${row.id}`) || [];
   return { done: true, saved: 'core', state, error, verified: state === 'sent', logged, status: now ? now.status : null };
+}
+
+/** The note this person logged on the record a moment ago. */
+async function ownNote(row, session, db) {
+  if (!session.email) return null;
+  const since = new Date(Date.now() - 3 * 60_000).toISOString();
+  const [n] = await db.select('core', 'task_comments', `select=body&task_id=eq.${row.id}&is_log=eq.false&author_email=eq.${encodeURIComponent(String(session.email).toLowerCase())}&posted_at=gte.${encodeURIComponent(since)}&order=posted_at.desc&limit=1`) || [];
+  return n || null;
 }
 
 /** The old way, before sql/010: the change is made in ClickUp, then copied back. */
@@ -394,7 +421,7 @@ async function updateViaClickUp(session, body, db) {
     const hit = names.find((n) => n.toLowerCase() === value.toLowerCase());
     if (!hit) throw bad(`“${value}” isn’t a status on ${list.name}.`);
     await write(`/task/${encodeURIComponent(row.clickup_id)}`, { method: 'PUT', body: { status: hit } }, 'ClickUp refused the status change.');
-    stamp = `[LOG] Status → ${hit} — ${signer(session)} | ${logStamp()}`;
+    stamp = `[LOG] Status ${statusWords(row.status)} → ${statusWords(hit)} — ${signer(session)} | ${logStamp()}`;
   } else if (change === 'priority') {
     if (!Object.hasOwn(PRIORITY, value)) throw bad('Priority must be urgent, high, normal, low or none.');
     await write(`/task/${encodeURIComponent(row.clickup_id)}`, { method: 'PUT', body: { priority: PRIORITY[value] } }, 'ClickUp refused the change.');
