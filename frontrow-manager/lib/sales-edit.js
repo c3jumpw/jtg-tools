@@ -1,10 +1,10 @@
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { clickupAvailable } from './clickup.js';
-import { okClickUpId, logStamp, parseLog } from './mirror.js';
+import { logStamp, parseLog } from './mirror.js';
 import { canUseWork } from './work.js';
 import { localPatch } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId } from './outbox.js';
-import { isCoreRecord } from './list-home.js';
+import { okRecordId, recordRow } from './list-home.js';
 import { SALES, KEY_OF } from './sales.js';
 import { FORM_TYPES, fieldsFromClickUp, fieldsFromCopy, fieldValue, formField } from './sales-new.js';
 
@@ -32,8 +32,7 @@ export function requireSales(session) {
 
 export async function recordOf(id, db) {
   const cid = String(id || '');
-  if (!okClickUpId(cid) && !isCoreRecord(cid)) throw json(404, { error: 'That record isn’t in MKC Core.' });
-  const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(cid)}&gone=eq.false`) || [];
+  const row = okRecordId(cid) ? await recordRow(cid, db) : null;
   if (!row) throw json(404, { error: 'That record isn’t in MKC Core.' });
   const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
   if (!list || !KEY_OF[list.kind]) throw json(404, { error: 'That record isn’t in a Sales list.' });

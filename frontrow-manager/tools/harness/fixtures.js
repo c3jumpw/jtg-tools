@@ -402,7 +402,7 @@ const SALES_STATUSES = {
 const ms = (n) => String(Date.UTC(2026, 11, 7) - n * 864e5 + 5 * 36e5); // midnight in New York, n days before Dec 7
 const SL = CORE_LISTS.slice(0, 5).map(([id]) => id);
 // coreLead was made in MKC Core (never in ClickUp), so the tour can move it to Contacts without ClickUp.
-export const SALE = { lead: 'smpl-lead-0', deal: 'smpl-deal-0', account: 'smpl-acct-0', contact: 'smpl-cont-0', coreLead: 'core:5a3e1f0c9b7d4e2a8c6f1b0d3e5a7c9f' };
+export const SALE = { lead: '86sample1', deal: '86sample2', account: '86sample3', contact: '86sample4', coreLead: 'core:5a3e1f0c9b7d4e2a8c6f1b0d3e5a7c9f' };
 // [number, id, name, spam, why]
 const TRASHED = [[22, 'smpl-trash-1', 'Duplicate of Lena Ortiz', false, ''], [23, 'smpl-trash-2', 'g.e.tri.ch.n.ow.5@gmail.com: Sign-up', true, 'A Gmail address broken up with dots, as sign-up bots write them']];
 const f = (name, type, value) => ({ id: `fld-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name, type, value });

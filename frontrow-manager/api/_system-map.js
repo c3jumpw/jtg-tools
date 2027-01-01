@@ -39,6 +39,7 @@ export const MAP = {
         'MKC Core team profiles: core.person_profiles (position, HR details, main organization, Quo line, theme) and frontrow.staff_org_assignments (the organizations each person is part of)',
         'MKC Core (core schema): lists, tasks, task comments, task links, mirror runs, mirror state, the Sales outbox and ClickUp edits to moved lists — the copy of ClickUp work, and where each list lives (ClickUp, or MKC Core once moved)',
         'MKC Core Work (core schema): spaces, folders, projects, items, assignees, space members, the day’s lineup and the office desk’s places',
+        'MKC IDs (core.mkc_ids): every record’s one short ID, given by the database as it’s made and never used again; core.mkcworkspace.com/t/ and an ID opens its record for people who may open it',
         'MKC Core keys (core.api_keys): fingerprints of the keys other MKC services use to call MKC Core',
         'MKC Core digital team (core schema): agents, agent activity, agent files and versions; private storage bucket agent-files. Assistants write from their Claude chats through the Supabase connector; each has a people row (no sign-in) so Work items can be assigned to it'
       ]
@@ -138,6 +139,7 @@ export const DATA = {
       ['core.mirror_runs, core.mirror_state', 'Each copy run from ClickUp, and the webhooks’ state.'],
       ['core.outbox', 'Sales changes saved in MKC Core first, waiting to be sent to ClickUp (and any ClickUp refused).'],
       ['core.clickup_strays', 'Edits someone made in ClickUp to a list that now lives in MKC Core, to bring in or dismiss.'],
+      ['core.mkc_ids', 'Every MKC ID ever given and the record it belongs to: leads, deals, contacts, accounts, CRM tasks, Work tasks, projects, notebooks, notebook pages and events. The database gives the ID as a record is made; a row is never removed, so an ID is never used twice. A label, never a key.'],
       ['core.trash', 'What was deleted (records and Work items), by whom and why, until it’s put back. trashed_at on the record or item keeps it out of every list. One deleted forever leaves only its id, so a copy can’t make it again.'],
       ['core.blocked_senders', 'Addresses and numbers marked as spam: a new lead from one goes straight to the Trash. The spam check also catches Gmail addresses broken up with dots, links for names, and crowds from one form.']
     ] },

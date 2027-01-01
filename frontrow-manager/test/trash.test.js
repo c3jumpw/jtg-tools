@@ -247,7 +247,7 @@ test('a CRM with no accounts in it is a fault, not a reason to switch every port
 test('someone new from the portal becomes a contact in MKC Core, once; before the move it goes to ClickUp as it did', async () => {
   const b = world();
   const one = await crm.createContact({ name: 'Nora New', email: 'Nora@Corner.test' });
-  assert.match(one, /^core:[0-9a-f]{32}$/);
+  assert.match(one, /^mkc[0-9a-hjkmnp-tv-z]{8}$/);
   assert.deepEqual(taskOf(b, one).custom_fields.map((f) => [f.name, f.value]), [['Primary Contact Email', 'nora@corner.test'], ['First Name', 'Nora'], ['Last Name', 'New']]);
   assert.equal(await crm.createContact({ name: 'Nora New', email: 'nora@corner.test' }), one, 'the one already there');
   assert.equal(await crm.comment(one, 'Asked for a link.'), true);
@@ -274,7 +274,7 @@ test('Move the CRM Off ClickUp: every list in one press, keeping its fields; new
   assert.ok(b.db['core.lists'].every((l) => l.home === 'core'));
   assert.deepEqual(b.db['core.lists'].find((l) => l.kind === 'crm_accounts').fields[0].options.map((o) => o.name), ['Active', 'On Hold']);
   const made = await intakeActivity({ ref: 'y', person: { email: 'pat@lane.test', firstName: 'Pat', lastName: 'Lane' }, comment: 'Hi', ctx: {} });
-  assert.match(made.body.entryId, /^core:/);
+  assert.match(made.body.entryId, /^mkc[0-9a-hjkmnp-tv-z]{8}$/);
   assert.equal(clickup.created.length, 0);
   assert.deepEqual((await post('core-sync', 'boss', { op: 'leave_crm' })).body, { done: true, moved: [], left: [] });
   // A form that still makes its lead in ClickUp: it comes in, with what it fills in a moment later, and spam is caught.

@@ -4,7 +4,7 @@ import { clickupAvailable, cu } from './clickup.js';
 import { mirrorConfig, logStamp, parseLog } from './mirror.js';
 import { localPatch } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId } from './outbox.js';
-import { isCoreRecord } from './list-home.js';
+import { madeHere } from './list-home.js';
 import { requireSales, recordOf, fieldsOf, signer } from './sales-edit.js';
 import { offersFor } from './status-messages.js';
 
@@ -94,19 +94,19 @@ export async function moveForm(session, id, db = DB, env = process.env) {
   const dest = await listOfKind('crm_contacts', db);
   const typeField = await typeFieldOf(dest, list, db, env);
   // ClickUp's field lists every choice; a copy knows only the ones records use, so all six are offered then.
-  const fromClickUp = !isCoreRecord(row.clickup_id) && dest && dest.home !== 'core' && clickupAvailable(env);
+  const fromClickUp = !madeHere(row) && dest && dest.home !== 'core' && clickupAvailable(env);
   const offered = fromClickUp && typeField && typeField.options.length ? MOVE_TYPES.filter((t) => typeField.options.some((o) => o.name.toLowerCase() === t.toLowerCase())) : MOVE_TYPES;
   const current = [].concat(valueOf(row, TYPE_FIELD) || []).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean);
   const notFit = statusLike(list, /churn|disqual/i);
   const why = !dest ? 'MKC Core doesn’t copy the Contacts list.'
     : !(await outboxReady(db)) ? 'Moving records needs MKC Core’s Sales queue (sql/010).'
-    : !isCoreRecord(row.clickup_id) && (home === 'core') !== (dest.home === 'core') ? `${list.name} and ${dest.name} must both live in MKC Core, or both in ClickUp, to move a record between them.`
-    : !isCoreRecord(row.clickup_id) && home === 'clickup' && !clickupAvailable(env) ? 'ClickUp isn’t connected, so the move can’t be made there.'
+    : !madeHere(row) && (home === 'core') !== (dest.home === 'core') ? `${list.name} and ${dest.name} must both live in MKC Core, or both in ClickUp, to move a record between them.`
+    : !madeHere(row) && home === 'clickup' && !clickupAvailable(env) ? 'ClickUp isn’t connected, so the move can’t be made there.'
     : null;
   return {
     id: row.clickup_id, name: row.name, from: list.name, to: dest ? dest.name : 'Contacts',
     types: offered.length ? offered : MOVE_TYPES, current, missing: missingForContact(row),
-    not_fit: notFit ? notFit.name : null, where: isCoreRecord(row.clickup_id) || home === 'core' ? 'core' : 'clickup',
+    not_fit: notFit ? notFit.name : null, where: madeHere(row) || home === 'core' ? 'core' : 'clickup',
     can_move: !why, why
   };
 }
@@ -152,7 +152,7 @@ export async function moveRecord(session, body, db = DB, env = process.env) {
   if (missing.length) throw bad(`This lead needs ${missing.join(' and ')} before it can be a contact. Add it with Edit, then move it.`);
   const dest = await listOfKind('crm_contacts', db);
   if (!dest) throw json(409, { error: 'MKC Core doesn’t copy the Contacts list.' });
-  const born = isCoreRecord(row.clickup_id);
+  const born = madeHere(row);
   const destHome = dest.home === 'core' ? 'core' : 'clickup';
   if (!born && home !== destHome) throw json(409, { error: `${list.name} and ${dest.name} must both live in MKC Core, or both in ClickUp, to move a record between them.` });
   const landing = statusLike(dest, /^listed$/i) || statusLike(dest, /./);

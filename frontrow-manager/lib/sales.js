@@ -1,11 +1,11 @@
 import { notebookCount } from './notebook-count.js';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
-import { mirrorTask, refreshComments, okClickUpId, logStamp, parseLog } from './mirror.js';
+import { mirrorTask, refreshComments, logStamp, parseLog } from './mirror.js';
 import { canUseWork, canSeeSpace } from './work.js';
 import { nyMidnight, localPatch, statusOn } from './local-change.js';
 import { outboxReady, queue, flush, localCommentId, recordQueue } from './outbox.js';
-import { isCoreRecord } from './list-home.js';
+import { okRecordId, recordRow } from './list-home.js';
 import { dealProjects, dealCompanies } from './statements.js';
 import { offersFor } from './status-messages.js';
 
@@ -117,7 +117,7 @@ export async function salesLists(db) {
 
 /** Names and kinds for the records some relationship fields point at. */
 export async function lookup(ids, lists, db) {
-  const want = [...new Set(ids.map(String))].filter((id) => okClickUpId(id) || isCoreRecord(id));
+  const want = [...new Set(ids.map(String))].filter(okRecordId);
   const out = new Map();
   if (!want.length) return out;
   const kindOf = new Map(lists.map((l) => [l.id, l.kind]));
@@ -154,7 +154,7 @@ export async function salesList(session, key, db = REAL) {
   const lists = await salesLists(db);
   const l = lists.find((x) => x.kind === s.kind);
   if (!l) return { key, label: s.label, one: s.one, copied: false, statuses: [], columns: s.columns, records: [] };
-  const rows = await db.select('core', 'tasks', `select=id,clickup_id,name,status,status_type,closed,priority,due_at,assignees,custom_fields,clickup_updated_at,url&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&order=clickup_updated_at.desc&limit=5000`) || [];
+  const rows = await db.select('core', 'tasks', `select=id,clickup_id,mkc_id,name,status,status_type,closed,priority,due_at,assignees,custom_fields,clickup_updated_at,url&list_id=eq.${l.id}&gone=eq.false&archived=eq.false&order=clickup_updated_at.desc&limit=5000`) || [];
   const refs = await lookup(relIds(rows), lists, db);
   const records = rows.map((r) => {
     const fields = (r.custom_fields || []).map((f) => showField(f, refs));
@@ -168,7 +168,7 @@ export async function salesList(session, key, db = REAL) {
       amount: amount && Number.isFinite(Number(amount.value)) ? Number(amount.value) : null,
       cells,
       // Everything a search box should match, lower case.
-      find: [r.name, r.status, ...(r.assignees || []).map((a) => a.name), ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
+      find: [r.name, r.mkc_id, r.status, ...(r.assignees || []).map((a) => a.name), ...fields.map((f) => f.text)].join(' ').toLowerCase().slice(0, 4000)
     };
   });
   const coreFirst = await outboxReady(db);
@@ -178,10 +178,8 @@ export async function salesList(session, key, db = REAL) {
   return { key, label: s.label, one: s.one, copied: true, core_first: coreFirst, home, can_write: coreFirst || clickupAvailable(), list: l.name, statuses: l.statuses || [], columns: s.columns, offers: await offersFor(key, db), records };
 }
 
-async function findRecord(clickupId, db) {
-  // A ClickUp id, or a record made in MKC Core ("core:…", lib/sales-new.js).
-  if (!okClickUpId(clickupId) && !isCoreRecord(clickupId)) return {};
-  const [row] = await db.select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(clickupId)}&gone=eq.false`) || [];
+async function findRecord(id, db) {
+  const row = okRecordId(id) ? await recordRow(id, db) : null;
   if (!row) return {};
   const [list] = await db.select('core', 'lists', `select=*&id=eq.${row.list_id}`) || [];
   if (!list || !KEY_OF[list.kind]) return {};
@@ -237,12 +235,13 @@ export async function salesRecord(session, clickupId, db = REAL) {
   return {
     key, label: SALES[key].label, one: SALES[key].one,
     record: {
-      id: row.id, clickup_id: row.clickup_id, name: row.name, status: row.status, status_type: row.status_type, closed: row.closed,
+      id: row.id, clickup_id: row.clickup_id, mkc_id: row.mkc_id, name: row.name, status: row.status, status_type: row.status_type, closed: row.closed,
       priority: row.priority || null, due_at: row.due_at || null, updated_at: row.clickup_updated_at, created_at: row.clickup_created_at,
       description: String(row.description || '').slice(0, 20000), tags: row.tags || [],
       assignees: (row.assignees || []).map((a) => a.name).filter(Boolean),
       url: safeUrl(row.url),
-      fields: (row.custom_fields || []).map((f) => showField(f, refs)).filter((f) => f.text || (f.refs && f.refs.length))
+      // The CRM's own "MKC ID" field says the same as the ID shown on the record.
+      fields: (row.custom_fields || []).filter((f) => !(/^mkc id$/i.test(f.name || '') && String(f.value) === row.mkc_id)).map((f) => showField(f, refs)).filter((f) => f.text || (f.refs && f.refs.length))
     },
     statuses: list.statuses || [],
     // The statuses that offer a message to the client (lib/status-messages.js).
@@ -442,7 +441,7 @@ export function noteText({ tag, day, text, response }, who, stamp = logStamp()) 
   return `${t}${d} ${body} — ${who} | ${stamp}${reply ? `\n\nResponse: ${reply}` : ''}`;
 }
 
-/** Finds a Sales record by its id (a ClickUp id or "core:…"): { row, list }, or {} when it isn't one. */
+/** Finds a Sales record by its id (its MKC ID, or the long one it had before sql/064): { row, list }, or {} when it isn't one. */
 export const salesRecordRow = (clickupId, db = REAL) => findRecord(String(clickupId || ''), db);
 
 /** Posts a whole activity line (already worded, "[LOG] …") on a record, as addNote does: saved in Core

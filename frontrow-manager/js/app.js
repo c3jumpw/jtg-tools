@@ -26,6 +26,7 @@ import { viewInbox, inboxCount } from './inbox.js';
 import { captureDialog } from './capture.js';
 import { mountChat, chatButton, chatTopButton, openChat, chatPage, forgetChat } from './chat.js';
 import { viewAssistants } from './assistants.js';
+import { viewMkcId } from './mkc-id.js';
 import { tabPortfolio } from './portfolio.js';
 import { tabStatement } from './statements.js';
 
@@ -328,6 +329,9 @@ function renderFinishSignin(token) {
   setTimeout(() => btn.focus(), 0);
 }
 
+// A page someone asked for before signing in, kept through the sign-in email.
+const LATER = /^#\/(add|t)\/[a-z0-9]{4,32}$/i;
+
 async function boot() {
   const link = location.hash.match(/^#signin=([A-Za-z0-9_-]{20,64})$/);
   if (link) {
@@ -353,9 +357,9 @@ async function boot() {
       // Team Chat and nothing else: the chat is the whole page (js/chat.js). The server refuses them everywhere else.
       if (me.chatOnly) { renderChatOnly(); return; }
       await loadOrgs().catch(() => null);
-      // Came from the CRM's "Add to Frontrow" while signed out: go there now.
+      // Came from the CRM's "Add to Frontrow", or a link with an MKC ID, while signed out: go there now.
       const next = (() => { try { return localStorage.getItem('frm_next'); } catch { return null; } })();
-      if (next) { try { localStorage.removeItem('frm_next'); } catch { /* ignore */ } if (/^#\/add\/[a-z0-9]+$/i.test(next) && location.hash !== next) { location.hash = next; return; } }
+      if (next) { try { localStorage.removeItem('frm_next'); } catch { /* ignore */ } if (LATER.test(next) && location.hash !== next) { location.hash = next; return; } }
       // Opened with no page named: the one chosen in Settings.
       const first = (me.prefs || {}).start;
       if (first && /^#?\/?$/.test(location.hash) && first !== 'dashboard') { history.replaceState(null, '', `#/${first}`); lastHash = location.hash; current = parseHash(); }
@@ -364,7 +368,7 @@ async function boot() {
       keepOn(api, CORE_APP);
       return;
     }
-    if (/^#\/add\/[a-z0-9]+$/i.test(location.hash)) { try { localStorage.setItem('frm_next', location.hash); } catch { /* ignore */ } }
+    if (LATER.test(location.hash)) { try { localStorage.setItem('frm_next', location.hash); } catch { /* ignore */ } }
     renderLogin(me && me.revoked ? 'Your MKC Core access has been removed. Ask a super admin if that’s a mistake.' : loginMsg);
   } catch (e) {
     renderLogin(e.message || 'Can’t reach the server right now.');
@@ -553,7 +557,7 @@ function renderApp() {
   if (current.route === 'chat') { const room = current.a; replaceRoute('#/dashboard'); setTimeout(() => openChat(WORK_KIT, room), 0); }
   const items = navItems();
   const inConsole = current.route === 'admin' && isSuper();
-  if (!['add', 'profile', 'meeting'].includes(current.route) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
+  if (!['add', 'profile', 'meeting', 't'].includes(current.route) && !inConsole && !items.some((i) => i.id === activeNav())) { current = { route: 'dashboard', a: null, b: null }; }
   const active = activeNav();
   const me = state.me;
 
@@ -636,6 +640,7 @@ function renderApp() {
     admin: () => viewAdmin(main, seq, current.a || 'roles', current.b, current.c),
     guide: () => viewGuide(main, seq, current.a),
     work: () => viewWork(main, seq, WORK_KIT, current.a, current.b, current.c),
+    t: () => viewMkcId(main, seq, WORK_KIT, current.a),
     inbox: () => viewInbox(main, seq, WORK_KIT, current.a, current.b),
     notebooks: () => viewNotebooks(main, seq, WORK_KIT),
     notebook: () => viewNotebook(main, seq, WORK_KIT, current.a, current.b),
@@ -734,7 +739,7 @@ function readPref(key) { try { return localStorage.getItem(key) || ''; } catch {
 function writePref(key, v) { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* fine */ } }
 
 // What the Work space (js/work.js) and Sales (js/sales.js) borrow from this file.
-const WORK_KIT = { h, fill, api, toast, copyButton, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
+const WORK_KIT = { h, fill, api, toast, copyButton, copyText, fail, modal, pushOffer: () => pushOffer(WORK_KIT), setBadge: (n) => setBadge((state.me || {}).badge === false ? 0 : n), field, pageHead, badge, fmtDate, readPref, writePref, titleCase, icon, stale: (seq) => stale(seq), showError: (m, e) => showError(m, e), renderApp: () => renderApp(), me: () => state.me, inboxChanged: () => { inboxBadge.at = 0; }, canOpen: (id) => navItems().some((i) => i.id === id) };
 // What the profile pages (js/people.js) borrow on top of that.
 const PEOPLE_KIT = { ...WORK_KIT, roleLabels: ROLE_LABELS, orgs: () => ORGS.list, isSuper: () => isSuper(), loadOrgs: () => loadOrgs() };
 
@@ -1002,7 +1007,10 @@ async function viewClients(main, seq) {
 
 /** An old CRM Accounts link (#/companies/<ClickUp id>): open that account's page,
  *  or, for an account with no client portal, its CRM record on its own. */
-async function openCrmAccount(main, seq, clickupId) {
+async function openCrmAccount(main, seq, written) {
+  // An account made here before sql/064 has a ":" in its id, which arrives encoded.
+  let clickupId = written;
+  try { clickupId = written && decodeURIComponent(written); } catch { /* as written */ }
   if (!clickupId) { replaceRoute('#/clients'); renderApp(); return; }
   let data;
   try { data = await api('/api/companies'); } catch (e) { if (!stale(seq)) showError(main, e); return; }

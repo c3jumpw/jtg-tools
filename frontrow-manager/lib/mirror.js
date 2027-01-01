@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { select, insert, patch, remove } from './core.js';
 import { cu, dropdownName, labelNames } from './clickup.js';
 import { overlayPending } from './local-change.js';
-import { coreHomeLists, coreKeeps, recordStray, isCoreRecord, notApplied } from './list-home.js';
+import { coreHomeLists, coreKeeps, recordStray, madeHere, notApplied } from './list-home.js';
 import { erasedRefs, decided, trashRecord } from './trash-put.js';
 import { leadFacts, screenLead } from './spam.js';
 
@@ -345,7 +345,7 @@ async function upsertTasks(allTasks, listRow, people, db) {
   const tasks = allTasks.filter((t) => !erased.has(String(t.id)));
   const ids = tasks.map((t) => String(t.id));
   const existing = new Map();
-  const cols = 'select=id,clickup_id,clickup_updated_at,comments_stale';
+  const cols = 'select=id,clickup_id,made_in,clickup_updated_at,comments_stale';
   for (const part of chunk(ids, 100)) {
     let have;
     try { have = await db.select('core', 'tasks', `${cols},trashed_at&clickup_id=${inList(part)}`); } catch (e) {
@@ -355,7 +355,8 @@ async function upsertTasks(allTasks, listRow, people, db) {
     for (const r of have || []) existing.set(r.clickup_id, r);
   }
   const now = new Date().toISOString();
-  const rows = tasks.map((t) => {
+  // (A record made here is never written over, whatever id ClickUp sends.)
+  const rows = tasks.filter((t) => !madeHere(existing.get(String(t.id)))).map((t) => {
     const row = taskRow(t, listRow.id, people, now);
     const old = existing.get(row.clickup_id);
     row.comments_stale = !old || old.comments_stale === true || old.clickup_updated_at !== row.clickup_updated_at;
@@ -380,6 +381,7 @@ async function replaceLinks(pairs, db) {
 
 /** Fetches and saves every comment on one task. Returns how many, and how many were activity lines. */
 export async function refreshComments(taskRow, { db = DB, env = process.env, latestOnly = false } = {}) {
+  if (madeHere(taskRow)) return { comments: 0, logs: 0, complete: true };
   const opts = { env };
   const { comments, complete } = latestOnly
     ? await allComments(taskRow.clickup_id, opts, 1)
@@ -413,10 +415,9 @@ export async function commentPass({ db = DB, env = process.env, deadline = Date.
   // A timestamp holds reserved characters (: and .), so PostgREST wants it quoted inside or=().
   const weekAgo = new Date(Date.now() - WEEK).toISOString();
   const where = lists ? `&list_id=in.(${lists.join(',')})` : skipLists.length ? `&list_id=not.in.(${skipLists.join(',')})` : '';
-  const due = lists && !lists.length ? [] : await db.select('core', 'tasks',
-    `select=id,clickup_id&gone=eq.false${where}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
   // (A record made in MKC Core has no comments in ClickUp to fetch.)
-  for (let i = due.length - 1; i >= 0; i--) if (isCoreRecord(due[i].clickup_id)) due.splice(i, 1);
+  const due = lists && !lists.length ? [] : await db.select('core', 'tasks',
+    `select=id,clickup_id,made_in&gone=eq.false&made_in=eq.clickup${where}&or=(comments_stale.eq.true,comments_synced_at.is.null,comments_synced_at.lt."${weekAgo}")&order=clickup_updated_at.desc&limit=1000`) || [];
   const out = { commentTasks: 0, commentTasksLeft: 0, comments: 0, logs: 0, rateLimited: false };
   for (const t of due) {
     if (out.commentTasks >= max || Date.now() > deadline) break;
@@ -474,9 +475,9 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
       counts.links += await replaceLinks(saved.map((row) => ({ row, task: byCu.get(row.clickup_id) })).filter((p) => p.task), db);
       // Tasks this list used to hold that ClickUp no longer shows here.
       const seen = new Set(saved.map((r) => r.clickup_id));
-      const before = await db.select('core', 'tasks', `select=id,clickup_id&list_id=eq.${listRow.id}&gone=eq.false`) || [];
+      const before = await db.select('core', 'tasks', `select=id,clickup_id,made_in&list_id=eq.${listRow.id}&gone=eq.false`) || [];
       // Records made in MKC Core (lib/sales-new.js) were never in ClickUp: never gone for that.
-      for (const t of before.filter((b) => !seen.has(b.clickup_id) && !isCoreRecord(b.clickup_id))) {
+      for (const t of before.filter((b) => !seen.has(b.clickup_id) && !madeHere(b))) {
         await db.patch('core', 'tasks', `id=eq.${t.id}`, { gone: true });
         counts.gone++;
       }
@@ -499,10 +500,10 @@ export async function runMirror({ db = DB, env = process.env, kind = 'full', dea
 
 /* ---------- one task, now ---------- */
 
-/** Marks a task gone (deleted in ClickUp or moved out of the copied lists). */
+/** Marks a task gone (deleted in ClickUp or moved out of the copied lists). Never one made in MKC Core. */
 export async function markGone(clickupId, db = DB) {
   if (!okClickUpId(clickupId)) return 0;
-  const rows = await db.patch('core', 'tasks', `clickup_id=eq.${encodeURIComponent(clickupId)}`, { gone: true }) || [];
+  const rows = await db.patch('core', 'tasks', `clickup_id=eq.${encodeURIComponent(clickupId)}&made_in=eq.clickup`, { gone: true }) || [];
   return rows.length;
 }
 
@@ -526,6 +527,9 @@ async function stillArriving(clickupId, db) {
  */
 export async function mirrorTask(clickupId, { db = DB, env = process.env, withComments = false, force = false, event = '' } = {}) {
   if (!okClickUpId(clickupId)) return { gone: true };
+  // Made in MKC Core: ClickUp is never asked about it, even when a super admin forces a copy.
+  const [here] = await db.select('core', 'tasks', `select=made_in&clickup_id=eq.${encodeURIComponent(clickupId)}`) || [];
+  if (madeHere(here)) return { kept: true };
   const arriving = !force && await stillArriving(clickupId, db);
   if (!force && !arriving && await coreKeeps(clickupId, event || 'taskUpdated', db)) return { kept: true };
   const cfg = mirrorConfig(env);

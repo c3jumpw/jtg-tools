@@ -29,7 +29,7 @@ import { plainText } from '../js/richtext.js';
 const DB = { select, insert, patch, remove };
 const bad = (message, status = 400, extra = {}) => json(status, { error: message, ...extra });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const LIGHT = 'id,notebook_id,parent_id,title,kind,state,pinned,sort,hint,adds,blank,met_on,version,updated_at,updated_by,recorded_by';
+const LIGHT = 'id,mkc_id,notebook_id,parent_id,title,kind,state,pinned,sort,hint,adds,blank,met_on,version,updated_at,updated_by,recorded_by';
 export const MAX_BODY = 200000;
 export const MAX_TRANSCRIPT = 600000;
 const MAX_PAGES = 500;
@@ -139,7 +139,7 @@ async function namesOf(ids, db) {
 const bookName = (book, entry) => book.title || (book.main ? notebookName(entry.type) : 'Notebook');
 const bySort = (a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || String(a.id).localeCompare(String(b.id));
 const lightPage = (p, names) => ({
-  id: p.id, parent_id: p.parent_id, title: p.title, kind: p.kind, state: p.state, pinned: p.pinned, hint: p.hint, adds: p.adds, blank: p.blank, met_on: p.met_on,
+  id: p.id, mkc_id: p.mkc_id, parent_id: p.parent_id, title: p.title, kind: p.kind, state: p.state, pinned: p.pinned, hint: p.hint, adds: p.adds, blank: p.blank, met_on: p.met_on,
   version: p.version, updated_at: p.updated_at, by: names.get(p.updated_by) || (p.recorded_by ? String(p.recorded_by).toUpperCase() : '')
 });
 
@@ -220,7 +220,7 @@ export async function entryNotebooks(session, kind, ref, db = DB) {
       const have = new Set(own.map((p) => p.title.toLowerCase()));
       const missing = n.main && n.template !== entry.type ? template.pages.filter((p) => !have.has(p.title.toLowerCase())).map((p) => p.title) : [];
       return {
-        id: n.id, name: bookName(n, entry), title: n.title, main: n.main, private: n.private, mine: Boolean(n.owner_person_id) && n.owner_person_id === session.personId, owner: names.get(n.owner_person_id) || '',
+        id: n.id, mkc_id: n.mkc_id, name: bookName(n, entry), title: n.title, main: n.main, private: n.private, mine: Boolean(n.owner_person_id) && n.owner_person_id === session.personId, owner: names.get(n.owner_person_id) || '',
         missing, pages: own.map((p) => lightPage(p, names))
       };
     }),

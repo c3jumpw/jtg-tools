@@ -82,8 +82,8 @@ const TYPES = ['open', 'active', 'done', 'closed'];
 export const RECURRENCES = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 export const FIELD_TYPES = ['text', 'number', 'date', 'select', 'checkbox', 'url', 'money'];
 
-/** A ClickUp task's own page, for items that came from ClickUp. */
-export const clickUpUrl = (id) => (id && /^[a-z0-9]+$/i.test(id) ? `https://app.clickup.com/t/${id}` : null);
+/** An item's own page in ClickUp, when it came from there. */
+export const clickUpUrl = (item) => (item && item.source === 'clickup' && item.clickup_id ? `https://app.clickup.com/t/${encodeURIComponent(item.clickup_id)}` : null);
 
 /** Which ClickUp lists feed which project kind when a list is imported. */
 export function kindForClickUpList(name) {
@@ -337,7 +337,7 @@ export async function projectItems(session, projectId, db = REAL) {
   const { project, space } = await loadProject(session, projectId, db);
   // Open items first and in full, then the last 30 days' closed ones: a list brought in from ClickUp
   // can hold years of closed items, which must not crowd the open ones out.
-  const cols = 'id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,created_at,updated_at,clickup_id';
+  const cols = 'id,parent_id,title,status,status_type,closed,priority,due_at,due_has_time,start_at,tags,fields,time_estimate_min,recurrence,sort,completed_at,created_at,updated_at,clickup_id,source,mkc_id';
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
   const open = await selectAll(db, 'core', 'work_items', `select=${cols}&project_id=eq.${project.id}&archived=eq.false&closed=eq.false&order=id.asc`, { max: 5000 });
   const done = await db.select('core', 'work_items', `select=${cols}&project_id=eq.${project.id}&archived=eq.false&closed=eq.true&completed_at=gte.${recent}&order=completed_at.desc&limit=500`) || [];
@@ -348,7 +348,7 @@ export async function projectItems(session, projectId, db = REAL) {
   const hasEnd = !desk && !['ideas', 'requests'].includes(project.kind);
   const finished = hasEnd ? (await selectAll(db, 'core', 'work_items', `select=id&project_id=eq.${project.id}&archived=eq.false&closed=eq.true&parent_id=is.null&order=id.asc`, { max: 20000 })).length : 0;
   const progress = hasEnd ? { finished, total: finished + open.filter((i) => !i.parent_id).length } : null;
-  return { progress, project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i.clickup_id), assignee_ids: who.get(i.id) || [] })) };
+  return { progress, project: { ...project, statuses: statusesOf(project), fields: fieldsOf(project), ...(desk ? { desk } : {}) }, space: { id: space.id, slug: space.slug, name: space.name }, items: shown.map((i) => ({ ...i, clickup_url: clickUpUrl(i), assignee_ids: who.get(i.id) || [] })) };
 }
 
 const COMMENT_COLS = 'id,author_person_id,author_name,body,is_log,created_at';
@@ -389,7 +389,7 @@ export async function itemDetail(session, itemId, db = REAL) {
   const named = links.length ? null : clients.filter((c) => c.name && c.name.length > 3 && ` ${item.title.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ')} `.includes(` ${c.name.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ').trim()} `)).sort((a, b) => b.name.length - a.name.length)[0];
   return {
     suggest_client: named ? { id: named.id, name: named.name } : null,
-    item: { ...item, clickup_url: clickUpUrl(item.clickup_id), assignee_ids: who.get(item.id) || [], watcher_ids: watchers.map((w) => w.person_id) },
+    item: { ...item, clickup_url: clickUpUrl(item), assignee_ids: who.get(item.id) || [], watcher_ids: watchers.map((w) => w.person_id) },
     project: { id: project.id, name: project.name, kind: project.kind, statuses: statusesOf(project), fields: fieldsOf(project) },
     notebook,
     checklist,

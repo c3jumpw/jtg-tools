@@ -1,7 +1,7 @@
 import { select, insert, json } from './core.js';
 import { SALES, salesLists, lookup, nyDayOf, RELATIONSHIP_TYPES } from './sales.js';
 import { requireSales } from './sales-edit.js';
-import { isCoreRecord } from './list-home.js';
+import { madeHere } from './list-home.js';
 
 /* MKC Core — a Sales list as a spreadsheet (CSV), every record and every
  * field, for the CRM's "export" and as a copy to keep before ClickUp goes.
@@ -47,7 +47,7 @@ export async function salesExport(session, key, db = DB) {
   const lists = await salesLists(db);
   const l = lists.find((x) => x.kind === s.kind);
   if (!l) throw bad('MKC Core hasn’t copied this list yet.');
-  const rows = await db.select('core', 'tasks', `select=clickup_id,name,description,status,priority,due_at,assignees,tags,custom_fields,clickup_created_at,clickup_updated_at,archived,url&list_id=eq.${l.id}&gone=eq.false&order=name.asc&limit=20000`) || [];
+  const rows = await db.select('core', 'tasks', `select=mkc_id,made_in,name,description,status,priority,due_at,assignees,tags,custom_fields,clickup_created_at,clickup_updated_at,archived,url&list_id=eq.${l.id}&gone=eq.false&order=name.asc&limit=20000`) || [];
   const refs = await lookup(rows.flatMap((r) => (r.custom_fields || []).filter((f) => RELATIONSHIP_TYPES.includes(f.type)).flatMap((f) => (Array.isArray(f.value) ? f.value : []))), lists, db);
   // The table's columns first, then every other field any record uses, by name.
   const names = new Set(rows.flatMap((r) => (r.custom_fields || []).map((f) => String(f.name || '')).filter(Boolean)));
@@ -61,7 +61,7 @@ export async function salesExport(session, key, db = DB) {
       (r.assignees || []).map((a) => a && a.name).filter(Boolean).join('; '), r.priority || '', day(r.due_at),
       (r.tags || []).map((t) => (typeof t === 'string' ? t : t && t.name)).filter(Boolean).join('; '),
       day(r.clickup_created_at), day(r.clickup_updated_at), r.archived ? 'Yes' : 'No',
-      String(r.description || '').slice(0, 5000), r.clickup_id, isCoreRecord(r.clickup_id) ? '' : (r.url || '')
+      String(r.description || '').slice(0, 5000), r.mkc_id, madeHere(r) ? '' : (r.url || '')
     ].map(csvCell).join(','));
   }
   try {

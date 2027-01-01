@@ -3,7 +3,7 @@ import { select, insert, patch, remove } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask } from './mirror.js';
 import { nyMidnight, NEXT_ACTION } from './local-change.js';
-import { livesInCore, isCoreRecord } from './list-home.js';
+import { livesInCore, madeHere } from './list-home.js';
 
 /* Sending MKC Core's Sales changes on to ClickUp (sql/010_core_sales_first.sql).
  *
@@ -48,9 +48,9 @@ export async function outboxReady(db = DB) {
 /** For tests. */
 export function forgetReady() { ready = null; }
 
-/** Queues a change: { task, change, payload, personId }. Kept, not queued, when the task's list lives in MKC Core. */
+/** Queues a change: { task, change, payload, personId }. Kept, not queued, when the task's list lives in MKC Core or it was made here. */
 export async function queue({ task, change, payload, personId = null }, db = DB) {
-  const kept = await livesInCore(task.list_id, db);
+  const kept = madeHere(task) || await livesInCore(task.list_id, db);
   const [row] = await db.insert('core', 'outbox', [{
     id: randomUUID(), task_id: task.id, change, payload, state: kept ? 'kept' : 'pending', tries: 0, last_error: null,
     next_try_at: new Date().toISOString(), actor_person_id: personId, created_at: new Date().toISOString(), sent_at: null
@@ -92,6 +92,10 @@ async function send(entry, task, list, db, env) {
     const v = p.value;
     if (['list_relationship', 'relationship'].includes(f.type) && (Array.isArray(p.add) || Array.isArray(p.rem))) {
       // A link (lib/sales-link.js): ClickUp takes the difference, and shows it on both records.
+      // It can't hold a link to a record it has never had, so it isn't asked to.
+      const others = [...(p.add || []), ...(p.rem || [])].map(String);
+      const ours = others.length ? await db.select('core', 'tasks', `select=clickup_id&made_in=eq.core&clickup_id=in.(${others.map((x) => encodeURIComponent(`"${x}"`)).join(',')})`) || [] : [];
+      if (ours.length) throw Object.assign(new Error('The other record was made in MKC Core, so ClickUp can’t hold a link to it. They can be linked once this list lives in MKC Core too.'), { status: 400, refused: true });
       await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'POST', body: { value: { add: p.add || [], rem: p.rem || [] } } });
     } else if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) {
       await cu(`/task/${id}/field/${encodeURIComponent(f.id)}`, { ...opts, method: 'DELETE' });
@@ -171,10 +175,10 @@ export async function flush({ db = DB, env = process.env, taskId = null, limit =
     if (Date.now() > deadline) break;
     const ahead = line.get(entry.task_id) || [];
     if (blocked.has(entry.task_id) || (ahead.length && ahead[0] !== entry.id)) { out.waiting++; blocked.add(entry.task_id); continue; }
-    const [task] = await db.select('core', 'tasks', `select=id,clickup_id,list_id&id=eq.${entry.task_id}`) || [];
+    const [task] = await db.select('core', 'tasks', `select=id,clickup_id,list_id,made_in&id=eq.${entry.task_id}`) || [];
     // select=* so the list's home comes along once sql/015 is applied.
     const [list] = task ? await db.select('core', 'lists', `select=*&id=eq.${task.list_id}`) || [] : [];
-    if ((list && list.home === 'core') || (task && isCoreRecord(task.clickup_id))) {
+    if ((list && list.home === 'core') || madeHere(task)) {
       // The list moved to MKC Core after this was queued, or the record was made in MKC Core: keep it here.
       await db.patch('core', 'outbox', `id=eq.${entry.id}`, { state: 'kept' });
       ahead.shift();

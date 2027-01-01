@@ -2,9 +2,11 @@ import { select, json } from './core.js';
 import { selectIn } from './paging.js';
 import { canUseWork, canOpenWork, canSeeSpace } from './work.js';
 import { SALES, KEY_OF } from './sales.js';
+import { findByMkcId } from './mkc-id.js';
 
 /* MKC Core's search: Work items in the spaces a person can see, and the
- * CRM's Sales records, by title or name. Read-only.
+ * CRM's Sales records, by title or name. An MKC ID, or a link with one in it,
+ * finds its own record, whatever kind it is (lib/mkc-id.js). Read-only.
  *
  *   GET /api/work?view=search&q=   up to 20 of each, open ones first */
 
@@ -21,7 +23,9 @@ const openFirst = (rows) => [...rows.filter((r) => !r.closed), ...rows.filter((r
 export async function searchAll(session, q, db = REAL) {
   if (!canOpenWork(session)) throw json(403, { error: 'Search is open to the MKC team.' });
   const term = searchTerm(q);
-  if (term.length < 2) return { q: term, work: [], sales: [] };
+  if (term.length < 2) return { q: term, exact: null, work: [], sales: [] };
+  const exact = await findByMkcId(session, q, db);
+  if (exact) return { q: term, exact, work: [], sales: [] };
   const like = `ilike.*${encodeURIComponent(term)}*`;
 
   // Work: only projects in spaces this person may see.
@@ -56,5 +60,5 @@ export async function searchAll(session, q, db = REAL) {
       return { id: r.clickup_id, name: r.name, status: r.status, closed: r.closed, key, one: (SALES[key] || {}).one || 'record' };
     }).filter((r) => r.key && r.id);
   }
-  return { q: term, work, sales };
+  return { q: term, exact: null, work, sales };
 }

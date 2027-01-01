@@ -20,6 +20,7 @@ import { moreMenu, statusStyle, statusPill, itemHead, isPhone, panelBar, toolBut
 import { deleteEntries } from './trash.js';
 import { drawDashboard, editDashboard, startDashboard } from './work-dashboard.js';
 import { viewBig } from './work-big.js';
+import { mkcId } from './mkc-id.js';
 
 const PRI = ['urgent', 'high', 'normal', 'low'];
 const PRI_CLASS = { urgent: 'off', high: 'draft', normal: 'blue', low: 'archived' };
@@ -151,7 +152,7 @@ export function openSearch(x) {
   const { h, fill } = x;
   if (document.querySelector('.modal-back')) return;
   const prevFocus = document.activeElement;
-  const what = isLead(x) ? 'Search work, sales records and notebooks' : 'Search work and notebooks';
+  const what = isLead(x) ? 'Search work, sales records and notebooks, or an MKC ID' : 'Search work and notebooks, or an MKC ID';
   const input = h('input', { type: 'search', placeholder: what, 'aria-label': what, autocomplete: 'off' });
   const out = h('div', { class: 'sr-results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, 'Type two letters or more.'));
   let timer = null; let asked = 0;
@@ -170,6 +171,8 @@ export function openSearch(x) {
     try { [r, nb] = await Promise.all([x.api(`/api/work?view=search&q=${encodeURIComponent(q)}`), x.api(`/api/notebooks?view=search&q=${encodeURIComponent(q)}`).catch(() => ({ pages: [] }))]); }
     catch (e) { if (mine === asked) fill(out, h('p', { class: 'form-err' }, (e && e.message) || 'Search didn’t work. Try again.')); return; }
     if (mine !== asked) return;
+    // An MKC ID has one answer. An event has no page of its own, so its link finds it again over the calendar.
+    if (r.exact) { fill(out, h('h3', {}, 'The record with this MKC ID'), h('ul', { class: 'sr-list' }, row(r.exact.event ? `#/t/${r.exact.mkc_id}` : r.exact.href, r.exact.title, r.exact.meta))); return; }
     const pages = (nb.pages || []).slice(0, 12);
     if (!r.work.length && !r.sales.length && !pages.length) { fill(out, h('p', { class: 'muted' }, `Nothing matches “${r.q}”.`)); return; }
     fill(out,
@@ -973,7 +976,7 @@ async function viewProject(main, seq, x, id, openId) {
   });
   const tools = h('div', { class: 'toolbar' }, [hasDash ? seg : null, search, whose, dueSel, groupSel, sortSel, h('label', { class: 'check-row' }, [closedBox, ' Show closed']), hasDash ? null : seg, views.el, count, lateBtn, clearBtn]);
   fill(main,
-    pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], d.project.description || null, [
+    pageHead([h('span', dot(listColor(d.project, spaceOf(d.space.id)))), ' ', d.project.name], [d.project.description ? h('div', {}, d.project.description) : null, mkcId(x, d.project.mkc_id)], [
       isLead(x) ? moreMenu(x, 'List settings', [
         spaceOf(d.space.id) ? { label: 'Colors & Statuses', onClick: () => colorsDialog(x, spaceOf(d.space.id), d.project.id) } : null,
         // Off until someone turns it on; needs sql/052.
@@ -1302,7 +1305,7 @@ async function viewItem(main, seq, x, id, panel = null) {
       ],
       close: panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null,
       title: titleEl,
-      under: [status, h('span', { class: 'wk-facts' }, facts)]
+      under: [status, h('span', { class: 'wk-facts' }, facts), mkcId(x, i.mkc_id)]
     }),
     // The Notebook tab keeps what's worth keeping, apart from the task's activity (js/notebook.js).
     withNotebook(x, { kind: 'item', ref: i.id, label: 'Task', count: d.notebook, content: h('div', { class: 'wk-item' }, [

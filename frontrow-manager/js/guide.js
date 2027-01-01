@@ -311,6 +311,11 @@ export const GUIDE_STEPS = [
     body: 'Your open deals as a board by stage, with each stage’s total, or as a list. Drag a deal to another stage to move it. Turn on Show closed to see won and lost deals too.'
   },
   {
+    id: 'mkc-id', deck: 'admin', min: 2, route: '#/work', since: '2027-01-01', covers: ['mkc-id'],
+    title: 'Every record has an MKC ID',
+    body: 'Each lead, deal, contact, account, task, project, notebook, notebook page and event has one short ID of its own, under its title. Tap it to copy it. Records from ClickUp keep their ClickUp ID; anything made in MKC Core gets one that starts with “mkc”. It never changes, and it’s never given to another record. Type or paste one into Search (Ctrl K) and its record comes up, or put it after core.mkcworkspace.com/t/ for a link. An ID only says which record: it opens for people who can already open that record, and for nobody else.'
+  },
+  {
     id: 'sales-record', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-12', covers: ['tab:crm'],
     title: 'A lead, deal, contact or account',
     body: 'It opens with what matters: a deal’s Opportunity amount and the latest note, then status and next action. Change the status or next action date, and log a call, email, meeting or note, just like the CRM’s Log Activity, setting the next action date in the same step. The arrows in the top right corner move through the list you came from, in the order it was filtered and sorted; Edit and the ⋯ menu are beside them. Related records link to each other, and New work item adds a task about this record to Work. An account’s CRM record is the Account tab on its Accounts page.'
