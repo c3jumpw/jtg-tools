@@ -1,0 +1,29 @@
+✓ won: starts on the welcome
+✓ won: one pop-up at a time
+✓ won: opens the welcome, nothing left to fill in
+✓ the reason goes where the template wants it
+✓ changing the reason keeps your edits
+✓ nothing sent while writing
+✓ Don’t Send: closed, nobody messaged
+✓ the deal stays closed
+✓ no page errors
+✓ paid: switches to “the work is finished”
+✓ No message: no pop-up
+✓ lost: its own message
+✓ nobody linked: asks for the name
+✓ nobody linked: a place to type who
+✓ won’t send with nobody to send to
+✓ won’t send with the name missing
+✓ Send: one text goes
+✓ and it’s on the deal’s activity
+✓ void: starts on no message
+✓ void: no pop-up, nobody messaged
+✓ void, with a message: its own words
+✓ a step that isn’t chosen stays quiet
+✓ the list’s status menu offers it
+✗ list locator.check: Timeout 8000ms exceeded.
+✓ a lead’s status offers what was chosen
+✓ and has no close reason
+✓ no page errors
+✓ fits a phone
+1 FAILED
