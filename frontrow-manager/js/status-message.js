@@ -6,14 +6,21 @@
 
 /** What an email starts with as its subject. A template's own name is for the team, so it's never used. */
 export const SUBJECTS = {
-  deal_won_start: 'We’re all set',
+  deal_call_booked: 'You’re booked',
+  deal_proposal_coming: 'Your proposal is on its way',
+  deal_won_start: 'Welcome. Here’s what happens next',
   deal_won_done: 'Your project is finished',
-  deal_lost: 'Thank you for your time',
-  deal_void: 'An update on your project'
+  deal_lost: 'It was great connecting',
+  deal_void: 'An update on your project',
+  deal_not_fit: 'Great connecting with you'
 };
 
-/** The template each kind of close starts from. */
-export const CLOSE_TEMPLATES = { won: 'deal_won_start', lost: 'deal_lost', void: 'deal_void' };
+/** The messages each kind of close can start from, as the close dialog lists them. */
+export const CLOSE_MESSAGES = {
+  won: [['deal_won_start', 'Welcome them, work is starting'], ['deal_won_done', 'Tell them the work is finished']],
+  lost: [['deal_lost', 'Thank them, the door is open']],
+  void: [['deal_void', 'Tell them it’s closed out']]
+};
 
 const WAIVED = { id: 'waived', label: 'We waived the cost', text: 'We’ve waived the cost, so there’s nothing for you to pay.' };
 /** Reasons a close can carry, as the client reads them. “Something else” is typed by the sender. */
@@ -29,12 +36,12 @@ export const REASONS = {
   void: [WAIVED, { id: 'unneeded', label: 'It’s no longer needed', text: 'Since it’s no longer needed, I’ve taken it off our list.' }]
 };
 
-/** Which kind of close a status is: won, lost, void (archived, disqualified), or null for any other step. */
+/** Which kind of close a status is: won, lost, void (archived), or null for any other step. */
 export function closeKind(status) {
   const s = String(status || '').toLowerCase();
   if (/\bwon\b/.test(s)) return 'won';
   if (/\blost\b/.test(s)) return 'lost';
-  return /archiv|disqual|churn/.test(s) ? 'void' : null;
+  return /archiv/.test(s) ? 'void' : null;
 }
 
 /** The template a status offers, 'own' for an empty message, or '' to stay quiet. */

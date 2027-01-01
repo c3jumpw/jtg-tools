@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fakeBackend, fakeClickUp, install, call } from './fake-postgrest.js';
-import { closeKind, offerFor, putReason, swapReason, asSentence, REASONS, SUBJECTS, CLOSE_TEMPLATES } from '../js/status-message.js';
+import { closeKind, offerFor, putReason, swapReason, asSentence, REASONS, SUBJECTS, CLOSE_MESSAGES } from '../js/status-message.js';
 
 Object.assign(process.env, { SUPABASE_URL: 'https://fake.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' });
 const { runMirror } = await import('../lib/mirror.js');
 const { forgetReady } = await import('../lib/outbox.js');
 
 const SQL = new URL('../sql/001_frontrow_foundation.sql', import.meta.url).pathname;
-// The four drafts exactly as the migration adds them.
+// The drafts exactly as the migration adds them.
 const SEED = [...readFileSync(new URL('../sql/063_core_close_messages.sql', import.meta.url), 'utf8').matchAll(/\('(\w+)', 'deal', '([^']+)', '([^']+)',\s*'([^']+)', (\d+)\)/g)]
   .map(([, id, group_name, label, body, sort]) => ({ id, kind: 'deal', group_name, label, body, sort: Number(sort), active: true }));
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -89,7 +89,7 @@ test('Close message: the draft greets the linked contact, never the deal’s nam
   assert.equal(putReason(raw, ''), 'Hi Robin, it’s Bea. Your project is finished and closed out on our side. Thank you for trusting us with it. If you need anything else, just reply here.');
   // Nobody linked: a gap to fill in, not "Hi Exclusive".
   const two = (await on('messages', '/api/messages?record=deal2', { cookie: as('boss') })).body;
-  assert.match(two.templates.find((t) => t.id === 'deal_lost').text, /^Hi \[First Name\], it’s Bea\./);
+  assert.match(two.templates.find((t) => t.id === 'deal_lost').text, /^\[First Name\], this is Bea\./);
   const acct = (await on('messages', '/api/messages?record=acct1', { cookie: as('boss') })).body;
   assert.match(acct.templates.find((t) => t.id === 'deal_void').text, /^Hi \[First Name\],/);
 });
@@ -134,7 +134,7 @@ test('Close message: super admins choose each status, for deals, leads, contacts
 });
 
 test('Close message: words', () => {
-  assert.deepEqual(['closed / won', 'Closed/Lost', 'archived', 'disqualified', 'churned/disqualified', 'negotiation', ''].map(closeKind), ['won', 'lost', 'void', 'void', 'void', null, null]);
+  assert.deepEqual(['closed / won', 'Closed/Lost', 'archived', 'disqualified', 'churned/disqualified', 'negotiation', ''].map(closeKind), ['won', 'lost', 'void', null, null, null, null]);
   // Changing the reason keeps your own edits.
   assert.equal(swapReason('Hi Robin. Old reason. My own line.', 'Old reason.', 'New reason.'), 'Hi Robin. New reason. My own line.');
   assert.equal(swapReason('Hi Robin. Old reason. My own line.', 'Old reason.', ''), 'Hi Robin. My own line.');
@@ -142,7 +142,7 @@ test('Close message: words', () => {
   assert.equal(swapReason('Mine.', '', ''), 'Mine.');
   assert.equal(putReason('Line one.\n\n{{closeReason}}\n\nLine two.', ''), 'Line one.\n\nLine two.');
   assert.deepEqual(['  it was  on us ', 'Done!', ''].map(asSentence), ['it was on us.', 'Done!', '']);
-  assert.equal(SEED.length, 4);
-  for (const t of SEED) { assert.ok(SUBJECTS[t.id], `${t.id} has a subject`); assert.match(t.body, /\{\{closeReason\}\}/); assert.doesNotMatch(t.body, /[—–]/); }
-  for (const id of Object.values(CLOSE_TEMPLATES)) assert.ok(SEED.some((t) => t.id === id));
+  assert.equal(SEED.length, 7);
+  for (const t of SEED) { assert.ok(SUBJECTS[t.id], `${t.id} has a subject`); assert.doesNotMatch(t.body, /[—–]/); }
+  for (const [id] of Object.values(CLOSE_MESSAGES).flat()) assert.match((SEED.find((t) => t.id === id) || {}).body || '', /\{\{closeReason\}\}/, `${id} can carry a reason`);
 });

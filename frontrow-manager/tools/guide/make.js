@@ -331,8 +331,10 @@ const SHOTS = {
     then: async (page) => {
       await page.click('[data-tour="sales-more"] > summary');
       await page.click('[data-tour="sales-close"]');
-      await page.waitForSelector('.modal [data-tour="deal-message"] input:checked');
-      await page.locator('.modal input[type="date"]').fill('2026-12-05');
+      await page.waitForSelector('.modal [data-tour="deal-message"]');
+      await page.selectOption('.modal [data-tour="deal-message"]', 'deal_won_done');
+      // The harness's ClickUp has no deals, so for the picture the close is answered here and the sample deal stays open for the others.
+      await page.route('**/api/sales', (r) => (r.request().method() === 'POST' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ done: true, outcome: 'won', status: 'closed / won', state: 'sent' }) }) : r.continue()));
       await page.click('.modal button[type="submit"]');
       await page.waitForSelector('.modal select[aria-label="Reason"]');
       await page.selectOption('.modal select[aria-label="Reason"]', 'waived');
