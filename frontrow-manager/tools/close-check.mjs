@@ -88,7 +88,7 @@ await run('list', async () => {
   ok((await page.locator('.modal').count()) === 0, 'a step that isn’t chosen stays quiet');
   await sel().first().selectOption('closed / won'); await page.waitForSelector(reason);
   ok(true, 'the list’s status menu offers it'); await page.keyboard.press('Escape');
-  await page.locator('tbody .wk-pick input').nth(0).check(); await page.locator('tbody .wk-pick input').nth(1).check();
+  await page.waitForFunction(() => !document.querySelector('.modal')); await tidy(page); for (const n of [0, 1]) { await page.locator('tbody .wk-pick input').nth(n).click(); await page.waitForTimeout(200); } ok((await page.locator('.wk-bulk').innerText()).includes('2 selected'), 'two deals ticked');
   await page.locator('.wk-bulk select').first().selectOption('closed / lost'); await page.waitForTimeout(1500);
   ok((await page.locator('.modal').count()) === 0 && sent() === before, 'several at once: no pop-up, nobody messaged');
 });
