@@ -44,7 +44,7 @@ function world() {
     'core.people': [{ id: P.boss, email: 'boss@mkc.test', full_name: 'Bea Boss', active: true }, { id: P.manager, email: 'mo@mkc.test', full_name: 'Mo Manager', active: true }],
     'core.tool_access': [{ person_id: P.manager, tool: 'frontrow', role: 'manager' }],
     'core.sessions': [['boss', P.boss, 'boss@mkc.test'], ['manager', P.manager, 'mo@mkc.test']].map(([w, id, e]) => ({ token_hash: sha(`${w}-token`), email: e, person_id: id, expires_at: future() })),
-    'core.person_profiles': [{ person_id: P.boss, known_as: 'Bea', status: 'active', theme: 'sky', quo_line: '+14703001898' }],
+    'core.person_profiles': [{ person_id: P.boss, known_as: 'Bea', status: 'active', theme: 'sky', quo_line: '+14045550100' }],
     'core.message_templates': SEED.map((t) => ({ ...t }))
   } });
   install(b, { PORTAL_ADMIN_EMAILS: 'boss@mkc.test', CLICKUP_API_TOKEN: 'pk_test', SITE_URL: 'https://manager.test', GEMINI_API_KEY: '', CORE_CLICKUP_PACE_MS: '0', QUO_API_KEY: 'quo-test', CLIENT_FROM_EMAIL: 'MKC Team <team@mkc.test>', RESEND_API_KEY: 're_test' });
