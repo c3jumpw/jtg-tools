@@ -51,7 +51,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Remake the tour pictures
         working-directory: frontrow-manager/tools
-        run: mkdir -p close-shots && node guide/make.js; (node close-check.mjs 2>&1 | tee close-shots/log.txt || true)
+        run: mkdir -p close-shots && (node close-check.mjs 2>&1 | tee close-shots/log.txt || true) && node guide/make.js
       - name: Commit new pictures (main only)
         if: github.event_name != 'pull_request'
         run: |

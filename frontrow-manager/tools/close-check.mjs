@@ -5,7 +5,7 @@ import { start } from './harness/server.js';
 import { SALE } from './harness/fixtures.js';
 const OUT = new URL('./close-shots/', import.meta.url).pathname;
 await mkdir(OUT, { recursive: true });
-const app = await start(); const browser = await chromium.launch(); let bad = 0;
+const app = await start(); app.backend.db['core.lists'].forEach((l) => { l.home = 'core'; }); const browser = await chromium.launch(); let bad = 0;
 const ok = (c, m, extra = '') => { console.log(`${c ? '✓' : '✗'} ${m}${c ? '' : ` ${extra}`}`); if (!c) bad++; };
 const sent = () => app.backend.sent.texts.length + app.backend.sent.emails.length;
 const open = async (hash, viewport = { width: 1280, height: 900 }) => {
@@ -26,14 +26,14 @@ const tidy = (page) => page.evaluate(() => document.querySelectorAll('.toast').f
 await run('won', async () => {
   const before = sent(); const page = await open(`#/pipeline/${SALE.deal}`);
   await menu(page, 'Closed Won');
-  ok(await page.locator('[data-tour="deal-message"] input').isChecked(), 'won: the message box starts ticked');
+  ok((await page.inputValue('[data-tour="deal-message"]')) === 'deal_won_start', 'won: starts on the welcome');
   await shot(page, '1-close');
   await page.click('.modal button[type=submit]'); await page.waitForSelector(reason);
   ok((await page.locator('.modal').count()) === 1, 'won: one pop-up at a time');
   const text = await page.inputValue(body);
-  ok(/We’re all set/.test(text) && !/\{\{|\[/.test(text), 'won: starts from “we’re starting”, nothing left to fill in', text);
+  ok(/it’s official\. Welcome!/.test(text) && !/\{\{|\[/.test(text), 'won: opens the welcome, nothing left to fill in', text);
   await page.selectOption(reason, 'waived');
-  ok(/working with you\. We’ve waived the cost, so there’s nothing for you to pay\. I’ll be/.test(await page.inputValue(body)), 'the reason goes where the template wants it', await page.inputValue(body));
+  ok(/we’re doing this\. We’ve waived the cost, so there’s nothing for you to pay\. Next, I’ll/.test(await page.inputValue(body)), 'the reason goes where the template wants it', await page.inputValue(body));
   await tidy(page); await shot(page, '2-message');
   await page.fill(body, `${await page.inputValue(body)} P.S. My own line.`);
   await page.selectOption(reason, 'own'); await page.locator('.modal input[aria-label="The reason, in your words"]').fill('It was on the house'); await page.keyboard.press('Tab');
@@ -45,12 +45,19 @@ await run('won', async () => {
   ok(/Closed/i.test(await page.locator('#main').innerText()), 'the deal stays closed');
   ok(!page.errs.length, 'no page errors', page.errs.join());
 });
+await run('finished', async () => {
+  const page = await open('#/pipeline/smpl-deal-5'); await menu(page, 'Closed Won');
+  await page.locator('.modal select').filter({ hasText: 'Overdue' }).selectOption('Paid');
+  ok((await page.inputValue('[data-tour="deal-message"]')) === 'deal_won_done', 'paid: switches to “the work is finished”');
+  await page.selectOption('[data-tour="deal-message"]', ''); await page.click('.modal button[type=submit]'); await page.waitForTimeout(900);
+  ok((await page.locator('.modal').count()) === 0, 'No message: no pop-up');
+});
 await run('lost + send', async () => {
   const before = sent(); const page = await open('#/pipeline/smpl-deal-1');
   await menu(page, 'Closed Lost'); await page.click('.modal button[type=submit]'); await page.waitForSelector(reason);
   const text = await page.inputValue(body);
-  ok(/closing this out on my end for now/.test(text), 'lost: its own message', text);
-  ok(/^Hi \[First Name\]/.test(text), 'nobody linked: asks for the name', text);
+  ok(/No hard feelings at all/.test(text), 'lost: its own message', text);
+  ok(/^\[First Name\],/.test(text), 'nobody linked: asks for the name', text);
   ok(await page.locator('.modal input[aria-label="Their phone number or email"]').isVisible(), 'nobody linked: a place to type who');
   await shot(page, '3-nobody-linked');
   await page.click('.modal button[type=submit]'); await page.waitForTimeout(300);
@@ -66,13 +73,13 @@ await run('lost + send', async () => {
 await run('void', async () => {
   const before = sent(); let page = await open('#/pipeline/smpl-deal-2');
   await menu(page, 'Void the Deal');
-  ok(!(await page.locator('[data-tour="deal-message"] input').isChecked()), 'void: the message box starts unticked');
+  ok((await page.inputValue('[data-tour="deal-message"]')) === '', 'void: starts on no message');
   await shot(page, '4-void');
   await page.click('.modal button[type=submit]'); await page.waitForTimeout(900);
   ok((await page.locator('.modal').count()) === 0 && sent() === before, 'void: no pop-up, nobody messaged');
-  page = await open('#/pipeline/smpl-deal-4'); await menu(page, 'Void the Deal'); await page.locator('[data-tour="deal-message"] input').check();
+  page = await open('#/pipeline/smpl-deal-4'); await menu(page, 'Void the Deal'); await page.selectOption('[data-tour="deal-message"]', 'deal_void');
   await page.click('.modal button[type=submit]'); await page.waitForSelector(reason);
-  ok(/closed out your project/.test(await page.inputValue(body)), 'void, ticked: its own message');
+  ok(/closed out your project/.test(await page.inputValue(body)), 'void, with a message: its own words');
 });
 await run('list', async () => {
   const before = sent(); const page = await open('#/pipeline'); await page.getByRole('button', { name: /^List/ }).first().click();
