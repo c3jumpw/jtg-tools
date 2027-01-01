@@ -2166,6 +2166,42 @@
         "Only managers and super admins see it, never clients. Chats marked personal never show. A chat opens only for people who have it in Claude."
       ],
       "slides": ["client-chats"]
+    },
+    {
+      "id": "phone-close",
+      "date": "2027-01-01",
+      "version": "3.102",
+      "app": "both",
+      "type": "fixed",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Every pop-up closes on a phone",
+      "summary": "On a phone, the × on a deal, lead, contact or task was past the edge of the screen, so there was no way back. It now stays at the top right while you scroll, on those and on every pop-up.",
+      "details": [
+        "A deal’s top bar on a phone keeps the way back, previous and next, and ×. Message, Edit and ⋯ sit under its name.",
+        "The expand button is gone on phones: a deal already fills the screen there.",
+        "Pop-ups with a long form have × in the corner, so you don’t scroll to Cancel. Search has one too.",
+        "× is there while something is still loading, and when it couldn’t load.",
+        "With larger text chosen in Settings, pop-ups and the phone menu fit the screen again.",
+        "Date boxes on an iPhone no longer stick out of their card."
+      ]
+    },
+    {
+      "id": "deal-first",
+      "date": "2027-01-01",
+      "version": "3.103",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "A deal opens with its amount and latest note",
+      "summary": "The Opportunity amount and the latest note are now the first things you see on a deal. Leads, contacts and accounts show their latest note first too.",
+      "details": [
+        "On a phone and in the side panel, Details and Activity come next, above chats, related records and work. An open deal’s project statement is last, since there’s nothing in it until the deal is won.",
+        "On a phone, Log Activity opens when you tap it, so the history isn’t a screen further down.",
+        "A deal without an amount has a link to add it."
+      ],
+      "slides": ["sales-record"]
     }
   ]
 }

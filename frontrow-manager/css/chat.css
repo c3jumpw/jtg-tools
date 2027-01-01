@@ -158,6 +158,7 @@
 @media (hover: none) { .chat-react { min-height: 30px; padding: 0 10px; } .chat-members { padding: 3px 0; } }
 @media (max-width: 800px) {
   .chat-panel { width: 100vw; border-left: 0; padding-top: env(safe-area-inset-top); }
+  .chat-panel .tool-btn[title="Close"] { width: 44px; height: 44px; }
   body.chat-open { overflow: hidden; }
   .chat-write textarea { font-size: 16px; }
 }

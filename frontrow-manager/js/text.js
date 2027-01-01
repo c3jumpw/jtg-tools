@@ -22,3 +22,6 @@ export function titleCase(text) {
     return w.replace(/(^|[-/(“"'])([a-zà-ÿ])/g, (m, before, c) => before + c.toUpperCase());
   }).join('');
 }
+
+/** A note without the CRM's tag in front and its name and time at the end: “#call [2027-01-01] … — Ana | 01/01/2027 | 9:00 AM”. */
+export const plainNote = (text) => String(text || '').replace(/^#[\w-]+\s*(\[\d{4}-\d{2}-\d{2}\]\s*)?/, '').replace(/\s*—\s*[^—|\n]+\|\s*\d{1,2}\/\d{1,2}\/\d{4}\s*\|\s*\d{1,2}:\d{2}\s*[AP]M[ \t]*$/im, '').trim() || String(text || '');
