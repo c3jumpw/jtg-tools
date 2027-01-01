@@ -653,7 +653,8 @@ async function messageDialog(x, r, offer = null) {
   const list0 = d.brands || [];
   const fromSel = h('select', { 'aria-label': 'From' }, [...list0.map((b) => h('option', { value: b.slug, disabled: !b.ready || null }, `${b.name}: ${b.from}${b.ready ? '' : ' (can’t send yet)'}`)), h('option', { value: '' }, 'Me, in my own name')]);
   const mine = list0.find((b) => b.slug === d.brand && b.ready);
-  fromSel.value = mine ? mine.slug : '';
+  // A closing message speaks as the sender (“this is Mo”), so it starts in their own name, not the brand's.
+  fromSel.value = mine && !offer ? mine.slug : '';
   const fromField = x.field('From', fromSel);
   const purposeSel = h('select', { 'aria-label': 'What kind of email' }, [h('option', { value: 'personal' }, 'Personal: written to them'), h('option', { value: 'marketing' }, 'Marketing: a promotion, offer or newsletter')]);
   const purposeField = x.field('Kind of email', purposeSel);
