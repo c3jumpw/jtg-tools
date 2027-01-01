@@ -59,6 +59,8 @@ export function toolButton(x, name, label, attrs = {}) {
 
 /** A phone, where a side panel or a window fills the screen. */
 export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches;
+/** Where an item or a record has one column (css: .wk-item). */
+export const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches;
 
 /** × alone, for a panel that is still loading or couldn't load: a phone has nothing beside it to tap. */
 export const panelBar = (x, back) => x.h('div', { class: 'wk-head-bar wk-head-stay wk-head-only' }, toolButton(x, 'close', 'Close (Esc)', { href: back, class: 'tool-btn wk-panel-close' }));

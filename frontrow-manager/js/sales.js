@@ -14,10 +14,10 @@ import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { dealStatement } from './statements.js';
 import { loadChats } from './client-chats.js';
-import { titleCase } from './text.js';
+import { titleCase, plainNote } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
-import { moreMenu, statusPill, itemHead, isPhone, panelBar, toolButton, viewSwitch } from './ui.js';
+import { moreMenu, statusPill, itemHead, isPhone, isNarrow, panelBar, toolButton, viewSwitch } from './ui.js';
 import { SUBJECTS, REASONS, CLOSE_MESSAGES, closeKind, offerFor, putReason, asSentence, swapReason } from './status-message.js';
 
 /** A status select in its ClickUp color, as in Work: a colored edge and a light tint. */
@@ -484,7 +484,8 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       // Summarize (js/capture.js): a plain catch-up from the fields and history.
       h('button', { class: 'btn btn-secondary btn-sm', type: 'button', 'data-tour': 'sales-summarize', onclick: () => summarizeDialog(x, r) }, 'Summarize')
     ]),
-    logForm,
+    // On a phone the form folds into one line, so the history isn't a screen further down.
+    can && isPhone() ? h('details', { class: 'sl-log-add' }, [h('summary', {}, 'Log Activity'), logForm]) : logForm,
     d.activity.length ? h('div', { class: 'thread sl-feed' }, d.activity.map((a) => h('div', { class: `tmsg${a.log ? ' sl-log' : ''}` }, [
       h('div', { class: 'tmsg-who' }, [a.log ? (a.who || a.author || 'Someone') : (a.author || 'Someone'), a.ai ? badge('Assistant', 'archived') : null, ` · ${fmtDate(a.at)}`]),
       h('div', { class: 'sl-text' }, a.log ? a.what : a.text)
@@ -549,18 +550,34 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     panel && !isPhone() ? toolButton(x, windowed ? 'shrink' : 'expand', windowed ? 'Back to a side panel' : 'Expand to a window', { 'aria-pressed': String(windowed), onclick: () => { x.writePref('work.panel', windowed ? '' : 'window'); x.renderApp(); } }) : null
   ];
   const close = panel ? toolButton(x, 'close', 'Close (Esc)', { href: panel.back, class: 'tool-btn wk-panel-close' }) : null;
-  const page = h('div', { class: 'wk-item' }, [
-    h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
-    h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [
-      h('section', { class: 'card' }, [
+  // What the deal is worth and the last thing that happened come first (MK, Jan 1).
+  const worth = key === 'pipeline' ? r.fields.find((f) => f.name === 'Opportunity') : null;
+  const plan = key === 'pipeline' ? r.fields.find((f) => f.name === 'Plan') : null;
+  // The newest thing somebody wrote; a line MKC Core logged by itself (“Profile updated”) only when there's nothing else.
+  const last = d.activity.find((a) => !a.log) || d.activity[0];
+  const facts = h('section', { class: 'card sl-facts' }, [
+        key === 'pipeline' ? h('div', { class: 'sl-worth' }, [
+          h('span', { class: 'wk-label' }, 'Opportunity'),
+          worth && worth.text ? h('b', {}, worth.text) : can ? h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => editRecordDialog(x, key, r) }, 'Add the amount') : h('span', { class: 'muted' }, 'No amount yet'),
+          plan && plan.text ? h('span', { class: 'sl-plan' }, plan.text) : null
+        ]) : null,
+        last ? h('div', { class: 'sl-last' }, [
+          h('span', { class: 'wk-label' }, last.log ? 'Latest activity' : 'Latest note'),
+          h('p', { class: 'sl-last-text' }, last.log ? last.what : plainNote(last.text)),
+          h('div', { class: 'muted' }, [`${(last.log && last.who) || last.author || 'Someone'} · ${fmtDate(last.at)} · `, h('button', { class: 'btn btn-link btn-sm', type: 'button', onclick: () => activity.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'See all')])
+        ]) : null,
         field('Status', status, 'Saved and logged in the activity.'),
         key === 'crm-tasks' ? field('Due', dueIn) : field('Next action date', nextIn),
         field('Priority', pri),
         r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
         h('p', { class: 'muted' }, `Last changed ${fmtDate(r.updated_at)}.`)
-      ]),
-      convos, key === 'pipeline' ? dealStatement(x, r, d.statements) : null, chats, related, work
-    ])
+      ]);
+  const statement = key === 'pipeline' ? dealStatement(x, r, d.statements) : null;
+  // One column (a phone, or the side panel): what it is, what happened, then the rest. An open deal has no project to state yet, so that goes last.
+  const one = !embedded && ((panel && !windowed) || isNarrow());
+  const page = one ? h('div', { class: 'wk-item sl-one' }, [queueNote, facts, r.closed ? statement : null, details, activity, convos, chats, related, work, r.closed ? null : statement]) : h('div', { class: 'wk-item' }, [
+    h('div', { class: 'wk-item-main' }, [queueNote, details, activity]),
+    h('aside', { class: 'wk-item-side stack', 'aria-label': 'Record' }, [facts, convos, statement, chats, related, work])
   ]);
   fill(main,
     embedded

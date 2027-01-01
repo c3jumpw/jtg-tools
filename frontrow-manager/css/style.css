@@ -1328,6 +1328,24 @@ a[href^="tel:"] { white-space: nowrap; }
 .cap-card-head { display: flex; align-items: center; gap: 8px; }
 .cap-recap { white-space: pre-wrap; line-height: 1.55; }
 .cap-said summary { cursor: pointer; font-size: 13px; color: var(--steel); }
+/* A record's first card: what a deal is worth, the last thing that happened, then its status and dates. */
+.sl-facts { display: grid; gap: 14px; align-content: start; }
+.sl-facts > * { margin: 0; min-width: 0; }
+.sl-worth { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.sl-worth .wk-label, .sl-last .wk-label { flex-basis: 100%; font-size: 13px; font-weight: 700; color: var(--steel); }
+.sl-worth b { font-size: 30px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sl-plan { padding: 1px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--ink); }
+.sl-last { display: grid; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+.sl-last-text { margin: 0; font-size: 15px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.sl-last .btn-link { padding: 0; min-height: 0; }
+.sl-one { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.sl-one > .card { margin: 0; }
+.sl-log-add { margin-top: 12px; }
+.sl-log-add > summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; font-weight: 700; font-size: 14.5px; cursor: pointer; list-style: none; }
+.sl-log-add > summary::-webkit-details-marker { display: none; }
+.sl-log-add > summary::before { content: '+'; margin-right: 10px; font-size: 20px; font-weight: 500; color: var(--link); }
+.sl-log-add[open] > summary::before { content: '\2212'; }
+.sl-log-add[open] > summary { margin-bottom: 12px; }
 .sl-act-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .sl-act-head h2 { margin: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }

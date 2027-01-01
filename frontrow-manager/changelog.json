@@ -2185,6 +2185,23 @@
         "With larger text chosen in Settings, pop-ups and the phone menu fit the screen again.",
         "Date boxes on an iPhone no longer stick out of their card."
       ]
+    },
+    {
+      "id": "deal-first",
+      "date": "2027-01-01",
+      "version": "3.103",
+      "app": "manager",
+      "type": "improved",
+      "audience": "admin",
+      "announce": true,
+      "title": "A deal opens with its amount and latest note",
+      "summary": "The Opportunity amount and the latest note are now the first things you see on a deal. Leads, contacts and accounts show their latest note first too.",
+      "details": [
+        "On a phone and in the side panel, Details and Activity come next, above chats, related records and work. An open deal’s project statement is last, since there’s nothing in it until the deal is won.",
+        "On a phone, Log Activity opens when you tap it, so the history isn’t a screen further down.",
+        "A deal without an amount has a link to add it."
+      ],
+      "slides": ["sales-record"]
     }
   ]
 }
