@@ -13,6 +13,7 @@ import { zonedToIso } from './people.js';
 import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { dealStatement } from './statements.js';
+import { loadChats } from './client-chats.js';
 import { titleCase } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
@@ -494,6 +495,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
   ]);
 
   const convos = h('section', { class: 'card', 'data-tour': 'sales-conversations', hidden: true });
+  const chats = h('section', { class: 'card', 'data-tour': 'client-chats', hidden: true });
   const related = h('section', { class: 'card', 'aria-labelledby': 'sl-rel' }, [
     h('h2', { id: 'sl-rel' }, 'Related'),
     d.related.length ? h('ul', { class: 'wk-list sl-related' }, d.related.map((x2) => h('li', {}, [
@@ -554,7 +556,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
         r.tags.length ? h('div', { class: 'field' }, [h('span', { class: 'wk-label' }, 'Tags'), h('div', {}, r.tags.map((t) => h('span', { class: 'wk-tag' }, t)))]) : null,
         h('p', { class: 'muted' }, `Last changed ${fmtDate(r.updated_at)}.`)
       ]),
-      convos, key === 'pipeline' ? dealStatement(x, r, d.statements) : null, related, work
+      convos, key === 'pipeline' ? dealStatement(x, r, d.statements) : null, chats, related, work
     ])
   ]);
   fill(main,
@@ -563,7 +565,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
       : itemHead(x, { crumbs, tools, title: r.name, under: statusLine }),
     embedded ? page : withNotebook(x, { kind: 'record', ref: r.clickup_id, label: titleCase(d.one), count: d.notebook, content: page })
   );
-  if (key !== 'crm-tasks') loadConversations(x, convos, r);
+  if (key !== 'crm-tasks') { loadConversations(x, convos, r); loadChats(x, chats, r); }
 }
 
 /** The record's texts, calls and voicemails from the Inbox (js/inbox.js), if any. Quiet when there are none. */

@@ -298,6 +298,10 @@ const SHOTS = {
       await page.waitForTimeout(200);
     }
   },
+  'client-chats': {
+    as: 'manager', hash: `#/pipeline/${SALE.deal}`,
+    then: async (page) => { await page.waitForSelector('[data-tour="client-chats"]:not([hidden]) .sl-chats'); await page.evaluate(() => { const el = document.querySelector('[data-tour="client-chats"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }
+  },
   'sales-conversations': {
     as: 'manager', hash: `#/leads/${encodeURIComponent(SALE.lead)}`,
     then: async (page) => { await page.waitForSelector('[data-tour="sales-conversations"]:not([hidden]) .sl-convos'); await page.evaluate(() => { const el = document.querySelector('[data-tour="sales-conversations"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24); }); await page.waitForTimeout(200); }

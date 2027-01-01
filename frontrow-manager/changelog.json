@@ -2127,6 +2127,24 @@
         "Fixed on the way: people who gave a website on a Jump Tech Group form weren’t added to Systeme.io. Now they are."
       ],
       "slides": ["funnels", "setup-systeme"]
+    },
+    {
+      "id": "client-chats",
+      "date": "2027-01-01",
+      "version": "3.101",
+      "app": "manager",
+      "type": "new",
+      "audience": "admin",
+      "announce": true,
+      "title": "A client’s AI chats on their page",
+      "summary": "Accounts, contacts, deals and leads have a Chats card: every AI chat about that client, one click away. New Claude Chat starts one with the client already on it, and Add a Chat files one from its link.",
+      "details": [
+        "The list comes from the office’s chat library, so nothing is kept twice. Each chat shows its title, one line and its date.",
+        "Records linked to each other share their chats: an account shows its deals’ chats, and a deal its client’s.",
+        "A chat started with New Claude Chat shows here after the office’s library is next brought up to date. Add a Chat is right away.",
+        "Only managers and super admins see it, never clients. Chats marked personal never show. A chat opens only for people who have it in Claude."
+      ],
+      "slides": ["client-chats"]
     }
   ]
 }

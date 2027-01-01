@@ -7,6 +7,7 @@ import { newRecordForm, createRecord } from '../lib/sales-new.js';
 import { editForm, editRecord } from '../lib/sales-edit.js';
 import { moveForm, moveRecord, closeDeal } from '../lib/sales-move.js';
 import { salesExport } from '../lib/sales-export.js';
+import { clientChats, addChat, removeChat } from '../lib/client-chats.js';
 import { onPortals, syncPortals } from '../lib/sync.js';
 
 /* MKC Core's Sales screens: the CRM's Leads, Pipeline, Contacts, Accounts
@@ -32,6 +33,8 @@ import { onPortals, syncPortals } from '../lib/sync.js';
  *   POST { op: 'move', id, outcome: contact | not_fit, types? }   a lead to Contacts, or not a fit
  *   POST { op: 'close', id, outcome: won | lost, … }   a deal closed, as the CRM logs it
  *   POST { op: 'link' | 'unlink', id, to }   two records joined through the CRM's relationship field (lib/sales-link.js)
+ *   GET ?view=chats&id=   the AI chats about this client, from the office's library (lib/client-chats.js)
+ *   POST { op: 'chat-add', id, link, title?, about?, move? } | { op: 'chat-remove', id, chat, client? }   a chat's client tag
  *   GET ?view=export&key=   the whole list as CSV: { filename, count, csv } (lib/sales-export.js)
  *
  * Every write goes in core.audit_log (tool 'sales'). */
@@ -49,6 +52,7 @@ export default route(async (request) => {
     if (view === 'new') return json(200, await newRecordForm(session, url.searchParams.get('key') || ''));
     if (view === 'edit') return json(200, await editForm(session, url.searchParams.get('id') || ''));
     if (view === 'move') return json(200, await moveForm(session, url.searchParams.get('id') || ''));
+    if (view === 'chats') return json(200, await clientChats(session, url.searchParams.get('id') || ''));
     if (view === 'export') {
       if (rateLimited(`sales-export:${session.email}`, 10, 60_000)) return json(429, { error: 'Too many downloads at once. Try again in a minute.' });
       return json(200, await salesExport(session, url.searchParams.get('key') || ''));
@@ -69,6 +73,8 @@ export default route(async (request) => {
     if (await onPortals(op === 'create' ? out.id : body.id) || (body.to && await onPortals(body.to))) await syncPortals();
     return json(200, out);
   }
+  if (op === 'chat-add') return json(200, await addChat(session, body));
+  if (op === 'chat-remove') return json(200, await removeChat(session, body));
   if (op === 'close') return json(200, await closeDeal(session, body));
   return json(400, { error: 'Unknown op.' });
 });

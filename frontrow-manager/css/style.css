@@ -1323,6 +1323,10 @@ a[href^="tel:"] { white-space: nowrap; }
 .sl-link-row input { width: auto; margin: 0; }
 .sl-convos li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; }
 .sl-convo-last { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-chats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; }
+.sl-chats a { overflow-wrap: anywhere; }
+.sl-chat-about { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); }
+.sl-chat-about.muted { font-size: 12px; }
 .sl-convo-state { grid-column: 1 / -1; font-size: 12px; color: var(--orange-ink); font-weight: 600; }
 
 /* ---------- CRM cut-over checklist (Admin Console → MKC Core, Dec 15) ---------- */

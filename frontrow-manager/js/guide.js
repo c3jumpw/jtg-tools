@@ -311,6 +311,11 @@ export const GUIDE_STEPS = [
     body: 'Link a Record, under Related on any lead, contact, deal, account or CRM task, finds another record by name and joins the two through the CRM’s own field: a deal’s Main Contact or Associated Account, an account’s Deals, a CRM task’s related lead or deal. The link shows on both records and is logged. × beside a related record unlinks it; neither record is deleted.'
   },
   {
+    id: 'client-chats', deck: 'admin', min: 3, route: '#/pipeline', since: '2027-01-01', covers: ['client-chats-add'],
+    title: 'A client’s AI chats',
+    body: 'Chats, beside an account, contact, deal or lead, lists the AI chats about that client, newest first, with one line on each. Click one to open it. Records linked to each other share their chats, so an account shows its deals’ too. New Claude Chat opens Claude with the client’s name already on the first line, which files the chat here the next time the office’s library is brought up to date. Add a Chat files one right away from its link. × takes a chat off the client; the chat itself stays. Only managers and super admins see this, never clients. A chat opens only for people who have it in Claude.'
+  },
+  {
     id: 'sales-conversations', deck: 'admin', min: 3, route: '#/leads', since: '2026-12-15', covers: ['sales-conversations'],
     title: 'A record’s conversations',
     body: 'Conversations, beside a lead, contact, deal or account, lists its texts, calls and voicemails from the Inbox, newest first, with how many are new or not logged yet. Click one to open it in the Inbox, to log it or reply. You see the ones your Inbox shows you.'

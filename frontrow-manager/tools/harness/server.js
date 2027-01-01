@@ -15,7 +15,7 @@ import { Resolver } from 'node:dns';
 import { fakeBackend, fakeClickUp, install } from '../../test/fake-postgrest.js';
 import { fakeChat } from '../../test/fake-chat.js';
 import { fakeGoogle } from '../../test/fake-google.js';
-import { seed, PEOPLE, ORG_IDS, WK, googleSample } from './fixtures.js';
+import { seed, PEOPLE, ORG_IDS, WK, googleSample, sampleChats } from './fixtures.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SQL = join(ROOT, 'sql/001_frontrow_foundation.sql');
@@ -97,6 +97,7 @@ export async function start({ port = 0 } = {}) {
   // The office's go-live asks (sql/055): one invented request, answered in memory.
   rpc['core.office_gate_key'] = () => 'sample-gate-key';
   const gates = [{ id: 1, bot: 'dev', name: 'Juno', title: 'Builder', action: 'Put the new booking page live', target: 'studio.example.com', detail: 'Why: visitors have to call to book today.\nWho sees a change: visitors can pick a time and get a confirmation by email. The old page stays reachable for a week.\nKnow before a yes: bookings made by phone still have to be added by hand.\nTested: ten made-up bookings on a phone and a computer.', proof: 'https://preview.example.com/', risk: 'high', note: '', created_at: new Date(Date.now() - 5 * 36e5).toISOString(), expires_at: new Date(Date.now() + 2 * 864e5).toISOString() }];
+  const chats = sampleChats();
   // Systeme.io (Set Up, Connect): takes the webhook and lists nothing.
   rpc['core.systeme_hook_open'] = ({ p_workspace: w, p_how }, db) => {
     const rows = db['core.systeme_hooks'], next = { workspace: w, webhook_id: null, door: 'sample', how: p_how, signed: false, connected_at: new Date().toISOString(), connected_by: null, disconnected_at: null, last_event_at: null, checked_at: null, check_note: '', funnels: [] };
@@ -110,6 +111,17 @@ export async function start({ port = 0 } = {}) {
     if (!fn) return google.handle(href, init);
     if (fn === 'office_core_gates') return Response.json(gates);
     const a = JSON.parse(init.body);
+    // The office's chat library (lib/client-chats.js), kept in memory.
+    if (fn === 'office_core_client_chats') return Response.json(chats.filter((c) => a.p_refs.includes(c.client)));
+    if (fn === 'office_core_client_chat_add') {
+      const have = chats.find((c) => c.link === a.p_link);
+      if (have && have.client !== a.p_client && !a.p_move) return Response.json({ ok: false, why: 'taken', client_name: have.client_name });
+      if (have) Object.assign(have, { client: a.p_client, client_name: a.p_client_name });
+      else if (!a.p_title) return Response.json({ ok: false, why: 'title' });
+      else chats.unshift({ id: chats.length + 1, source: a.p_source, title: a.p_title, link: a.p_link, summary: a.p_summary, status: 'active', client: a.p_client, client_name: a.p_client_name, at: new Date().toISOString() });
+      return Response.json({ ok: true, id: (have || chats[0]).id, title: (have || chats[0]).title, new: !have });
+    }
+    if (fn === 'office_core_client_chat_remove') { const i = chats.findIndex((c) => c.id === a.p_id && c.client === a.p_client); if (i >= 0) chats.splice(i, 1); return Response.json({ ok: i >= 0 }); }
     if (a.p_decision === 'approved' && !a.p_sure) return Response.json({ ok: false, why: 'sure' });
     gates.length = 0;
     return Response.json({ ok: true, id: a.p_gate, bot: 'dev', state: a.p_decision });

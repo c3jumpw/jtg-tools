@@ -28,16 +28,16 @@ export async function isMk(session, db = DB) {
 }
 
 /** The door's key, or null while it isn't set up. */
-async function doorKey(db) {
+export async function doorKey(db) {
   try { return await db.rpc('core', 'office_gate_key', {}) || null; } catch { return null; }
 }
 
-async function office(fn, args, fetchImpl) {
+export async function office(fn, args, fetchImpl) {
   const r = await fetchImpl(OFFICE + fn, {
     method: 'POST', headers: { apikey: OFFICE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(4000)
   });
   // The body may repeat what was sent, so only the status goes further.
-  if (!r.ok) throw new Error(`the office answered ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`the office answered ${r.status}`), { status: r.status });
   return r.json();
 }
 

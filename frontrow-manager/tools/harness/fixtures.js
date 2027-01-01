@@ -761,3 +761,15 @@ export function chatSample() {
     'core.chat_mentions': [{ message_id: 102, person_id: P.boss.id }, { message_id: 105, person_id: juno }]
   };
 }
+
+/** Chats in the office's library about the bakery: on its account and on its deal, and one on another deal (lib/client-chats.js). Invented. */
+export function sampleChats() {
+  const at = (n, source, title, summary, client, client_name) => ({ id: n, source, title, summary, status: 'active', client, client_name, at: day(n * 3), link: source === 'claude' ? `https://claude.ai/chat/64000000-0000-4000-8000-00000000000${n}` : `https://www.perplexity.ai/search/64000000-0000-4000-8000-00000000000${n}` });
+  return [
+    at(1, 'claude', 'Order page wording', 'Words for the pie order page, in the owner’s voice.', SALE.deal, 'Online pie orders'),
+    at(2, 'claude', 'Proposal design', 'Layout and pricing page for the website proposal.', SALE.account, 'Brightside Bakery'),
+    at(3, 'perplexity', 'Local bakeries that take online orders', 'Who else nearby sells pies online, and what they charge.', SALE.account, 'Brightside Bakery'),
+    at(4, 'claude', 'Logo ideas', 'Three directions; the sunrise one was chosen.', SALE.account, 'Brightside Bakery'),
+    at(5, 'claude', 'Shoot list', 'Shots for the photo day.', 'smpl-deal-3', 'Another deal')
+  ];
+}

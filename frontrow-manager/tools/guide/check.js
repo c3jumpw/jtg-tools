@@ -22,6 +22,7 @@ const trash = readFileSync(`${ROOT}js/trash.js`, 'utf8');
 const funnels = readFileSync(`${ROOT}js/funnels.js`, 'utf8');
 const work = readFileSync(`${ROOT}js/work.js`, 'utf8') + ['work-dashboard', 'work-big', 'work-timeline'].map((f) => readFileSync(`${ROOT}js/${f}.js`, 'utf8')).join('');
 const statements = readFileSync(`${ROOT}js/statements.js`, 'utf8');
+const clientChats = readFileSync(`${ROOT}js/client-chats.js`, 'utf8');
 const chat = readFileSync(`${ROOT}js/chat.js`, 'utf8');
 const problems = [];
 
@@ -63,6 +64,7 @@ const need = [
   ...(mywork.includes("'data-tour': 'mywork-sales'") ? ['mywork-sales'] : []),
   ...(sales.includes("'data-tour': 'sales-link'") ? ['sales-link'] : []),
   ...(sales.includes("'data-tour': 'sales-conversations'") ? ['sales-conversations'] : []),
+  ...(clientChats.includes("'data-tour': 'client-chats-add'") ? ['client-chats-add'] : []),
   ...(app.includes("'data-tour': 'core-cutover'") ? ['core-cutover'] : []),
   ...(app.includes("'data-tour': 'core-import'") ? ['core-import'] : []),
   ...(app.includes("'data-tour': 'keys-brands'") ? ['keys-brands', 'ask-email', 'ask-gate'] : []),
