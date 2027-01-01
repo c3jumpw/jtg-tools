@@ -21,9 +21,13 @@
 ✓ void, with a message: its own words
 ✓ a step that isn’t chosen stays quiet
 ✓ the list’s status menu offers it
-✗ list locator.click: Timeout 8000ms exceeded.
+  open deals left in the list: 0
 ✓ a lead’s status offers what was chosen
 ✓ and has no close reason
 ✓ no page errors
+  leads in the list: 9
+✓ two leads ticked
+✓ both changed
+✓ several at once: no pop-up, nobody messaged
 ✓ fits a phone
-1 FAILED
+ALL PASSED
