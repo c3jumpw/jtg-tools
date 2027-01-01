@@ -374,7 +374,7 @@ const app = await start();
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 let failed = 0;
 try {
-  for (const step of GUIDE_STEPS) {
+  for (const step of GUIDE_STEPS.filter((s) => ['client-chats', 'sales-record'].includes(s.id))) {
     const shot = SHOTS[step.id];
     const access = app.backend.db['core.tool_access'];
     app.backend.db['core.tool_access'] = [...access.filter((t) => t.tool !== 'chat'), ...(shot.chat || []).map((w) => ({ person_id: PEOPLE[w].id, tool: 'chat', role: 'member' }))];
