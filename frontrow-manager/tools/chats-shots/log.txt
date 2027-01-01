@@ -1,0 +1,18 @@
+✓ an account shows its chats and its deal’s, not another client’s
+✓ a deal’s chat says which deal
+✓ no page errors
+✓ the deal shows its client’s chats too
+✓ New Claude Chat carries the client
+✓ a chat opens in its own tab
+✓ a page that isn’t a chat is refused
+✓ a new chat asks for a title
+✓ it’s in the list at once
+✓ a chat on another client asks before it moves
+✓ more than five: the newest five
+✓ Show All shows the rest
+✓ × takes it off
+✓ no page errors
+✓ a lead with none says so, with the two buttons
+✓ not on a CRM task
+✓ fits a phone
+ALL PASSED
