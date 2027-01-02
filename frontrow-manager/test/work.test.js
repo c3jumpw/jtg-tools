@@ -232,8 +232,8 @@ test('ClickUp features: checklist, time, watchers, custom fields, estimates, rep
   assert.equal(nextDates({ ...duty, fields: {} }, Date.parse('2026-12-14T20:00:00Z')).due_at, '2026-12-02T12:40:00.000Z');
   assert.equal(fieldValue({ type: 'url' }, 'javascript:alert(1)'), undefined, 'only https links');
   assert.equal(fieldValue({ type: 'select', options: ['A'] }, 'B'), undefined);
-  assert.equal(clickUpUrl('86e2gktxr'), 'https://app.clickup.com/t/86e2gktxr');
-  assert.equal(clickUpUrl('../x'), null);
+  assert.equal(clickUpUrl({ source: 'clickup', clickup_id: '86e2gktxr' }), 'https://app.clickup.com/t/86e2gktxr');
+  assert.equal(clickUpUrl({ source: 'native', clickup_id: null, mkc_id: 'mkc2r7xk9qa' }), null, 'one made here has no page there, whatever its ID looks like');
 
   const project = (await (await call(h, '/api/work', post('mgr', { op: 'project', space: 'jtg', name: 'JTG admin', kind: 'tasks' }))).json()).project;
   let res = await call(h, '/api/work', post('mgr', { op: 'fields', project: project.id, fields: [{ name: 'Client budget', type: 'money' }, { name: 'Channel', type: 'select', options: ['Email', 'Social'] }] }));

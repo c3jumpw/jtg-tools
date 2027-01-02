@@ -199,6 +199,9 @@ export async function start({ port = 0 } = {}) {
         if (!f.bytes) { res.writeHead(404); res.end('not found'); return; }
         res.writeHead(200, { 'Content-Type': f.type }); res.end(f.bytes); return;
       }
+      // vercel.json's redirect for the short links.
+      const short = url.pathname.match(/^\/t\/([^/]+)$/);
+      if (short) { res.writeHead(307, { Location: `/#/t/${short[1]}` }); res.end(); return; }
       let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
       if (path.endsWith('/')) path += 'index.html';
       const file = join(ROOT, path);

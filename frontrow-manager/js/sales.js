@@ -14,6 +14,7 @@ import { phone as inboxPhone } from './inbox.js';
 import { summarizeDialog } from './capture.js';
 import { dealStatement } from './statements.js';
 import { loadChats } from './client-chats.js';
+import { mkcId } from './mkc-id.js';
 import { titleCase, plainNote } from './text.js';
 import { viewsMenu } from './views.js';
 import { deleteEntries, spamNote } from './trash.js';
@@ -53,7 +54,7 @@ export function viewAccountRecord(body, seq, x, clickupId) {
   return viewRecord(body, seq, x, 'companies', clickupId, { embedded: true });
 }
 
-// Hash parts arrive as written; a record made in MKC Core ("core:…") is written encoded.
+// Hash parts arrive as written; a record made here before sql/064 has a ":" in its id, written encoded.
 const decoded = (v) => { try { return v ? decodeURIComponent(v) : v; } catch { return v; } };
 
 export async function viewSales(main, seq, x, key, id, sub) {
@@ -519,7 +520,7 @@ async function viewRecord(main, seq, x, key, id, { embedded = false, panel = nul
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => newWork(x, r, d.one) }, 'New work item')
   ]);
 
-  const statusLine = [statusPill(x, r.status, colorOf(d.statuses, r.status)), h('span', {}, titleCase(d.one)), r.assignees.length ? h('span', {}, `· ${r.assignees.join(', ')}`) : null];
+  const statusLine = [statusPill(x, r.status, colorOf(d.statuses, r.status)), h('span', {}, titleCase(d.one)), r.assignees.length ? h('span', {}, `· ${r.assignees.join(', ')}`) : null, mkcId(x, r.mkc_id)];
   // Previous and Next, in the order the list was last shown (filtered and sorted), to work through follow-ups one by one.
   let order = [];
   try { order = JSON.parse(sessionStorage.getItem(`sales.order.${key}`) || '[]'); } catch { order = []; }

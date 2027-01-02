@@ -1,6 +1,6 @@
 import { select, insert, patch, remove } from './core.js';
 import { selectAll } from './paging.js';
-import { notApplied } from './list-home.js';
+import { notApplied, madeHere, recordRow } from './list-home.js';
 import { clickupConfig, listTasks, getTask, readAccount, readContact } from './clickup.js';
 
 /* The CRM → the client portals.
@@ -362,9 +362,15 @@ async function oneFromCore(id, db, cfg) {
  *  for the CRM's "Add to Frontrow" button. Returns the contacts and
  *  companies touched. */
 export async function importRecord(id, { db = DB, opts = {} } = {}) {
-  const here = await oneFromCore(String(id), db, clickupConfig(opts.env));
-  return here ? takeIn(here, db, await loadMaps(db)) : importFromClickUp(id, { db, opts });
+  const row = await recordRow(id, db);
+  const here = await oneFromCore(row ? row.clickup_id : String(id), db, clickupConfig(opts.env));
+  if (here) return takeIn(here, db, await loadMaps(db));
+  // Made in MKC Core and neither a contact nor an account: nothing to ask ClickUp.
+  if (madeHere(row)) throw Object.assign(new Error(NOT_A_PERSON), { status: 400 });
+  return importFromClickUp(id, { db, opts });
 }
+
+const NOT_A_PERSON = 'That isn’t a contact or an account. Open the contact (or account) and try again.';
 
 async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) {
   const cfg = clickupConfig(opts.env);
@@ -385,7 +391,7 @@ async function importFromClickUp(clickupId, { db = DB, opts = {} } = {}) {
     const accs = await Promise.all(person.accountIds.slice(0, 40).map((id) => getTask(id, opts).catch(() => null)));
     accounts = accs.filter((t) => t && String((t.list || {}).id) === cfg.lists.accounts).map((t) => readAccount(t, cfg));
   } else {
-    const e = new Error('That isn’t a contact or an account. Open the contact (or account) and try again.');
+    const e = new Error(NOT_A_PERSON);
     e.status = 400;
     throw e;
   }

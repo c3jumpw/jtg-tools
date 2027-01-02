@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { select, insert, json, route, rateLimited, clientIp, readJson, clean, cleanBlock } from '../lib/core.js';
 import { cu, clickupAvailable, clickupConfig } from '../lib/clickup.js';
 import { mirrorTask, refreshComments, mirrorConfig, okClickUpId, logStamp } from '../lib/mirror.js';
+import { madeHere } from '../lib/list-home.js';
 import { isItemId, teamFromWork, readItem, updateItem, commentItem, createRequest, needsYou, answerAsk } from '../lib/office-desk.js';
 
 /* The MKC office's one door to MKC Core (office = mkp-office.mkcworkspace.com,
@@ -87,7 +88,8 @@ async function activeLists() {
 async function findTask(id) {
   if (!okClickUpId(id)) return null;
   const [row] = await select('core', 'tasks', `select=*&clickup_id=eq.${encodeURIComponent(id)}&gone=eq.false`) || [];
-  return row || null;
+  // This door writes straight to ClickUp, so a record made in MKC Core isn't reached through it.
+  return row && !madeHere(row) ? row : null;
 }
 
 /** MK's open tasks due within 7 days, in the copied lists. */

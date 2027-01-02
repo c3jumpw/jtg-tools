@@ -56,6 +56,7 @@ const need = [
   ...(app.includes("action=sendback") ? ['review'] : []),
   ...(app.includes("Note for the email") ? ['publish-dialog'] : []),
   ...(app.includes("href: '#/profile'") ? ['my-profile'] : []),
+  ...(readFileSync(`${ROOT}js/mkc-id.js`, 'utf8').includes("'data-tour': 'mkc-id'") ? ['mkc-id'] : []),
   ...(sales.includes("'data-tour': 'sales-message'") ? ['sales-message'] : []),
   ...(sales.includes("'data-tour': 'deal-message'") ? ['deal-message'] : []),
   ...(app.includes("'data-tour': 'status-messages'") ? ['status-messages'] : []),

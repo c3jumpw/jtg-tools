@@ -168,6 +168,15 @@ const SHOTS = {
   },
   sales: { as: 'manager', hash: '#/leads', then: async (page) => { await page.waitForSelector('table.data tbody tr'); } },
   pipeline: { as: 'manager', hash: '#/pipeline', then: async (page) => { await page.evaluate(() => localStorage.removeItem('sales.pipeline')); await page.waitForSelector('.wk-card'); } },
+  'mkc-id': {
+    as: 'manager', hash: `#/work/p/${WK.jtgTasks}`,
+    then: async (page) => {
+      await page.waitForSelector('table.data tbody tr');
+      await page.locator('table.data tbody tr a').first().click();
+      await page.waitForSelector('.wk-panel .mkc-id');
+      await page.waitForTimeout(200);
+    }
+  },
   'sales-record': { as: 'manager', hash: `#/pipeline/${SALE.deal}`, then: async (page) => { await page.waitForSelector('.sl-fields'); } },
   orgs: { as: 'manager', hash: '#/orgs' },
   team: { as: 'boss', hash: '#/team' },
@@ -268,8 +277,8 @@ const SHOTS = {
     // The harness has no AI, so for the picture Capture answers with proposals made from the invented records.
     then: async (page) => {
       await page.route('**/api/capture', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ today: '2026-12-15', items: [
-        { n: 0, type: 'note', who: 'Jordan Avila', tag: '#call', text: 'Called Jordan. Wants online booking and a gift card page before the spring menu; budget about $5k.', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
-        { n: 1, type: 'next_action', who: 'Jordan Avila', date: '2026-12-18', candidates: [{ id: 'smpl-lead-0', name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: 'smpl-lead-0' },
+        { n: 0, type: 'note', who: 'Jordan Avila', tag: '#call', text: 'Called Jordan. Wants online booking and a gift card page before the spring menu; budget about $5k.', candidates: [{ id: SALE.lead, name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: SALE.lead },
+        { n: 1, type: 'next_action', who: 'Jordan Avila', date: '2026-12-18', candidates: [{ id: SALE.lead, name: 'Jordan Avila', key: 'leads', why: 'name', sure: true }], record: SALE.lead },
         { n: 2, type: 'lead', who: 'Casey Hart', phone: '678-555-0199', email: null, text: 'Riverbend Yoga: website and class bookings. Met at the expo.', candidates: [], record: null }
       ] }) }));
       await page.click('[data-tour="capture"]');

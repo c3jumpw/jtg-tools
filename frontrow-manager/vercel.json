@@ -110,6 +110,13 @@
       "schedule": "41 12 * * *"
     }
   ],
+  "redirects": [
+    {
+      "source": "/t/:id",
+      "destination": "/#/t/:id",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/team-directory/:id",

@@ -17,11 +17,24 @@ import { select, insert, patch } from './core.js';
 const DB = { select, insert, patch };
 
 /**
- * A Sales record made in MKC Core for a list that lives here (lib/sales-new.js):
- * its id is "core:" and 32 hex digits, and it is never sent to ClickUp.
+ * Whether a CRM record was made in MKC Core, from the record itself (core.tasks.made_in, sql/064).
+ * Such a record is never sent to ClickUp, asked about there or marked gone by the copy. An MKC ID
+ * looks like ClickUp's, so nothing may go by how an id looks.
  */
-export const CORE_ID_RE = /^core:[0-9a-f]{32}$/;
-export const isCoreRecord = (id) => CORE_ID_RE.test(String(id || ''));
+export const madeHere = (row) => Boolean(row && row.made_in === 'core');
+
+/** Whether something could be a record's id at all, so it's safe to look up: an MKC ID, or the long
+ *  "core:…" one that records made here had before sql/064. Says nothing about where it was made. */
+export const okRecordId = (id) => /^(core:[0-9a-f]{32}|[a-z0-9_-]{4,32})$/i.test(String(id || ''));
+
+/** A CRM record that's there (not in the Trash or gone), by its MKC ID or by the long id it had before sql/064. Null when it isn't. */
+export async function recordRow(id, db = DB) {
+  for (const col of ['clickup_id', 'mkc_id']) {
+    const [row] = await db.select('core', 'tasks', `select=*&${col}=eq.${encodeURIComponent(String(id))}&gone=eq.false`) || [];
+    if (row) return row;
+  }
+  return null;
+}
 
 /** Whether an error means sql/015 isn't applied (a missing column or table). */
 export const notApplied = (e) => Boolean(e && (e.status === 404 || e.status === 400) && /PGRST20[45]|42703|42P01|does not exist|column/i.test(String(e.body || e.message || '')));
@@ -89,7 +102,8 @@ export async function recordStray({ listId, clickupId, taskId = null, event = ''
  * copies nothing.
  */
 export async function coreKeeps(clickupId, event = '', db = DB) {
-  const [task] = await db.select('core', 'tasks', `select=id,list_id&clickup_id=eq.${encodeURIComponent(clickupId)}`) || [];
+  const [task] = await db.select('core', 'tasks', `select=id,list_id,made_in&clickup_id=eq.${encodeURIComponent(clickupId)}`) || [];
+  if (madeHere(task)) return true;
   if (!task || !(await livesInCore(task.list_id, db))) return false;
   await recordStray({ listId: task.list_id, clickupId, taskId: task.id, event }, db);
   return true;

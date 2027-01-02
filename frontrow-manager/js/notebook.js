@@ -10,6 +10,7 @@ import { parse, render, setCheck, plainText } from './richtext.js';
 import { pageEditor, labelOf } from './editor.js';
 import { openPicture } from './description.js';
 import { itemHead, moreMenu, toolButton } from './ui.js';
+import { mkcId } from './mkc-id.js';
 import { icon, withIcon } from './icons.js';
 import { KINDS, KIND_KEYS, STATES, isBlank } from './notebook-kinds.js';
 
@@ -333,7 +334,8 @@ function notebookView(x, box, d, at) {
       h('div', { class: 'nb-rows' }, out),
       addMenu(null, 'Add a Page'),
       d.shown.length ? h('div', { class: 'nb-group' }, [h('div', { class: 'nb-label' }, 'Kept on Another Entry'), ...d.shown.map((p) => h('button', { class: 'nb-row', type: 'button', 'data-page': p.id, 'aria-current': p.id === pageId ? 'page' : null, onclick: () => go(p.id) }, [icon((KINDS[p.kind] || KINDS.page).icon, 16), h('span', { class: 'nb-row-t' }, [titleOf(p), h('small', {}, p.entry.name)]), p.met_on ? h('span', { class: 'nb-row-m' }, day(p.met_on)) : null]))]) : null,
-      linked()
+      linked(),
+      mkcId(x, n.mkc_id, 'Notebook')
     );
   }
   function linked() {
@@ -434,7 +436,7 @@ function notebookView(x, box, d, at) {
         inSection ? null : kind, inSection ? null : state,
         page.kind === 'meeting' && !inSection ? h('label', { class: 'nb-date' }, ['Held ', h('input', { type: 'date', value: page.met_on || '', 'aria-label': 'Date of the meeting', onchange: (e) => { page.met_on = e.target.value || null; keep.change({ met_on: page.met_on }, 0); } })]) : null,
         away ? h('a', { class: 'nb-from', href: `#/notebook/${got.notebook.id}/${id}` }, `Kept on ${got.entry.name}`) : null,
-        h('span', { class: 'nb-edited' }, [editedAt, status]));
+        h('span', { class: 'nb-edited' }, [editedAt, status]), mkcId(x, page.mkc_id));
       editedAt.textContent = edited();
     }
     async function changeKind(k) {

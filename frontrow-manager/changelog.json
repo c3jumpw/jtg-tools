@@ -2202,6 +2202,25 @@
         "A deal without an amount has a link to add it."
       ],
       "slides": ["sales-record"]
+    },
+    {
+      "id": "mkc-ids",
+      "date": "2027-01-01",
+      "version": "3.105",
+      "app": "manager",
+      "type": "new",
+      "audience": "everyone",
+      "announce": true,
+      "title": "Every record has its own MKC ID",
+      "summary": "Each lead, deal, contact, account, task, project, notebook, notebook page and event now shows one short ID under its title, with a copy button. Type it into Search to open its record.",
+      "details": [
+        "Records that came from ClickUp keep their ClickUp ID. New ones get an ID that starts with “mkc”, like mkc7h2k9xqa, the moment they’re made.",
+        "An ID never changes and is never used again, even after its record is deleted.",
+        "core.mkcworkspace.com/t/ and an ID is a link to that record. It opens only for people who can already open the record.",
+        "ClickUp links still work in Search: paste one and the record comes up here.",
+        "A record made in MKC Core is never sent to ClickUp, whatever its ID looks like."
+      ],
+      "slides": ["mkc-id"]
     }
   ]
 }

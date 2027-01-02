@@ -4,6 +4,7 @@
 
 import { monthCalendar, monthWeeks, shownMonth } from './calendar.js';
 import { zonedToIso } from './look.js';
+import { mkcId } from './mkc-id.js';
 
 const DAY = 864e5;
 // In the person's own time zone (js/look.js): what these two show follows My Profile → Settings.
@@ -135,6 +136,7 @@ export function showEvent(x, e, done) {
       line('eye', [`Seen by ${e.space}`, e.mine || !e.owner ? '' : ` · ${e.owner}’s`]),
       e.google ? line('calendar', [e.google.calendar ? `On ${e.google.calendar}` : 'On Google Calendar', ...(e.google.url ? [' · ', h('a', { href: e.google.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Google')] : [])]) : null,
       e.notes ? h('div', { class: 'ev-notes' }, e.notes) : null,
+      mkcId(x, e.mkc_id),
       locked ? h('p', { class: 'hint' }, 'This one is changed in Google Calendar, not here: it’s someone else’s, or its calendar only comes in.') : h('button', { type: 'button', class: 'btn btn-link ev-cancel', onclick: () => { close(); cancelIt(x, e, done); } }, 'Cancel This Event')
     ])],
     onSubmit: async () => { if (!locked) setTimeout(() => editEvent(x, e, { done }), 0); }

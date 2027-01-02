@@ -167,7 +167,7 @@ test('in a list that lives in MKC Core a record is made here only, and stays her
     res = await send(r.sales, '/api/sales', post('boss', { op: 'create', key: 'leads', name: 'Pine Studio', fields: { 'f-src': 'Referral', 'f-email': 'hi@pine.test' } }));
     assert.equal(res.status, 200, JSON.stringify(res.body));
     id = res.body.id;
-    assert.match(id, /^core:[0-9a-f]{32}$/);
+    assert.match(id, /^mkc[0-9a-hjkmnp-tv-z]{8}$/);
     assert.equal(res.body.home, 'core');
     assert.equal(b.clickup.created.length, 0, 'nothing in ClickUp');
     const row = taskOf(b, id);

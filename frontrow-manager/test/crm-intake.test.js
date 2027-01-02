@@ -106,7 +106,7 @@ test('a new person becomes a Lead in MKC Core, with the CRM’s fields and comme
   let res = await hit(r, body.key, activity('pbb-1-s2', person));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual([res.body.action, res.body.entryType, res.body.entryName, res.body.via], ['created', 'Lead', 'Sam Rivera', 'mkc-core']);
-  assert.match(res.body.entryId, /^core:[0-9a-f]{32}$/);
+  assert.match(res.body.entryId, /^mkc[0-9a-hjkmnp-tv-z]{8}$/);
   const lead = b.db['core.tasks'].find((t) => t.clickup_id === res.body.entryId);
   assert.equal(lead.list_id, L.leads);
   assert.equal(lead.description, 'First came in through JTG · Updates sign-up on Dec 15, 2026.');

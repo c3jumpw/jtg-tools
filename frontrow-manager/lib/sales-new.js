@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { select, insert, patch, remove, json, clean, cleanBlock } from './core.js';
 import { cu, clickupAvailable } from './clickup.js';
 import { mirrorTask, logStamp, parseLog, readFieldDefs } from './mirror.js';
@@ -6,9 +5,7 @@ import { canUseWork } from './work.js';
 import { dueInstant } from './local-change.js';
 import { localCommentId } from './outbox.js';
 import { SALES, KEY_OF } from './sales.js';
-import { isCoreRecord, notApplied } from './list-home.js';
-
-export { isCoreRecord };
+import { notApplied } from './list-home.js';
 
 /* MKC Core — new Sales records (leads, deals, contacts, accounts, CRM tasks).
  *
@@ -18,9 +15,10 @@ export { isCoreRecord };
  *             copied straight back, so both apps show it at once. Needs
  *             ClickUp; the form reads the list's fields from ClickUp, with
  *             their dropdown choices.
- *   MKC Core  made in MKC Core only, with an id of its own ("core:" and 32
- *             hex digits) that is never sent to ClickUp (lib/outbox.js keeps
- *             its changes, lib/mirror.js never marks it gone). The form's
+ *   MKC Core  made in MKC Core only (made_in 'core'), with an MKC ID the
+ *             database gives it as it's saved (sql/064). It is never sent to
+ *             ClickUp: lib/outbox.js keeps its changes, lib/mirror.js never
+ *             marks it gone. The form's
  *             fields and choices come from the list's records.
  *
  * A CRM task can be made from a record: it is linked to that record the way
@@ -33,8 +31,6 @@ export { isCoreRecord };
 
 const DB = { select, insert, patch, remove };
 const bad = (message) => json(400, { error: message });
-
-export const newCoreId = () => `core:${randomUUID().replace(/-/g, '')}`;
 
 /** Field kinds the form offers. Links, people and formulas are set elsewhere. */
 export const FORM_TYPES = ['short_text', 'text', 'email', 'phone', 'url', 'number', 'currency', 'date', 'drop_down', 'labels'];
@@ -241,7 +237,6 @@ export async function createRecord(session, body, db = DB, env = process.env) {
     }
     await mirrorTask(id, { db, env, withComments: true });
   } else {
-    id = newCoreId();
     const at = new Date().toISOString();
     const fields = values.map(({ f, v }) => ({ id: f.id, name: f.name, type: f.type, value: v.core }));
     let rule = null;
@@ -251,13 +246,14 @@ export async function createRecord(session, body, db = DB, env = process.env) {
       fields.push({ id: known ? known.id : `core-field:${rule.label.toLowerCase().replace(/\s+/g, '-')}`, name: known ? known.name : rule.label, type: 'list_relationship', value: [link.row.clickup_id] });
     }
     const [row] = await db.insert('core', 'tasks', [{
-      clickup_id: id, list_id: l.id, parent_clickup_id: null, name, description, status: status ? status.name : '', status_type: status ? status.type : 'open',
+      made_in: 'core', list_id: l.id, parent_clickup_id: null, name, description, status: status ? status.name : '', status_type: status ? status.type : 'open',
       closed: false, priority, due_at: due ? dueInstant(due) : null, due_has_time: false, start_at: null, assignees: [], assignee_ids: [], tags: [],
       custom_fields: fields, url: '', creator: { name: signer(session), email: session.email ? String(session.email).toLowerCase() : null },
       clickup_created_at: at, clickup_updated_at: at, clickup_closed_at: null, archived: false, gone: false,
       comments_stale: false, comments_synced_at: at, synced_at: at
     }]) || [];
     if (!row) throw json(500, { error: 'MKC Core didn’t save the record.' });
+    id = row.clickup_id;
     if (link) await db.insert('core', 'task_links', [{ from_task_id: row.id, to_clickup_id: link.row.clickup_id, field_name: fields[fields.length - 1].name }]);
     const log = parseLog(logLine);
     await db.insert('core', 'task_comments', [{

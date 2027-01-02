@@ -14,7 +14,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, basename, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 
 const CORE = {
   'core.people': ['id', 'auth_user_id', 'email', 'full_name', 'phone', 'active', 'created_at', 'updated_at'],
@@ -397,6 +397,13 @@ export function fakeClickUp({ tasks = [], fields = {}, listFields = null, lists 
   return { handle, store, comments, created, relations, edits, webhooks, lists };
 }
 
+/* sql/064: the database gives every record its MKC ID as it's saved, and keeps them all in a register.
+ * The same rules as core.mkc_id_give, mkc_id_register, mkc_id_hold and outbox_keep_here. */
+const MKC_ID = { 'core.tasks': ['task_id', 'clickup_id'], 'core.work_items': ['item_id', 'clickup_id'], 'core.work_projects': ['project_id', 'clickup_list_id'], 'core.notebooks': ['notebook_id'], 'core.notebook_pages': ['page_id'], 'core.events': ['event_id'] };
+const LETTERS = '0123456789abcdefghjkmnpqrstvwxyz';
+// The real ones are random. These come from the row's own id, so a sample record has the same one in every picture.
+const newMkcId = (table, row) => `mkc${[...createHash('sha256').update(`${table} ${row.id}`).digest().subarray(0, 8)].map((n) => LETTERS[n & 31]).join('')}`;
+
 export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, other, rpc = {}, maxRows = 1000, maxUrl = 8000 } = {}) {
   const schema = schemaFromMigration(sqlPath);
   const db = {};
@@ -404,6 +411,28 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
   for (const [t, rows] of Object.entries(seed)) db[t] = rows.map((r) => ({ ...r }));
   const sent = { emails: [], gemini: [], texts: [] };
   let auditId = 0;
+
+  /** Gives a record its MKC ID and puts it in the register. Returns an error, or null. */
+  function giveMkcId(table, row) {
+    const rule = MKC_ID[table];
+    if (!rule || !schema['core.mkc_ids']) return null;
+    const ids = db['core.mkc_ids'];
+    const [col, from] = rule;
+    const theirs = from && row[from] ? String(row[from]) : null;
+    const kept = ids.find((m) => m[col] === row.id);
+    let origin = theirs ? 'clickup' : 'core';
+    if (table === 'core.tasks' && (row.made_in === 'core' || !theirs || theirs.startsWith('core:'))) origin = 'core';
+    row.mkc_id = origin === 'clickup' ? theirs : kept ? kept.id : newMkcId(table, row);
+    if (table === 'core.tasks') { row.made_in = origin; if (origin === 'core' && !(theirs || '').startsWith('core:')) row.clickup_id = row.mkc_id; }
+    const have = ids.find((m) => m.id === row.mkc_id);
+    if (!have) { ids.push({ id: row.mkc_id, origin, was: (theirs || '').startsWith('core:') ? theirs : null, task_id: null, item_id: null, project_id: null, notebook_id: null, page_id: null, event_id: null, [col]: row.id, made_at: new Date().toISOString() }); return null; }
+    const mine = have[col] === row.id || (have.origin === 'clickup' && origin === 'clickup' && ['task_id', 'item_id'].includes(col) && !have.project_id && (!have[col] || !db[table].some((r) => r !== row && r.id === have[col])));
+    if (!mine) return `MKC ID ${row.mkc_id} already belongs to another record`;
+    have[col] = row.id;
+    return null;
+  }
+  // Rows a test put in itself get theirs the first time anything is read.
+  const backfill = () => { for (const t of Object.keys(MKC_ID)) for (const r of db[t] || []) if (!r.mkc_id) giveMkcId(t, r); };
 
   const fail = (status, message) => new Response(JSON.stringify({ message }), { status, headers: { 'Content-Type': 'application/json' } });
   const ok = (rows, status = 200) => new Response(JSON.stringify(rows), { status, headers: { 'Content-Type': 'application/json' } });
@@ -516,6 +545,7 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
     const table = `${(init.headers['Content-Profile'] || init.headers['Accept-Profile'])}.${u.pathname.replace('/rest/v1/', '')}`;
     if (!schema[table]) return fail(404, `relation "${table}" does not exist`);
     const method = init.method || 'GET';
+    backfill();
     const params = [...u.searchParams.entries()];
     const sel = parseSelect(u.searchParams.get('select'));
     try {
@@ -565,7 +595,12 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
             if (other) return fail(409, `duplicate key value violates unique constraint (${other.key.join(',')})`);
             Object.assign(clash.hit, row);
             out.push(clash.hit);
-          } else { db[table].push(full); out.push(full); }
+          } else {
+            const taken = giveMkcId(table, full);
+            if (taken) return fail(409, taken);
+            if (table === 'core.outbox' && full.state === 'pending' && (db['core.tasks'].find((t) => t.id === full.task_id) || {}).made_in === 'core') full.state = 'kept';
+            db[table].push(full); out.push(full);
+          }
         }
         return ok(out.map((r) => ({ ...r })), 201);
       }
@@ -575,12 +610,18 @@ export function fakeBackend({ sqlPath, seed = {}, gemini, resend, clickup, quo, 
         if (err) return fail(400, err);
         if (table === 'core.audit_log') return fail(403, 'core.audit_log is append-only');
         const { rows } = filterRows(table, params, []);
+        if (MKC_ID[table] && ['mkc_id', 'made_in', ...(table === 'core.tasks' ? ['clickup_id'] : [])].some((k) => k in changes && rows.some((r) => r[k] !== changes[k]))) return fail(400, 'An MKC ID never changes');
+        if (table === 'core.mkc_ids') return fail(403, 'permission denied for table mkc_ids');
         for (const r of rows) {
           const next = { ...r, ...changes };
           const clash = uniqueClash(table, next, r);
           if (clash) return fail(409, 'duplicate key value violates unique constraint');
         }
-        for (const r of rows) Object.assign(r, changes, schema[table].includes('updated_at') ? { updated_at: new Date(Date.now() + 1).toISOString() } : {});
+        for (const r of rows) {
+          Object.assign(r, changes, schema[table].includes('updated_at') ? { updated_at: new Date(Date.now() + 1).toISOString() } : {});
+          if (table === 'core.tasks' && r.made_in === 'core' && changes.gone && !r.trashed_at) r.gone = false;
+          if (table === 'core.outbox' && r.state === 'pending' && (db['core.tasks'].find((t) => t.id === r.task_id) || {}).made_in === 'core') r.state = 'kept';
+        }
         return ok(rows.map((r) => ({ ...r })));
       }
       if (method === 'DELETE') {

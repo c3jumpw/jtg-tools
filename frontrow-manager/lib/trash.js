@@ -64,7 +64,7 @@ async function trashItem(session, { item, project, space }, db) {
 
 /**
  * Deletes entries. body: { kind: 'record' | 'item', refs: [ids], reason?: 'deleted' | 'spam' }.
- * refs are the ids the screens use: a record's own id ("core:…" or ClickUp's), an item's.
+ * refs are the ids the screens use: a record's id (core.tasks.clickup_id), an item's own.
  * Returns { done, ids (the Trash lines, for Undo), blocked, portal }.
  */
 export async function deleteEntries(session, body, db = DB) {

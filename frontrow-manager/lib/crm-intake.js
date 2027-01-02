@@ -1,5 +1,5 @@
 import { select, insert, patch, json, clean, cleanBlock } from './core.js';
-import { fieldsFromCopy, newCoreId } from './sales-new.js';
+import { fieldsFromCopy } from './sales-new.js';
 import { localCommentId } from './outbox.js';
 import { screenLead } from './spam.js';
 import { trashRecord } from './trash-put.js';
@@ -208,7 +208,7 @@ async function repTask(entry, t, lists, warnings, db) {
   // A rep chosen from MKC Core's team list (lib/forms.js) is assigned by their own record, as Work assigns people.
   const who = t.rep_person && t.rep_person.id ? { id: String(t.rep_person.id), name: clean(t.rep_person.name, 120) || rep, email: clean(t.rep_person.email, 200).toLowerCase() } : null;
   const [row] = await db.insert('core', 'tasks', [{
-    clickup_id: newCoreId(), list_id: tasks.id, parent_clickup_id: null, name, description: '',
+    made_in: 'core', list_id: tasks.id, parent_clickup_id: null, name, description: '',
     status: status ? status.name : '', status_type: status ? status.type : 'open', closed: false, priority: null,
     due_at: Number.isFinite(start) ? new Date(start).toISOString() : null, due_has_time: Number.isFinite(start), start_at: null,
     assignees: who ? [{ clickup_id: '', name: who.name, email: who.email }] : rep ? [{ clickup_id: '', name: rep, email: '' }] : [], assignee_ids: who ? [who.id] : [], tags: [],
@@ -280,7 +280,7 @@ export async function intakeActivity(body, db = DB) {
     const status = (leads.statuses || []).map((x) => ({ name: String(x.name || x.status || ''), type: String(x.type || '') })).find((x) => x.name && x.type !== 'closed');
     const at = new Date(when).toISOString();
     const [row] = await db.insert('core', 'tasks', [{
-      clickup_id: newCoreId(), list_id: leads.id, parent_clickup_id: null, name, description: cleanBlock(body.lead_note || '', 4000),
+      made_in: 'core', list_id: leads.id, parent_clickup_id: null, name, description: cleanBlock(body.lead_note || '', 4000),
       status: status ? status.name : '', status_type: status ? status.type : 'open', closed: false, priority: null, due_at: null, due_has_time: false, start_at: null,
       assignees: [], assignee_ids: [], tags: [], custom_fields: [], url: '', creator: { name: 'CRM intake', email: null },
       clickup_created_at: at, clickup_updated_at: at, clickup_closed_at: null, archived: false, gone: false,

@@ -14,7 +14,7 @@ import { pushOne, routeFor, nyMidnight, nyDay } from './calendar-sync.js';
 const DB = { select, insert, patch, remove, rpc };
 const DAY = 864e5;
 const bad = (error, status = 400) => json(status, { error });
-const COLS = 'id,space_id,kind,title,notes,starts_at,ends_at,all_day,remind_at,reminded_at,place,link,guests,tags,owner_person_id,client_company_id,parent_id,calendar_id,status,recorded_by,came_from,created_by,updated_at';
+const COLS = 'id,mkc_id,space_id,kind,title,notes,starts_at,ends_at,all_day,remind_at,reminded_at,place,link,guests,tags,owner_person_id,client_company_id,parent_id,calendar_id,status,recorded_by,came_from,created_by,updated_at';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const notApplied = (e) => Boolean(e && (e.status === 404 || e.status === 400) && /PGRST20[0-9]|42P01|42703|does not exist/i.test(String(e.body || e.message || '')));
 
@@ -39,7 +39,7 @@ async function dress(session, rows, spaces, db) {
   return rows.map((e) => {
     const l = link.get(e.id), c = l && cal.get(l.google_calendar);
     return {
-      id: e.id, kind: e.kind, title: e.title, notes: e.notes || '', starts_at: e.starts_at, ends_at: e.ends_at, all_day: Boolean(e.all_day),
+      id: e.id, mkc_id: e.mkc_id, kind: e.kind, title: e.title, notes: e.notes || '', starts_at: e.starts_at, ends_at: e.ends_at, all_day: Boolean(e.all_day),
       day: nyDay(e.starts_at), last_day: nyDay(Math.max(Date.parse(e.starts_at), Date.parse(e.ends_at) - 1000)),
       remind_at: e.remind_at && !e.reminded_at ? e.remind_at : null, place: e.place || null, link: e.link || null, guests: e.guests || [], tags: e.tags || [], status: e.status,
       space_id: e.space_id, space: (spaces.get(e.space_id) || {}).name || '', mine: Boolean(e.owner_person_id && e.owner_person_id === session.personId), owner: people.get(e.owner_person_id) || null,
@@ -71,6 +71,14 @@ async function one(session, id, spaces, db) {
   const [e] = await db.select('core', 'events', `select=${COLS}&id=eq.${id}`) || [];
   if (!e || !spaces.has(e.space_id)) throw json(404, { error: 'That event isn’t there any more.' });
   return e;
+}
+
+/** One event as the page shows it, in a space they see. Not a cancelled one. */
+export async function oneEvent(session, id, db = DB) {
+  const spaces = await seenSpaces(session, db);
+  const e = await one(session, id, spaces, db);
+  if (e.status !== 'on') throw json(404, { error: 'That event isn’t there any more.' });
+  return (await dress(session, [e], spaces, db))[0];
 }
 
 /** What the event window needs: the spaces to choose from, their calendars, and where new ones go. */

@@ -3,6 +3,7 @@ import { setColor, setStatusColor } from '../lib/work-colors.js';
 import { json, originAllowed, route, rateLimited, readJson } from '../lib/core.js';
 import { requireSession } from '../lib/auth.js';
 import { searchAll } from '../lib/search.js';
+import { findByMkcId } from '../lib/mkc-id.js';
 import { today, setLineup, setSomeday, completeItem, reschedule, myDone, delegated } from '../lib/mywork.js';
 import { createSpace, createFolder, updateFolder, setProjectFolder } from '../lib/work-folders.js';
 import { dashboard, setDashboard } from '../lib/work-dashboard.js';
@@ -26,7 +27,8 @@ import { loadWorkAccess, spaceMembers, setSpaceMembers, spacesFor, projectItems,
  *   GET ?view=people            the team, for assignee pickers
  *   GET ?view=mine              my open work: native items + copied CRM and
  *                               office tasks assigned to me, soonest due first
- *   GET ?view=search&q=         Work items and Sales records by title or name (lib/search.js)
+ *   GET ?view=search&q=         Work items and Sales records by title or name, or anything by its MKC ID (lib/search.js)
+ *   GET ?view=mkc_id&id=        what an MKC ID belongs to, if they may open it: { found } (lib/mkc-id.js)
  *   GET ?view=archived&id=      a space's archived projects (managers and super admins)
  *   GET ?view=today             My Work in one call (lib/mywork.js): the feed, today's
  *                               lineup, and for super admins decisions waiting, the
@@ -96,6 +98,7 @@ export default route(async (request) => {
     if (view === 'today') { const [t, sales] = await Promise.all([today(session), salesFollowUps(session).catch((e) => { console.error('sales follow-ups failed', e && e.message); return null; })]); return json(200, { ...t, sales }); }
     if (view === 'done') return json(200, await myDone(session));
     if (view === 'delegated') return json(200, await delegated(session));
+    if (view === 'mkc_id') return json(200, { found: await findByMkcId(session, id || '') });
     if (view === 'search') return json(200, await searchAll(session, url.searchParams.get('q') || ''));
     return json(400, { error: 'Unknown view.' });
   }

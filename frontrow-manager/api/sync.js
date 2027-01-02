@@ -8,7 +8,7 @@ import { clickupAvailable } from '../lib/clickup.js';
 import { describeContacts } from '../lib/invites.js';
 import { runMirror, registerWebhooks, hookEndpoint } from '../lib/mirror.js';
 import { flush } from '../lib/outbox.js';
-import { isCoreRecord } from '../lib/list-home.js';
+import { okRecordId } from '../lib/list-home.js';
 
 /* Keeping the client portals in step with the CRM (lib/sync.js).
  *
@@ -67,7 +67,7 @@ export default route(async (request) => {
   if (body.clickupId) {
     requirePower(session, 'edit', 'Your role can’t add people to Frontrow.');
     const id = String(body.clickupId).trim();
-    if (!/^[a-z0-9]{4,20}$/i.test(id) && !isCoreRecord(id)) return json(400, { error: 'That doesn’t look like a contact or an account.' });
+    if (!okRecordId(id)) return json(400, { error: 'That doesn’t look like a contact or an account.' });
     let result;
     try {
       result = await importRecord(id);
